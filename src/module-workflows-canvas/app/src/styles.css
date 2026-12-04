@@ -69,21 +69,39 @@
   min-width: 240px;
 }
 
-.wf-settings .admin__field-label {
+/* The admin theme lays .admin__field-label / -control out as a floated,
+   percentage-width, 30px-indented two-column row (.admin__fieldset >
+   .admin__field). Inside this stacked flex field that squeezed labels to
+   ~22px ("Sta/tus") and controls to ~75px, so every reset below is explicit
+   and out-ranks the theme's `.admin__fieldset > .admin__field > ...` rules. */
+.admin__fieldset.wf-settings > .admin__field > .admin__field-label {
+  float: none;
+  box-sizing: border-box;
+  width: auto;
+  margin: 0;
+  padding: 0;
   color: #303030;
   font-size: 12px;
   font-weight: 600;
   text-align: left;
-  width: auto;
 }
 
-.wf-settings .admin__field-control {
+.wf-settings .admin__field-label span {
+  white-space: nowrap;
+}
+
+.admin__fieldset.wf-settings > .admin__field > .admin__field-control {
+  float: none;
+  box-sizing: border-box;
   width: auto;
   margin: 0;
+  padding: 0;
 }
 
 .wf-settings .admin__control-text,
 .wf-settings .admin__control-select {
+  box-sizing: border-box;
+  width: 100%;
   max-width: 260px;
 }
 
