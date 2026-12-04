@@ -58,14 +58,15 @@
             <item name="js_config" xsi:type="array">
                 <item name="component" xsi:type="string">Magento_Ui/js/form/provider</item>
             </item>
-            <!-- Without this the form has nowhere to POST — the provider's client
-                 submits to config.submit_url. Declared in the argument/config style
-                 (identical config key to <settings><submitUrl>, and the style this
-                 dataSource already uses; cf. update_url in the executions listing). -->
-            <item name="config" xsi:type="array">
-                <item name="submit_url" xsi:type="url" path="mageos_workflows/workflow/save"/>
-            </item>
         </argument>
+        <!-- Without this the form has nowhere to POST. Magento_Ui/js/form/provider
+             builds its client's save url from the top-level `submit_url` of the
+             provider component, which only <settings><submitUrl> sets. A nested
+             `config` item (what was here before) never reaches it, so the client
+             posted to the literal string "undefined" and every save 404'd. -->
+        <settings>
+            <submitUrl path="mageos_workflows/workflow/save"/>
+        </settings>
     </dataSource>
     <fieldset name="general">
         <settings>
