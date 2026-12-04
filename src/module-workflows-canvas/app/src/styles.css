@@ -762,6 +762,7 @@
 }
 
 .wf-field__toggle {
+  display: block;
   margin-top: 3px;
   padding: 0;
   border: 0;
