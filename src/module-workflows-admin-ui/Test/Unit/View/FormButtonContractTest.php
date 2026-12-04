@@ -125,15 +125,22 @@ class FormButtonContractTest extends TestCase
             $this->moduleRoot() . '/view/adminhtml/ui_component/mageos_workflows_form.xml'
         );
 
-        $this->assertStringContainsString(
-            'name="submit_url"',
-            $source,
-            'Without config.submit_url the form validates and then posts nowhere.'
+        // Magento_Ui/js/form/provider reads `submit_url` from the top level of the provider component
+        // ('${ $.submit_url }'), which only <settings><submitUrl> sets. A nested `config` item never
+        // reaches it: the client then posts to the literal string "undefined" and every save 404s.
+        $this->assertSame(
+            1,
+            preg_match(
+                '#<dataSource\b[^>]*>.*?<settings>\s*<submitUrl path="mageos_workflows/workflow/save"\s*/>\s*</settings>.*?</dataSource>#s',
+                $source
+            ),
+            'The data source must declare <settings><submitUrl> pointing at the Save controller, '
+            . 'or the form validates and then posts to "undefined".'
         );
-        $this->assertStringContainsString(
-            'mageos_workflows/workflow/save',
+        $this->assertStringNotContainsString(
+            '<item name="submit_url"',
             $source,
-            'submit_url must point at the Save controller.'
+            'submit_url declared as a nested config item is never read by the form provider.'
         );
     }
 
