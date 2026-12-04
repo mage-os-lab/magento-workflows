@@ -3,7 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ApprovalPayloadField,
   ConfigFieldOption,
@@ -117,7 +117,7 @@ export function ConfigPanel({
 }: Props): JSX.Element {
   const step = node.data.step;
   const action = step.type === 'action' ? actionByCode(config, String(step.action ?? '')) : undefined;
-  const fields = normalizeConfigForm(action);
+  const fields = useMemo(() => normalizeConfigForm(action), [action]);
   const variablePaths = buildVariablePaths(config, graph, node.id);
 
   const set = useCallback(
@@ -1273,7 +1273,7 @@ function SearchSelectField({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced, field, wantedKey, config.endpoints.options]);
+  }, [debounced, field.searchSource, field.minChars, field.optionMode, wantedKey, config.endpoints.options]);
 
   const rendered = multi
     ? searchAddOptions(options, selected)
