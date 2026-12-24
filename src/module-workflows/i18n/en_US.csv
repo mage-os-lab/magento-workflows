@@ -18,6 +18,7 @@
 ", then: %1",", then: %1"
 "A ""NOT EXISTS"" related-entity condition cannot have child conditions: ""exists"" and ""not exists"" are not opposites once children are added, so the condition would never match. Use ""EXISTS"" with the child conditions, or remove them.","A ""NOT EXISTS"" related-entity condition cannot have child conditions: ""exists"" and ""not exists"" are not opposites once children are added, so the condition would never match. Use ""EXISTS"" with the child conditions, or remove them."
 "A case condition could not be evaluated — production would fall through toward ""default""","A case condition could not be evaluated — production would fall through toward ""default"""
+"A condition is not available in this shop: ""%1"". Remove it, or install the extension it belongs to.","A condition is not available in this shop: ""%1"". Remove it, or install the extension it belongs to."
 "a moment","a moment"
 "a related-entity / cross-entity condition","a related-entity / cross-entity condition"
 "A scheduled workflow needs a trigger reference: the cron expression that says when it runs.","A scheduled workflow needs a trigger reference: the cron expression that says when it runs."

@@ -117,7 +117,15 @@ class Executor
         // tolerance is the executor's ONLY batch-awareness — everything else
         // concentrates in save-time validation and the dispatch layer.
         if ($isFirstRun && $workflow !== null && $execution->getEntityId() > 0) {
-            if (!$this->conditionEvaluator->evaluate($workflow, $ctx)) {
+            try {
+                $matches = $this->conditionEvaluator->evaluate($workflow, $ctx);
+            } catch (\InvalidArgumentException $e) {
+                // Broken conditions stay broken: retrying can't help
+                $this->circuitBreaker->recordFailure($execution->getWorkflowId());
+                $this->failExecution($execution, null, $e->getMessage(), $ctx);
+                return;
+            }
+            if (!$matches) {
                 $execution->setStatus(WorkflowExecutionInterface::STATUS_SKIPPED);
                 $this->persistContext($execution, $ctx);
                 $this->executionRepository->save($execution);
@@ -214,11 +222,25 @@ class Executor
                     return; // parked until a decision arrives or the timeout sweeps
 
                 case Definition::STEP_BRANCH:
-                    $currentKey = $this->runBranchStep($execution, $ctx, $workflow, $definition, $currentKey, $step);
+                    try {
+                        $currentKey = $this->runBranchStep($execution, $ctx, $workflow, $definition, $currentKey, $step);
+                    } catch (\InvalidArgumentException $e) {
+                        $this->circuitBreaker->recordFailure($execution->getWorkflowId());
+                        $this->failStep($execution, $currentKey, $e->getMessage());
+                        $this->failExecution($execution, $currentKey, $e->getMessage(), $ctx, false);
+                        return;
+                    }
                     break;
 
                 case Definition::STEP_SWITCH:
-                    $currentKey = $this->runSwitchStep($execution, $ctx, $workflow, $definition, $currentKey, $step);
+                    try {
+                        $currentKey = $this->runSwitchStep($execution, $ctx, $workflow, $definition, $currentKey, $step);
+                    } catch (\InvalidArgumentException $e) {
+                        $this->circuitBreaker->recordFailure($execution->getWorkflowId());
+                        $this->failStep($execution, $currentKey, $e->getMessage());
+                        $this->failExecution($execution, $currentKey, $e->getMessage(), $ctx, false);
+                        return;
+                    }
                     break;
 
                 case Definition::STEP_STOP:

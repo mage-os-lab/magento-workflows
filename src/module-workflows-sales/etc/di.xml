@@ -153,4 +153,17 @@
             </argument>
         </arguments>
     </type>
+
+    <!-- Condition classes that lived in the engine before the domain packs. -->
+    <type name="MageOS\Workflows\Model\Rule\ConditionTypeResolver">
+        <arguments>
+            <argument name="renamedTypes" xsi:type="array">
+                <item name="MageOS\Workflows\Model\Rule\Condition\Order\Attribute" xsi:type="string">MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute</item>
+                <item name="MageOS\Workflows\Model\Rule\Condition\Order\Combine" xsi:type="string">MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine</item>
+                <item name="MageOS\Workflows\Model\Rule\Condition\Order\ItemsFound" xsi:type="string">MageOS\WorkflowsSales\Model\Rule\Condition\Order\ItemsFound</item>
+                <item name="MageOS\Workflows\Model\Rule\Condition\Quote\Attribute" xsi:type="string">MageOS\WorkflowsSales\Model\Rule\Condition\Quote\Attribute</item>
+                <item name="MageOS\Workflows\Model\Rule\Condition\Quote\Combine" xsi:type="string">MageOS\WorkflowsSales\Model\Rule\Condition\Quote\Combine</item>
+            </argument>
+        </arguments>
+    </type>
 </config>
