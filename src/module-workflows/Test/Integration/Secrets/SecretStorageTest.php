@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Test\Integration\Secrets;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Console\Cli;
 use Magento\Framework\Encryption\EncryptorInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Console\Command\SecretDeleteCommand;
@@ -16,7 +17,6 @@ use MageOS\Workflows\Console\Command\SecretSetCommand;
 use MageOS\Workflows\Model\Secrets\ConfigSecretsProvider;
 use MageOS\Workflows\Model\Secrets\SecretKeyValidator;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -90,20 +90,20 @@ class SecretStorageTest extends TestCase
     {
         $setTester = new CommandTester(Bootstrap::getObjectManager()->get(SecretSetCommand::class));
         $exit = $setTester->execute(['key' => 'cli_secret', '--value' => 'TOP-SECRET-CLI']);
-        $this->assertSame(Command::SUCCESS, $exit);
+        $this->assertSame(Cli::RETURN_SUCCESS, $exit);
         $this->assertStringContainsString('saved', $setTester->getDisplay());
         $this->assertSame('TOP-SECRET-CLI', $this->provider->get('cli_secret'));
 
         // list prints the key name, NEVER the value.
         $listTester = new CommandTester(Bootstrap::getObjectManager()->get(SecretListCommand::class));
-        $this->assertSame(Command::SUCCESS, $listTester->execute([]));
+        $this->assertSame(Cli::RETURN_SUCCESS, $listTester->execute([]));
         $listOutput = $listTester->getDisplay();
         $this->assertStringContainsString('cli_secret', $listOutput);
         $this->assertStringNotContainsString('TOP-SECRET-CLI', $listOutput, 'list must never print a secret value');
 
         // delete removes it and reports the deletion.
         $deleteTester = new CommandTester(Bootstrap::getObjectManager()->get(SecretDeleteCommand::class));
-        $this->assertSame(Command::SUCCESS, $deleteTester->execute(['key' => 'cli_secret']));
+        $this->assertSame(Cli::RETURN_SUCCESS, $deleteTester->execute(['key' => 'cli_secret']));
         $this->assertStringContainsString('deleted', $deleteTester->getDisplay());
         $this->assertNull($this->provider->get('cli_secret'));
     }
@@ -112,7 +112,7 @@ class SecretStorageTest extends TestCase
     {
         $setTester = new CommandTester(Bootstrap::getObjectManager()->get(SecretSetCommand::class));
         $exit = $setTester->execute(['key' => 'bad key', '--value' => 'x']);
-        $this->assertSame(Command::FAILURE, $exit);
+        $this->assertSame(Cli::RETURN_FAILURE, $exit);
         $this->assertStringContainsString('Invalid secret key', $setTester->getDisplay());
     }
 

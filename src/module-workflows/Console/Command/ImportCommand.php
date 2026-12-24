@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\Console\Cli;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Serialize\SerializerInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
@@ -84,31 +85,31 @@ class ImportCommand extends Command
 
         if ($input->getOption(self::OPT_ACTIVATE) && $input->getOption(self::OPT_SHADOW)) {
             $output->writeln('<error>--activate and --shadow are mutually exclusive</error>');
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $path = (string) $input->getArgument(self::ARG_FILE);
         if (!is_readable($path)) {
             $output->writeln(sprintf('<error>Cannot read file "%s"</error>', $path));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $contents = file_get_contents($path);
         if ($contents === false) {
             $output->writeln(sprintf('<error>Cannot read file "%s"</error>', $path));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         try {
             $envelope = $this->serializer->unserialize($contents);
         } catch (\InvalidArgumentException $e) {
             $output->writeln(sprintf('<error>File "%s" is not valid JSON: %s</error>', $path, $e->getMessage()));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         if (!is_array($envelope)) {
             $output->writeln('<error>Export envelope must be a JSON object</error>');
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $status = WorkflowInterface::STATUS_DISABLED;
@@ -122,7 +123,7 @@ class ImportCommand extends Command
             $result = $this->workflowImporter->import($envelope, ValidationContext::MODE_SYSTEM, $status);
         } catch (LocalizedException $e) {
             $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         foreach ($result->getValidationResult()->getWarnings() as $warning) {
@@ -135,6 +136,6 @@ class ImportCommand extends Command
         }
 
         $output->writeln((string) $result->getWorkflow()->getWorkflowId());
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 }

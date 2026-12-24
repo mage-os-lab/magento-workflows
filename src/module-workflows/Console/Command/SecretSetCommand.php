@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\Console\Cli;
 use MageOS\Workflows\Model\Secrets\SecretKeyValidator;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 use Symfony\Component\Console\Command\Command;
@@ -74,7 +75,7 @@ class SecretSetCommand extends Command
                 $key,
                 SecretKeyValidator::DESCRIPTION
             ));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $valueOption = $input->getOption(self::OPT_VALUE);
@@ -94,12 +95,12 @@ class SecretSetCommand extends Command
 
         if ($value === '') {
             $output->writeln('<error>Secret value must not be empty.</error>');
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $this->secretsProvider->set($key, $value);
 
         $output->writeln(sprintf('<info>Secret "%s" saved.</info>', $key));
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 }
