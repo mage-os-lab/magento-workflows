@@ -11,9 +11,9 @@
          RabbitMQ-less install previously threw "Unknown connection name amqp"); deployments
          with RabbitMQ remap via env.php queue config. -->
     <publisher topic="mageos.workflow.execute">
-        <connection name="db" exchange="magento"/>
+        <connection exchange="magento"/>
     </publisher>
     <publisher topic="mageos.workflow.resume">
-        <connection name="db" exchange="magento"/>
+        <connection exchange="magento"/>
     </publisher>
 </config>
