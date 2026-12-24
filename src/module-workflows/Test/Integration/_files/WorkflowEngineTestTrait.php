@@ -21,6 +21,8 @@ use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\ResourceModel\Workflow as WorkflowResource;
 use MageOS\Workflows\Model\Workflow as WorkflowModel;
 use MageOS\Workflows\Model\WorkflowFactory;
+use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute as OrderAttribute;
+use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine as OrderCombine;
 
 /**
  * Shared engine-spine helpers (docs/20 §2.4) for the Phase B integration
@@ -229,6 +231,27 @@ trait WorkflowEngineTestTrait
     {
         $base = $this->om()->get(ActionPool::class)->getAll();
         return new ActionPool(array_merge($base, $overrides));
+    }
+
+    /**
+     * A stored condition tree with one order condition. The type is the class
+     * name: Magento drops a condition whose class it can't load.
+     */
+    protected function orderCondition(string $attribute, string $operator, string $value): string
+    {
+        return json_encode([
+            'type' => OrderCombine::class,
+            'aggregator' => 'all',
+            'value' => '1',
+            'conditions' => [
+                [
+                    'type' => OrderAttribute::class,
+                    'attribute' => $attribute,
+                    'operator' => $operator,
+                    'value' => $value,
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
     protected function rewindTimestamp(string $tableName, string $column, string $value, string $whereColumn, mixed $whereValue): void

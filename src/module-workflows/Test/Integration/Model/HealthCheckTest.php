@@ -59,10 +59,9 @@ class HealthCheckTest extends TestCase
         $this->clearCronSchedule();
     }
 
-    public function testRunChecksReturnsAllSixCodesInDeclaredOrder(): void
+    public function testRunChecksReturnsAllCodesInDeclaredOrder(): void
     {
         $checks = $this->healthCheck->runChecks();
-        $this->assertCount(6, $checks);
 
         $codes = array_column($checks, 'code');
         $this->assertSame([
@@ -72,6 +71,7 @@ class HealthCheckTest extends TestCase
             HealthCheck::CODE_STUCK_EXECUTIONS,
             HealthCheck::CODE_OVERDUE_RESUMES,
             HealthCheck::CODE_ASYNC_EVENTS_MODULE,
+            HealthCheck::CODE_TRIGGERS,
         ], $codes);
 
         foreach ($checks as $check) {

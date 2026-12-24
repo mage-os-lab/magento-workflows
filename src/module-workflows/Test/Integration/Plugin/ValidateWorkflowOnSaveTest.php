@@ -156,19 +156,20 @@ class ValidateWorkflowOnSaveTest extends TestCase
         $rules->setResources(['Magento_Backend::dashboard']);
         $rules->saveRel();
 
+        $password = 'Restricted-admin-1'; // newer versions require 12 characters
         /** @var \Magento\User\Model\User $user */
         $user = $om->create(\Magento\User\Model\User::class);
         $user->setFirstname('WF')
             ->setLastname('Restricted')
             ->setUsername('wf_restricted_admin')
-            ->setPassword(\Magento\TestFramework\Bootstrap::ADMIN_PASSWORD)
+            ->setPassword($password)
             ->setEmail('wf_restricted_admin@example.com')
             ->setIsActive(1)
             ->setRoleId((int) $role->getId());
         $user->save();
 
         $om->get(\Magento\Backend\Model\Auth::class)
-            ->login('wf_restricted_admin', \Magento\TestFramework\Bootstrap::ADMIN_PASSWORD);
+            ->login('wf_restricted_admin', $password);
 
         $workflow = $this->newWorkflow('acl gate', [
             'schema' => 1,

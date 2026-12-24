@@ -14,6 +14,8 @@ use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\WorkflowFactory;
+use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute as OrderAttribute;
+use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine as OrderCombine;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -56,8 +58,19 @@ class WorkflowRepositoryTest extends TestCase
                 ],
             ],
         ];
-        $conditions = '{"type":"combine","aggregator":"all","value":"1","conditions":'
-            . '[{"type":"order_attribute","attribute":"grand_total","operator":">=","value":"500"}]}';
+        $conditions = json_encode([
+            'type' => OrderCombine::class,
+            'aggregator' => 'all',
+            'value' => '1',
+            'conditions' => [
+                [
+                    'type' => OrderAttribute::class,
+                    'attribute' => 'grand_total',
+                    'operator' => '>=',
+                    'value' => '500',
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR);
 
         $workflow = $this->newWorkflow('repo round trip', $definition);
         $workflow->setConditionsSerialized($conditions);

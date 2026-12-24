@@ -70,9 +70,7 @@ const realTrees = [...harvestTrees(TEMPLATES_DIR), ...harvestTrees(SPEC_FIXTURES
 describe('conditionTree — round-trips every real condition tree in the repo', () => {
   it('discovers the fixture trees (guards against an empty glob)', () => {
     expect(realTrees.length).toBeGreaterThan(5);
-    // FQCN-typed trees (the seed packs) AND legacy short-code trees are covered.
     expect(realTrees.some((t) => t.tree.includes('MageOS\\\\Workflows\\\\Model\\\\Rule'))).toBe(true);
-    expect(realTrees.some((t) => t.tree.includes('"type":"combine"'))).toBe(true);
   });
 
   for (const { file, path, tree } of realTrees) {
