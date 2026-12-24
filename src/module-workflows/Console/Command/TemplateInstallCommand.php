@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\Console\Cli;
 use Magento\Framework\Exception\LocalizedException;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\Template\TemplateInstaller;
@@ -92,14 +93,14 @@ class TemplateInstallCommand extends Command
 
         if ($input->getOption(self::OPT_ACTIVATE) && $input->getOption(self::OPT_SHADOW)) {
             $output->writeln('<error>--activate and --shadow are mutually exclusive</error>');
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         try {
             $parameters = $this->collectParameters($input);
         } catch (LocalizedException $e) {
             $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $status = WorkflowInterface::STATUS_DISABLED;
@@ -119,7 +120,7 @@ class TemplateInstallCommand extends Command
             ));
         } catch (LocalizedException $e) {
             $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         foreach ($result->getImportResult()->getValidationResult()->getWarnings() as $warning) {
@@ -139,7 +140,7 @@ class TemplateInstallCommand extends Command
             $this->statusLabel($status)
         ));
 
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 
     /**
