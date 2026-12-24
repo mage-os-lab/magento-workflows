@@ -309,6 +309,10 @@ class WorkflowNotifier implements NotifierInterface
         // retry/backoff path; intentional skips are successful and terminal.
         $result->setIsRetryable(!$success);
         $result->setResponseData((string) json_encode($responseData));
+        // Required: async-events reads it for its log and fails without it,
+        // which skips every further workflow on the same event. The payload
+        // itself is stored with the execution.
+        $result->setAsyncEventData(['event_name' => (string) $asyncEvent->getEventName()]);
 
         return $result;
     }

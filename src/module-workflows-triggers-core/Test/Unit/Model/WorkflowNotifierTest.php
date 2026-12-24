@@ -290,4 +290,17 @@ class WorkflowNotifierTest extends TestCase
         $this->assertSame($expected, $this->dispatcher->dispatchCalls[0]['payload']);
         $this->assertSame($expected, $this->dispatcher->resumeCalls[0]['payload']);
     }
+
+    public function testEveryResultCarriesTheDataAsyncEventsLogs(): void
+    {
+        $failing = new FakeDispatcher();
+        $failing->dispatchThrows = new \RuntimeException('boom');
+        foreach ([$this->dispatcher, $failing] as $this->dispatcher) {
+            foreach (['workflow:5', 'workflow:5:wait:sales.order.created', 'not a workflow'] as $recipient) {
+                $result = $this->notifier()->notify($this->subscription($recipient), $this->event());
+
+                $this->assertSame(['event_name' => 'sales.order.created'], $result->getAsyncEventData());
+            }
+        }
+    }
 }
