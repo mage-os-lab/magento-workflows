@@ -86,6 +86,24 @@ class ExecutorWalkTest extends TestCase
         $this->assertNotNull($this->connection->lastExecutionTableUpdate());
     }
 
+    public function testConditionsThatCannotBeCheckedFailTheRunWithoutARetry(): void
+    {
+        foreach (['chain' => $this->chainDefinition(), 'branch' => $this->branchDefinition()] as $where => $json) {
+            $this->execution = $this->newExecution($json);
+            $broken = $where === 'chain'
+                ? new FakeWalkConditionEvaluator(rootError: 'unknown condition')
+                : new FakeWalkConditionEvaluator(serializedError: 'unknown condition');
+
+            // No exception: rethrowing would put the message back in the queue
+            $this->buildExecutor($broken)->execute(101);
+
+            $this->assertSame(WorkflowExecutionInterface::STATUS_FAILED, $this->execution->getStatus());
+        }
+        foreach ($this->actions as $action) {
+            $this->assertSame(0, $action->runs);
+        }
+    }
+
     // ------------------------------------------------------------------
     // 2. Root conditions true => graph order + persist-before-execute
     // ------------------------------------------------------------------
@@ -739,13 +757,18 @@ class FakeWalkConditionEvaluator extends ConditionEvaluator
      */
     public function __construct(
         private readonly bool $rootResult = true,
-        private readonly array $serializedResults = []
+        private readonly array $serializedResults = [],
+        private readonly ?string $rootError = null,
+        private readonly ?string $serializedError = null
     ) {
     }
 
     public function evaluate(WorkflowInterface $workflow, ExecutionContext $ctx): bool
     {
         $this->rootCalls[] = (int) $workflow->getWorkflowId();
+        if ($this->rootError !== null) {
+            throw new \InvalidArgumentException($this->rootError);
+        }
         return $this->rootResult;
     }
 
@@ -760,6 +783,9 @@ class FakeWalkConditionEvaluator extends ConditionEvaluator
             'entity_type' => $entityType,
             'revalidate' => $revalidateEntity,
         ];
+        if ($this->serializedError !== null) {
+            throw new \InvalidArgumentException($this->serializedError);
+        }
         return $this->serializedResults[$conditionsSerialized] ?? true;
     }
 }

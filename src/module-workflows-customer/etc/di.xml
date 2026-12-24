@@ -172,4 +172,14 @@
             </argument>
         </arguments>
     </type>
+
+    <!-- Condition classes that lived in the engine before the domain packs. -->
+    <type name="MageOS\Workflows\Model\Rule\ConditionTypeResolver">
+        <arguments>
+            <argument name="renamedTypes" xsi:type="array">
+                <item name="MageOS\Workflows\Model\Rule\Condition\Customer\Attribute" xsi:type="string">MageOS\WorkflowsCustomer\Model\Rule\Condition\Customer\Attribute</item>
+                <item name="MageOS\Workflows\Model\Rule\Condition\Customer\Combine" xsi:type="string">MageOS\WorkflowsCustomer\Model\Rule\Condition\Customer\Combine</item>
+            </argument>
+        </arguments>
+    </type>
 </config>
