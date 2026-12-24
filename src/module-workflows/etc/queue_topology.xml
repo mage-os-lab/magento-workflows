@@ -7,8 +7,7 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework-message-queue:etc/topology.xsd">
-    <!-- Default transport is the DB queue so a plain install works with no broker;
-         deployments with RabbitMQ remap these topics to amqp via env.php queue config. -->
+    <!-- No connection: env.php decides between RabbitMQ and MySQL (needs Magento 2.4.5) -->
     <exchange name="magento" type="topic">
         <binding id="mageosWorkflowExecuteBinding"
                  topic="mageos.workflow.execute"

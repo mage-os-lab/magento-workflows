@@ -1,6 +1,6 @@
 # Mage-OS Workflow Engine — Architecture & Implementation Plan
 
-**Working name:** `MageOS_Workflows` · **Status:** Proposed (original design doc; much of it since implemented — pending live-install verification) · **Target:** Magento Open Source / Mage-OS / Adobe Commerce ≥ 2.4.4, PHP 8.1+
+**Working name:** `MageOS_Workflows` · **Status:** Proposed (original design doc; much of it since implemented — pending live-install verification) · **Target:** Magento Open Source / Mage-OS / Adobe Commerce ≥ 2.4.5, PHP 8.1+
 
 > **Note.** This is the original consolidated architecture proposal, preserved as written. The as-built status lives in the numbered docs: [13 — Delivery Plan](13-delivery-plan.md) and [16 — Capability Roadmap](16-capability-roadmap.md) for what's coded, and [docs/discovery/](discovery/README.md) for the follow-on build (canvas, template gallery, dry-run, branching, cross-referencing, fan-out, batch aggregation). Passages below that describe those as "v2 / Phase 2" future work are flagged inline where they'd otherwise mislead.
 
