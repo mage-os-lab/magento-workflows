@@ -33,4 +33,16 @@ class QueueConnectionContractTest extends TestCase
             }
         }
     }
+
+    /**
+     * Magento 2.4.4 can't install a shop with such files. Composer has to say
+     * so before setup:upgrade does.
+     */
+    public function testEveryPackageAsksForMagento245(): void
+    {
+        foreach (PackageLocator::packageRoots() as $module => $root) {
+            $composer = json_decode((string) file_get_contents($root . '/composer.json'), true);
+            $this->assertSame('>=103.0.5', $composer['require']['magento/framework'] ?? null, $module);
+        }
+    }
 }
