@@ -85,9 +85,19 @@ class ConformanceRoutingTest extends TestCase
         return $byKey;
     }
 
+    /**
+     * The conditions of a branch, or of one path of a switch, as the example file has them
+     */
+    private function conditionsOf(string $file, string $stepKey, ?int $case = null): string
+    {
+        $step = $this->fixtureDefinition($file)['steps'][$stepKey];
+
+        return $case === null ? $step['conditions_serialized'] : $step['cases'][$case]['conditions_serialized'];
+    }
+
     public function testMultiRegionSwitchRoutesToMatchedCase(): void
     {
-        $usTree = '{"type":"combine","aggregator":"all","value":"1","conditions":[{"type":"order_attribute","attribute":"shipping_country_id","operator":"==","value":"US"}]}';
+        $usTree = $this->conditionsOf('multi-region-order-routing.json', 'route', 0);
         $steps = $this->walkFixture('multi-region-order-routing.json', [$usTree => true]);
 
         $this->assertSame('case:us', $steps['route']->getEdgeTaken());
@@ -100,10 +110,8 @@ class ConformanceRoutingTest extends TestCase
     {
         // Every case false => default edge (row_note). revalidate_entity is
         // false in this fixture, so no entity registration is needed.
-        $steps = $this->walkFixture('multi-region-order-routing.json');
-        // StubConditionEvaluator defaults unknown trees to true; force false:
-        $usTree = '{"type":"combine","aggregator":"all","value":"1","conditions":[{"type":"order_attribute","attribute":"shipping_country_id","operator":"==","value":"US"}]}';
-        $euTree = '{"type":"combine","aggregator":"all","value":"1","conditions":[{"type":"order_attribute","attribute":"shipping_country_id","operator":"()","value":"DE,FR,NL,BE,AT"}]}';
+        $usTree = $this->conditionsOf('multi-region-order-routing.json', 'route', 0);
+        $euTree = $this->conditionsOf('multi-region-order-routing.json', 'route', 1);
         $steps = $this->walkFixture('multi-region-order-routing.json', [$usTree => false, $euTree => false]);
 
         $this->assertSame('default', $steps['route']->getEdgeTaken());
@@ -113,7 +121,7 @@ class ConformanceRoutingTest extends TestCase
     public function testHighValueFraudLinearRoutingWithPostDelayRevalidation(): void
     {
         // s1 action -> s2 delay -> s3 branch(revalidate) -> s4 webhook.
-        $statusTree = '{"type":"combine","aggregator":"all","value":"1","conditions":[{"type":"order_attribute","attribute":"status","operator":"==","value":"pending"}]}';
+        $statusTree = $this->conditionsOf('high-value-order-fraud-check.json', 's3');
         $steps = $this->walkFixture(
             'high-value-order-fraud-check.json',
             [$statusTree => true],
