@@ -23,7 +23,8 @@ class ActionMetadataItem implements ActionMetadataItemInterface
         private readonly string $group,
         private readonly array $applicableEntities,
         private readonly string $configForm,
-        private readonly ?string $aclResource
+        private readonly ?string $aclResource,
+        private readonly string $outputFields = '{}'
     ) {
     }
 
@@ -53,6 +54,11 @@ class ActionMetadataItem implements ActionMetadataItemInterface
     public function getConfigForm(): string
     {
         return $this->configForm;
+    }
+
+    public function getOutputFields(): string
+    {
+        return $this->outputFields;
     }
 
     public function getAclResource(): ?string

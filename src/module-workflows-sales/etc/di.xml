@@ -166,4 +166,14 @@
             </argument>
         </arguments>
     </type>
+
+    <!-- Queue consumers start every run with fresh entities -->
+    <type name="MageOS\Workflows\Model\Queue\EntityCacheCleaner">
+        <arguments>
+            <argument name="caches" xsi:type="array">
+                <item name="orders" xsi:type="object">Magento\Sales\Api\OrderRepositoryInterface</item>
+                <item name="quotes" xsi:type="object">Magento\Quote\Api\CartRepositoryInterface</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

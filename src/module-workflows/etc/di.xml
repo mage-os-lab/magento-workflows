@@ -399,4 +399,13 @@
             <argument name="secretsProvider" xsi:type="object">MageOS\Workflows\Model\Variable\SecretsProviderInterface\Proxy</argument>
         </arguments>
     </type>
+
+    <!-- Queue consumers start every run with fresh entities -->
+    <type name="MageOS\Workflows\Model\Queue\EntityCacheCleaner">
+        <arguments>
+            <argument name="caches" xsi:type="array">
+                <item name="hydration" xsi:type="object">MageOS\Workflows\Model\Rule\HydrationProviderInterface</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

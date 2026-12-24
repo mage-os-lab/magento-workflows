@@ -1,4 +1,5 @@
 """qty"" is required when ""source_code"" is set","""qty"" is required when ""source_code"" is set"
+"A product that was out of stock is available again.","A product that was out of stock is available again."
 "Catalog","Catalog"
 "Configure at least one of ""qty"" or ""is_in_stock""","Configure at least one of ""qty"" or ""is_in_stock"""
 "Invalid qty ""%1""","Invalid qty ""%1"""
@@ -12,3 +13,5 @@
 "Stock: In Stock","Stock: In Stock"
 "Stock: Quantity","Stock: Quantity"
 "Stock: Salable Quantity (MSI)","Stock: Salable Quantity (MSI)"
+"The stock of a product falls below its threshold.","The stock of a product falls below its threshold."
+"Threshold","Threshold"

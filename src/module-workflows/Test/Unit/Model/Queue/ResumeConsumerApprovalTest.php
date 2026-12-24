@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Model\Queue;
 
+use MageOS\Workflows\Model\Queue\EntityCacheCleaner;
 use Magento\Framework\App\ResourceConnection;
 use MageOS\Workflows\Api\ApprovalTaskManagerInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
@@ -112,6 +113,7 @@ class ResumeConsumerApprovalTest extends TestCase
             $executor,
             $this->resource($parkedStepKey, $parkedResult),
             new NullLogger(),
+            new EntityCacheCleaner(),
             $this->tasks
         );
     }
