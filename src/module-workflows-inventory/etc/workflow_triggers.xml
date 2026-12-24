@@ -18,8 +18,10 @@
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
     <!-- Catalog -->
-    <trigger event="inventory.stock_threshold_crossed" entity="catalog_product"
-             label="Stock Threshold Crossed" group="Catalog"/>
-    <trigger event="inventory.back_in_stock" entity="catalog_product"
-             label="Product Back in Stock" group="Catalog"/>
+    <trigger event="inventory.stock_threshold_crossed" entity="catalog_product" label="Stock Threshold Crossed" group="Catalog"
+             description="The stock of a product falls below its threshold." translate="label group description">
+        <field name="threshold" label="Threshold" sample="5" translate="label"/>
+    </trigger>
+    <trigger event="inventory.back_in_stock" entity="catalog_product" label="Product Back in Stock" group="Catalog"
+             description="A product that was out of stock is available again." translate="label group description"/>
 </triggers>

@@ -13,41 +13,74 @@ use Magento\Framework\Config\ConverterInterface;
  * Converts the merged workflow_triggers.xml DOM into the runtime array:
  *
  * [
- *   'sales.order.created' => [
- *       'event'    => 'sales.order.created',
- *       'entity'   => 'sales_order',
- *       'label'    => 'Order Created',
- *       'group'    => 'Sales',          // null when omitted
- *       'resolver' => 'Vendor\Module\Model\Resolver\OrderResolver', // null when omitted
+ *   'triggers' => [
+ *       'sales.order.status_changed' => [
+ *           'event' => ..., 'entity' => 'sales_order', 'label' => ..., 'description' => ...,
+ *           'group' => ..., 'resolver' => ..., 'document' => ..., 'id_field' => ..., // null when omitted
+ *           'fields' => [['name' => 'from_status', 'label' => 'Previous status', 'sample' => 'pending'], ...],
+ *       ],
  *   ],
- *   ...
+ *   'entities' => [
+ *       'sales_order' => ['type' => 'sales_order', 'label' => 'Order', 'fields' => [...]],
+ *   ],
  * ]
  */
 class Converter implements ConverterInterface
 {
     /**
      * @param \DOMDocument $source
-     * @return array<string, array<string, string|null>>
+     * @return array{triggers: array<string, array<string, mixed>>, entities: array<string, array<string, mixed>>}
      */
     public function convert($source): array
     {
         $triggers = [];
-        foreach ($source->getElementsByTagName('trigger') as $triggerNode) {
-            /** @var \DOMElement $triggerNode */
-            $event = $triggerNode->getAttribute('event');
+        foreach ($source->getElementsByTagName('trigger') as $node) {
+            /** @var \DOMElement $node */
+            $event = $node->getAttribute('event');
             if ($event === '') {
                 continue;
             }
             $triggers[$event] = [
                 'event' => $event,
-                'entity' => $triggerNode->getAttribute('entity'),
-                'label' => $triggerNode->getAttribute('label'),
-                'group' => $this->optionalAttribute($triggerNode, 'group'),
-                'resolver' => $this->optionalAttribute($triggerNode, 'resolver'),
+                'entity' => $node->getAttribute('entity'),
+                'label' => $node->getAttribute('label'),
+                'description' => $this->optionalAttribute($node, 'description'),
+                'group' => $this->optionalAttribute($node, 'group'),
+                'resolver' => $this->optionalAttribute($node, 'resolver'),
+                'document' => $this->optionalAttribute($node, 'document'),
+                'id_field' => $this->optionalAttribute($node, 'id_field'),
+                'fields' => $this->fields($node),
             ];
         }
 
-        return $triggers;
+        $entities = [];
+        foreach ($source->getElementsByTagName('entity') as $node) {
+            /** @var \DOMElement $node */
+            $entities[$node->getAttribute('type')] = [
+                'type' => $node->getAttribute('type'),
+                'label' => $node->getAttribute('label'),
+                'fields' => $this->fields($node),
+            ];
+        }
+
+        return ['triggers' => $triggers, 'entities' => $entities];
+    }
+
+    /**
+     * @return array<int, array{name: string, label: string, sample: ?string}>
+     */
+    private function fields(\DOMElement $parent): array
+    {
+        $fields = [];
+        foreach ($parent->getElementsByTagName('field') as $node) {
+            /** @var \DOMElement $node */
+            $fields[] = [
+                'name' => $node->getAttribute('name'),
+                'label' => $node->getAttribute('label'),
+                'sample' => $this->optionalAttribute($node, 'sample'),
+            ];
+        }
+        return $fields;
     }
 
     private function optionalAttribute(\DOMElement $node, string $name): ?string

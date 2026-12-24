@@ -17,6 +17,7 @@ use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DispatcherInterface;
 use MageOS\Workflows\Model\Engine\FanOutExpander;
 use MageOS\Workflows\Model\Engine\FanOutResult;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -77,6 +78,7 @@ class WorkflowNotifier implements NotifierInterface
         private readonly DispatcherInterface $dispatcher,
         private readonly NotifierResultFactory $notifierResultFactory,
         private readonly FanOutExpander $fanOutExpander,
+        private readonly TriggerPayload $triggerPayload,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -86,7 +88,10 @@ class WorkflowNotifier implements NotifierInterface
      */
     public function notify(AsyncEventInterface $asyncEvent, CloudEventImmutable $event): NotifierResult
     {
-        $data = $this->extractPayload($event);
+        $data = $this->triggerPayload->identify(
+            (string) $asyncEvent->getEventName(),
+            $this->extractPayload($event)
+        );
 
         $waitTarget = $this->extractWaitTarget($asyncEvent);
         if ($waitTarget !== null) {

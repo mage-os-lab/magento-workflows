@@ -24,6 +24,7 @@ use MageOS\Workflows\Model\Action\ActionResult;
 use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Rule\ConditionEvaluator;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
 use MageOS\Workflows\Model\Variable\VariableResolver;
 use Psr\Log\LoggerInterface;
 
@@ -62,6 +63,7 @@ class Executor
         private readonly LoggerInterface $logger,
         private readonly DelayCalculator $delayCalculator,
         private readonly ScopeConfigInterface $scopeConfig,
+        private readonly TriggerPayload $triggerPayload,
         private readonly ?VariableResolver $redactingVariableResolver = null,
         private readonly ?ApprovalTaskManagerInterface $approvalTaskManager = null
     ) {
@@ -117,6 +119,11 @@ class Executor
         // tolerance is the executor's ONLY batch-awareness — everything else
         // concentrates in save-time validation and the dispatch layer.
         if ($isFirstRun && $workflow !== null && $execution->getEntityId() > 0) {
+            $ctx->setTrigger($this->triggerPayload->complete(
+                $workflow->getEntityType(),
+                $execution->getEntityId(),
+                $ctx->getTrigger()
+            ));
             try {
                 $matches = $this->conditionEvaluator->evaluate($workflow, $ctx);
             } catch (\InvalidArgumentException $e) {

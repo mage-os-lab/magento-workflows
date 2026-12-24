@@ -142,7 +142,10 @@ class RunCommand extends Command
             $entityId,
             null,
             (int) $workflow->getWorkflowId(),
-            $workflow->getName()
+            $workflow->getName(),
+            $workflow->getFanOut(),
+            $workflow->getTriggerType(),
+            $workflow->getTriggerRef()
         ));
 
         return $this->renderTrace($trace, $output);

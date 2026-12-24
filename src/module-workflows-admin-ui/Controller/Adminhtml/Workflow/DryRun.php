@@ -95,7 +95,9 @@ class DryRun extends Action implements HttpGetActionInterface, HttpPostActionInt
                 null,
                 $workflowId ?: null,
                 $input['workflow_name'],
-                $workflow?->getFanOut()
+                $workflow?->getFanOut(),
+                (string) $workflow?->getTriggerType(),
+                (string) $workflow?->getTriggerRef()
             ));
 
             if ($workflow !== null && $entityId !== null && $this->matchesSavedDefinition($definitionJson, $workflow)) {

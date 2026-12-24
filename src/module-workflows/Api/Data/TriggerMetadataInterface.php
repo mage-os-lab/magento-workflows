@@ -37,6 +37,11 @@ interface TriggerMetadataInterface
     public function getGroup(): ?string;
 
     /**
+     * One sentence that says when the trigger fires, or null
+     */
+    public function getDescription(): ?string;
+
+    /**
      * False when no installed module delivers this event
      */
     public function isAvailable(): bool;

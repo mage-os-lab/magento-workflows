@@ -13,8 +13,9 @@ use MageOS\Workflows\Model\Trigger\Config\Data;
  * Facade over the merged workflow_triggers.xml metadata.
  *
  * Each trigger record is:
- * ['event' => string, 'entity' => string, 'label' => string,
- *  'group' => ?string, 'resolver' => ?string]
+ * ['event' => string, 'entity' => string, 'label' => string, 'description' => ?string,
+ *  'group' => ?string, 'resolver' => ?string, 'document' => ?string, 'id_field' => ?string,
+ *  'fields' => [['name' => string, 'label' => string, 'sample' => ?string], ...]]
  */
 class TriggerRegistry
 {
@@ -26,11 +27,11 @@ class TriggerRegistry
     /**
      * All declared triggers, keyed by event name.
      *
-     * @return array<string, array<string, string|null>>
+     * @return array<string, array<string, mixed>>
      */
     public function getAll(): array
     {
-        $triggers = $this->configData->get();
+        $triggers = $this->configData->get('triggers');
 
         return is_array($triggers) ? $triggers : [];
     }
@@ -38,16 +39,20 @@ class TriggerRegistry
     /**
      * Metadata for a single async event, or null when the event is not declared.
      *
-     * @return array<string, string|null>|null
+     * @return array<string, mixed>|null
      */
     public function getByEvent(string $event): ?array
     {
-        if ($event === '') {
-            return null;
-        }
-        $trigger = $this->configData->get($event);
-
-        return is_array($trigger) ? $trigger : null;
+        return $this->getAll()[$event] ?? null;
     }
 
+    /**
+     * Label and well-known fields of an entity type, or null when none are declared.
+     *
+     * @return array{type: string, label: string, fields: array<int, array<string, string|null>>}|null
+     */
+    public function getEntity(string $entityType): ?array
+    {
+        return $this->configData->get('entities')[$entityType] ?? null;
+    }
 }

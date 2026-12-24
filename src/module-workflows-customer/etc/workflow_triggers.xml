@@ -26,10 +26,45 @@
 -->
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <entity type="customer" label="Customer" translate="label">
+        <field name="email" label="Email" sample="jane@example.com" translate="label"/>
+        <field name="firstname" label="First name" sample="Jane" translate="label"/>
+        <field name="lastname" label="Last name" sample="Doe" translate="label"/>
+        <field name="group_id" label="Customer group ID" sample="1" translate="label"/>
+        <field name="dob" label="Date of birth" sample="1990-05-04" translate="label"/>
+        <field name="created_at" label="Customer since" sample="2025-03-01 12:00:00" translate="label"/>
+        <field name="orders_count" label="Number of orders" sample="4" translate="label"/>
+        <field name="lifetime_sales" label="Total spent" sample="420.50" translate="label"/>
+        <field name="avg_order_value" label="Average order value" sample="105.13" translate="label"/>
+        <field name="last_order_at" label="Last order" sample="2026-01-02 08:15:00" translate="label"/>
+        <field name="days_since_last_order" label="Days since last order" sample="13" translate="label"/>
+        <field name="default_shipping_country" label="Shipping country" sample="DE" translate="label"/>
+        <field name="default_shipping_city" label="Shipping city" sample="Würzburg" translate="label"/>
+        <field name="default_billing_country" label="Billing country" sample="DE" translate="label"/>
+        <field name="default_billing_city" label="Billing city" sample="Würzburg" translate="label"/>
+        <field name="taxvat" label="Tax/VAT number" sample="DE123456789" translate="label"/>
+        <field name="id" label="Customer ID" sample="123" translate="label"/>
+    </entity>
+
     <!-- Customer -->
-    <trigger event="customer.created" entity="customer" label="Customer Created" group="Customer"/>
-    <trigger event="customer.updated" entity="customer" label="Customer Updated" group="Customer"/>
-    <trigger event="customer.group_changed" entity="customer" label="Customer Group Changed" group="Customer"/>
-    <trigger event="customer.birthday_upcoming" entity="customer" label="Customer Birthday Upcoming" group="Customer"/>
-    <trigger event="customer.address_changed" entity="customer" label="Customer Address Changed" group="Customer"/>
+    <trigger event="customer.created" entity="customer" label="Customer Created" group="Customer"
+             description="Someone creates a customer account." translate="label group description"/>
+    <trigger event="customer.updated" entity="customer" label="Customer Updated" group="Customer"
+             description="The data of a customer account changes." translate="label group description"/>
+    <trigger event="customer.group_changed" entity="customer" label="Customer Group Changed" group="Customer"
+             description="A customer is moved to another customer group." translate="label group description">
+        <field name="from_group_id" label="Previous group ID" sample="1" translate="label"/>
+        <field name="to_group_id" label="New group ID" sample="2" translate="label"/>
+    </trigger>
+    <trigger event="customer.birthday_upcoming" entity="customer" label="Customer Birthday Upcoming" group="Customer"
+             description="The birthday of a customer is coming up." translate="label group description">
+        <field name="days_until_birthday" label="Days until the birthday" sample="7" translate="label"/>
+    </trigger>
+    <trigger event="customer.address_changed" entity="customer" label="Customer Address Changed" group="Customer"
+             description="A customer address is added, changed or removed." translate="label group description">
+        <field name="change_type" label="What happened (created, updated or deleted)" sample="updated" translate="label"/>
+        <field name="city" label="City" sample="Würzburg" translate="label"/>
+        <field name="postcode" label="Postcode" sample="97070" translate="label"/>
+        <field name="country_id" label="Country" sample="DE" translate="label"/>
+    </trigger>
 </triggers>

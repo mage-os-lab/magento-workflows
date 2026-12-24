@@ -27,6 +27,9 @@ class Reader extends Filesystem
      */
     protected $_idAttributes = [
         '/triggers/trigger' => 'event',
+        '/triggers/trigger/field' => 'name',
+        '/triggers/entity' => 'type',
+        '/triggers/entity/field' => 'name',
     ];
 
     /**

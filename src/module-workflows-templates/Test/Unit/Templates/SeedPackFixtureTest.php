@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsTemplates\Test\Unit\Templates;
 
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
+use MageOS\Workflows\Model\Variable\VariableCatalog;
 use Magento\Framework\App\ProductMetadataInterface;
 use Magento\Framework\DataObjectFactory;
 use Magento\Framework\Exception\LocalizedException;
@@ -735,6 +738,10 @@ class SeedPackFixtureTest extends TestCase
                 $hydrationProvider,
                 new DataObjectFactory(),
                 new StubScopeConfig([])
+            ),
+            new VariableCatalog(
+                new StubTriggerRegistry(),
+                new TriggerPayload(new StubTriggerRegistry(), $hydrationProvider)
             )
         );
 

@@ -138,6 +138,7 @@ class AbandonedCartDetector
 
         if ($publisher !== null && method_exists($publisher, 'publish')) {
             $payload = [
+                'entity_id' => $quoteId,
                 'quote_id' => $quoteId,
                 'customer_email' => $quote['customer_email'] ?? null,
                 'store_id' => (int) ($quote['store_id'] ?? 0),
