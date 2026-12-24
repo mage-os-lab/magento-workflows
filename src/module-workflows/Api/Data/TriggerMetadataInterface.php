@@ -35,4 +35,9 @@ interface TriggerMetadataInterface
      * Optional grouping bucket for the palette, or null.
      */
     public function getGroup(): ?string;
+
+    /**
+     * False when no installed module delivers this event
+     */
+    public function isAvailable(): bool;
 }

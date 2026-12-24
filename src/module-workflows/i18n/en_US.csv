@@ -163,6 +163,7 @@
 "The template parameter ""%1"" must be an ISO-8601 duration such as ""P1D"" or ""PT4H"".","The template parameter ""%1"" must be an ISO-8601 duration such as ""P1D"" or ""PT4H""."
 "The template parameter ""%1"" must be at least %2.","The template parameter ""%1"" must be at least %2."
 "The template parameter ""%1"" must be at most %2.","The template parameter ""%1"" must be at most %2."
+"The trigger ""%1"" can't start this workflow: no installed module sends this event.","The trigger ""%1"" can't start this workflow: no installed module sends this event."
 "The value ""%1"" for template parameter ""%2"" does not match any existing record.","The value ""%1"" for template parameter ""%2"" does not match any existing record."
 "The value ""%1"" is not a valid option for template parameter ""%2"".","The value ""%1"" is not a valid option for template parameter ""%2""."
 "The workflow cannot be saved: %1","The workflow cannot be saved: %1"

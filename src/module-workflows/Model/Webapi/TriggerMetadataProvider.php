@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Webapi;
 
 use MageOS\Workflows\Api\TriggerMetadataProviderInterface;
+use MageOS\Workflows\Model\Trigger\TriggerAvailability;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 
 /**
@@ -17,7 +18,8 @@ use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 class TriggerMetadataProvider implements TriggerMetadataProviderInterface
 {
     public function __construct(
-        private readonly TriggerRegistry $triggerRegistry
+        private readonly TriggerRegistry $triggerRegistry,
+        private readonly TriggerAvailability $triggerAvailability
     ) {
     }
 
@@ -33,7 +35,8 @@ class TriggerMetadataProvider implements TriggerMetadataProviderInterface
                 (string) ($trigger['event'] ?? $event),
                 (string) ($trigger['entity'] ?? ''),
                 (string) ($trigger['label'] ?? $event),
-                $group !== null ? (string) $group : null
+                $group !== null ? (string) $group : null,
+                $this->triggerAvailability->isAvailable((string) ($trigger['event'] ?? $event))
             );
         }
         return $triggers;

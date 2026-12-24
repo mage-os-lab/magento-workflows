@@ -38,6 +38,15 @@
         </arguments>
     </type>
 
+    <!-- Tell the engine which triggers can fire in this shop -->
+    <type name="MageOS\Workflows\Model\Trigger\TriggerAvailability">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="async_events" xsi:type="object">MageOS\WorkflowsTriggersCore\Model\AsyncEventsTriggerSource</item>
+            </argument>
+        </arguments>
+    </type>
+
     <!-- Refuse out-of-band mutation of workflow-owned subscriptions
          (docs/10-security.md#subscription-ownership) -->
     <type name="MageOS\AsyncEvents\Api\AsyncEventRepositoryInterface">
