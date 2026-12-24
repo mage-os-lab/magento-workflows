@@ -348,6 +348,7 @@ class Mount extends Template
                 'entity' => $trigger->getEntity(),
                 'label' => $trigger->getLabel(),
                 'group' => $trigger->getGroup(),
+                'available' => $trigger->isAvailable(),
             ];
         }
         return $triggers;

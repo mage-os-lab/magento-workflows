@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Validation\Check;
 
 use MageOS\Workflows\Api\Data\WorkflowInterface;
+use MageOS\Workflows\Model\Trigger\TriggerAvailability;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 use MageOS\Workflows\Model\Validation\ValidationContext;
 use MageOS\Workflows\Model\Validation\ValidationMessage;
@@ -31,6 +32,10 @@ use MageOS\Workflows\Model\Validation\ValidationSubject;
  *   an async event it never declared, and refusing that save would make the
  *   engine unusable with such dispatchers.
  *
+ * - An event that no installed module delivers is a warning while the workflow
+ *   is off and an error once it is switched on: it would look active and never
+ *   run.
+ *
  * Manual triggers carry no ref, and an unrecognized trigger_type is left
  * alone: guessing at semantics we do not own would produce noise. Cron syntax
  * of a schedule ref is judged by the scheduler package's CronExpressionCheck,
@@ -41,9 +46,11 @@ class TriggerRefCheck implements CheckInterface
 {
     public const CODE_TRIGGER_REF_MISSING = 'TRIGGER_REF_MISSING';
     public const CODE_TRIGGER_REF_UNKNOWN_EVENT = 'TRIGGER_REF_UNKNOWN_EVENT';
+    public const CODE_TRIGGER_UNAVAILABLE = 'TRIGGER_UNAVAILABLE';
 
     public function __construct(
-        private readonly TriggerRegistry $triggerRegistry
+        private readonly TriggerRegistry $triggerRegistry,
+        private readonly TriggerAvailability $triggerAvailability
     ) {
     }
 
@@ -68,9 +75,21 @@ class TriggerRefCheck implements CheckInterface
             return [ValidationMessage::error(self::CODE_TRIGGER_REF_MISSING, (string) $message)];
         }
 
-        if ($triggerType === WorkflowInterface::TRIGGER_TYPE_EVENT
-            && $this->triggerRegistry->getByEvent($triggerRef) === null
-        ) {
+        if ($triggerType === WorkflowInterface::TRIGGER_TYPE_SCHEDULE) {
+            return [];
+        }
+
+        if (!$this->triggerAvailability->isAvailable($triggerRef)) {
+            $message = (string) __(
+                'The trigger "%1" can\'t start this workflow: no installed module sends this event.',
+                $this->triggerRegistry->getByEvent($triggerRef)['label'] ?? $triggerRef
+            );
+            return [$subject->isEnabled()
+                ? ValidationMessage::error(self::CODE_TRIGGER_UNAVAILABLE, $message)
+                : ValidationMessage::warning(self::CODE_TRIGGER_UNAVAILABLE, $message)];
+        }
+
+        if ($this->triggerRegistry->getByEvent($triggerRef) === null) {
             return [ValidationMessage::warning(
                 self::CODE_TRIGGER_REF_UNKNOWN_EVENT,
                 (string) __(

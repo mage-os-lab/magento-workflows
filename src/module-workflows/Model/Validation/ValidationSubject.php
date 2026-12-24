@@ -35,7 +35,8 @@ class ValidationSubject
         private readonly ?string $triggerType = null,
         private readonly ?string $triggerRef = null,
         private readonly ?string $entityType = null,
-        private readonly ?string $fanOut = null
+        private readonly ?string $fanOut = null,
+        private readonly bool $enabled = false
     ) {
     }
 
@@ -71,6 +72,14 @@ class ValidationSubject
     public function getFanOut(): ?string
     {
         return $this->fanOut;
+    }
+
+    /**
+     * Is the workflow being saved as enabled, so that it must be able to run?
+     */
+    public function isEnabled(): bool
+    {
+        return $this->enabled;
     }
 
     /**
