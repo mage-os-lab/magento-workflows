@@ -7,271 +7,237 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Variable;
 
+use MageOS\Workflows\Api\ActionInterface;
+use MageOS\Workflows\Api\ConfigFieldTypesInterface;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Model\Lookup\RecordUrls;
+use MageOS\Workflows\Model\Math\Expression;
+use MageOS\Workflows\Model\Rule\ValueComparator;
+use MageOS\Workflows\Model\Secrets\KeyAddress;
+use MageOS\Workflows\Model\Text\Filters;
+use MageOS\Workflows\Model\Text\Parser;
+use MageOS\Workflows\Model\Text\Renderer;
+use MageOS\Workflows\Model\Text\ShopFormat;
+use MageOS\Workflows\Model\Text\ShopFormats;
+use MageOS\Workflows\Model\Text\TextException;
 
 /**
- * Restricted mustache-style resolver over the context bag.
+ * Fills the placeholders in a workflow's texts and settings.
  *
  * Deliberately NOT Magento\Framework\Filter\Template: no directive execution,
  * no method calls, dot-path array access only. Allowed roots: trigger, steps,
- * workflow, secrets. Unknown paths resolve to empty string. Secrets resolve
- * via SecretsProviderInterface and are never echoed back into logs by callers
- * (redaction happens at the logging layer by value registration).
+ * workflow, item, loop, secrets. Unknown paths resolve to empty string. Secrets
+ * resolve via SecretsProviderInterface and are never echoed back into logs by
+ * callers (redaction happens at the logging layer by value registration).
  *
- * Formatters (whitelisted, pure — still no code execution):
+ * The syntax is Liquid's (see Text\Parser and Text\Filters):
  *   {{ trigger.customer_email|lower }}
- *   {{ trigger.grand_total|number:2 }}
- *   {{ trigger.created_at|date:'M j, Y' }}
- *   {{ trigger.coupon_code|default:'none' }}
- * Chainable left to right. Unknown filters are ignored; a filter that cannot
- * apply (e.g. number on a non-numeric) leaves the value unchanged.
- *
- * Collection formatters (batch aggregation, 05) operate over a list value
- * (e.g. {{ trigger.items }}):
- *   {{ trigger.items|count }}                 -> "143"
- *   {{ trigger.items|pluck:'sku'|join:', ' }} -> "A, B, C"
- *   {{ trigger.items|table:'sku,qty' }}       -> HTML table (cells escaped)
- *   {{ trigger.items|json }}                  -> the JSON array
- * The pipeline runs on the RAW value: an array is kept intact when the first
- * filter is collection-typed, then stringified after. Every other value keeps
- * the legacy behaviour (arrays with no collection filter render to '').
+ *   {{ trigger.grand_total | times: 0.1 | round: 2 }}
+ *   {{ trigger.items|pluck:'sku'|join:', ' }}
+ *   {% if trigger.grand_total > 100 %} … {% else %} … {% endif %}
+ *   {% for item in trigger.items %} … {% endfor %}
  */
 class VariableResolver
 {
-    private const PLACEHOLDER =
-        '/\{\{\s*([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_\-]+)*)((?:\s*\|\s*[a-z_]+(?::\'[^\']*\')?)*)\s*\}\}/';
-    private const ALLOWED_ROOTS = ['trigger', 'steps', 'workflow', 'secrets'];
-    private const FILTERS = ['upper', 'lower', 'trim', 'number', 'date', 'default'];
+    private const ALLOWED_ROOTS = ['trigger', 'steps', 'workflow', 'item', 'loop', 'secrets'];
 
-    /**
-     * Collection formatters: these accept a list value, so the pipeline must
-     * NOT pre-stringify an array before them.
-     */
-    private const COLLECTION_FILTERS = ['count', 'pluck', 'join', 'table', 'json'];
+    private readonly Parser $parser;
+    /** @var array<int, Filters> by store */
+    private array $filters = [];
+    private readonly JsonText $json;
 
     public function __construct(
-        private readonly SecretsProviderInterface $secretsProvider
+        private readonly SecretsProviderInterface $secretsProvider,
+        private readonly ShopFormats $shopFormats,
+        private readonly ReadableValue $readableValue,
+        private readonly RecordUrls $recordUrls
     ) {
+        $this->parser = new Parser();
+        $this->json = new JsonText();
     }
 
     /**
-     * Interpolate all placeholders in a string
+     * Fill in all placeholders of a text
+     *
+     * @throws TextException when its tags don't fit together or it gets out of hand
      */
     public function resolve(string $template, ExecutionContext $ctx): string
     {
-        return (string) preg_replace_callback(
-            self::PLACEHOLDER,
-            function (array $matches) use ($ctx): string {
-                $value = $this->resolvePath($matches[1], $ctx);
-                $chain = $matches[2] ?? '';
+        return $this->render($template, $ctx);
+    }
 
-                // Raw-value stage: keep an array intact only when the first
-                // filter is collection-typed; otherwise scalarize as before.
-                if (is_array($value) && $this->firstFilterIsCollection($chain)) {
-                    $piped = $this->applyFilters($value, $chain);
-                } else {
-                    $piped = $this->applyFilters($this->scalarize($value), $chain);
-                }
-                return $this->stringify($piped);
-            },
-            $template
+    /**
+     * The same for a text that people read: "$708.00" instead of 708.0000
+     *
+     * @throws TextException
+     */
+    public function resolveMessage(string $template, ExecutionContext $ctx): string
+    {
+        return $this->render($template, $ctx, null, false, true);
+    }
+
+    /**
+     * @param (\Closure(string, bool): string)|null $write what a value becomes in the text, see Renderer
+     * @param (\Closure(string): string)|null $writeText what the text around the values becomes
+     */
+    private function render(
+        string $template,
+        ExecutionContext $ctx,
+        ?\Closure $write = null,
+        bool $useHtml = false,
+        bool $isForPeople = false,
+        ?\Closure $writeText = null
+    ): string {
+        if (!str_contains($template, '{{') && !str_contains($template, '{%')) {
+            return $writeText === null ? $template : $writeText($template);
+        }
+        $storeId = $ctx->getStoreId();
+        $reader = $this->createReader($ctx);
+        $renderer = new Renderer(
+            fn (string $path): mixed => $this->resolvePath($path, $ctx),
+            $this->filters[$storeId] ??= new Filters($this->getShopFormat($ctx)),
+            new ValueComparator($this->getShopFormat($ctx)),
+            $write,
+            $useHtml,
+            $isForPeople ? $reader : null,
+            $writeText,
+            $reader->getCurrencyOf(...)
+        );
+        return $renderer->render($this->parser->parse($template));
+    }
+
+    /**
+     * Writes the values of a run as people know them
+     */
+    public function createReader(ExecutionContext $ctx): ValueReader
+    {
+        return new ValueReader(
+            $this->readableValue,
+            $this->getShopFormat($ctx),
+            $ctx->resolvePath(...),
+            (string) ($ctx->getWorkflow()['entity_type'] ?? '')
         );
     }
 
-    /**
-     * Legacy scalarization: null/array -> '', bool -> '1'/'' , else (string).
-     */
-    private function scalarize(mixed $value): string
+    private function getShopFormat(ExecutionContext $ctx): ShopFormat
     {
-        if ($value === null || is_array($value)) {
-            return '';
-        }
-        if (is_bool($value)) {
-            return $value ? '1' : '';
-        }
-        return (string) $value;
+        return $this->shopFormats->get($ctx->getStoreId());
     }
 
     /**
-     * Final stringification of the piped value: a scalar renders as itself, a
-     * surviving array renders as JSON (a bare |pluck with no terminal), null
-     * as ''.
-     */
-    private function stringify(mixed $value): string
-    {
-        if (is_array($value)) {
-            return (string) json_encode(array_values($value), JSON_UNESCAPED_SLASHES);
-        }
-        if ($value === null) {
-            return '';
-        }
-        if (is_bool($value)) {
-            return $value ? '1' : '';
-        }
-        return (string) $value;
-    }
-
-    private function firstFilterIsCollection(string $filterChain): bool
-    {
-        if ($filterChain === ''
-            || !preg_match('/\|\s*([a-z_]+)/', $filterChain, $m)
-        ) {
-            return false;
-        }
-        return in_array($m[1], self::COLLECTION_FILTERS, true);
-    }
-
-    /**
-     * Apply a parsed "|filter:'arg'|filter" chain to a value (mixed in, mixed out)
-     */
-    private function applyFilters(mixed $value, string $filterChain): mixed
-    {
-        if ($filterChain === '') {
-            return $value;
-        }
-        preg_match_all('/\|\s*([a-z_]+)(?::\'([^\']*)\')?/', $filterChain, $filters, PREG_SET_ORDER);
-        foreach ($filters as $filter) {
-            $name = $filter[1];
-            $arg = $filter[2] ?? null;
-            if (!in_array($name, self::FILTERS, true) && !in_array($name, self::COLLECTION_FILTERS, true)) {
-                continue; // unknown filter: fail open, keep the value
-            }
-            $value = $this->applyFilter($value, $name, $arg);
-        }
-        return $value;
-    }
-
-    private function applyFilter(mixed $value, string $name, ?string $arg): mixed
-    {
-        if (in_array($name, self::COLLECTION_FILTERS, true)) {
-            return $this->applyCollectionFilter($value, $name, $arg);
-        }
-        // Scalar string filters only apply to string-shaped values; a value
-        // still in list form (e.g. after a |pluck) fails open.
-        if (is_array($value)) {
-            return $value;
-        }
-        $value = $this->scalarize($value);
-        switch ($name) {
-            case 'upper':
-                return mb_strtoupper($value);
-            case 'lower':
-                return mb_strtolower($value);
-            case 'trim':
-                return trim($value);
-            case 'number':
-                if (!is_numeric($value)) {
-                    return $value;
-                }
-                $decimals = $arg !== null && ctype_digit($arg) ? (int) $arg : 2;
-                return number_format((float) $value, $decimals, '.', ',');
-            case 'date':
-                $timestamp = $value !== '' ? strtotime($value) : false;
-                if ($timestamp === false) {
-                    return $value;
-                }
-                // date() (not gmdate) so strtotime()/format round-trip in the same
-                // timezone — the formatted wall-clock matches the input regardless
-                // of the server's default timezone (gmdate shifted by the offset).
-                return date($arg !== null && $arg !== '' ? $arg : 'Y-m-d H:i:s', $timestamp);
-            case 'default':
-                return $value === '' ? (string) $arg : $value;
-            default:
-                return $value;
-        }
-    }
-
-    /**
-     * Collection formatters. Non-list inputs fail open (returned unchanged),
-     * matching the scalar filters' "cannot apply => pass through" discipline.
-     */
-    private function applyCollectionFilter(mixed $value, string $name, ?string $arg): mixed
-    {
-        if ($name === 'json') {
-            return (string) json_encode($value, JSON_UNESCAPED_SLASHES);
-        }
-        if (!is_array($value)) {
-            return $value; // fail open on non-list input
-        }
-        $list = array_values($value);
-        switch ($name) {
-            case 'count':
-                return (string) count($list);
-            case 'pluck':
-                $field = (string) $arg;
-                $plucked = [];
-                foreach ($list as $row) {
-                    if (is_array($row) && array_key_exists($field, $row)) {
-                        $plucked[] = $row[$field];
-                    }
-                }
-                return $plucked;
-            case 'join':
-                $separator = $arg ?? '';
-                return implode($separator, array_map([$this, 'cell'], $list));
-            case 'table':
-                return $this->renderTable($list, $arg);
-            default:
-                return $value;
-        }
-    }
-
-    /**
-     * Render a plain HTML table for an email/text body. Header from the column
-     * list; one row per list item; every cell HTML-escaped (matching the
-     * ad-hoc email escaping rule).
+     * The settings of an action with all placeholders filled in
      *
-     * @param array<int, mixed> $list
+     * @throws TextException
      */
-    private function renderTable(array $list, ?string $columns): string
+    public function resolveActionConfig(ActionInterface $action, array $config, ExecutionContext $ctx): array
     {
-        $fields = array_values(array_filter(
-            array_map('trim', explode(',', (string) $columns)),
-            static fn (string $f): bool => $f !== ''
-        ));
-        if ($fields === []) {
-            return '';
+        if (KeyAddress::isOpen($action, $config)) {
+            throw new TextException((string) __(
+                'This step sends a stored key, so the server in its address can\'t come from a variable.'
+            ));
         }
-        $header = '<tr>';
-        foreach ($fields as $field) {
-            $header .= '<th>' . $this->escape($field) . '</th>';
+        $types = $action instanceof ConfigFieldTypesInterface ? $action->getConfigFieldTypes() : [];
+        foreach ($config as $field => $value) {
+            $config[$field] = is_string($value) && isset($types[$field])
+                ? $this->resolveTyped($value, $types[$field], $ctx)
+                : $this->resolveConfig([$value], $ctx)[0];
         }
-        $header .= '</tr>';
+        return $config;
+    }
 
-        $body = '';
-        foreach ($list as $row) {
-            $body .= '<tr>';
-            foreach ($fields as $field) {
-                $cell = is_array($row) && array_key_exists($field, $row) ? $row[$field] : '';
-                $body .= '<td>' . $this->escape($this->cell($cell)) . '</td>';
+    private function resolveTyped(string $value, string $type, ExecutionContext $ctx): string
+    {
+        switch ($type) {
+            case ConfigFieldTypesInterface::CONDITIONS:
+                return $this->resolveConditions($value, $ctx);
+            case ConfigFieldTypesInterface::EXPRESSION:
+                return $this->render(
+                    Expression::unquotePlaceholders($value),
+                    $ctx,
+                    static fn (string $text): string => preg_match('/^-?\d+(\.\d+)?$/', $text)
+                        ? '(' . $text . ')'
+                        : '"' . addcslashes($text, '"\\') . '"'
+                );
+            case ConfigFieldTypesInterface::HTML:
+                return $this->render($value, $ctx, EmailText::escapeValue(...), true, true);
+            case ConfigFieldTypesInterface::EMAIL_TEXT:
+                return EmailText::finish($this->render(
+                    $value,
+                    $ctx,
+                    EmailText::escapeValue(...),
+                    true,
+                    true,
+                    EmailText::escapeValue(...)
+                ));
+            case ConfigFieldTypesInterface::MESSAGE:
+                return $this->resolveMessage($value, $ctx);
+            case ConfigFieldTypesInterface::MARKUP:
+                return $this->render(
+                    $value,
+                    $ctx,
+                    static fn (string $text): string => strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']),
+                    false,
+                    true
+                );
+            case ConfigFieldTypesInterface::PROMPT:
+                return $this->render(
+                    $value,
+                    $ctx,
+                    static fn (string $text): string => PromptData::mark($text),
+                    false,
+                    true
+                );
+            case ConfigFieldTypesInterface::LINES:
+            case ConfigFieldTypesInterface::JSON:
+                if ($this->json->isJson($value)) {
+                    return $this->json->finish($this->render($value, $ctx, $this->json->mark(...), true));
+                }
+                if ($type === ConfigFieldTypesInterface::JSON) {
+                    return $this->render($value, $ctx, null, true);
+                }
+                return $this->render(
+                    $value,
+                    $ctx,
+                    static fn (string $text): string => (string) preg_replace('/\R/', ' ', $text)
+                );
+            case ConfigFieldTypesInterface::OPTIONAL:
+                $text = trim($this->resolve($value, $ctx));
+                if ($text === '' && trim($value) !== '') {
+                    throw new TextException(
+                        (string) __('%1 has no value. Choose another one, or empty the field.', trim($value))
+                    );
+                }
+                return $text;
+            default:
+                return $this->resolve($value, $ctx);
+        }
+    }
+
+    private function resolveConditions(string $serialized, ExecutionContext $ctx): string
+    {
+        $tree = json_decode($serialized, true);
+        if (!is_array($tree) || $tree === []) {
+            return $serialized;
+        }
+        $resolve = function (array $node) use (&$resolve, $ctx): array {
+            if (isset($node['value']) && !isset($node['conditions'])) {
+                $node['value'] = is_array($node['value'])
+                    ? $this->resolveConfig($node['value'], $ctx)
+                    : $this->resolve((string) $node['value'], $ctx);
             }
-            $body .= '</tr>';
-        }
-        return '<table>' . $header . $body . '</table>';
-    }
-
-    /**
-     * Stringify a single collection element (scalar), skipping nested arrays.
-     */
-    private function cell(mixed $value): string
-    {
-        if (is_array($value) || $value === null) {
-            return '';
-        }
-        if (is_bool($value)) {
-            return $value ? '1' : '';
-        }
-        return (string) $value;
-    }
-
-    private function escape(string $value): string
-    {
-        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            foreach ((array) ($node['conditions'] ?? []) as $index => $child) {
+                $node['conditions'][$index] = is_array($child) ? $resolve($child) : $child;
+            }
+            return $node;
+        };
+        return (string) json_encode($resolve($tree), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**
      * Recursively interpolate all string values of a config array.
      * Keys are never interpolated: values, not structure.
+     *
+     * @throws TextException
      */
     public function resolveConfig(array $config, ExecutionContext $ctx): array
     {
@@ -297,6 +263,9 @@ class VariableResolver
         if ($root === 'secrets') {
             $key = substr($path, strlen('secrets.'));
             return $key === '' ? null : $this->secretsProvider->get($key);
+        }
+        if ($path === 'workflow.record_url') {
+            return $this->recordUrls->getLink((string) ($ctx->getWorkflow()['entity_type'] ?? ''), $ctx->getEntityId());
         }
         return $ctx->resolvePath($path);
     }
