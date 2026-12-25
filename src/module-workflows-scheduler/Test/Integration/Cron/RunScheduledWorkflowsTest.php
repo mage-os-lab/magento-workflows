@@ -18,12 +18,9 @@ use MageOS\WorkflowsScheduler\Test\Integration\_files\RecordingQueryRunner;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #24a (docs/20-integration-test-plan.md §6): store-timezone cron
- * evaluation and the double-fire guard in RunScheduledWorkflows, against real
- * MySQL and the real WorkflowIndex/WorkflowRepository. QueryRunner is replaced
- * with a recording double so a "due" workflow is observable as exactly one
- * hand-off per wall-clock minute, without needing matching entities or a real
- * dispatch. Timestamps are rewound with a direct UPDATE (no sleeps, §2.4).
+ * Planned runs, late crons and store time zones against real MySQL and the real
+ * WorkflowIndex and WorkflowRepository. QueryRunner is a recording double, so a
+ * run is observable without matching entities or a real dispatch.
  *
  * @magentoDbIsolation enabled
  * @magentoAppIsolation enabled
@@ -41,70 +38,77 @@ class RunScheduledWorkflowsTest extends TestCase
         $this->resource = $this->objectManager->get(ResourceConnection::class);
     }
 
-    /**
-     * A workflow due this minute dispatches exactly once; a second cron tick in
-     * the same minute is guarded by mageos_workflow_schedule_state; once the
-     * recorded minute is in the past the workflow re-arms.
-     */
-    public function testDueScheduleDispatchesOnceThenReArmsNextMinute(): void
+    public function testALateCronRunsWhatItMissedOnceAndGoesOnAsPlanned(): void
     {
         $runner = $this->configureRecordingRunner();
-        $workflow = $this->createScheduleWorkflow('* * * * *', []);
-        $workflowId = (int) $workflow->getWorkflowId();
-
+        $workflowId = (int) $this->createScheduleWorkflow('{"rules":[{"every":"day","at":"09:00"}]}', [])
+            ->getWorkflowId();
         $cron = $this->objectManager->create(RunScheduledWorkflows::class);
+        $planned = new \DateTimeImmutable(
+            (string) $this->loadState($workflowId)['next_run_at'],
+            new \DateTimeZone('UTC')
+        );
 
-        $cron->execute();
-        $this->assertSame(1, $runner->runCount(), 'A due schedule hands off to QueryRunner once');
-        $this->assertSame([$workflowId], $runner->runWorkflowIds());
-        $this->assertNotNull($this->loadState($workflowId), 'The last-run state row is written');
+        $cron->runDue($planned->modify('-1 second'));
+        $this->assertSame(0, $runner->runCount(), 'Not due yet');
 
-        // Second tick within the same minute: the double-fire guard blocks it.
-        $cron->execute();
-        $this->assertSame(1, $runner->runCount(), 'A second tick in the same minute must not re-fire');
+        $cron->runDue($planned->modify('+2 days +1 hour'));
+        $cron->runDue($planned->modify('+2 days +1 hour'));
+        $this->assertSame([$workflowId], $runner->runWorkflowIds(), 'Two missed runs become one');
 
-        // Rewind the recorded minute into the past: the guard releases.
-        $this->rewindLastRun($workflowId);
-        $cron->execute();
-        $this->assertSame(2, $runner->runCount(), 'A later minute re-arms the schedule');
+        $cron->runDue($planned->modify('+3 days'));
+        $this->assertSame(2, $runner->runCount(), 'The next one is on time again');
     }
 
-    /**
-     * A non-due cron expression is never handed off.
-     */
-    public function testNonDueScheduleDoesNotDispatch(): void
+    public function testSwitchingOffForgetsThePlan(): void
     {
-        $runner = $this->configureRecordingRunner();
-        // 31 February never occurs, so isDue() is false every minute.
-        $this->createScheduleWorkflow('0 0 31 2 *', []);
+        $this->configureRecordingRunner();
+        $workflow = $this->createScheduleWorkflow('0 9 * * *', []);
+        $this->assertNotNull($this->loadState((int) $workflow->getWorkflowId())['next_run_at']);
 
-        $this->objectManager->create(RunScheduledWorkflows::class)->execute();
+        $workflow->setStatus(WorkflowInterface::STATUS_DISABLED);
+        $this->objectManager->get(WorkflowRepositoryInterface::class)->save($workflow);
 
-        $this->assertSame(0, $runner->runCount(), 'A never-due schedule must not dispatch');
+        $this->assertNull($this->loadState((int) $workflow->getWorkflowId())['next_run_at']);
     }
 
     /**
-     * Broken store timezone tripwire (docs/19 risk note,
-     * RunScheduledWorkflows.php:83-93 / 134-153): a store whose configured
-     * timezone does not resolve degrades to a working clock (a warning is
-     * logged) rather than aborting the tick — the workflow still evaluates and
-     * fires. Pins the current silent-degrade behavior so a future fix is
-     * visible here.
+     * A store with a broken time zone falls back to UTC instead of stopping the cron.
      *
      * @magentoConfigFixture default_store general/locale/timezone Not/AZone
      */
-    public function testBrokenStoreTimezoneDegradesButStillProcesses(): void
+    public function testBrokenStoreTimezoneStillRuns(): void
     {
         $runner = $this->configureRecordingRunner();
         $this->createScheduleWorkflow('* * * * *', [1]);
 
-        $this->objectManager->create(RunScheduledWorkflows::class)->execute();
+        $this->objectManager->create(RunScheduledWorkflows::class)->runDue(new \DateTimeImmutable('+2 minutes'));
 
-        $this->assertSame(
-            1,
-            $runner->runCount(),
-            'A broken store timezone must degrade to a default clock, not abort the tick'
+        $this->assertSame(1, $runner->runCount());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/two_customers.php
+     */
+    public function testOneRunForAllRecords(): void
+    {
+        $workflow = $this->createScheduleWorkflow('* * * * *', [], 'customer', 'notify.admin', ['title' => 'Hello']);
+        $connection = $this->resource->getConnection();
+        $connection->update(
+            $this->resource->getTableName('mageos_workflow'),
+            ['aggregation' => '{"mode":"collected"}'],
+            ['workflow_id = ?' => (int) $workflow->getWorkflowId()]
         );
+
+        $this->objectManager->create(RunScheduledWorkflows::class)->runDue(new \DateTimeImmutable('+2 minutes'));
+
+        $runs = $connection->fetchCol(
+            $connection->select()
+                ->from($this->resource->getTableName('mageos_workflow_execution'), 'context')
+                ->where('workflow_id = ?', (int) $workflow->getWorkflowId())
+        );
+        $this->assertCount(1, $runs);
+        $this->assertGreaterThanOrEqual(2, count(json_decode($runs[0], true)['trigger']['items']));
     }
 
     private function configureRecordingRunner(): RecordingQueryRunner
@@ -119,23 +123,29 @@ class RunScheduledWorkflowsTest extends TestCase
 
     /**
      * @param int[] $websiteIds
+     * @param array<string, string> $config
      */
-    private function createScheduleWorkflow(string $cron, array $websiteIds): WorkflowInterface
-    {
+    private function createScheduleWorkflow(
+        string $triggerRef,
+        array $websiteIds,
+        string $entityType = 'sales_order',
+        string $action = 'order.add_comment',
+        array $config = ['comment' => 'scheduled']
+    ): WorkflowInterface {
         $workflow = $this->objectManager->get(WorkflowFactory::class)->create();
-        $workflow->setName('scheduler cron ' . $cron);
+        $workflow->setName('scheduler ' . $triggerRef);
         $workflow->setStatus(WorkflowInterface::STATUS_ENABLED);
         $workflow->setTriggerType(WorkflowInterface::TRIGGER_TYPE_SCHEDULE);
-        $workflow->setTriggerRef($cron);
-        $workflow->setEntityType('sales_order');
+        $workflow->setTriggerRef($triggerRef);
+        $workflow->setEntityType($entityType);
         $workflow->setDefinition((string) json_encode([
             'schema' => 1,
             'entry' => 's1',
             'steps' => [
                 's1' => [
                     'type' => 'action',
-                    'action' => 'order.add_comment',
-                    'config' => ['comment' => 'scheduled'],
+                    'action' => $action,
+                    'config' => $config,
                     'next' => null,
                 ],
             ],
@@ -159,15 +169,5 @@ class RunScheduledWorkflowsTest extends TestCase
                 ->where('workflow_id = ?', $workflowId)
         );
         return $row ?: null;
-    }
-
-    private function rewindLastRun(int $workflowId): void
-    {
-        $connection = $this->resource->getConnection();
-        $connection->update(
-            $this->resource->getTableName(self::STATE_TABLE),
-            ['last_run_at' => '2000-01-01 00:00:00'],
-            ['workflow_id = ?' => $workflowId]
-        );
     }
 }

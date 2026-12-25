@@ -3,11 +3,24 @@
         "column": {
             "workflow_id": true,
             "last_run_at": true,
-            "last_run_watermark": true
+            "last_run_watermark": true,
+            "next_run_at": true,
+            "schedule_key": true
         },
         "index": {},
         "constraint": {
             "PRIMARY": true
+        }
+    },
+    "mageos_workflow_schedule_match": {
+        "column": {
+            "workflow_id": true,
+            "entity_id": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGEOS_WF_SCHEDULE_MATCH_WORKFLOW_ID": true,
+            "FK_B9DBF8E8719D6D2E014339941161E68E": true
         }
     }
 }
