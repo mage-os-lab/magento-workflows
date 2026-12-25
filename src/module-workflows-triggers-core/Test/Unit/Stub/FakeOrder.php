@@ -36,6 +36,11 @@ class FakeOrder extends Order
         return (int) $this->id;
     }
 
+    public function getStoreId(): int
+    {
+        return 3;
+    }
+
     public function getIncrementId(): string
     {
         return (string) $this->increment;

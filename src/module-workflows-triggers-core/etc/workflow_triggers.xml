@@ -5,21 +5,18 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!--
-/**
- * Trigger metadata has all moved to the domain packs that own each entity:
- *   - the Sales group and the Cart group (quote.abandoned) ->
- *     mage-os/workflows-sales (domain-packs S1)
- *   - the Customer group -> mage-os/workflows-customer (domain-packs S2)
- *   - inventory.stock_threshold_crossed -> mage-os/workflows-inventory
- *     (domain-packs S4)
- *   - catalog.product.review_submitted -> mage-os/workflows-review
- *     (domain-packs S5)
- *
- * This module now declares no trigger metadata of its own; the file is
- * retained as an empty-but-valid config (trigger minOccurs=0) so the schema
- * binding stays visible.
- */
--->
+<!-- Triggers for records live in the package that owns the record -->
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd"/>
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <trigger event="workflow.failed" entity="none" label="Workflow Failed" group="Workflows"
+             description="A run of another workflow ends with an error. Workflows with this trigger don't start each other." translate="label group description">
+        <field name="failed_workflow_name" label="Workflow" sample="Ask for a review" translate="label"/>
+        <field name="error" label="Error" sample="The email could not be sent." translate="label"/>
+        <field name="failed_step" label="Step" sample="Send Email" translate="label"/>
+        <field name="run_url" label="Link to the run" sample="https://example.com/admin/mageos_workflows/execution/view/execution_id/123" translate="label"/>
+        <field name="run_id" label="Run ID" sample="123" translate="label"/>
+        <field name="failed_workflow_id" label="Workflow ID" sample="7" translate="label"/>
+        <field name="record_type" label="Record type" sample="sales_order" translate="label"/>
+        <field name="record_id" label="Record ID" sample="456" translate="label"/>
+    </trigger>
+</triggers>

@@ -14,21 +14,10 @@ use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\WorkflowsTriggersCore\Model\SubscriptionManager;
 
 /**
- * Keeps the hidden async-event subscription in sync with the workflow
- * lifecycle. Registered on both 'mageos_workflow_save_after' and
- * 'mageos_workflow_delete_after' (the standard AbstractModel events fired
- * by the core repository, event prefix 'mageos_workflow').
+ * Subscribes a workflow to its event when it is saved, and ends that when it is deleted. Only a
+ * workflow that is on or in a trial run gets events.
  *
- * Sync rules:
- * - save of an event-triggered workflow in Enabled or Shadow status
- *   -> ensure an active subscription (Shadow workflows receive live events;
- *      their actions only simulate, see docs/architecture-plan.md section 9)
- * - save in Disabled/Suspended status, or with a non-event trigger type
- *   -> deactivate the subscription
- * - delete -> deactivate the subscription
- *
- * Errors bubble: a workflow save that cannot bind its event stream must
- * fail loudly, not enable a workflow that will never fire.
+ * An error stops the save: a workflow must not look turned on and never start.
  */
 class WorkflowSaveObserver implements ObserverInterface
 {

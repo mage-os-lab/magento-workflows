@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsTriggersCore\Test\Integration\Service;
 
 use Magento\Framework\Api\SearchCriteriaBuilder;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\AsyncEvents\Api\AsyncEventRepositoryInterface;
@@ -23,18 +24,16 @@ use MageOS\Workflows\Model\WorkflowFactory;
 use MageOS\WorkflowsTriggersCore\Model\SubscriptionManager;
 use MageOS\WorkflowsTriggersCore\Model\WorkflowNotifier;
 use MageOS\WorkflowsTriggersCore\Service\EventPublisher;
+use MageOS\WorkflowsTriggersCore\Setup\Patch\Data\FollowTriggerChanges;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #23 (docs/20-integration-test-plan.md §6): async-events class-name
- * fidelity. Runs against the REAL mage-os/mageos-async-events (>= 4.0)
- * package the integration job installs — the shims under dev/tests/shims are
- * never loaded here. This suite retires the README's "class-name fidelity …
- * needs verification" caveat and the docblock assumptions in
- * module-workflows-triggers-core/etc/di.xml: every assumption is asserted by
- * reflection against the resolved real classes and against the real DB, so a
- * drifted async-events API fails this suite loudly rather than silently
- * dropping trigger delivery.
+ * Async-events class-name fidelity. Runs against the REAL
+ * mage-os/mageos-async-events (>= 4.0) package the integration job installs —
+ * the shims under dev/tests/shims are never loaded here. Every assumption of
+ * module-workflows-triggers-core/etc/di.xml is asserted by reflection against
+ * the resolved real classes and against the real DB, so a drifted async-events
+ * API fails this suite loudly rather than silently dropping trigger delivery.
  *
  * @magentoDbIsolation enabled
  */
@@ -182,26 +181,21 @@ class AsyncEventsFidelityTest extends TestCase
     }
 
     /**
-     * EventPublisher's single async-events seam: the real EventDispatcher
-     * exposes dispatch(string $eventName, mixed $output, int $storeId = 0)
-     * (verified against mageos-async-events @ b249976), so our two-arg
-     * dispatch($eventName, $data) call is signature-valid. See the seam
-     * divergence note in the EventPublisher docblock / docs/14-risks.md.
+     * Our own events go to the async-events queue, and QueuedEventPlugin sits
+     * on its consumer.
      */
-    public function testEventDispatcherExposesDispatch(): void
+    public function testQueueSeamsExist(): void
     {
         $publisherCtor = new \ReflectionMethod(EventPublisher::class, '__construct');
-        $dispatcherType = $this->paramType($publisherCtor->getParameters()[0]);
-        $this->assertTrue(
-            class_exists($dispatcherType),
-            'EventPublisher depends on the real async-events EventDispatcher'
+        $this->assertTrue(interface_exists($this->paramType($publisherCtor->getParameters()[0])));
+        $process = new \ReflectionMethod(\MageOS\AsyncEvents\Model\AsyncEventTriggerHandler::class, 'process');
+        $this->assertSame('array', (string) $process->getParameters()[0]->getType());
+        $dispatch = new \ReflectionMethod(
+            \MageOS\AsyncEvents\Service\AsyncEvent\EventDispatcher::class,
+            'dispatch'
         );
-        $dispatch = new \ReflectionMethod($dispatcherType, 'dispatch');
-        $this->assertGreaterThanOrEqual(
-            2,
-            $dispatch->getNumberOfParameters(),
-            'EventPublisher::publish delegates to EventDispatcher::dispatch(string $eventName, mixed $output, ...)'
-        );
+        $this->assertGreaterThanOrEqual(2, $dispatch->getNumberOfParameters());
+        $this->assertTrue(method_exists(\MageOS\CommonAsyncEvents\Service\PublishingService::class, 'publish'));
     }
 
     /**
@@ -227,6 +221,23 @@ class AsyncEventsFidelityTest extends TestCase
         $this->assertTrue((bool) $subscription->getStatus(), 'A fresh subscription is active');
         $this->assertSame('sales.order.created', (string) $subscription->getEventName());
         $this->assertSame(WorkflowNotifier::NOTIFIER_NAME, (string) $subscription->getMetadata());
+
+        // Async Events never changes the event of a subscription
+        $saved->setTriggerRef('sales.order.updated');
+        $this->objectManager->get(WorkflowRepositoryInterface::class)->save($saved);
+        $this->assertSame(['sales.order.updated'], $this->activeEventsOf($recipient));
+        $saved->setTriggerRef('sales.order.created');
+        $this->objectManager->get(WorkflowRepositoryInterface::class)->save($saved);
+        $this->assertSame(['sales.order.created'], $this->activeEventsOf($recipient));
+
+        $connection = $this->objectManager->get(ResourceConnection::class);
+        $connection->getConnection()->update(
+            $connection->getTableName('mageos_workflow'),
+            ['trigger_ref' => 'sales.order.paid'],
+            ['workflow_id = ?' => $workflowId]
+        );
+        $this->objectManager->create(FollowTriggerChanges::class)->apply();
+        $this->assertSame(['sales.order.paid'], $this->activeEventsOf($recipient));
 
         // Disabling the workflow deactivates the same subscription row.
         $manager->disableSubscription($saved);
@@ -270,6 +281,21 @@ class AsyncEventsFidelityTest extends TestCase
 
         $this->expectException(LocalizedException::class);
         $repository->save($owned, false);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function activeEventsOf(string $recipient): array
+    {
+        $connection = $this->objectManager->get(ResourceConnection::class);
+
+        return $connection->getConnection()->fetchCol(
+            $connection->getConnection()->select()
+                ->from($connection->getTableName('async_event_subscriber'), 'event_name')
+                ->where('recipient_url = ?', $recipient)
+                ->where('status = 1')
+        );
     }
 
     private function findByRecipient(string $recipient): ?AsyncEventInterface

@@ -18,10 +18,9 @@
                   instance="MageOS\WorkflowsTriggersCore\Observer\WorkflowSaveObserver"/>
     </event>
 
-    <!-- Gap-fill async-event publishers all moved to domain packs:
-         sales_order_save_after (OrderStatusChangeObserver) to
-         mage-os/workflows-sales (domain-packs S1); customer_save_after
-         (CustomerGroupChangeObserver) to mage-os/workflows-customer
-         (domain-packs S2); review_save_after (ReviewSubmittedObserver) to
-         mage-os/workflows-review (domain-packs S5). -->
+    <!-- Publishes workflow.failed -->
+    <event name="workflow_execution_failed">
+        <observer name="mageos_workflows_workflow_failed"
+                  instance="MageOS\WorkflowsTriggersCore\Observer\WorkflowFailedObserver"/>
+    </event>
 </config>

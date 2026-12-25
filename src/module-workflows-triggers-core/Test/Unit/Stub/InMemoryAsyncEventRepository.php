@@ -62,7 +62,7 @@ class InMemoryAsyncEventRepository implements AsyncEventRepositoryInterface
         $matched = [];
         foreach ($this->items as $item) {
             if ($this->matches($item, $searchCriteria)) {
-                $matched[] = $item;
+                $matched[] = clone $item;
             }
         }
         return new FakeAsyncEventSearchResults($matched);
@@ -75,13 +75,15 @@ class InMemoryAsyncEventRepository implements AsyncEventRepositoryInterface
         }
         $this->saveCount++;
         $this->lastCheckResources = $checkResources;
-        if ($asyncEvent->getSubscriptionId() === 0) {
-            $asyncEvent->setSubscriptionId($this->nextId++);
+        $known = $this->items[$asyncEvent->getSubscriptionId()] ?? null;
+        if ($known !== null) {
+            // The real one ignores every other change, too
+            $known->setStatus($asyncEvent->getStatus());
+            $known->setMetadata($asyncEvent->getMetadata());
+            return $known;
         }
-        if ($asyncEvent instanceof FakeAsyncEvent) {
-            $this->items[$asyncEvent->getSubscriptionId()] = $asyncEvent;
-        }
-        return $asyncEvent instanceof FakeAsyncEvent ? $asyncEvent : $this->items[$asyncEvent->getSubscriptionId()];
+        $asyncEvent->setSubscriptionId($this->nextId++);
+        return $this->items[$asyncEvent->getSubscriptionId()] = $asyncEvent;
     }
 
     public function findByRecipient(string $recipient): ?FakeAsyncEvent
