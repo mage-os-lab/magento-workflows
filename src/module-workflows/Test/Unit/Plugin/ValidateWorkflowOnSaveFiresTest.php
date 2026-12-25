@@ -19,6 +19,8 @@ use MageOS\Workflows\Model\Validation\ValidationResultRegistry;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 use MageOS\Workflows\Model\Validation\WorkflowValidator;
 use MageOS\Workflows\Plugin\ValidateWorkflowOnSave;
+use MageOS\Workflows\Test\Unit\Stub\StubAuthorization;
+use MageOS\Workflows\Test\Unit\Stub\StubSecretReferences;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -46,6 +48,8 @@ class ValidateWorkflowOnSaveFiresTest extends TestCase
         $this->setProp($plugin, 'contextResolver', new FixedContextResolver());
         $this->setProp($plugin, 'resultRegistry', $registry ?? new ValidationResultRegistry());
         $this->setProp($plugin, 'logger', new NullLogger());
+        $this->setProp($plugin, 'authorization', new StubAuthorization());
+        $this->setProp($plugin, 'secretReferences', new StubSecretReferences());
         // workflowFactory / workflowResource are deliberately left uninitialized:
         // a new (id-less) workflow never reaches them.
         return $plugin;

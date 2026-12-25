@@ -45,7 +45,7 @@ class TriggerRefCheckTest extends TestCase
         };
     }
 
-    private function check(): TriggerRefCheck
+    private function check(bool $runsSchedules = true): TriggerRefCheck
     {
         return new TriggerRefCheck($this->triggerRegistry(), new TriggerAvailability([
             new class implements TriggerSourceInterface {
@@ -54,7 +54,7 @@ class TriggerRefCheckTest extends TestCase
                     return $event !== 'customer.never_sent';
                 }
             },
-        ]));
+        ], $runsSchedules));
     }
 
     private function subject(string $triggerType, string $triggerRef, bool $enabled = false): ValidationSubject
@@ -125,11 +125,18 @@ class TriggerRefCheckTest extends TestCase
 
     public function testEventNobodySendsWarnsWhileOffAndBlocksSwitchingOn(): void
     {
+        $this->assertBlocksOnlySwitchingOn($this->check(), WorkflowInterface::TRIGGER_TYPE_EVENT, 'customer.never_sent');
+    }
+
+    public function testAScheduleNeedsTheExtensionThatRunsIt(): void
+    {
+        $this->assertBlocksOnlySwitchingOn($this->check(false), WorkflowInterface::TRIGGER_TYPE_SCHEDULE, '0 3 * * *');
+    }
+
+    private function assertBlocksOnlySwitchingOn(TriggerRefCheck $check, string $triggerType, string $triggerRef): void
+    {
         foreach ([false, true] as $enabled) {
-            $messages = $this->check()->check(
-                $this->subject(WorkflowInterface::TRIGGER_TYPE_EVENT, 'customer.never_sent', $enabled),
-                new ValidationContext()
-            );
+            $messages = $check->check($this->subject($triggerType, $triggerRef, $enabled), new ValidationContext());
 
             $this->assertCount(1, $messages);
             $this->assertSame(TriggerRefCheck::CODE_TRIGGER_UNAVAILABLE, $messages[0]->getCode());
@@ -148,7 +155,7 @@ class TriggerRefCheckTest extends TestCase
     public function testScheduleRefIsNotMatchedAgainstTheEventRegistry(): void
     {
         // A cron expression is never a registry event; its syntax is the
-        // scheduler package's CronExpressionCheck to judge.
+        // scheduler package's ScheduleCheck to judge.
         $subject = $this->subject(WorkflowInterface::TRIGGER_TYPE_SCHEDULE, '0 3 * * *');
         $this->assertSame([], $this->check()->check($subject, new ValidationContext()));
     }

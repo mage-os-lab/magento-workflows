@@ -67,9 +67,9 @@ class ActionAuthorizationCheck implements CheckInterface
                 $messages[] = ValidationMessage::error(
                     self::CODE_ACTION_UNAUTHORIZED,
                     (string) __(
-                        'You are not authorized to author the "%1" action into a workflow (step "%2").',
-                        $code,
-                        (string) $stepKey
+                        'You don\'t have the permission to use "%1" in a workflow.'
+                        . ' Remove the step, or ask somebody who may.',
+                        $action instanceof ActionMetadataInterface ? $action->getLabel() : $code
                     ),
                     (string) $stepKey
                 );

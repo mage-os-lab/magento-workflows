@@ -15,7 +15,7 @@ use MageOS\Workflows\Model\Validation\ValidationSubject;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Save-time approval gate checks (docs/discovery/approval-gate.md §7): the
+ * Save-time approval gate checks: the
  * module-missing backstop, the bulk-vs-required-payload conflict, and the
  * secret-in-prompt rejection.
  */
@@ -158,6 +158,20 @@ class ApprovalCheckTest extends TestCase
         );
 
         $this->assertSame([ApprovalCheck::CODE_SECRET_IN_PROMPT], $this->codes($messages));
+    }
+
+    public function testSecretInAFilterOrTagIsError(): void
+    {
+        foreach ([
+            '{{- secrets.token }}', '{{ "" | append: secrets.token }}', '{% if secrets.token contains "a" %}a{% endif %}',
+            '{{ secrets[0] }}',
+        ] as $title) {
+            $messages = $this->check($this->approvalDefinition(['title' => $title]), true);
+            $this->assertSame([ApprovalCheck::CODE_SECRET_IN_PROMPT], $this->codes($messages), $title);
+        }
+        foreach (['Ask about secrets. Now', '{{ trigger.secrets.x }}', '{{ trigger.x }} secrets.y'] as $title) {
+            $this->assertSame([], $this->check($this->approvalDefinition(['title' => $title]), true), $title);
+        }
     }
 
     public function testNonApprovalDefinitionYieldsNoMessages(): void
