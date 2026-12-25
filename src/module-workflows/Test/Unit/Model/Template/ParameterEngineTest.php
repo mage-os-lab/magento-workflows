@@ -61,7 +61,7 @@ class ParameterEngineTest extends TestCase
 
     public function testSubstitutesWholeValueAndEmbeddedTokens(): void
     {
-        $out = (new ParameterEngine())->apply($this->workflow(), $this->defs(), [
+        $out = $this->engine()->apply($this->workflow(), $this->defs(), [
             'wait' => 'P1D',
             'rule_id' => '7',
             'channel' => 'sms',
@@ -74,7 +74,7 @@ class ParameterEngineTest extends TestCase
 
     public function testDefaultsApplyWhenValueOmitted(): void
     {
-        $out = (new ParameterEngine())->apply($this->workflow(), $this->defs(), ['rule_id' => '9']);
+        $out = $this->engine()->apply($this->workflow(), $this->defs(), ['rule_id' => '9']);
         $this->assertSame('PT4H', $out['definition']['steps']['s1']['config']['duration']);
         $this->assertSame('Reminder for email', $out['name']);
     }
@@ -82,15 +82,15 @@ class ParameterEngineTest extends TestCase
     public function testRequiredParameterMissingIsRejected(): void
     {
         $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessage('is required');
-        (new ParameterEngine())->apply($this->workflow(), $this->defs(), []);
+        $this->expectExceptionMessage('is missing');
+        $this->engine()->apply($this->workflow(), $this->defs(), []);
     }
 
     public function testUnknownParameterIsRejected(): void
     {
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('Unknown template parameter');
-        (new ParameterEngine())->apply($this->workflow(), $this->defs(), [
+        $this->engine()->apply($this->workflow(), $this->defs(), [
             'rule_id' => '1',
             'bogus' => 'x',
         ]);
@@ -99,8 +99,8 @@ class ParameterEngineTest extends TestCase
     public function testOptionOutsideDeclaredSetIsRejected(): void
     {
         $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessage('not a valid option');
-        (new ParameterEngine())->apply($this->workflow(), $this->defs(), [
+        $this->expectExceptionMessage('is not a choice of');
+        $this->engine()->apply($this->workflow(), $this->defs(), [
             'rule_id' => '1',
             'channel' => 'carrier-pigeon',
         ]);
@@ -112,7 +112,7 @@ class ParameterEngineTest extends TestCase
         $workflow = ['name' => 'x', 'config' => ['v' => '%param.undeclared%']];
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('Unresolved template token');
-        (new ParameterEngine())->apply($workflow, [], []);
+        $this->engine()->apply($workflow, [], []);
     }
 
     /**
@@ -133,7 +133,7 @@ class ParameterEngineTest extends TestCase
 
     public function testNumberAcceptsNumericValue(): void
     {
-        $out = (new ParameterEngine())->apply(
+        $out = $this->engine()->apply(
             $this->oneParamWorkflow('limit'),
             $this->oneParamDefs('limit', 'number'),
             ['limit' => '42']
@@ -144,10 +144,10 @@ class ParameterEngineTest extends TestCase
     public function testNumberRejectsNonNumericValue(): void
     {
         $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessage('must be a number');
-        (new ParameterEngine())->apply(
+        $this->expectExceptionMessage('"Orders above" must be a number.');
+        $this->engine()->apply(
             $this->oneParamWorkflow('limit'),
-            $this->oneParamDefs('limit', 'number'),
+            $this->oneParamDefs('limit', 'number', ['label' => 'Orders above']),
             ['limit' => 'twelve']
         );
     }
@@ -156,7 +156,7 @@ class ParameterEngineTest extends TestCase
     {
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('must be at least');
-        (new ParameterEngine())->apply(
+        $this->engine()->apply(
             $this->oneParamWorkflow('limit'),
             $this->oneParamDefs('limit', 'number', ['min' => 5]),
             ['limit' => '4']
@@ -167,7 +167,7 @@ class ParameterEngineTest extends TestCase
     {
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('must be at most');
-        (new ParameterEngine())->apply(
+        $this->engine()->apply(
             $this->oneParamWorkflow('limit'),
             $this->oneParamDefs('limit', 'number', ['min' => 1, 'max' => 10]),
             ['limit' => '11']
@@ -176,7 +176,7 @@ class ParameterEngineTest extends TestCase
 
     public function testDurationAcceptsIso8601Intervals(): void
     {
-        $engine = new ParameterEngine();
+        $engine = $this->engine();
         foreach (['P3D', 'PT4H'] as $duration) {
             $out = $engine->apply(
                 $this->oneParamWorkflow('wait'),
@@ -191,16 +191,50 @@ class ParameterEngineTest extends TestCase
     {
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('ISO-8601 duration');
-        (new ParameterEngine())->apply(
+        $this->engine()->apply(
             $this->oneParamWorkflow('wait'),
             $this->oneParamDefs('wait', 'duration'),
             ['wait' => '3 days']
         );
     }
 
+    public function testEmailAcceptsSeveralAddresses(): void
+    {
+        $out = $this->engine()->apply(
+            $this->oneParamWorkflow('who'),
+            $this->oneParamDefs('who', 'email'),
+            ['who' => 'team@example.com, boss@example.com']
+        );
+        $this->assertSame('team@example.com, boss@example.com', $out['config']['v']);
+    }
+
+    public function testEmailRejectsAnotherText(): void
+    {
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage('must be an email address');
+        $this->engine()->apply(
+            $this->oneParamWorkflow('who'),
+            $this->oneParamDefs('who', 'email'),
+            ['who' => 'team@example.com, boss']
+        );
+    }
+
+    public function testAnswerWithQuotesKeepsConditionsReadable(): void
+    {
+        $conditions = '{"type":"Combine","conditions":[{"attribute":"name","value":"%param.name%"}]}';
+        $out = $this->engine()->apply(
+            ['conditions_serialized' => $conditions, 'name' => '%param.name%'],
+            $this->oneParamDefs('name', 'string'),
+            ['name' => 'Chair "Oslo" \\ blue']
+        );
+        $this->assertSame('Chair "Oslo" \\ blue', $out['name']);
+        $decoded = json_decode($out['conditions_serialized'], true);
+        $this->assertSame('Chair "Oslo" \\ blue', $decoded['conditions'][0]['value']);
+    }
+
     public function testUrlAcceptsHttpsUrl(): void
     {
-        $out = (new ParameterEngine())->apply(
+        $out = $this->engine()->apply(
             $this->oneParamWorkflow('endpoint'),
             $this->oneParamDefs('endpoint', 'url'),
             ['endpoint' => 'https://example.com/hook?x=1']
@@ -211,8 +245,8 @@ class ParameterEngineTest extends TestCase
     public function testUrlRejectsMissingScheme(): void
     {
         $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessage('valid http(s) URL');
-        (new ParameterEngine())->apply(
+        $this->expectExceptionMessage('starts with https://');
+        $this->engine()->apply(
             $this->oneParamWorkflow('endpoint'),
             $this->oneParamDefs('endpoint', 'url'),
             ['endpoint' => 'example.com/x']
@@ -222,8 +256,8 @@ class ParameterEngineTest extends TestCase
     public function testUrlRejectsNonHttpScheme(): void
     {
         $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessage('valid http(s) URL');
-        (new ParameterEngine())->apply(
+        $this->expectExceptionMessage('starts with https://');
+        $this->engine()->apply(
             $this->oneParamWorkflow('endpoint'),
             $this->oneParamDefs('endpoint', 'url'),
             ['endpoint' => 'javascript:alert(1)']
@@ -268,6 +302,11 @@ class ParameterEngineTest extends TestCase
         };
     }
 
+    private function engine(): ParameterEngine
+    {
+        return new ParameterEngine(new OptionSourcePool(), new EntityOptionSourceRegistry());
+    }
+
     /**
      * Engine wired the way di.xml wires it: real pool + real registry.
      *
@@ -290,7 +329,7 @@ class ParameterEngineTest extends TestCase
     public function testEntityValueWithNoMatchingRecordIsRejected(): void
     {
         $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessage('does not match any existing record');
+        $this->expectExceptionMessage("(999) doesn't exist in this shop");
         $this->wiredEngine()->apply($this->workflow(), $this->defs(), ['rule_id' => '999']);
     }
 
@@ -298,7 +337,7 @@ class ParameterEngineTest extends TestCase
     {
         // Bare construction (CLI/unit path): the type checks still run, the
         // existence check cannot and must not fail.
-        $out = (new ParameterEngine())->apply($this->workflow(), $this->defs(), ['rule_id' => '999']);
+        $out = $this->engine()->apply($this->workflow(), $this->defs(), ['rule_id' => '999']);
         $this->assertSame('999', $out['definition']['steps']['s2']['config']['rule_id']);
     }
 
@@ -321,7 +360,7 @@ class ParameterEngineTest extends TestCase
 
     public function testValidateTypesFalseBypassesTypedChecks(): void
     {
-        $out = (new ParameterEngine())->apply(
+        $out = $this->engine()->apply(
             $this->oneParamWorkflow('limit'),
             $this->oneParamDefs('limit', 'number'),
             ['limit' => 'twelve'],
@@ -333,7 +372,7 @@ class ParameterEngineTest extends TestCase
     public function testEmptyOptionalValueSkipsTypedValidation(): void
     {
         // No value, no default: resolves to '' and no typed check runs.
-        $out = (new ParameterEngine())->apply(
+        $out = $this->engine()->apply(
             $this->oneParamWorkflow('endpoint'),
             $this->oneParamDefs('endpoint', 'url'),
             []
@@ -345,7 +384,7 @@ class ParameterEngineTest extends TestCase
     {
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('must be a number');
-        (new ParameterEngine())->apply(
+        $this->engine()->apply(
             $this->oneParamWorkflow('limit'),
             $this->oneParamDefs('limit', 'number', ['default' => 'twelve']),
             []

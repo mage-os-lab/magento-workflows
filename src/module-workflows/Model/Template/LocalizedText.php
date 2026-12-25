@@ -8,16 +8,8 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Template;
 
 /**
- * Resolves the template envelope's localized text fields (title/description/
- * parameter label): either a plain string or a {locale: string} map
- * (workflow-template.schema.json #/$defs/localizedText).
- *
- * "Default locale present" is deliberately RUNTIME validation — JSON Schema
- * cannot know the install's locale — so this class carries both a lenient
- * resolver (for display, always yields something when the value is non-empty)
- * and a strict presence test (for the typed compatibility reason):
- * isResolvable() requires the requested locale, its language prefix, or the
- * canonical DEFAULT_LOCALE to be present in a map.
+ * A text of a template: a string, or one per language. resolve() takes the best there is.
+ * isResolvable() says if there is one for this language or English.
  */
 class LocalizedText
 {
@@ -32,18 +24,19 @@ class LocalizedText
     /**
      * Lenient resolution for display: exact locale → language prefix →
      * DEFAULT_LOCALE → first entry. Returns '' only when the value is empty.
+     * A text in the default language can be translated by a language package.
      */
     public static function resolve(mixed $value, string $locale = self::DEFAULT_LOCALE): string
     {
         if (is_string($value)) {
-            return $value;
+            return $value === '' ? '' : (string) __($value);
         }
         if (!is_array($value) || $value === []) {
             return '';
         }
         $picked = self::pick($value, $locale);
         if ($picked !== null) {
-            return $picked;
+            return $picked === ($value[self::DEFAULT_LOCALE] ?? null) ? (string) __($picked) : $picked;
         }
         $first = reset($value);
         return is_string($first) ? $first : '';

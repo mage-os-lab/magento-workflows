@@ -10,13 +10,8 @@ namespace MageOS\Workflows\Model\Template;
 use Magento\Framework\App\ResourceConnection;
 
 /**
- * Reads/writes mageos_workflow_template_install (F8): "installed from template X
- * v1.2" on the grid, and nothing else in v1 — fork-on-install, no upgrade path
- * (an updated template is a new install, not an upgrade; documented).
- *
- * The parameters snapshot never carries secret values: a `secret`-typed
- * parameter's value is the secret's key name, and secret values never travel in
- * a template or its provenance.
+ * Which template a workflow came from, with the values of its form. A secret is only there by its
+ * name.
  */
 class InstallProvenance
 {
@@ -51,10 +46,7 @@ class InstallProvenance
     }
 
     /**
-     * The provenance row for a workflow (most recent if re-installed onto the
-     * same id, which v1 does not do), or null when it was not template-installed.
-     *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>|null null when the workflow doesn't come from a template
      */
     public function getByWorkflowId(int $workflowId): ?array
     {

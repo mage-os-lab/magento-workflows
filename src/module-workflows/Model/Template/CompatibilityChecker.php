@@ -14,15 +14,9 @@ use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 
 /**
- * Evaluates a template's `requires` clause against this install (discovery §2):
- * every trigger declared in TriggerRegistry, every action in ActionPool,
- * `schema` ≤ the engine's SCHEMA_VERSION, module presence, and edition. Each
- * shortfall is a typed CompatibilityReason powering a greyed-out card ("requires
- * the B2B pack") — which doubles as ecosystem marketing for connector packages.
- *
- * The default-locale check rides here too: "a localized title/description must
- * carry the install locale or the canonical default" is runtime knowledge JSON
- * Schema cannot express, so it is a compat reason, not a schema constraint.
+ * Whether a template works in this shop: with its triggers, actions, modules, edition
+ * and schema, and with a title in a language the shop can show. The gallery says what
+ * is missing.
  */
 class CompatibilityChecker
 {
@@ -54,36 +48,44 @@ class CompatibilityChecker
             $reasons[] = new CompatibilityReason(
                 CompatibilityReason::SCHEMA_TOO_NEW,
                 __(
-                    'Requires workflow schema %1, but this engine supports up to %2. Update the module.',
-                    $schema,
-                    Definition::SCHEMA_VERSION
+                    'Needs a newer version of the workflow extension. Update it to use this template.'
                 )
             );
         }
 
-        foreach ($this->stringList($requires['triggers'] ?? null) as $trigger) {
+        $missingModules = array_values(array_filter(
+            $this->stringList($requires['modules'] ?? null),
+            fn (string $module): bool => !$this->moduleManager->isEnabled($module)
+        ));
+        if ($missingModules !== []) {
+            $reasons[] = new CompatibilityReason(
+                CompatibilityReason::MISSING_MODULE,
+                count($missingModules) === 1
+                    ? __('Needs the extension %1, which isn\'t installed or is switched off.', $missingModules[0])
+                    : __(
+                        'Needs the extensions %1, which aren\'t installed or are switched off.',
+                        implode(', ', $missingModules)
+                    )
+            );
+        }
+
+        // Triggers and steps of a missing extension are missing, too. Once is enough.
+        $triggers = $missingModules === [] ? $this->stringList($requires['triggers'] ?? null) : [];
+        $actions = $missingModules === [] ? $this->stringList($requires['actions'] ?? null) : [];
+        foreach ($triggers as $trigger) {
             if ($this->triggerRegistry->getByEvent($trigger) === null) {
                 $reasons[] = new CompatibilityReason(
                     CompatibilityReason::MISSING_TRIGGER,
-                    __('Requires the "%1" trigger, which is not available on this install.', $trigger)
+                    __('Your shop doesn\'t have the start "%1" that this template needs.', $trigger)
                 );
             }
         }
 
-        foreach ($this->stringList($requires['actions'] ?? null) as $action) {
+        foreach ($actions as $action) {
             if (!$this->actionPool->has($action)) {
                 $reasons[] = new CompatibilityReason(
                     CompatibilityReason::MISSING_ACTION,
-                    __('Requires the "%1" action, which is not installed. It may ship in a connector pack.', $action)
-                );
-            }
-        }
-
-        foreach ($this->stringList($requires['modules'] ?? null) as $module) {
-            if (!$this->moduleManager->isEnabled($module)) {
-                $reasons[] = new CompatibilityReason(
-                    CompatibilityReason::MISSING_MODULE,
-                    __('Requires the "%1" module, which is not enabled.', $module)
+                    __('Your shop doesn\'t have the step "%1" that this template needs.', $action)
                 );
             }
         }
@@ -98,9 +100,8 @@ class CompatibilityChecker
             $reasons[] = new CompatibilityReason(
                 CompatibilityReason::MISSING_LOCALE,
                 __(
-                    'This template has no copy for the "%1" locale or the default "%2".',
-                    $locale,
-                    LocalizedText::DEFAULT_LOCALE
+                    'This template has no text for the language %1.',
+                    $locale
                 )
             );
         }
@@ -123,7 +124,7 @@ class CompatibilityChecker
                 ? null
                 : new CompatibilityReason(
                     CompatibilityReason::EDITION_MISMATCH,
-                    __('Requires Adobe Commerce; this is a Community/Mage-OS install.')
+                    __('Only works with Adobe Commerce.')
                 );
         }
 
@@ -132,14 +133,14 @@ class CompatibilityChecker
                 ? null
                 : new CompatibilityReason(
                     CompatibilityReason::EDITION_MISMATCH,
-                    __('Requires the Adobe Commerce B2B module, which is not enabled.')
+                    __('Only works with the B2B extension of Adobe Commerce.')
                 );
         }
 
         // Unknown edition token: treat as unsatisfiable rather than silently ok.
         return new CompatibilityReason(
             CompatibilityReason::EDITION_MISMATCH,
-            __('Requires an unrecognized edition "%1".', $edition)
+            __('Only works with the edition "%1".', $edition)
         );
     }
 
