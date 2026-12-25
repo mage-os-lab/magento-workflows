@@ -15,17 +15,8 @@ use MageOS\Workflows\Model\Rule\ConditionLeafPool;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 
 /**
- * "Cart items" subtree (QTE-C1) — the direct clone of Order\ItemsFound over
- * quote items: an item is FOUND / NOT FOUND in the cart where ALL/ANY of the
- * child product conditions hold. Each item's data is wrapped in a DataObject
- * and validated by the child product conditions; item-level snapshot misses
- * (real product EAV attributes) hydrate the item's product via the provider.
- *
- * This unblocks the flagship "abandoned cart contains SKU/brand X" recipe.
- *
- * Items come from the trigger snapshot's `items` array when present (the
- * quote.abandoned payload and QuoteHydrator both emit it), otherwise from the
- * hydrated quote.
+ * Whether an item in the cart matches all or any of the conditions on products. The items come
+ * with the event, or from the cart if they don't.
  */
 class ItemsFound extends AbstractWorkflowCombine
 {
@@ -44,7 +35,7 @@ class ItemsFound extends AbstractWorkflowCombine
      */
     public function loadValueOptions()
     {
-        $this->setValueOption([1 => __('FOUND'), 0 => __('NOT FOUND')]);
+        $this->setValueOption([1 => __('At least one is like this'), 0 => __('None is like this')]);
         return $this;
     }
 
@@ -77,7 +68,7 @@ class ItemsFound extends AbstractWorkflowCombine
         return array_merge_recursive(
             parent::getNewChildSelectOptions(),
             [
-                ['label' => __('Product Attribute'), 'value' => $attributeOptions],
+                ['label' => __('Product'), 'value' => $attributeOptions],
             ]
         );
     }
@@ -99,7 +90,12 @@ class ItemsFound extends AbstractWorkflowCombine
                 break;
             }
         }
-        return $matched === $expected;
+        return $this->setCheckResult($matched === $expected);
+    }
+
+    public function getCheckLabel(): ?string
+    {
+        return (string)__('A cart item with these properties');
     }
 
     /**
@@ -108,8 +104,8 @@ class ItemsFound extends AbstractWorkflowCombine
      */
     private function validateItem(DataObject $item): bool
     {
-        $conditions = $this->getConditions();
-        if (!is_array($conditions) || $conditions === []) {
+        $conditions = $this->getFilledConditions();
+        if ($conditions === []) {
             return true;
         }
         $all = $this->getAggregator() === 'all';

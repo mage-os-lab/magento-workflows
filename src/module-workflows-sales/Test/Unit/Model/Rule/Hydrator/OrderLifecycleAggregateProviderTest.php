@@ -57,6 +57,11 @@ class OrderLifecycleAggregateProviderTest extends TestCase
                 return $this->canShipV;
             }
 
+            public function getBaseTotalDue(): float
+            {
+                return $this->canInvoiceV ? 10.0 : 0.0;
+            }
+
             public function canCreditmemo(): bool
             {
                 return $this->canCreditmemoV;
@@ -139,11 +144,29 @@ class OrderLifecycleAggregateProviderTest extends TestCase
         $aggregates = $provider->getAggregates(5);
 
         $this->assertSame(1, $aggregates['can_invoice']);
+        $this->assertSame(0, $aggregates['is_paid']);
         $this->assertSame(0, $aggregates['can_ship']);
         $this->assertSame(1, $aggregates['can_creditmemo']);
         $this->assertSame(0, $aggregates['is_virtual']);
         $this->assertSame(2, $aggregates['invoice_count']);
         $this->assertSame(1, $aggregates['shipment_count']);
+    }
+
+    public function testAnOrderWithNothingDueIsPaid(): void
+    {
+        $order = $this->order(
+            canInvoice: false,
+            canShip: true,
+            canCreditmemo: true,
+            isVirtual: false,
+            invoiceCount: 1,
+            shipmentCount: 0
+        );
+
+        $this->assertSame(
+            1,
+            (new OrderLifecycleAggregateProvider($this->repositoryReturning($order)))->getAggregates(5)['is_paid']
+        );
     }
 
     public function testVirtualOrderReportsIsVirtualTrue(): void
@@ -218,6 +241,11 @@ class OrderLifecycleAggregateProviderTest extends TestCase
     private function statusOrder(string $status, ?string $createdAt, array $histories): Order
     {
         return new class($status, $createdAt, $histories) extends Order {
+            public function getBaseTotalDue(): float
+            {
+                return 0.0;
+            }
+
             /**
              * @param array<int, object> $histories
              */
