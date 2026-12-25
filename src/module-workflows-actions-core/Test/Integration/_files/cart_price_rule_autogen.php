@@ -1,8 +1,7 @@
 <?php
 /**
- * Fixture (docs/20 §5, #20): a cart price rule configured for auto-generated
- * specific coupons, so marketing.generate_coupon can create a real coupon
- * from it.
+ * Fixture: a cart price rule configured for auto-generated specific coupons, so
+ * marketing.generate_coupon can create a real coupon from it.
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.

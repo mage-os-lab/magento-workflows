@@ -7,32 +7,30 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
-    <!-- Sales domain pack (domain-packs S1). Every registration here relocated
-         verbatim from the engine / actions-core / scheduler packages: same
-         codes/keys, only the class FQCNs move into MageOS\WorkflowsSales. -->
-
-    <!-- Condition roots: order + quote combines (relocated from the engine). -->
     <type name="MageOS\Workflows\Model\Rule\ConditionCombinePool">
         <arguments>
             <argument name="combines" xsi:type="array">
                 <item name="sales_order" xsi:type="string">MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine</item>
                 <item name="quote" xsi:type="string">MageOS\WorkflowsSales\Model\Rule\Condition\Quote\Combine</item>
+                <item name="salesrule" xsi:type="string">MageOS\WorkflowsSales\Model\Rule\Condition\SalesRule\Combine</item>
+                <item name="salesrule_coupon" xsi:type="string">MageOS\WorkflowsSales\Model\Rule\Condition\Coupon\Combine</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Phase-2 hydrators for order + quote (relocated from the engine). -->
     <type name="MageOS\Workflows\Model\Rule\HydrationProvider">
         <arguments>
             <argument name="hydrators" xsi:type="array">
                 <item name="sales_order" xsi:type="object">MageOS\WorkflowsSales\Model\Rule\Hydrator\OrderHydrator</item>
                 <item name="quote" xsi:type="object">MageOS\WorkflowsSales\Model\Rule\Hydrator\QuoteHydrator</item>
+                <item name="salesrule" xsi:type="object">MageOS\WorkflowsSales\Model\SalesRuleSource</item>
+                <item name="salesrule_coupon" xsi:type="object">MageOS\WorkflowsSales\Model\CouponSource</item>
             </argument>
         </arguments>
     </type>
 
     <!-- Order-history aggregates contributed to the customer root via the
-         aggregate pool (E2): the queried data (sales_order) lives in this pack,
+         aggregate pool: the queried data (sales_order) lives in this pack,
          so the provider registration does too. -->
     <type name="MageOS\Workflows\Model\Rule\AggregateProviderPool">
         <arguments>
@@ -40,7 +38,7 @@
                 <item name="customer" xsi:type="array">
                     <item name="order_history" xsi:type="object">MageOS\WorkflowsSales\Model\Rule\Hydrator\CustomerAggregateProvider</item>
                 </item>
-                <!-- Order lifecycle-flag aggregates on the order root (ORD-C1):
+                <!-- Order lifecycle-flag aggregates on the order root:
                      the queried data (the order model's own guards + document
                      counts) lives in this pack, so the provider registration
                      does too. -->
@@ -51,8 +49,6 @@
         </arguments>
     </type>
 
-    <!-- order.* / quote.* relations (relocated from the engine): they appear in
-         the UI on the order/quote source entity, so they live with sales. -->
     <type name="MageOS\Workflows\Model\Relation\RelationPool">
         <arguments>
             <argument name="relations" xsi:type="array">
@@ -64,9 +60,7 @@
         </arguments>
     </type>
 
-    <!-- RelatedEntity child-condition option for the sales_order target
-         (relocated from the engine). The customer entry stays in the engine
-         until domain-packs S2. -->
+    <!-- Conditions on an order of another record -->
     <type name="MageOS\Workflows\Model\Rule\Condition\RelatedEntity\Combine">
         <arguments>
             <argument name="targetChildConditions" xsi:type="array">
@@ -75,14 +69,12 @@
         </arguments>
     </type>
 
-    <!-- Option sources: order statuses + cart price rules (relocated from the
-         engine); they live with their consumers (order.change_status /
-         marketing.generate_coupon). -->
     <type name="MageOS\Workflows\Model\Option\OptionSourcePool">
         <arguments>
             <argument name="sources" xsi:type="array">
                 <item name="order_statuses" xsi:type="object">MageOS\WorkflowsSales\Model\Option\OrderStatusOptionSource</item>
                 <item name="cart_price_rules" xsi:type="object">MageOS\WorkflowsSales\Model\Option\CartPriceRuleOptionSource</item>
+                <item name="coupon_rules" xsi:type="object">MageOS\WorkflowsSales\Model\Option\CouponRuleOptionSource</item>
             </argument>
         </arguments>
     </type>
@@ -95,6 +87,10 @@
                 <item name="salesrule" xsi:type="array">
                     <item name="source" xsi:type="string">cart_price_rules</item>
                 </item>
+                <item name="coupon_rule" xsi:type="array">
+                    <item name="source" xsi:type="string">coupon_rules</item>
+                    <item name="min_chars" xsi:type="number">0</item>
+                </item>
                 <item name="order_status" xsi:type="array">
                     <item name="source" xsi:type="string">order_statuses</item>
                     <item name="bounded" xsi:type="boolean">true</item>
@@ -103,8 +99,13 @@
         </arguments>
     </type>
 
-    <!-- Order + coupon actions (relocated from actions-core). Action codes
-         unchanged. -->
+    <!-- In a test, the steps of an order build on each other -->
+    <type name="MageOS\WorkflowsSales\Action\Order\AbstractOrderAction">
+        <arguments>
+            <argument name="simulatedChanges" xsi:type="object">MageOS\Workflows\Model\DryRun\SimulatedChanges</argument>
+        </arguments>
+    </type>
+
     <type name="MageOS\Workflows\Model\Action\ActionPool">
         <arguments>
             <argument name="actions" xsi:type="array">
@@ -113,21 +114,99 @@
                 <item name="order.change_status" xsi:type="object">MageOS\WorkflowsSales\Action\Order\ChangeStatus</item>
                 <item name="order.hold" xsi:type="object">MageOS\WorkflowsSales\Action\Order\Hold</item>
                 <item name="order.unhold" xsi:type="object">MageOS\WorkflowsSales\Action\Order\Unhold</item>
+                <item name="order.set_field" xsi:type="object">MageOS\WorkflowsSales\Action\Order\SetField</item>
+                <item name="order.clear_field" xsi:type="object">MageOS\WorkflowsSales\Action\Order\ClearField</item>
+                <item name="order.flag_fraud" xsi:type="object">MageOS\WorkflowsSales\Action\Order\FlagFraud</item>
+                <item name="order.clear_fraud" xsi:type="object">MageOS\WorkflowsSales\Action\Order\ClearFraud</item>
                 <item name="order.create_invoice" xsi:type="object">MageOS\WorkflowsSales\Action\Order\CreateInvoice</item>
                 <item name="order.create_shipment" xsi:type="object">MageOS\WorkflowsSales\Action\Order\CreateShipment</item>
                 <item name="order.create_creditmemo" xsi:type="object">MageOS\WorkflowsSales\Action\Order\CreateCreditmemo</item>
+                <item name="order.create_label" xsi:type="object">MageOS\WorkflowsSales\Action\Order\CreateLabel</item>
                 <item name="order.add_tracking" xsi:type="object">MageOS\WorkflowsSales\Action\Order\AddTracking</item>
                 <item name="order.send_email" xsi:type="object">MageOS\WorkflowsSales\Action\Order\SendEmail</item>
+                <item name="order.send_payment_reminder" xsi:type="object">MageOS\WorkflowsSales\Action\Order\SendPaymentReminder</item>
                 <item name="order.cancel" xsi:type="object">MageOS\WorkflowsSales\Action\Order\Cancel</item>
                 <!-- Marketing -->
                 <item name="marketing.generate_coupon" xsi:type="object">MageOS\WorkflowsSales\Action\Marketing\GenerateCoupon</item>
+                <!-- Get data -->
+                <item name="data.find_orders" xsi:type="object">MageOS\WorkflowsSales\Action\Data\FindOrders</item>
+                <item name="data.find_carts" xsi:type="object">MageOS\WorkflowsSales\Action\Data\FindCarts</item>
+                <item name="data.find_invoices" xsi:type="object">MageOS\WorkflowsSales\Action\Data\FindInvoices</item>
+                <item name="data.find_shipments" xsi:type="object">MageOS\WorkflowsSales\Action\Data\FindShipments</item>
+                <item name="data.find_cart_price_rules" xsi:type="object">MageOS\WorkflowsSales\Action\Data\FindCartPriceRules</item>
+                <item name="data.sales_figures" xsi:type="object">MageOS\WorkflowsSales\Action\Data\SalesFigures</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Scheduler QueryRunner entity map: sales_order + quote (relocated from
-         the scheduler). QueryRunner itself stays in mage-os/workflows-scheduler;
-         only its repository/DTO map entries for these entity types move here. -->
+    <!-- Order fields a workflow may change. Only texts: nothing here may be used
+         to calculate, tax, pay or deliver the order. -->
+    <type name="MageOS\WorkflowsSales\Model\OrderFields">
+        <arguments>
+            <argument name="fields" xsi:type="array">
+                <item name="customer_note" xsi:type="string" translate="true">Note for the customer</item>
+                <item name="shipping_description" xsi:type="string" translate="true">Delivery method text</item>
+                <item name="ext_order_id" xsi:type="string" translate="true">Order number in another system</item>
+                <item name="ext_customer_id" xsi:type="string" translate="true">Customer number in another system</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Magento's label generator, with the store as the sender instead of the
+         signed-in admin -->
+    <virtualType name="MageOSWorkflowsLabels" type="Magento\Shipping\Model\Shipping\Labels">
+        <arguments>
+            <argument name="authSession" xsi:type="object">MageOS\WorkflowsSales\Model\Shipping\StoreContact</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOSWorkflowsLabelsFactory" type="Magento\Shipping\Model\Shipping\LabelsFactory">
+        <arguments>
+            <argument name="instanceName" xsi:type="string">MageOSWorkflowsLabels</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOSWorkflowsLabelGenerator" type="Magento\Shipping\Model\Shipping\LabelGenerator">
+        <arguments>
+            <argument name="labelFactory" xsi:type="object">MageOSWorkflowsLabelsFactory</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\WorkflowsSales\Action\Order\CreateLabel">
+        <arguments>
+            <argument name="labelGenerator" xsi:type="object">MageOSWorkflowsLabelGenerator</argument>
+        </arguments>
+    </type>
+    <!-- "Get data" steps: one action, the source says what it looks up -->
+    <virtualType name="MageOS\WorkflowsSales\Action\Data\FindOrders" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsSales\Model\Search\OrderSource</argument>
+            <argument name="code" xsi:type="string">data.find_orders</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Action\Data\FindCarts" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsSales\Model\Search\CartSource</argument>
+            <argument name="code" xsi:type="string">data.find_carts</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Action\Data\FindInvoices" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsSales\Model\Search\InvoiceSource</argument>
+            <argument name="code" xsi:type="string">data.find_invoices</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Action\Data\FindShipments" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsSales\Model\Search\ShipmentSource</argument>
+            <argument name="code" xsi:type="string">data.find_shipments</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Action\Data\FindCartPriceRules" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsSales\Model\Search\CartPriceRuleSource</argument>
+            <argument name="code" xsi:type="string">data.find_cart_price_rules</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- How planned workflows load orders and carts -->
     <type name="MageOS\WorkflowsScheduler\Model\QueryRunner">
         <arguments>
             <argument name="repositories" xsi:type="array">
@@ -140,21 +219,27 @@
             </argument>
         </arguments>
     </type>
-
-    <!-- Dry-run entity picker (03): the quote recent-entity provider (sales_order
-         is registered by the admin-ui pack, which owns that provider). Global
-         scope for the same array_replace reason the admin-ui registration
-         documents — an area-scope declaration would wipe providers other packs
-         declare in global di.xml. -->
-    <type name="MageOS\Workflows\Model\DryRun\RecentEntityProviderPool">
+    <type name="MageOS\WorkflowsScheduler\Model\ConditionToSearchCriteria">
         <arguments>
-            <argument name="providers" xsi:type="array">
-                <item name="quote" xsi:type="object">MageOS\WorkflowsSales\Model\DryRun\QuoteRecentEntityProvider</item>
+            <argument name="tables" xsi:type="array">
+                <item name="sales_order" xsi:type="string">sales_order</item>
+                <item name="quote" xsi:type="string">quote</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Condition classes that lived in the engine before the domain packs. -->
+    <!-- The newest carts, to test a workflow with -->
+    <type name="MageOS\Workflows\Model\DryRun\RecentEntityProviderPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="quote" xsi:type="object">MageOS\WorkflowsSales\Model\DryRun\QuoteRecentEntityProvider</item>
+                <item name="salesrule" xsi:type="object">MageOS\WorkflowsSales\Model\SalesRuleSource</item>
+                <item name="salesrule_coupon" xsi:type="object">MageOS\WorkflowsSales\Model\CouponSource</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Class names in conditions that were saved by older versions -->
     <type name="MageOS\Workflows\Model\Rule\ConditionTypeResolver">
         <arguments>
             <argument name="renamedTypes" xsi:type="array">
@@ -173,6 +258,7 @@
             <argument name="caches" xsi:type="array">
                 <item name="orders" xsi:type="object">Magento\Sales\Api\OrderRepositoryInterface</item>
                 <item name="quotes" xsi:type="object">Magento\Quote\Api\CartRepositoryInterface</item>
+                <item name="snapshots" xsi:type="object">Magento\Framework\Model\ResourceModel\Db\VersionControl\Snapshot</item>
             </argument>
         </arguments>
     </type>
@@ -200,6 +286,8 @@
             </argument>
         </arguments>
     </type>
+
+    <!-- What a test can start with, see TriggerRecordsInterface -->
     <type name="MageOS\Workflows\Model\Lookup\TriggerRecordsPool">
         <arguments>
             <argument name="sources" xsi:type="array">
@@ -281,4 +369,100 @@
             <argument name="value" xsi:type="string">canceled</argument>
         </arguments>
     </virtualType>
+
+    <!-- Record types salesrule and salesrule_coupon -->
+    <virtualType name="MageOS\WorkflowsSales\Model\SalesRuleSource"
+                 type="MageOS\Workflows\Model\Rule\Hydrator\CollectionRecordSource">
+        <arguments>
+            <argument name="entityType" xsi:type="string">salesrule</argument>
+            <argument name="collectionClass" xsi:type="string">Magento\SalesRule\Model\ResourceModel\Rule\Collection</argument>
+            <argument name="idField" xsi:type="string">rule_id</argument>
+            <argument name="labelField" xsi:type="string">name</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\Workflows\Model\Webapi\EntityTypeMetadataProvider">
+        <arguments>
+            <argument name="entityTypes" xsi:type="array">
+                <item name="salesrule" xsi:type="string">Cart Price Rule</item>
+                <item name="salesrule_coupon" xsi:type="string">Coupon</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Publish marketing.cart_rule.created (see events.xml) and marketing.coupon.created -->
+    <virtualType name="MageOS\WorkflowsSales\Observer\CartRuleCreatedObserver"
+                 type="MageOS\WorkflowsTriggersCore\Observer\RecordCreatedObserver">
+        <arguments>
+            <argument name="eventName" xsi:type="string">marketing.cart_rule.created</argument>
+        </arguments>
+    </virtualType>
+    <type name="Magento\SalesRule\Model\Coupon">
+        <plugin name="mageos_workflows_coupon_created"
+                type="MageOS\WorkflowsSales\Plugin\CouponCreatedPlugin"/>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="order.set_field" xsi:type="string" translate="true">edit order, change order, customer note</item>
+                <item name="order.clear_field" xsi:type="string" translate="true">empty, delete a note</item>
+                <item name="order.add_comment" xsi:type="string" translate="true">note, remark, message</item>
+                <item name="order.change_status" xsi:type="string" translate="true">mark the order, progress, processing, complete</item>
+                <item name="order.hold" xsi:type="string" translate="true">stop the order, block, pause the order</item>
+                <item name="order.unhold" xsi:type="string" translate="true">continue, go on, unblock</item>
+                <item name="order.flag_fraud" xsi:type="string" translate="true">risky, scam, fake order</item>
+                <item name="order.clear_fraud" xsi:type="string" translate="true">not risky, safe</item>
+                <item name="order.create_invoice" xsi:type="string" translate="true">bill, charge, capture the payment</item>
+                <item name="order.create_shipment" xsi:type="string" translate="true">ship, send the parcel, dispatch, deliver</item>
+                <item name="order.create_creditmemo" xsi:type="string" translate="true">refund, money back, reimburse</item>
+                <item name="order.create_label" xsi:type="string" translate="true">parcel label, print, carrier, postage</item>
+                <item name="order.add_tracking" xsi:type="string" translate="true">parcel number, package, carrier</item>
+                <item name="order.send_email" xsi:type="string" translate="true">order confirmation, resend, invoice email, shipping confirmation</item>
+                <item name="order.send_payment_reminder" xsi:type="string" translate="true">unpaid, overdue, dunning, ask for money</item>
+                <item name="order.cancel" xsi:type="string" translate="true">call off, void, stop the order</item>
+                <item name="marketing.generate_coupon" xsi:type="string" translate="true">voucher, discount, promo code, gift, reward</item>
+                <item name="data.find_orders" xsi:type="string" translate="true">list of orders, sales, search orders, report, open orders, once a day, daily, summary, collect, digest, one email for all</item>
+                <item name="data.find_carts" xsi:type="string" translate="true">list of carts, baskets, open carts</item>
+                <item name="data.find_invoices" xsi:type="string" translate="true">list of invoices, bills, unpaid, overdue</item>
+                <item name="data.find_shipments" xsi:type="string" translate="true">list of shipments, parcels, deliveries</item>
+                <item name="data.find_cart_price_rules" xsi:type="string" translate="true">discounts, promotions, coupons, offers</item>
+                <item name="data.sales_figures" xsi:type="string" translate="true">report, turnover, revenue, statistics, daily summary, best day, numbers</item>
+            </argument>
+            <argument name="triggers" xsi:type="array">
+                <item name="sales.order.created" xsi:type="string" translate="true">new order, order placed, order comes in, order received, a customer orders, someone buys, bought, purchase, sale, sold, checkout</item>
+                <item name="sales.order.updated" xsi:type="string" translate="true">order changed, order edited</item>
+                <item name="sales.order.status_changed" xsi:type="string" translate="true">order progress, new status, processing, complete</item>
+                <item name="sales.order.paid" xsi:type="string" translate="true">payment received, money received, paid in full, payment</item>
+                <item name="sales.order.cancelled" xsi:type="string" translate="true">order cancelled, order called off, void</item>
+                <item name="sales.order.holded" xsi:type="string" translate="true">order on hold, order stopped</item>
+                <item name="sales.order.unholded" xsi:type="string" translate="true">order released, hold removed, order goes on</item>
+                <item name="sales.order.shipped" xsi:type="string" translate="true">parcel sent, order sent, delivered, dispatched, on its way</item>
+                <item name="sales.order.comment_added" xsi:type="string" translate="true">note on the order, message</item>
+                <item name="sales.order.suspected_fraud" xsi:type="string" translate="true">risky order, fake order, scam</item>
+                <item name="sales.invoice.created" xsi:type="string" translate="true">new invoice, bill, billing</item>
+                <item name="sales.invoice.paid" xsi:type="string" translate="true">payment received, bill paid, money received</item>
+                <item name="sales.invoice.unpaid" xsi:type="string" translate="true">overdue, open amount, payment is late, reminder, dunning, open invoice, bill not paid</item>
+                <item name="sales.creditmemo.created" xsi:type="string" translate="true">refund, money back, reimbursement</item>
+                <item name="sales.shipment.created" xsi:type="string" translate="true">parcel, package, delivery, dispatched, order sent</item>
+                <item name="sales.shipment.tracking_added" xsi:type="string" translate="true">parcel number, tracking number, package, delivery</item>
+                <item name="sales.payment.transaction_created" xsi:type="string" translate="true">payment, money, capture, authorization</item>
+                <item name="quote.abandoned" xsi:type="string" translate="true">left the cart, forgotten cart, basket, bag, did not buy, checkout not finished, win back, reminder</item>
+                <item name="marketing.coupon.created" xsi:type="string" translate="true">new voucher, promo code, discount code</item>
+                <item name="marketing.cart_rule.created" xsi:type="string" translate="true">new discount, promotion, sale, offer</item>
+            </argument>
+            <argument name="fields" xsi:type="array">
+                <item name="MageOS\WorkflowsSales\Model\Rule\Condition\Order\ItemsFound" xsi:type="string" translate="true">SKU, category, product name, brand, articles, what was bought, contains a product</item>
+                <item name="MageOS\WorkflowsSales\Model\Rule\Condition\Quote\ItemsFound" xsi:type="string" translate="true">SKU, category, product name, brand, articles, what is in the cart, contains a product</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <type name="MageOS\Workflows\Model\Validation\WorkflowValidator">
+        <arguments>
+            <argument name="checks" xsi:type="array">
+                <item name="on_hold" xsi:type="object">MageOS\WorkflowsSales\Model\Validation\OnHoldCheck</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

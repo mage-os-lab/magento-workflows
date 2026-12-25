@@ -15,7 +15,7 @@ use Magento\Quote\Model\Quote;
 use MageOS\Workflows\Api\RecentEntityProviderInterface;
 
 /**
- * Recent quotes (carts) for the dry-run entity picker (03): newest first,
+ * Recent quotes (carts) for the dry-run entity picker: newest first,
  * labelled by id, customer email (or "Guest") and grand total. v1 does no
  * condition filtering — it is a convenience shortcut, and manual id entry
  * remains available for anything not in the list (same contract as the

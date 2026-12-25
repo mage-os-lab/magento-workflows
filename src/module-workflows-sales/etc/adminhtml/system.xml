@@ -5,18 +5,20 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!-- Merges the cart-abandonment threshold into the engine's
-     mageos_workflows/scheduler group (same section/group/field ids so Magento
-     merges it into the existing Scheduler group). The field lives here because
-     AbandonedCartDetector (this pack) owns it; the config path
-     mageos_workflows/scheduler/abandoned_hours is unchanged (domain-packs S6). -->
+<!-- A field in the group "Scheduler" of MageOS_Workflows -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
     <system>
         <section id="mageos_workflows">
             <group id="scheduler">
-                <field id="abandoned_hours" translate="label" type="text" sortOrder="20" showInDefault="1">
-                    <label>Cart Abandonment Threshold (hours)</label>
+                <field id="abandoned_hours" translate="label comment" type="text" sortOrder="20" showInDefault="1">
+                    <label>A Cart Is Abandoned After (hours)</label>
+                    <comment>Counts from its last change. For workflows that start with "Cart Abandoned" and have no number of their own.</comment>
+                    <validate>validate-digits</validate>
+                </field>
+                <field id="invoice_unpaid_days" translate="label comment" type="text" sortOrder="50" showInDefault="1">
+                    <label>An Invoice Is Overdue After (days)</label>
+                    <comment>For workflows that start with "Invoice Unpaid" and have no number of their own. With 0, they never start.</comment>
                     <validate>validate-digits</validate>
                 </field>
             </group>
