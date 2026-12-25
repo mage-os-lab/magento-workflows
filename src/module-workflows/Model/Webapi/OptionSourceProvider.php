@@ -7,12 +7,13 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Webapi;
 
+use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\Workflows\Api\OptionSourceProviderInterface;
 use MageOS\Workflows\Model\Option\OptionSourcePool;
 
 /**
- * GET /V1/workflows/meta/options (F6, canvas stage 1): resolves one registered
+ * GET /V1/workflows/meta/options: resolves one registered
  * option source through the pool, projecting to DTOs. An unknown source code is
  * a 404 (NoSuchEntityException) — never a silent empty list, so a typo in a
  * field's options_search surfaces.
@@ -20,7 +21,8 @@ use MageOS\Workflows\Model\Option\OptionSourcePool;
 class OptionSourceProvider implements OptionSourceProviderInterface
 {
     public function __construct(
-        private readonly OptionSourcePool $optionSourcePool
+        private readonly OptionSourcePool $optionSourcePool,
+        private readonly AuthorizationInterface $authorization
     ) {
     }
 
@@ -35,8 +37,18 @@ class OptionSourceProvider implements OptionSourceProviderInterface
             );
         }
 
+        // Who may only look gets the name of a saved value, not the list to choose from
+        $mayChoose = $this->authorization->isAllowed('MageOS_Workflows::manage');
+        $value = trim((string) $query);
+        if (!$mayChoose && $value === '') {
+            return [];
+        }
+
         $items = [];
         foreach ($this->optionSourcePool->get($source)->fetch($query) as $option) {
+            if (!$mayChoose && (string) ($option['value'] ?? '') !== $value) {
+                continue;
+            }
             $items[] = new OptionItem(
                 (string) ($option['value'] ?? ''),
                 (string) ($option['label'] ?? '')

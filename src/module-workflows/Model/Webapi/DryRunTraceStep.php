@@ -26,7 +26,8 @@ class DryRunTraceStep implements DryRunTraceStepInterface
         private readonly array $notes,
         private readonly string $config,
         private readonly ?string $condition,
-        private readonly ?string $timing
+        private readonly ?string $timing,
+        private readonly ?int $iteration = null
     ) {
     }
 
@@ -42,7 +43,8 @@ class DryRunTraceStep implements DryRunTraceStepInterface
             $step->getNotes(),
             (string) json_encode($step->getConfig(), JSON_UNESCAPED_SLASHES),
             $step->getCondition() !== null ? (string) json_encode($step->getCondition(), JSON_UNESCAPED_SLASHES) : null,
-            $step->getTiming() !== null ? (string) json_encode($step->getTiming(), JSON_UNESCAPED_SLASHES) : null
+            $step->getTiming() !== null ? (string) json_encode($step->getTiming(), JSON_UNESCAPED_SLASHES) : null,
+            $step->getIteration()
         );
     }
 
@@ -100,5 +102,10 @@ class DryRunTraceStep implements DryRunTraceStepInterface
     public function getTiming(): ?string
     {
         return $this->timing;
+    }
+
+    public function getIteration(): ?int
+    {
+        return $this->iteration;
     }
 }

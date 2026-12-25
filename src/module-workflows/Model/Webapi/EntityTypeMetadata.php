@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Webapi;
 use MageOS\Workflows\Api\Data\EntityTypeMetadataInterface;
 
 /**
- * Immutable webapi DTO for a GET /V1/workflows/meta/entity-types entry (F6).
+ * Immutable webapi DTO for a GET /V1/workflows/meta/entity-types entry.
  */
 class EntityTypeMetadata implements EntityTypeMetadataInterface
 {

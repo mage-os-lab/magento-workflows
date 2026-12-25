@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Webapi;
 use MageOS\Workflows\Api\Data\DefinitionValidationResultInterface;
 
 /**
- * Immutable webapi DTO for POST /V1/workflows/validate (F6).
+ * Immutable webapi DTO for POST /V1/workflows/validate.
  */
 class DefinitionValidationResult implements DefinitionValidationResultInterface
 {

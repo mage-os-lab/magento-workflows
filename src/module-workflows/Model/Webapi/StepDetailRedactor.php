@@ -8,22 +8,8 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Webapi;
 
 /**
- * Masks sensitive substrings out of execution-step detail fields (result/error)
- * before they leave the server via GET /V1/workflow-executions/:id/steps (07).
- *
- * Step result rows are written by the PRODUCTION executor and may embed
- * interpolated action config — real secret values, webhook URLs carrying
- * tokens. The overlay wants a detail field, so rather than dropping it we run
- * it through this filter. Two layers:
- *
- *   1. Known secret VALUES (resolved server-side from the secrets store) are
- *      replaced with ***<name>*** — the strongest, exact guarantee.
- *   2. Generic credential shapes (URL userinfo, Bearer tokens, `token=`/
- *      `password=`/`api_key=` style pairs) are masked as defence in depth for
- *      anything not stored as a workflow secret.
- *
- * Pure and shim-testable: the caller supplies the resolved secret map, so this
- * class performs no I/O.
+ * Hides secrets in what a step returned: the values of all stored secrets, and what looks like a
+ * password or token in an address or text
  */
 class StepDetailRedactor
 {

@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Webapi;
 use MageOS\Workflows\Api\EntityTypeMetadataProviderInterface;
 
 /**
- * GET /V1/workflows/meta/entity-types (F6, canvas stage 1): projects the
+ * GET /V1/workflows/meta/entity-types: projects the
  * DI-registered code => label map to DTOs. The map is the extension surface —
  * a module adding a new entity type appends to it in di.xml.
  */
@@ -31,7 +31,7 @@ class EntityTypeMetadataProvider implements EntityTypeMetadataProviderInterface
     {
         $items = [];
         foreach ($this->entityTypes as $code => $label) {
-            $items[] = new EntityTypeMetadata((string) $code, (string) $label);
+            $items[] = new EntityTypeMetadata((string) $code, (string) __($label));
         }
         return $items;
     }
