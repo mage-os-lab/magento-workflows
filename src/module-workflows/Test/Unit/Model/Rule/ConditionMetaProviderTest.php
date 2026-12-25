@@ -164,15 +164,23 @@ class ConditionMetaProviderTest extends TestCase
             $byLabel[$group['label']] = array_column($group['options'], 'value');
         }
 
-        // Ungrouped subtree options are collected into one leading group...
-        $this->assertSame('Condition Types', $groups[0]['label']);
-        $this->assertTrue(in_array(MetaFixtureItemsCombine::class, $byLabel['Condition Types'], true));
-        $this->assertTrue(in_array(TriggerData::class, $byLabel['Condition Types'], true));
+        // The fields people look for come first, everything ungrouped last...
+        $this->assertSame(['Order Attribute', 'More conditions'], array_keys($byLabel));
+        $this->assertTrue(in_array(MetaFixtureItemsCombine::class, $byLabel['More conditions'], true));
+        $this->assertTrue(in_array(TriggerData::class, $byLabel['More conditions'], true));
         // ...and the attribute optgroup keeps the FQCN|attribute composites verbatim.
         $this->assertSame(
             [MetaFixtureLeaf::class . '|status', MetaFixtureLeaf::class . '|grand_total'],
             $byLabel['Order Attribute']
         );
+    }
+
+    public function testConditionsOfOlderWorkflowsStayEditable(): void
+    {
+        $menu = array_merge(...array_column($this->meta(MetaFixtureItemsCombine::class)['new_children'], 'options'));
+
+        $this->assertFalse(in_array(TriggerData::class, array_column($menu, 'value'), true));
+        $this->assertSame(ConditionMetaProvider::KIND_TRIGGER_DATA, $this->meta(TriggerData::class)['kind']);
     }
 
     public function testThePlaceholderAndEmptyGroupsAreDropped(): void
@@ -343,9 +351,13 @@ class ConditionMetaProviderTest extends TestCase
         $this->assertSame('string', $meta['input_type']);
         $this->assertSame('text', $meta['value_element']);
         $this->assertSame(
-            ['==', '!=', '>=', '<=', '>', '<', '{}', '!{}', '()', '!()'],
+            ['==', '!=', '>', '<', '>=', '<=', '{}', '!{}', '()', '!()', 'empty', '!empty'],
             array_column($meta['operators'], 'value')
         );
+        // The editor knows from the list of variables what kind of value it is
+        $this->assertSame(['==', '!='], array_column($meta['operators_by_kind']['yesno'], 'value'));
+        $this->assertSame('is more than', $meta['operators_by_kind']['money'][2]['label']);
+        $this->assertSame('is after', $meta['operators_by_kind']['time'][2]['label']);
     }
 
     public function testRelatedEntityNodeServesRelationsMatchModesAndTheExistsEnum(): void
@@ -364,10 +376,17 @@ class ConditionMetaProviderTest extends TestCase
         // to-many relation.
         $this->assertSame(RelationInterface::CARDINALITY_ONE, $meta['relations'][0]['cardinality']);
         $this->assertSame(RelationInterface::CARDINALITY_MANY, $meta['relations'][1]['cardinality']);
+        // Each relation offers only what its own kind of record has
+        foreach ($meta['relations'] as $relation) {
+            $this->assertSame(
+                ['Related record', 'More conditions'],
+                array_column($relation['new_children'], 'label')
+            );
+        }
         $this->assertSame(['any', 'all', 'none'], array_column($meta['match_modes'], 'value'));
         // EXISTS / NOT EXISTS comes from the node's own loadValueOptions().
         $this->assertSame(['1', '0'], array_column($meta['value_options'], 'value'));
-        $this->assertSame(['EXISTS', 'NOT EXISTS'], array_column($meta['value_options'], 'label'));
+        $this->assertSame(['Exists', 'Doesn’t exist'], array_column($meta['value_options'], 'label'));
     }
 
     public function testOnlyRelatedNodesCarryRelationsAndMatchModes(): void
@@ -386,8 +405,8 @@ class ConditionMetaProviderTest extends TestCase
 
         $this->assertSame(['all', 'any'], array_column($root['aggregators'], 'value'));
         $this->assertSame(['ALL', 'ANY'], array_column($root['aggregators'], 'label'));
-        // A plain combine validates its children against TRUE / FALSE...
-        $this->assertSame(['TRUE', 'FALSE'], array_column($root['value_options'], 'label'));
+        // A plain combine only knows TRUE and FALSE, in whatever language...
+        $this->assertSame([], $root['value_options']);
         // ...while a subtree combine overrides the enum with its own wording.
         $items = $this->meta(MetaFixtureItemsCombine::class);
         $this->assertSame(['FOUND', 'NOT FOUND'], array_column($items['value_options'], 'label'));
@@ -401,6 +420,36 @@ class ConditionMetaProviderTest extends TestCase
         $this->assertNull($root['input_type']);
         $this->assertNull($root['value_element']);
         $this->assertSame([], $root['operators']);
+    }
+
+    public function testFindsConditionsTheMenusDontOffer(): void
+    {
+        $leaf = static fn (string $type, string $attribute): array => ['type' => $type, 'attribute' => $attribute];
+        $tree = ['type' => 'Whatever', 'conditions' => [
+            $leaf(MetaFixtureLeaf::class, 'status'),
+            $leaf(MetaFixtureLeaf::class, 'statuss'),
+            $leaf(MetaFixtureProductLeaf::class, 'sku'), // fits below the items only
+            ['type' => MetaFixtureItemsCombine::class, 'conditions' => [
+                $leaf(MetaFixtureProductLeaf::class, 'sku'),
+                $leaf(MetaFixtureProductLeaf::class, 'colour'),
+            ]],
+            $leaf(TriggerData::class, 'anything'),
+            $leaf('Not\\Installed', 'x'), // ConditionTypesCheck reports it
+        ]];
+
+        $this->assertSame([
+            ['type' => MetaFixtureLeaf::class, 'attribute' => 'statuss'],
+            ['type' => MetaFixtureProductLeaf::class, 'attribute' => 'sku'],
+            ['type' => MetaFixtureProductLeaf::class, 'attribute' => 'colour'],
+        ], $this->provider()->findMisfits(self::ENTITY_TYPE, $tree));
+
+        $single = $leaf(MetaFixtureLeaf::class, 'statuss');
+        $this->assertSame([$single], $this->provider()->findMisfits(self::ENTITY_TYPE, $single));
+        $this->assertSame([], $this->provider()->findMisfits('unknown', $tree));
+        $this->assertSame([], $this->provider()->findMisfits(self::ENTITY_TYPE, []));
+        // ConditionTypesCheck complains about these
+        $broken = ['conditions' => [['type' => ['x'], 'attribute' => 'y'], ['type' => 'x', 'attribute' => ['y']]]];
+        $this->assertSame([], $this->provider()->findMisfits(self::ENTITY_TYPE, $broken));
     }
 }
 
@@ -443,40 +492,40 @@ final class MetaFixtureLogger implements LoggerInterface
     /** @var string[] */
     public array $warnings = [];
 
-    public function warning(string|\Stringable $message, array $context = []): void
+    public function warning($message, array $context = []): void
     {
         $this->warnings[] = (string)$message;
     }
 
-    public function emergency(string|\Stringable $message, array $context = []): void
+    public function emergency($message, array $context = []): void
     {
     }
 
-    public function alert(string|\Stringable $message, array $context = []): void
+    public function alert($message, array $context = []): void
     {
     }
 
-    public function critical(string|\Stringable $message, array $context = []): void
+    public function critical($message, array $context = []): void
     {
     }
 
-    public function error(string|\Stringable $message, array $context = []): void
+    public function error($message, array $context = []): void
     {
     }
 
-    public function notice(string|\Stringable $message, array $context = []): void
+    public function notice($message, array $context = []): void
     {
     }
 
-    public function info(string|\Stringable $message, array $context = []): void
+    public function info($message, array $context = []): void
     {
     }
 
-    public function debug(string|\Stringable $message, array $context = []): void
+    public function debug($message, array $context = []): void
     {
     }
 
-    public function log($level, string|\Stringable $message, array $context = []): void
+    public function log($level, $message, array $context = []): void
     {
     }
 }

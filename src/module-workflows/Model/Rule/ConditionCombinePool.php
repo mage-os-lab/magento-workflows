@@ -18,32 +18,18 @@ use Magento\Rule\Model\Condition\Combine;
  */
 class ConditionCombinePool
 {
-    // All four built-in roots are contributed via di.xml by their domain packs
-    // (sales_order/quote: mage-os/workflows-sales, S1; customer:
-    // mage-os/workflows-customer, S2; catalog_product: mage-os/workflows-catalog,
-    // S3) — nothing is defaulted here because the classes live outside this
-    // package. The const remains as the extension seam contract.
-    private const DEFAULT_COMBINES = [
-    ];
-
-    /**
-     * @var array<string, string> entity_type => combine class name
-     */
-    private readonly array $combines;
-
     /**
      * The ObjectManager is used directly (instead of per-class factories)
      * because combine class names are dynamic data from the DI map — this
      * mirrors how the core rule module itself instantiates condition classes
      * by name (\Magento\Rule\Model\ConditionFactory).
      *
-     * @param array<string, string> $combines entity_type => combine class name (merged over defaults)
+     * @param array<string, string> $combines entity_type => combine class name
      */
     public function __construct(
         private readonly ObjectManagerInterface $objectManager,
-        array $combines = []
+        private readonly array $combines = []
     ) {
-        $this->combines = array_merge(self::DEFAULT_COMBINES, $combines);
     }
 
     /**

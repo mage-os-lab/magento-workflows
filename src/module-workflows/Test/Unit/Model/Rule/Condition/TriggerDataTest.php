@@ -10,7 +10,6 @@ namespace MageOS\Workflows\Test\Unit\Model\Rule\Condition;
 use Magento\Framework\DataObject;
 use Magento\Rule\Model\Condition\Context;
 use MageOS\Workflows\Model\Rule\Condition\TriggerData;
-use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCondition;
 use PHPUnit\Framework\TestCase;
 
 class TriggerDataTest extends TestCase
@@ -173,7 +172,7 @@ class TriggerDataTest extends TestCase
      * The fan-out origin lands in the trigger snapshot at the payload root, so
      * a Trigger Data leaf resolves the dot-path `origin.event` (NOT
      * `trigger.origin.event`) — the same root the dispatcher writes the origin
-     * into via context.trigger (F1, discovery/fan-out.md §2 point 4).
+     * into via context.trigger.
      */
     public function testResolvePathOriginEvent(): void
     {

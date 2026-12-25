@@ -17,10 +17,10 @@ use MageOS\Workflows\Model\WorkflowExecution;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #15 (docs/20-integration-test-plan.md §5) — quote (cart) condition
- * evaluation against a real, first-class quote fixture (docs/06: "quote is a
- * first-class root ... needs no workaround"). Empty trigger forces phase-2
- * hydration through the QuoteHydrator (CartRepositoryInterface).
+ * Quote (cart) condition evaluation against a real, first-class quote fixture
+ * (docs/06: "quote is a first-class root ... needs no workaround"). Empty
+ * trigger forces phase-2 hydration through the QuoteHydrator
+ * (CartRepositoryInterface).
  *
  * @magentoDbIsolation enabled
  */

@@ -71,7 +71,7 @@ class CombineChildGroupLabelTest extends TestCase
         }
 
         $this->assertSame(
-            ['Related Attribute (customer)', 'Related Attribute (sales_order)'],
+            ['Related record (customer)', 'Related record (sales_order)'],
             $labels,
             'With no relation chosen every target is offered; identical group labels are indistinguishable.'
         );

@@ -14,21 +14,15 @@ use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * The ONLY entry point feature code may call for relation resolution (F5).
- * Both consumers — the RelatedEntity combine (02) and the FanOutExpander
- * (04) — bind to this context, never to RelationInterface::resolveIds()
- * directly. Centralized guarantees:
+ * The records that belong to another one. Always ask here and not the relation itself, because this
+ * class
  *
- *  - memoization on (relation, source entity_id); skipped when id <= 0
- *  - website scoping derived from the source entity (resolveWebsiteId)
- *  - the resolution cap (mageos_workflows/guards/relation_cap, default 100)
- *  - fail-toward-false: unknown relations and resolver exceptions yield []
- *    with a logged error, never a thrown one — a broken relation must not
- *    fail the surrounding evaluation harder than "not related"
+ * - remembers the answer
+ * - leaves out records of other websites
+ * - keeps to the limit mageos_workflows/guards/relation_cap, except for a fan-out, which has its own
+ * - turns an unknown relation or an error into "nothing related" and logs it
  *
- * isFresh() threads the surrounding condition's revalidate_entity flag:
- * a fresh pass bypasses (and repopulates) the memo, mirroring the
- * HydrationProvider identity-map convention.
+ * With isFresh(), which conditions after a delay use, it looks again.
  */
 class RelationContext
 {
@@ -57,6 +51,44 @@ class RelationContext
      */
     public function resolve(string $relationCode, DataObject $source): array
     {
+        $entityId = (int) ($source->getData('entity_id') ?? 0);
+        try {
+            $ids = $this->resolveAll($relationCode, $source);
+        } catch (\Throwable $e) {
+            // Fail-toward-false: a broken resolver reads as "not related"
+            $this->logger->error(sprintf(
+                'Workflow relation "%s" failed to resolve for entity %d: %s',
+                $relationCode,
+                $entityId,
+                $e->getMessage()
+            ), ['exception' => $e]);
+            return [];
+        }
+
+        $cap = $this->getCap();
+        if (count($ids) > $cap) {
+            $this->logger->warning(sprintf(
+                'Workflow relation "%s" resolved %d ids for entity %d; capped to %d '
+                . '(%s)',
+                $relationCode,
+                count($ids),
+                $entityId,
+                $cap,
+                self::CONFIG_RELATION_CAP
+            ));
+            $ids = array_slice($ids, 0, $cap);
+        }
+        return $ids;
+    }
+
+    /**
+     * Without the cap and with the resolver's exceptions, for callers that have
+     * a limit of their own and can try again later.
+     *
+     * @return int[]
+     */
+    public function resolveAll(string $relationCode, DataObject $source): array
+    {
         if (!$this->relationPool->has($relationCode)) {
             $this->logger->error(sprintf(
                 'Unknown workflow relation "%s"; resolving toward "not related"',
@@ -71,37 +103,10 @@ class RelationContext
             return $this->resolved[$memoKey];
         }
 
-        try {
-            $ids = $this->relationPool->get($relationCode)->resolveIds(
-                $source,
-                $this->resolveWebsiteId($source)
-            );
-        } catch (\Throwable $e) {
-            // Fail-toward-false: a broken resolver reads as "not related"
-            $this->logger->error(sprintf(
-                'Workflow relation "%s" failed to resolve for entity %d: %s',
-                $relationCode,
-                $entityId,
-                $e->getMessage()
-            ), ['exception' => $e]);
-            return [];
-        }
-
-        $ids = array_values(array_unique(array_map('intval', $ids)));
-        $cap = $this->getCap();
-        if (count($ids) > $cap) {
-            $this->logger->warning(sprintf(
-                'Workflow relation "%s" resolved %d ids for entity %d; capped to %d '
-                . '(%s)',
-                $relationCode,
-                count($ids),
-                $entityId,
-                $cap,
-                self::CONFIG_RELATION_CAP
-            ));
-            $ids = array_slice($ids, 0, $cap);
-        }
-
+        $ids = array_values(array_unique(array_map('intval', $this->relationPool->get($relationCode)->resolveIds(
+            $source,
+            $this->resolveWebsiteId($source)
+        ))));
         if ($entityId > 0) {
             $this->resolved[$memoKey] = $ids;
         }

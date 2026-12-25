@@ -17,10 +17,9 @@ use MageOS\Workflows\Model\WorkflowExecution;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #15 (docs/20-integration-test-plan.md §5) — customer condition
- * evaluation with real EAV metadata (docs/06-conditions.md):
+ * Customer condition evaluation with real EAV metadata (docs/06-conditions.md):
  *   - the attribute denylist is honored against the OM-resolved condition
- *     class (closes the docs/19 sensitive-attribute tripwire for conditions);
+ *     class;
  *   - a fixture-created custom EAV attribute auto-discovers into the option
  *     set (the differentiator vs. payload-only engines);
  *   - order-history aggregates evaluate against seeded orders through

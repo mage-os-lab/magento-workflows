@@ -8,16 +8,11 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Rule;
 
 /**
- * A contributor of computed aggregate attributes to a condition root (E2 /
- * domain-packs). An aggregate attribute is one that never appears in a trigger
- * snapshot and is materialized only at hydration time (e.g. a customer's
- * order-history totals), so conditions referencing it always classify as
- * needs_hydration and resolve in phase 2.
+ * Adds fields to the conditions of a record type that belongs to another package, such as the
+ * number of orders to customers. They are calculated when a condition needs them and are never
+ * part of an event.
  *
- * Providers are registered per target entity type in AggregateProviderPool
- * (di.xml). Splitting metadata from computation lets a pack owning the queried
- * data (e.g. sales owning order history) contribute aggregates onto another
- * pack's root (the customer root) without either pack referencing the other.
+ * Register it in AggregateProviderPool by record type.
  *
  * @api
  */
@@ -28,8 +23,11 @@ interface AggregateProviderInterface
      * condition target => its label and workflow input type. The input type is
      * one of the condition-class vocabulary ('numeric', 'date', 'string', ...);
      * it drives getInputType()/getValueElementType() on the target root.
+     * A 'select' names its choices with 'options', which is only called when
+     * somebody needs them. A 'string' can suggest values the same way. 'help' is a sentence for a
+     * label that doesn't say it all.
      *
-     * @return array<string, array{label: string, input_type: string}>
+     * @return array<string, array{label: string, input_type: string, options?: \Closure(): array, help?: string}>
      */
     public function getAttributeMetadata(): array;
 
