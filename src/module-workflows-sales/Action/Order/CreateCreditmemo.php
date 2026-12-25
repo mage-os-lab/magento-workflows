@@ -8,283 +8,382 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsSales\Action\Order;
 
 use Magento\Framework\Exception\LocalizedException;
-use Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterface;
+use Magento\Sales\Api\CreditmemoRepositoryInterface;
 use Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterfaceFactory;
+use Magento\Sales\Api\Data\CreditmemoItemCreationInterfaceFactory;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Api\RefundOrderInterface;
 use Magento\Sales\Model\Order;
+use Magento\Sales\Model\Order\Creditmemo;
+use Magento\Sales\Model\Order\CreditmemoDocumentFactory;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
+use MageOS\Workflows\Api\SummarizesResultInterface;
 use MageOS\Workflows\Model\Action\ActionResult;
+use MageOS\Workflows\Model\Action\OnceGuard;
+use MageOS\WorkflowsSales\Model\OrderLock;
+use MageOS\WorkflowsSales\Model\OrderMailer;
+use MageOS\Workflows\Model\DryRun\SimulatedChanges;
 
 /**
- * order.create_creditmemo — OFFLINE refund via the sales RefundOrder service
- * (no payment gateway call). canCreditmemo() guards redelivery for every mode:
- * a fully refunded order skips.
+ * order.create_creditmemo: records a refund, offline (no payment provider call).
  *
- * Modes (config `mode`, default `full`):
- *  - full    — refund every refundable item (empty item list). Unchanged v1
- *              behavior.
- *  - percent — refund `percent` (1..100) of the order's total_paid as a pure
- *              ADJUSTMENT refund with no item lines. Amount =
- *              round(total_paid * percent / 100, 2). No cap: a percentage that
- *              exceeds what is still refundable (prior partial refunds) is a
- *              terminal LocalizedException from RefundOrder, surfaced honestly
- *              rather than silently shrunk.
- *  - fixed   — refund a fixed `amount` (> 0) as an adjustment refund with no
- *              item lines, CAPPED at the refundable remainder
- *              (total_paid - total_refunded). Capping (not failing) is the
- *              chosen policy: "refund $50" when only $45 remains refunds $45,
- *              matching the usual merchant intent; the applied figure is
- *              reported in the result. A remainder of 0 or less is a terminal
- *              failure — there is nothing to refund.
+ *  - full: everything that is still refundable, with items and shipping
+ *  - percent, fixed: an amount without items, never more than what is left
  *
- * The partial modes compute the adjustment amount IN THE ACTION from static
- * config (percent/amount are plain config keys, never structure), so the
- * resolver stays computation-free. Amounts are ORDER-CURRENCY figures
- * (total_paid/total_refunded and the adjustment_positive the creditmemo carries
- * are all order currency); rounding is half-up to 2 decimals (round()).
- *
- * A partial refund is expressed as adjustment_positive on the
- * CreditmemoCreationArguments with an EMPTY item list, so the creditmemo grand
- * total is exactly the adjustment (no item/tax/shipping proration) — a clean
- * "refund $X of goodwill" against the order.
+ * Amounts are in the currency of the order.
  */
-class CreateCreditmemo extends AbstractOrderAction implements SimulateableActionInterface
+class CreateCreditmemo extends AbstractOrderAction implements
+    SimulateableActionInterface,
+    DescribesOutputInterface,
+    SummarizesResultInterface
 {
     private const MODE_FULL = 'full';
     private const MODE_PERCENT = 'percent';
     private const MODE_FIXED = 'fixed';
-    private const MODES = [self::MODE_FULL, self::MODE_PERCENT, self::MODE_FIXED];
 
+    /**
+     * @param OrderRepositoryInterface $orderRepository
+     * @param RefundOrderInterface $refundOrder
+     * @param CreditmemoRepositoryInterface $creditmemoRepository
+     * @param CreditmemoCreationArgumentsInterfaceFactory $argumentsFactory
+     * @param CreditmemoItemCreationInterfaceFactory $itemFactory
+     * @param CreditmemoDocumentFactory $documentFactory
+     * @param OnceGuard $onceGuard
+     * @param OrderMailer $mailer
+     * @param OrderLock $orderLock
+     * @param SimulatedChanges|null $simulatedChanges
+     */
     public function __construct(
         OrderRepositoryInterface $orderRepository,
         private readonly RefundOrderInterface $refundOrder,
-        private readonly ?CreditmemoCreationArgumentsInterfaceFactory $argumentsFactory = null
+        private readonly CreditmemoRepositoryInterface $creditmemoRepository,
+        private readonly CreditmemoCreationArgumentsInterfaceFactory $argumentsFactory,
+        private readonly CreditmemoItemCreationInterfaceFactory $itemFactory,
+        private readonly CreditmemoDocumentFactory $documentFactory,
+        private readonly OnceGuard $onceGuard,
+        private readonly OrderMailer $mailer,
+        private readonly OrderLock $orderLock,
+        ?SimulatedChanges $simulatedChanges = null
     ) {
-        parent::__construct($orderRepository);
+        parent::__construct($orderRepository, $simulatedChanges);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function getCode(): string
     {
         return 'order.create_creditmemo';
     }
 
+    /**
+     * @inheritDoc
+     */
     public function getLabel(): string
     {
         return (string)__('Create Credit Memo');
     }
 
+    /**
+     * @inheritDoc
+     */
+    public function getDescription(): string
+    {
+        return (string)__(
+            'Records a refund on the order. The money itself has to be sent back '
+            . 'through your payment provider.'
+        );
+    }
+
+    /**
+     * @inheritDoc
+     */
     public function getConfigForm(): array
     {
         return [
-            ['name' => 'mode', 'label' => 'Refund Mode', 'type' => 'select', 'required' => false,
+            [
+                'name' => 'mode',
+                'label' => (string)__('Refund'),
+                'type' => 'select',
+                'required' => true,
                 'default' => self::MODE_FULL,
                 'options' => [
-                    ['value' => self::MODE_FULL, 'label' => 'Full (all refundable items)'],
-                    ['value' => self::MODE_PERCENT, 'label' => 'Percent of paid total'],
-                    ['value' => self::MODE_FIXED, 'label' => 'Fixed amount'],
-                ]],
-            ['name' => 'percent', 'label' => 'Percent to refund (1-100)', 'type' => 'text', 'required' => false],
-            ['name' => 'amount', 'label' => 'Fixed amount to refund', 'type' => 'text', 'required' => false],
-            ['name' => 'notify', 'label' => 'Notify Customer', 'type' => 'boolean', 'required' => false,
-                'default' => false],
+                    ['value' => self::MODE_FULL, 'label' => (string)__('Everything that is left')],
+                    ['value' => self::MODE_PERCENT, 'label' => (string)__('A percentage of what was paid')],
+                    ['value' => self::MODE_FIXED, 'label' => (string)__('A fixed amount')],
+                ],
+                'help' => (string)__('A percentage or fixed amount is refunded without returning any items.'),
+            ],
+            [
+                'name' => 'percent',
+                'label' => (string)__('Percentage'),
+                'type' => 'text',
+                'kind' => 'number',
+                'required' => true,
+                'placeholder' => '10',
+                'depends' => ['mode' => [self::MODE_PERCENT]],
+            ],
+            [
+                'name' => 'amount',
+                'label' => (string)__('Amount'),
+                'type' => 'text',
+                'kind' => 'money',
+                'required' => true,
+                'placeholder' => '15.00',
+                'help' => (string)__('In the currency of the order.'),
+                'depends' => ['mode' => [self::MODE_FIXED]],
+            ],
+            [
+                'name' => 'notify',
+                'label' => (string)__('Send the credit memo email to the customer'),
+                'type' => 'boolean',
+                'required' => false,
+                'default' => false,
+            ],
         ];
     }
 
+    /**
+     * @inheritDoc
+     */
+    public function getOutputFields(): array
+    {
+        return [
+            'creditmemo_increment_id' => (string)__('Credit memo number'),
+            'refund_amount' => (string)__('Refunded amount'),
+            'creditmemo_id' => (string)__('Credit memo ID'),
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function summarizeResult(array $output): string
+    {
+        $number = (string)($output['creditmemo_increment_id'] ?? '');
+
+        return (string)($number === '' ? __('Credit memo created') : __('Credit memo %1 created', $number));
+    }
+
+    /**
+     * @inheritDoc
+     */
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        $mode = $this->resolveMode($config);
-        if ($mode === null) {
-            return ActionResult::failure(
-                (string)__('Invalid credit memo mode "%1" (full|percent|fixed)', $this->stringConfig($config, 'mode'))
-            );
-        }
-        $notify = $this->boolConfig($config, 'notify');
+        return $this->orderLock->with($this->loadOrder($ctx), fn () => $this->createCreditmemo($ctx, $config));
+    }
 
-        $order = $this->loadOrder($ctx);
-        if ($order instanceof ActionResult) {
-            return $order;
+    /**
+     * Refund the amount this step asks for
+     *
+     * @param ExecutionContextInterface $ctx
+     * @param array<string, mixed> $config
+     * @return ActionResultInterface
+     */
+    private function createCreditmemo(ExecutionContextInterface $ctx, array $config): ActionResultInterface
+    {
+        $prepared = $this->prepare($ctx, $config);
+        if ($prepared instanceof ActionResult) {
+            return $prepared;
         }
-
-        if (!$order->canCreditmemo()) {
-            return ActionResult::skipped(sprintf(
-                'Order %s cannot be refunded (state "%s")',
-                $order->getIncrementId(),
-                $order->getState()
-            ));
-        }
-
-        // Compute the adjustment amount + creation arguments for the partial
-        // modes BEFORE touching the refund service; a bad config is a terminal
-        // failure that never reaches RefundOrder.
-        $adjustment = null;
-        $arguments = null;
-        if ($mode !== self::MODE_FULL) {
-            $amountOrError = $this->partialAmount($mode, $order, $config);
-            if ($amountOrError instanceof ActionResult) {
-                return $amountOrError;
-            }
-            $adjustment = $amountOrError;
-            $arguments = $this->buildArguments($adjustment);
-            if ($arguments instanceof ActionResult) {
-                return $arguments;
-            }
-        }
+        [$order, $amount] = $prepared;
 
         try {
-            if ($mode === self::MODE_FULL) {
-                // Empty items = refund everything refundable, offline
-                $creditmemoId = $this->refundOrder->execute((int)$order->getEntityId(), [], $notify);
-            } else {
-                // Adjustment-only refund: no item lines, grand total = adjustment
-                $creditmemoId = $this->refundOrder->execute(
-                    (int)$order->getEntityId(),
-                    [],
-                    $notify,
-                    false,
-                    null,
-                    $arguments
-                );
-            }
-        } catch (LocalizedException $e) {
-            // Configuration/state problems will not resolve on redelivery
-            return ActionResult::failure('Could not create credit memo: ' . $e->getMessage());
+            $creditmemoId = $this->onceGuard->once(
+                $ctx,
+                $this->stepKey($ctx),
+                fn (): int => $this->refund($order, $amount)
+            );
         } catch (\Exception $e) {
-            // Infrastructure flakiness (locks, connection drops) may succeed on retry
-            return ActionResult::failure('Could not create credit memo: ' . $e->getMessage(), true);
+            return ActionResult::failure(
+                (string)__('Couldn\'t refund order %1: %2', $order->getIncrementId(), $this->reason($e)),
+                !$e instanceof LocalizedException
+            );
+        }
+        if ($creditmemoId === null) {
+            return ActionResult::skipped((string)__('This step already created the refund'));
         }
 
+        /** @var Creditmemo $creditmemo */
+        $creditmemo = $this->creditmemoRepository->get($creditmemoId);
         $output = [
-            'creditmemo_id' => (int)$creditmemoId,
-            'notify' => $notify,
+            'creditmemo_id' => $creditmemoId,
+            'creditmemo_increment_id' => (string)$creditmemo->getIncrementId(),
+            'refund_amount' => (float)$creditmemo->getGrandTotal(),
         ];
-        if ($mode !== self::MODE_FULL) {
-            $output['mode'] = $mode;
-            $output['refund_amount'] = $adjustment;
+        if ($this->boolConfig($config, 'notify')) {
+            $output['notified'] = $this->mailer->sendDocument($creditmemo);
+            if (!$output['notified']) {
+                return ActionResult::failure(
+                    (string)__('The credit memo was created, but the email couldn\'t be sent.'),
+                    false,
+                    $output
+                );
+            }
         }
         return ActionResult::success($output);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        $mode = $this->resolveMode($config);
-        if ($mode === null) {
-            return ActionResult::failure(
-                (string)__('Invalid credit memo mode "%1" (full|percent|fixed)', $this->stringConfig($config, 'mode'))
-            );
+        $prepared = $this->prepare($ctx, $config);
+        if ($prepared instanceof ActionResult) {
+            return $prepared;
+        }
+        [$order, $amount] = $prepared;
+        $this->rememberDocument($ctx, $order, 'creditmemo');
+
+        return $this->simulated($amount === null
+            ? (string)__('Refund everything that is left on order %1', $order->getIncrementId())
+            : (string)__(
+                'Refund %1 on order %2',
+                $order->getOrderCurrencyCode() . ' ' . number_format($amount, 2, '.', ''),
+                $order->getIncrementId()
+            ));
+    }
+
+    /**
+     * The order and the amount to refund (null for everything), or why there is nothing to do
+     *
+     * @param ExecutionContextInterface $ctx
+     * @param array $config
+     * @return array{Order, float|null}|ActionResult
+     */
+    private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult
+    {
+        $mode = $this->stringConfig($config, 'mode', self::MODE_FULL);
+        $number = null;
+        if ($mode === self::MODE_PERCENT) {
+            $number = $this->number($config, 'percent');
+            if ($number === null || $number > 100) {
+                return ActionResult::failure((string)__('Enter a percentage between 1 and 100 in this step'));
+            }
+        } elseif ($mode === self::MODE_FIXED) {
+            $number = $this->number($config, 'amount');
+            if ($number === null) {
+                return ActionResult::failure((string)__('Enter an amount above zero, such as 15.00, in this step'));
+            }
+        } elseif ($mode !== self::MODE_FULL) {
+            return ActionResult::failure((string)__('Choose what to refund in this step'));
         }
 
         $order = $this->loadOrder($ctx);
-        if ($order instanceof ActionResult) {
-            return $order;
-        }
-        if (!$order->canCreditmemo()) {
-            return ActionResult::skipped(sprintf('Order %s cannot be refunded', $order->getIncrementId()));
-        }
-
-        if ($mode === self::MODE_FULL) {
-            return $this->simulated(sprintf(
-                'Create offline credit memo for order %s (notify %s)',
-                $order->getIncrementId(),
-                $this->boolConfig($config, 'notify') ? 'yes' : 'no'
-            ));
-        }
-
-        $amountOrError = $this->partialAmount($mode, $order, $config);
-        if ($amountOrError instanceof ActionResult) {
-            return $amountOrError;
-        }
-        return $this->simulated(sprintf(
-            'Create %s adjustment credit memo of %s for order %s (notify %s)',
-            $mode,
-            number_format($amountOrError, 2),
-            $order->getIncrementId(),
-            $this->boolConfig($config, 'notify') ? 'yes' : 'no'
-        ));
-    }
-
-    /**
-     * The requested mode (default full), or null when an explicit mode is
-     * unrecognized.
-     */
-    private function resolveMode(array $config): ?string
-    {
-        $mode = $this->stringConfig($config, 'mode', self::MODE_FULL);
-        return in_array($mode, self::MODES, true) ? $mode : null;
-    }
-
-    /**
-     * Compute the adjustment amount for a partial mode, or a terminal
-     * ActionResult failure when its config is invalid / nothing is refundable.
-     *
-     * @return float|ActionResult
-     */
-    private function partialAmount(string $mode, Order $order, array $config)
-    {
         $paid = (float)$order->getTotalPaid();
-
-        if ($mode === self::MODE_PERCENT) {
-            $percent = $this->intConfig($config, 'percent');
-            if ($percent === null || $percent < 1 || $percent > 100) {
-                return ActionResult::failure(
-                    (string)__('Percent refund requires a "percent" between 1 and 100')
-                );
+        $left = round($paid - (float)$order->getTotalRefunded(), 2);
+        if (!$order->canCreditmemo() || $left <= 0 || $this->baseLeft($order) <= 0) {
+            $obstacle = $left > 0 ? $this->getObstacle($order) : null;
+            if ($obstacle !== null) {
+                return ActionResult::failure($obstacle);
             }
-            $amount = round($paid * $percent / 100, 2);
-            if ($amount <= 0.0) {
-                return ActionResult::failure(
-                    (string)__('Order %1 has no paid total to refund', $order->getIncrementId())
-                );
-            }
-            return $amount;
+            return ActionResult::skipped($paid > 0
+                ? (string)__('Order %1 is already refunded', $order->getIncrementId())
+                : (string)__('Order %1 isn\'t paid, so there is nothing to refund', $order->getIncrementId()));
         }
-
-        // fixed
-        $amount = $this->positiveFloatConfig($config, 'amount');
-        if ($amount === null || $amount <= 0.0) {
-            return ActionResult::failure(
-                (string)__('Fixed refund requires an "amount" greater than 0')
-            );
+        if ($number === null) {
+            return [$order, null];
         }
-        $remaining = round($paid - (float)$order->getTotalRefunded(), 2);
-        if ($remaining <= 0.0) {
-            return ActionResult::failure(
-                (string)__('Order %1 has nothing left to refund', $order->getIncrementId())
-            );
-        }
-        // Cap at the refundable remainder (documented policy).
-        return round(min($amount, $remaining), 2);
+        $amount = $mode === self::MODE_PERCENT ? round($paid * $number / 100, 2) : round($number, 2);
+        return $amount > 0
+            ? [$order, min($amount, $left)]
+            : ActionResult::skipped((string)__('The amount to refund on order %1 is zero', $order->getIncrementId()));
     }
 
     /**
-     * Creation arguments carrying the adjustment_positive, or a terminal failure
-     * when the arguments factory is unavailable (partial modes need it).
+     * Create the credit memo; the email follows when it is stored
      *
-     * @return CreditmemoCreationArgumentsInterface|ActionResult
+     * @param Order $order
+     * @param float|null $amount null for everything that is left
+     * @return int credit memo ID
      */
-    private function buildArguments(float $adjustment)
+    private function refund(Order $order, ?float $amount): int
     {
-        if ($this->argumentsFactory === null) {
-            return ActionResult::failure(
-                (string)__('Partial credit memos require the creditmemo arguments factory')
-            );
-        }
         $arguments = $this->argumentsFactory->create();
-        $arguments->setAdjustmentPositive($adjustment);
-        return $arguments;
+        $items = [];
+        if ($amount === null) {
+            // Items and shipping cost more than what is left when an amount was refunded before
+            $total = (float)$this->documentFactory->createFromOrder($order)->getBaseGrandTotal();
+            $arguments->setAdjustmentNegative(max(0.0, round($total - $this->baseLeft($order), 2)));
+        } else {
+            // Magento reads an empty item list as "all items"
+            $items = $this->noItems($order);
+            $arguments->setShippingAmount(0)->setAdjustmentPositive($this->toBaseCurrency($order, $amount));
+        }
+        return (int)$this->refundOrder->execute(
+            (int)$order->getEntityId(),
+            $items,
+            false,
+            false,
+            null,
+            $arguments
+        );
     }
 
     /**
-     * Strictly-positive numeric config value as float, or null.
+     * Item list that refunds no items at all
+     *
+     * @param Order $order
+     * @return array
      */
-    private function positiveFloatConfig(array $config, string $key): ?float
+    private function noItems(Order $order): array
     {
-        $value = $config[$key] ?? null;
-        if ($value === null || $value === '' || !is_numeric($value)) {
+        $items = [];
+        foreach ($order->getAllItems() as $orderItem) {
+            if (!$orderItem->isDummy()) {
+                $items[] = $this->itemFactory->create()->setOrderItemId((int)$orderItem->getId())->setQty(0);
+            }
+        }
+        return $items;
+    }
+
+    /**
+     * Magento takes the adjustment in the shop's base currency
+     *
+     * The converted rest can be a cent more than what is left there, which
+     * Magento refuses.
+     *
+     * @param Order $order
+     * @param float $amount
+     * @return float
+     */
+    private function toBaseCurrency(Order $order, float $amount): float
+    {
+        return min(
+            round($amount / ((float)$order->getBaseToOrderRate() ?: 1.0), 2),
+            $this->baseLeft($order)
+        );
+    }
+
+    /**
+     * What is left to refund in the shop's base currency
+     *
+     * @param Order $order
+     * @return float
+     */
+    private function baseLeft(Order $order): float
+    {
+        return round((float)$order->getBaseTotalPaid() - (float)$order->getBaseTotalRefunded(), 2);
+    }
+
+    /**
+     * A number above zero, written as 12, 12.5 or 12,50
+     *
+     * @param array $config
+     * @param string $key
+     * @return float|null
+     */
+    private function number(array $config, string $key): ?float
+    {
+        $value = $this->stringConfig($config, $key, '');
+        if (!preg_match('/^\d+(?:\.\d+|,\d{1,2})?$/', $value)) {
             return null;
         }
-        return (float)$value;
+        $number = (float)str_replace(',', '.', $value);
+        return $number > 0 ? $number : null;
     }
 }

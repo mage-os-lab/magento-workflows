@@ -13,9 +13,9 @@ use MageOS\WorkflowsSales\Action\Marketing\GenerateCoupon;
 use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 
 /**
- * Plan #20 (docs/20-integration-test-plan.md §5) — marketing.generate_coupon
- * creates a real salesrule_coupon row from an auto-generation cart price rule
- * and surfaces the code in step output for downstream steps (docs/07 Marketing).
+ * marketing.generate_coupon creates a real salesrule_coupon row from an
+ * auto-generation cart price rule and surfaces the code in step output for
+ * downstream steps (docs/07 Marketing).
  *
  * @magentoDbIsolation enabled
  */
@@ -60,7 +60,7 @@ class GenerateCouponTest extends ActionTestCase
         $ctx = $this->buildContext(1, 1);
         $result = $this->action->execute($ctx, ['rule_id' => 99999999]);
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('does not exist', (string)$result->getError());
+        $this->assertStringContainsString('exist anymore', (string)$result->getError());
     }
 
     public function testMissingRuleIdIsTerminalFailure(): void
@@ -76,9 +76,9 @@ class GenerateCouponTest extends ActionTestCase
         $field = $this->action->getConfigForm()[0];
 
         $this->assertSame('rule_id', $field['name']);
-        $this->assertSame(['source' => 'cart_price_rules', 'min_chars' => 0], $field['options_search']);
+        $this->assertSame(['source' => 'coupon_rules', 'min_chars' => 0], $field['options_search']);
         $this->assertTrue($field['required']);
-        $this->assertStringContainsString('auto-generated', (string)$field['notice']);
+        $this->assertStringContainsString('can create codes', (string)$field['help']);
     }
 
     private function ruleId(string $name): int
