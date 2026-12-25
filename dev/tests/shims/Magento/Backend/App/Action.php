@@ -9,11 +9,35 @@ declare(strict_types=1);
 namespace Magento\Backend\App;
 
 /**
- * Standalone-runner shim: the base admin controller. Only the class needs to
- * exist so subclasses (e.g. the admin Save controller) can be defined and
- * reflected — the standalone tests never route a request through it, they
- * instantiate the subclass without its constructor and exercise pure helpers.
+ * Standalone-runner shim: the base admin controller. The tests instantiate a
+ * subclass without its constructor and set the properties they need.
  */
 abstract class Action
 {
+    protected $_request;
+
+    protected $_response;
+
+    protected $_auth;
+
+    protected $_authorization;
+
+    protected $_formKeyValidator;
+
+    protected $resultFactory;
+
+    public function getRequest()
+    {
+        return $this->_request;
+    }
+
+    public function getResponse()
+    {
+        return $this->_response;
+    }
+
+    public function _processUrlKeys()
+    {
+        return $this->_formKeyValidator->validate($this->_request);
+    }
 }

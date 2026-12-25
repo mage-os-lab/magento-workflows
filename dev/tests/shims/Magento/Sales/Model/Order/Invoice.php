@@ -14,6 +14,9 @@ namespace Magento\Sales\Model\Order;
  */
 class Invoice implements \Magento\Sales\Api\Data\InvoiceInterface
 {
+    public const STATE_OPEN = 1;
+    public const STATE_PAID = 2;
+
     public const CAPTURE_ONLINE = 'online';
     public const CAPTURE_OFFLINE = 'offline';
     public const NOT_CAPTURE = 'not_capture';
@@ -63,5 +66,10 @@ class Invoice implements \Magento\Sales\Api\Data\InvoiceInterface
     public function getGrandTotal()
     {
         throw new \RuntimeException('getGrandTotal() not implemented in shim');
+    }
+
+    public function getState()
+    {
+        throw new \RuntimeException('getState() not implemented in shim');
     }
 }

@@ -17,6 +17,8 @@ namespace Magento\Framework\DB\Adapter;
  */
 interface AdapterInterface
 {
+    public const INSERT_IGNORE = 2;
+
     /**
      * @return mixed a select object exposing from()/join()/joinLeft()/where()/limit()
      */

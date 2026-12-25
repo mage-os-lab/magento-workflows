@@ -17,6 +17,7 @@ class Order
     public const STATE_CANCELED = 'canceled';
     public const STATE_HOLDED = 'holded';
     public const STATE_PAYMENT_REVIEW = 'payment_review';
+    public const STATUS_FRAUD = 'fraud';
 
     private int $entityId = 0;
     private string $incrementId = '';
@@ -59,6 +60,22 @@ class Order
      * @return string|null
      */
     public function getStatus()
+    {
+        return null;
+    }
+
+    /**
+     * @return string
+     */
+    public function getStatusLabel()
+    {
+        return (string)$this->getStatus();
+    }
+
+    /**
+     * @return object|null
+     */
+    public function getExtensionAttributes()
     {
         return null;
     }

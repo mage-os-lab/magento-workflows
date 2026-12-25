@@ -33,11 +33,15 @@ abstract class AbstractCondition extends DataObject
      */
     private ?array $defaultOperatorOptions = null;
 
+    /** @var \Magento\Framework\Stdlib\DateTime\TimezoneInterface */
+    protected $_localeDate;
+
     public function __construct($context = null, array $data = [])
     {
-        // Ignore context (Magento\Rule\Model\Condition\Context), call parent with data only
+        $this->_localeDate = ($context ?? new Context())->getLocaleDate();
         parent::__construct($data);
     }
+
     /**
      * Core operator comparison: mirrors Magento\Rule\Model\Condition\AbstractCondition logic
      */
@@ -100,6 +104,12 @@ abstract class AbstractCondition extends DataObject
 
     public function getValue()
     {
+        if ($this->getInputType() == 'date' && !$this->getIsValueParsed()) {
+            // Like core, with the time
+            $zone = new \DateTimeZone((string) $this->_localeDate->getConfigTimezone());
+            $this->setValue((new \DateTime((string) $this->getData('value'), $zone))->format('Y-m-d H:i:s'));
+            $this->setIsValueParsed(true);
+        }
         return $this->getData('value');
     }
 

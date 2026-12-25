@@ -25,4 +25,15 @@ class Config
     {
         throw new \RuntimeException('getActiveCarriers() not implemented in shim');
     }
+
+    /**
+     * All carriers, carrier code => carrier model
+     *
+     * @param null|int|string $store
+     * @return array
+     */
+    public function getAllCarriers($store = null)
+    {
+        throw new \RuntimeException('getAllCarriers() not implemented in shim');
+    }
 }

@@ -12,8 +12,7 @@
  * autoloaders for every src/module-* package (prefixes read from each
  * module's composer.json), a last-in-chain shim autoloader for Magento\ /
  * Psr\Log\ classes backed by dev/tests/shims/, discovers every *Test.php
- * file under each module's Test/Unit directory (all five src/module-…
- * packages), and runs it.
+ * file under each module's Test/Unit directory, and runs it.
  *
  * The real test suites (Test/Unit trees under src/module-…) are written against
  * the standard PHPUnit\Framework\TestCase API so they also run unmodified
@@ -275,8 +274,10 @@ namespace {
     $shimRoot = $repoRoot . '/dev/tests/shims';
     spl_autoload_register(static function (string $class) use ($shimRoot): void {
         if (!str_starts_with($class, 'Magento\\')
-            && !str_starts_with($class, 'Psr\\Log\\')
+            && !str_starts_with($class, 'Psr\\')
+            && !str_starts_with($class, 'GuzzleHttp\\')
             && !str_starts_with($class, 'MageOS\\AsyncEvents\\')
+            && !str_starts_with($class, 'MageOS\\CommonAsyncEvents\\')
             && !str_starts_with($class, 'CloudEvents\\')
         ) {
             return;

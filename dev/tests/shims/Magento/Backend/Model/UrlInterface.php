@@ -10,15 +10,8 @@ namespace Magento\Backend\Model;
 /**
  * Standalone-runner shim for Magento\Backend\Model\UrlInterface — the
  * backend-specific URL builder (works regardless of the current request area,
- * e.g. from a queue consumer). Only the getUrl() surface ParkNotifier
- * exercises is declared.
+ * e.g. from a queue consumer). It has the methods of the framework's.
  */
-interface UrlInterface
+interface UrlInterface extends \Magento\Framework\UrlInterface
 {
-    /**
-     * @param string|null $routePath
-     * @param array|null $routeParams
-     * @return string
-     */
-    public function getUrl($routePath = null, $routeParams = null);
 }
