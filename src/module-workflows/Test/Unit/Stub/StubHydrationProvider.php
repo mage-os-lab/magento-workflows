@@ -31,4 +31,12 @@ class StubHydrationProvider implements HydrationProviderInterface
     {
         return $this->entities[$entityType . ':' . $entityId] ?? null;
     }
+
+    public function canLoad(string $entityType): bool
+    {
+        return array_filter(
+            array_keys($this->entities),
+            static fn (string $key): bool => str_starts_with($key, $entityType . ':')
+        ) !== [];
+    }
 }

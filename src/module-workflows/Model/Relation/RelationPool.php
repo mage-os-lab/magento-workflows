@@ -10,10 +10,7 @@ namespace MageOS\Workflows\Model\Relation;
 use MageOS\Workflows\Api\RelationInterface;
 
 /**
- * DI-registered pool of entity relations, keyed by relation code (F5).
- * Mirrors Model/Action/ActionPool — this IS the extension surface: one
- * class + one di.xml entry. Seed resolvers arrive with entity
- * cross-referencing (docs/discovery/implementation/02-*.md).
+ * All relations by code, registered in di.xml
  */
 class RelationPool
 {

@@ -271,6 +271,20 @@ class RelationContextTest extends TestCase
         $this->assertSame(range(1, 10), $ids);
     }
 
+    public function testACallerWithItsOwnLimitGetsAllIdsAndTheException(): void
+    {
+        $source = new DataObject(['entity_id' => 3]);
+        $context = $this->context($this->relation(range(1, 250)));
+        $this->assertCount(RelationContext::DEFAULT_RELATION_CAP, $context->resolve('test_relation', $source));
+        $this->assertCount(250, $context->resolveAll('test_relation', $source));
+        $this->assertSame(1, $this->resolveCalls);
+
+        $this->expectException(\RuntimeException::class);
+        $this->context($this->relation(static function (): array {
+            throw new \RuntimeException('resolver exploded');
+        }))->resolveAll('test_relation', $source);
+    }
+
     public function testWebsiteIdFromExplicitColumn(): void
     {
         $context = $this->context($this->relation([1]));

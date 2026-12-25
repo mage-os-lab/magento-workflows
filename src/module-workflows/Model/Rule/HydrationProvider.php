@@ -11,20 +11,7 @@ use Magento\Framework\DataObject;
 use MageOS\Workflows\Model\Rule\Hydrator\EntityHydratorInterface;
 
 /**
- * Hydrator-pool-backed hydration with a per-instance identity map — the
- * hydrator counterpart of ConditionCombinePool: a DI-registered map
- * entity_type => EntityHydratorInterface. The four built-in types
- * (sales_order, customer, catalog_product, quote) are contributed entirely
- * through the `hydrators` di.xml argument — no type is hardcoded, so a domain
- * pack owning an entity's Magento module also owns its hydrator registration
- * and the engine never type-hints a class that may move out. Extensions
- * register additional entity types by appending to the same argument; the
- * per-entity loading + flat-array enrichment lives in the Hydrator\*
- * implementations.
- *
- * Note on $fresh: the identity map is always bypassed. Repositories keep
- * their own registries; order/customer/product registries are per-request
- * and acceptable for delayed (fresh consumer process) re-validation.
+ * Loads records for conditions with the hydrators of the packages (di.xml), each record once
  */
 class HydrationProvider implements HydrationProviderInterface
 {
@@ -68,5 +55,13 @@ class HydrationProvider implements HydrationProviderInterface
             : null;
 
         return $this->entities[$key] = $entity;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function canLoad(string $entityType): bool
+    {
+        return ($this->hydrators[$entityType] ?? null) instanceof EntityHydratorInterface;
     }
 }

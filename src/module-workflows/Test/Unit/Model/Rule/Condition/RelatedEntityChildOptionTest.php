@@ -16,12 +16,9 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The "Related Entity" child option is offered under a root combine ONLY where
- * the RelationPool holds a relation sourced from that entity type
- * (docs/discovery/implementation/02: Order/Quote/Customer — NOT Product, which
- * sources no relation in the seed set). Exercised through the shared helper on
- * AbstractWorkflowCombine (the real root combines depend on heavyweight EAV
- * metadata services that are out of reach of the shim runner; Product\Combine
- * never calls the helper at all, so its options are unchanged by construction).
+ * the RelationPool holds a relation sourced from that entity type. Exercised
+ * through the shared helper on AbstractWorkflowCombine, because the real root
+ * combines need EAV metadata services the shim runner doesn't have.
  */
 class RelatedEntityChildOptionTest extends TestCase
 {

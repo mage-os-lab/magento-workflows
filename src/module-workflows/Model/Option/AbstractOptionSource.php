@@ -58,7 +58,7 @@ abstract class AbstractOptionSource implements OptionSourceInterface
     }
 
     /**
-     * Case-insensitive substring filter over value + label, then cap. Pure.
+     * Case-insensitive substring filter over value + label, exact values first, then cap. Pure.
      *
      * @param array<int, array{value: string, label: string}> $options
      * @return array<int, array{value: string, label: string}>
@@ -74,6 +74,11 @@ abstract class AbstractOptionSource implements OptionSourceInterface
                     str_contains(mb_strtolower((string) ($o['value'] ?? '')), $lower)
                     || str_contains(mb_strtolower((string) ($o['label'] ?? '')), $lower)
             ));
+            // The editor looks up the name of a saved value: category 4 must not get lost behind 14 and 40
+            usort(
+                $options,
+                static fn (array $a, array $b): int => ($b['value'] === $needle) <=> ($a['value'] === $needle)
+            );
         } else {
             $options = array_values($options);
         }

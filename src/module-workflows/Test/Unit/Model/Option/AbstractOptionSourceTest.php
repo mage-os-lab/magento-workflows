@@ -71,4 +71,17 @@ class AbstractOptionSourceTest extends TestCase
         $this->assertCount(5, AbstractOptionSource::filter($opts, null, 5));
         $this->assertCount(100, AbstractOptionSource::filter($opts, null, 0));
     }
+
+    public function testTheExactValueIsNeverCutOff(): void
+    {
+        $options = array_map(
+            static fn (int $id): array => ['value' => (string) $id, 'label' => 'Category ' . $id],
+            [14, 24, 40, 4]
+        );
+
+        $this->assertSame(
+            ['4', '14'],
+            array_column(AbstractOptionSource::filter($options, '4', 2), 'value')
+        );
+    }
 }

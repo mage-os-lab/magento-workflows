@@ -9,15 +9,18 @@ namespace MageOS\Workflows\Test\Unit\Model\Rule\Condition\RelatedEntity;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\DataObject;
+use Magento\Framework\Exception\AuthorizationException;
 use Magento\Rule\Model\Condition\Context;
 use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\RelationInterface;
 use MageOS\Workflows\Model\Relation\RelationContext;
 use MageOS\Workflows\Model\Relation\RelationPool;
 use MageOS\Workflows\Model\Rule\Condition\RelatedEntity\Combine;
+use MageOS\Workflows\Model\Rule\ConditionReport;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
-use Psr\Log\NullLogger;
+use MageOS\Workflows\Test\Unit\Stub\StubRecordAccess;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 /**
  * EXISTS/NOT-EXISTS × one/many × cap semantics for the generic RelatedEntity
@@ -43,7 +46,7 @@ class CombineTest extends TestCase
             {
             }
 
-            public function warning(string|\Stringable $message, array $context = []): void
+            public function warning($message, array $context = []): void
             {
                 $this->test->recordWarning((string) $message);
             }
@@ -64,6 +67,11 @@ class CombineTest extends TestCase
             /** @param array<int, array<string, mixed>> $entities */
             public function __construct(private readonly array $entities)
             {
+            }
+
+            public function canLoad(string $entityType): bool
+            {
+                return true;
             }
 
             public function getEntity(string $entityType, int $entityId, bool $fresh = false): ?DataObject
@@ -115,8 +123,12 @@ class CombineTest extends TestCase
         };
     }
 
-    private function combine(RelationInterface $relation, array $config = [], string $relationCode = 'rel'): Combine
-    {
+    private function combine(
+        RelationInterface $relation,
+        array $config = [],
+        string $relationCode = 'rel',
+        array $denied = []
+    ): Combine {
         $pool = new RelationPool(['rel' => $relation]);
         $scopeConfig = new class ($config) implements ScopeConfigInterface {
             public function __construct(private readonly array $config)
@@ -201,7 +213,7 @@ class CombineTest extends TestCase
             public function __construct()
             {
             }
-        }, $relationContext, $pool, $logger, [], []);
+        }, $relationContext, $pool, $logger, new StubRecordAccess(true, $denied), [], []);
         if ($relationCode !== '') {
             $combine->setData('relation', $relationCode);
         }
@@ -245,6 +257,24 @@ class CombineTest extends TestCase
         $combine->setValue(Combine::EXISTS);
 
         $this->assertTrue($combine->validate($this->orderModel()));
+    }
+
+    public function testATestTakesThePermissionForTheRelatedRecords(): void
+    {
+        $relation = $this->relation([7], RelationInterface::CARDINALITY_ONE);
+        $this->expectException(AuthorizationException::class);
+
+        $this->combine($relation, denied: [$relation->getTargetEntityType()])->validate($this->orderModel());
+    }
+
+    public function testTheReportSaysWhoseValuesItShows(): void
+    {
+        $related = fn (array $conditions): Combine => $this->combine($this->relation([5]))
+            ->setData('conditions', $conditions);
+        $checks = ConditionReport::fromTree($related([$related([$related([])])]));
+
+        $this->assertSame(['0.0' => 'customer'], array_column($checks, 'record', 'path'));
+        $this->assertNull($this->combine($this->relation([5]), [], 'gone')->getRelatedType());
     }
 
     public function testBareExistsFalseWhenNoneResolved(): void

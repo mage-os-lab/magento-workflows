@@ -70,6 +70,19 @@ class ConditionTypeResolver
      */
     public function normalizeDefinition(string $definitionJson): string
     {
+        return $this->mapDefinition(
+            $definitionJson,
+            fn (string $serialized): string => (string) $this->normalizeSerialized($serialized)
+        );
+    }
+
+    /**
+     * Changes the stored trees of a definition and leaves everything else as it is.
+     *
+     * @param \Closure(string): string $map
+     */
+    public function mapDefinition(string $definitionJson, \Closure $map): string
+    {
         $definition = json_decode($definitionJson, true);
         if (!is_array($definition) || !is_array($definition['steps'] ?? null)) {
             return $definitionJson;
@@ -79,10 +92,10 @@ class ConditionTypeResolver
             if (!is_array($step)) {
                 continue;
             }
-            $changed = $this->normalizeNode($step) || $changed;
+            $changed = $this->mapNode($step, $map) || $changed;
             foreach (is_array($step['cases'] ?? null) ? $step['cases'] : [] as $index => $case) {
                 if (is_array($case)) {
-                    $changed = $this->normalizeNode($case) || $changed;
+                    $changed = $this->mapNode($case, $map) || $changed;
                     $step['cases'][$index] = $case;
                 }
             }
@@ -128,13 +141,16 @@ class ConditionTypeResolver
         return array_values(array_unique($unknown));
     }
 
-    private function normalizeNode(array &$node): bool
+    /**
+     * @param \Closure(string): string $map
+     */
+    private function mapNode(array &$node, \Closure $map): bool
     {
         $before = $node['conditions_serialized'] ?? null;
         if (!is_string($before)) {
             return false;
         }
-        $node['conditions_serialized'] = $this->normalizeSerialized($before);
+        $node['conditions_serialized'] = $map($before);
         return $node['conditions_serialized'] !== $before;
     }
 }

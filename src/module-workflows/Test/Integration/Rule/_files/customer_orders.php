@@ -1,9 +1,9 @@
 <?php
 /**
- * Fixture (docs/20 §5, #15): two non-canceled sales_order rows for the core
- * customer fixture (customer@example.com), so the Customer condition's
- * order-history aggregates (orders_count / lifetime_sales / avg_order_value,
- * computed by CustomerAggregateProvider) evaluate against seeded orders.
+ * Fixture: two non-canceled sales_order rows for the core customer fixture
+ * (customer@example.com), so the Customer condition's order-history aggregates
+ * (orders_count / lifetime_sales / avg_order_value, computed by
+ * CustomerAggregateProvider) evaluate against seeded orders.
  *
  * Pair with Magento/Customer/_files/customer.php. Referenced as:
  *
