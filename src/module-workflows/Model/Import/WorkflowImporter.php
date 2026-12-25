@@ -11,25 +11,19 @@ use Magento\Framework\Exception\LocalizedException;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Lifecycle\WorkflowHistory;
 use MageOS\Workflows\Model\Validation\ValidationContext;
+use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 use MageOS\Workflows\Model\Validation\WorkflowValidator;
 use MageOS\Workflows\Model\WorkflowFactory;
 
 /**
- * The one import path (F3): envelope parse, F2 validation pipeline, then
- * persistence — shared by `workflow:import`, Save-adjacent flows, and the
- * template gallery. Import is untrusted input (docs/10-security.md) and is
- * validated hard before anything persists.
+ * Makes a workflow from the format of an export, for the command line, templates and data
+ * patches. Everything is checked before anything is stored.
  *
- * The caller declares its authorization mode explicitly:
- *  - ValidationContext::MODE_ADMIN_CONTEXT — per-action ACL re-authorization
- *    runs against the current admin (Save-adjacent flows, gallery installs);
- *  - ValidationContext::MODE_SYSTEM — the ACL pass is skipped with the
- *    existing loud warning (CLI, data patches; operators own that risk).
- *
- * Imports are created disabled by default; shadow / enabled are explicit
- * opt-ins. Never auto-enabled.
+ * The caller says whose permissions count: those of the admin user who is logged in, or nobody's
+ * (ValidationContext::MODE_SYSTEM). The workflow is off unless the caller asks for something else.
  */
 class WorkflowImporter
 {
@@ -48,7 +42,8 @@ class WorkflowImporter
     public function __construct(
         private readonly WorkflowFactory $workflowFactory,
         private readonly WorkflowRepositoryInterface $workflowRepository,
-        private readonly WorkflowValidator $validator
+        private readonly WorkflowValidator $validator,
+        private readonly WorkflowHistory $history
     ) {
     }
 
@@ -74,17 +69,15 @@ class WorkflowImporter
         $result = $this->validator->validate(
             new ValidationSubject(
                 (string) json_encode($envelope['definition']),
-                $conditionsSerialized
+                $conditionsSerialized,
+                fanOut: self::encodeOptional($envelope, 'fan_out')
             ),
             new ValidationContext($authMode)
         );
         if ($result->hasErrors()) {
             throw new LocalizedException(__(
-                'The imported workflow is invalid: %1',
-                implode(' ', array_map(
-                    static fn ($m): string => rtrim($m->getMessage(), '.') . '.',
-                    $result->getErrors()
-                ))
+                'This workflow can\'t be imported. %1',
+                implode(' ', array_map([ValidationMessage::class, 'toText'], $result->getErrors()))
             ));
         }
 
@@ -100,11 +93,24 @@ class WorkflowImporter
         $workflow->setConditionsSerialized($conditionsSerialized);
         $workflow->setDefinition($definition->toJson());
         $workflow->setLoopGuardDepth((int) ($envelope['loop_guard_depth'] ?? 1));
+        $workflow->setFanOut(self::encodeOptional($envelope, 'fan_out'));
+        $workflow->setAggregation(self::encodeOptional($envelope, 'aggregation'));
         $workflow->setStatus($status);
 
         $saved = $this->workflowRepository->save($workflow);
+        $this->history->add((int) $saved->getWorkflowId(), WorkflowHistory::IMPORTED);
 
         return new ImportResult($saved, $result);
+    }
+
+    /**
+     * @param array<string, mixed> $envelope
+     */
+    private static function encodeOptional(array $envelope, string $field): ?string
+    {
+        return is_array($envelope[$field] ?? null) && $envelope[$field] !== []
+            ? (string) json_encode($envelope[$field], JSON_UNESCAPED_SLASHES)
+            : null;
     }
 
     /**
@@ -126,7 +132,8 @@ class WorkflowImporter
         }
         foreach (['name', 'entity_type', 'trigger_type', 'trigger_ref'] as $field) {
             $value = $envelope[$field] ?? null;
-            if (!is_string($value) || $value === '') {
+            // Only what starts by itself has a reference, see TriggerRefCheck
+            if (!is_string($value) || ($value === '' && $field !== 'trigger_ref')) {
                 throw new LocalizedException(__(
                     'Envelope is missing required field(s): name, entity_type, trigger_type, trigger_ref.'
                 ));

@@ -75,7 +75,7 @@ class WorkflowImporterEnvelopeTest extends TestCase
     {
         foreach (['name', 'entity_type', 'trigger_type', 'trigger_ref'] as $field) {
             $envelope = $this->validEnvelope();
-            $envelope[$field] = '';
+            $envelope[$field] = $field === 'trigger_ref' ? null : '';
             try {
                 WorkflowImporter::assertEnvelope($envelope);
                 $this->fail(sprintf('Empty "%s" should have been rejected', $field));
@@ -83,6 +83,8 @@ class WorkflowImporterEnvelopeTest extends TestCase
                 $this->assertStringContainsString('missing required field', $e->getMessage());
             }
         }
+        // Workflows that are started by hand have none
+        WorkflowImporter::assertEnvelope(['trigger_type' => 'manual', 'trigger_ref' => ''] + $this->validEnvelope());
     }
 
     public function testNonStringConditionsRejected(): void

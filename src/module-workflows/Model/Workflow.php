@@ -174,7 +174,8 @@ class Workflow extends AbstractModel implements WorkflowInterface
         if (!is_array($websiteIds)) {
             $websiteIds = explode(',', (string)$websiteIds);
         }
-        return array_values(array_map('intval', $websiteIds));
+        // 0 comes from a form without a selection and means every website, too
+        return array_values(array_filter(array_map('intval', $websiteIds)));
     }
 
     /**

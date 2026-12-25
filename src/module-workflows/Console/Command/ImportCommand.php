@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\App\Area;
+use Magento\Framework\App\State;
 use Magento\Framework\Console\Cli;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Serialize\SerializerInterface;
@@ -21,20 +23,10 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Thin CLI shell over Model\Import\WorkflowImporter (F3): reads the file,
- * decodes the JSON, and delegates envelope + definition validation and
- * persistence to the shared import path.
+ * Makes a workflow from a file, see WorkflowImporter.
  *
- * ACL re-authorization warning: the security model additionally requires
- * re-authorizing an imported definition against the *importing admin's* ACL,
- * so a definition containing actions the importer couldn't author themselves
- * fails loudly. The CLI has no admin session — it runs with system
- * privileges — so the importer is invoked in SYSTEM mode and that
- * re-authorization step is skipped, exactly like the documented risk for
- * data-patch-run-as-system imports (docs/04-definition-format.md: "patches
- * run as system; agencies own that risk"). A warning is printed on every
- * invocation; operators are responsible for reviewing definitions from
- * untrusted sources before running this command.
+ * Nobody is logged in on the command line, so permissions for the steps aren't checked. The command
+ * says so each time (docs/04-definition-format.md).
  */
 class ImportCommand extends Command
 {
@@ -45,6 +37,7 @@ class ImportCommand extends Command
     public function __construct(
         private readonly WorkflowImporter $workflowImporter,
         private readonly SerializerInterface $serializer,
+        private readonly State $appState,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -120,7 +113,11 @@ class ImportCommand extends Command
         }
 
         try {
-            $result = $this->workflowImporter->import($envelope, ValidationContext::MODE_SYSTEM, $status);
+            // The checks load records, and Magento can't load every record without an area
+            $result = $this->appState->emulateAreaCode(
+                Area::AREA_GLOBAL,
+                fn () => $this->workflowImporter->import($envelope, ValidationContext::MODE_SYSTEM, $status)
+            );
         } catch (LocalizedException $e) {
             $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
             return Cli::RETURN_FAILURE;

@@ -10,11 +10,9 @@ namespace MageOS\Workflows\Model\Template;
 use Magento\Framework\Module\Dir\Reader as ModuleDirReader;
 
 /**
- * Reads templates from bundled pack modules on disk (discovery §3 G1/G3).
+ * Reads templates from modules.
  *
- * Pack modules are registered as a di.xml array argument — the ActionPool
- * type-array pattern — so a third-party pack adds one item naming its module.
- * Each entry is a module name; its `<module>/templates` directory is scanned:
+ * Each *.json file in the directory "templates" of these modules is one template:
  *
  *   <type name="MageOS\Workflows\Model\Template\BundledTemplateSource">
  *       <arguments>
@@ -25,11 +23,7 @@ use Magento\Framework\Module\Dir\Reader as ModuleDirReader;
  *       </arguments>
  *   </type>
  *
- * (Module names rather than raw paths so a pack stays portable — di.xml cannot
- * express a module's absolute install path.) Each *.json file is one template
- * envelope. Scanning is defensive: a file that fails to parse or is missing
- * template.code is skipped rather than breaking the whole gallery — the CI
- * fixture test is the mechanism that keeps a shipped pack honest.
+ * A file that can't be read is left out, so that the others still work.
  */
 class BundledTemplateSource implements TemplateSourceInterface
 {
@@ -90,9 +84,7 @@ class BundledTemplateSource implements TemplateSourceInterface
     }
 
     /**
-     * Walk every pack module's templates directory once and index by code.
-     * A code already claimed by an earlier pack wins (first pack wins); a
-     * duplicate is skipped rather than silently overriding.
+     * Of two templates with the same code, the first one counts
      */
     private function scan(): void
     {
@@ -130,11 +122,7 @@ class BundledTemplateSource implements TemplateSourceInterface
             return null;
         }
         try {
-            // Empty directory type => the module's base directory. Real Magento
-            // has no Dir::MODULE_BASE_DIR constant (only the etc/i18n/view/…
-            // subdir types); referencing it would throw an Error that the catch
-            // below swallows, silently emptying the gallery. getModuleDir('', …)
-            // returns the base path on both real Magento and the shim.
+            // An empty type is the directory of the module itself
             $base = rtrim($this->moduleDirReader->getModuleDir('', $module), '/');
         } catch (\Throwable $e) {
             return null;

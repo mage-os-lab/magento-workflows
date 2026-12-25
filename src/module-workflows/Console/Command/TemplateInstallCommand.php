@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\App\Area;
+use Magento\Framework\App\State;
 use Magento\Framework\Console\Cli;
 use Magento\Framework\Exception\LocalizedException;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
@@ -21,16 +23,11 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Installs a workflow template from the CLI (06), in SYSTEM mode with the same
- * warning the untrusted-import path prints: no admin session exists, so the
- * per-action ACL re-authorization is skipped and operators own that risk
- * (docs/04-definition-format.md). Installs disabled by default; --shadow /
- * --activate are explicit opt-ins.
+ * Makes a workflow from a template. It is off unless --shadow or --activate is given.
  *
- * Parameters are supplied with repeated --param key=value or a --params-file
- * JSON object. `secret`-typed parameters reference EXISTING secrets by key name;
- * creating a new secret is an admin-form action (its value must not travel on a
- * command line), so the CLI installs against already-stored secrets only.
+ * Nobody is logged in on the command line, so permissions for the steps aren't checked. A setting
+ * of the type "secret" takes the name of a secret that exists: a value doesn't belong on a command
+ * line.
  */
 class TemplateInstallCommand extends Command
 {
@@ -42,6 +39,7 @@ class TemplateInstallCommand extends Command
 
     public function __construct(
         private readonly TemplateInstaller $templateInstaller,
+        private readonly State $appState,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -111,13 +109,18 @@ class TemplateInstallCommand extends Command
         }
 
         try {
-            $result = $this->templateInstaller->install(new TemplateInstallRequest(
+            $request = new TemplateInstallRequest(
                 (string) $input->getArgument(self::ARG_CODE),
                 $parameters,
                 $status,
                 ValidationContext::MODE_SYSTEM,
                 'system'
-            ));
+            );
+            // The checks load records, and Magento can't load every record without an area
+            $result = $this->appState->emulateAreaCode(
+                Area::AREA_GLOBAL,
+                fn () => $this->templateInstaller->install($request)
+            );
         } catch (LocalizedException $e) {
             $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
             return Cli::RETURN_FAILURE;
