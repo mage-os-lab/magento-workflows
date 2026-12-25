@@ -22,9 +22,9 @@ Request/response field names follow the service-interface parameter names in
 | `GET /V1/workflows/meta/triggers` | `::view` | Declared event triggers |
 | `GET /V1/workflows/meta/entity-types` | `::view` | Workflow entity types |
 | `GET /V1/workflows/meta/relations` | `::view` | Registered cross-entity relations |
-| `GET /V1/workflows/meta/secrets` | `::view` | Secret **names** only |
+| `GET /V1/workflows/meta/secrets` | `::view` | Secret **names** only, an empty list without `::secrets` |
 | `GET /V1/workflows/meta/options` | `::view` | Option-source union (`source`, optional `query`) |
-| `GET /V1/workflow-executions[/:executionId]` | `::view` | Execution history |
+| `GET /V1/workflow-executions[/:executionId]` | `::view` | Execution history; `context` is empty without the permission for the records of the run |
 | `GET /V1/workflow-executions/:executionId/steps` | `::view` | Per-step timeline |
 
 ACL resources: `MageOS_Workflows::view`, `::manage`, `::enable`, `::manual_run`,
@@ -33,13 +33,10 @@ ACL resources: `MageOS_Workflows::view`, `::manage`, `::enable`, `::manual_run`,
 `::action_flow`. `::dry_run` deliberately does **not** imply `::manual_run` — previewing is
 not running.
 
-**There is no separate ACL gate for enabling over REST.** `MageOS_Workflows::enable` gates
-the admin grid's mass enable/disable controllers
-(`src/module-workflows-admin-ui/Controller/Adminhtml/Workflow/MassEnable.php`,
-`MassDisable.php`); the edit-form Save controller and the REST save path are both `::manage`,
-so a `::manage` credential *can* write `status: 1`. Nothing stops you but this rule:
-**agents never write an enabled status.** Author `0` (disabled) or `2` (shadow), and let a
-human flip it.
+**Turning a workflow on or off needs `MageOS_Workflows::enable`**, over REST as well as in
+the admin: with `::manage` alone, a save that changes the status to or from `1` is refused.
+Even if your credential has the permission, **agents never write an enabled status.** Author
+`0` (disabled) or `2` (shadow), and let a human flip it.
 
 `GET …/dry-run` is intentionally a 404 (it falls through to `getById('dry-run')`), pinned by
 a contract test. Use POST.
@@ -61,7 +58,8 @@ path. A definition that validates can still fail on save with `ACTION_UNAUTHORIZ
 
 Args (from `Api/WorkflowDryRunInterface::runOnDefinition`): `definition` (string, required),
 `entityType` (required), `conditionsSerialized`, `entityId`, `triggerPayload`
-(object — synthetic, CI only, snapshot-only fidelity; omit `entityId` when using it).
+(values of an event as a JSON **string**, omit `entityId` when using it. They win over those of the
+record with its `entity_id`, which gives the rest).
 
 `POST /V1/workflows/:workflowId/dry-run` takes `entityId` **or** `triggerPayload`.
 

@@ -31,5 +31,8 @@ namespace MageOS\Workflows\Api;
  */
 interface ActionInterface
 {
+    /**
+     * @param array<string, mixed> $config
+     */
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface;
 }

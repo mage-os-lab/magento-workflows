@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Api;
 use Magento\Framework\Exception\NoSuchEntityException;
 
 /**
- * GET /V1/workflows/meta/options?source=<code>&q=… (F6, canvas stage 1):
+ * GET /V1/workflows/meta/options?source=<code>&q=…:
  * resolves one registered option source, optionally narrowed by a query. Backs
  * both the canvas config panels and the gallery parameter fields. ACL
  * `MageOS_Workflows::view`.

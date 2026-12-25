@@ -1,0 +1,46 @@
+{
+    "format": "mageos-workflow-export/1",
+    "name": "Tell purchasing about large order items",
+    "entity_type": "sales_order",
+    "trigger_type": "event",
+    "trigger_ref": "sales.order.created",
+    "conditions_serialized": null,
+    "definition": {
+        "schema": 5,
+        "entry": "each_item",
+        "steps": {
+            "each_item": {
+                "type": "foreach",
+                "list": "trigger.items",
+                "body": "is_large",
+                "next": "summary"
+            },
+            "is_large": {
+                "type": "branch",
+                "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":1,\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"item.qty_ordered\",\"operator\":\">=\",\"value\":\"10\"}]}",
+                "revalidate_entity": false,
+                "on_true": "mail",
+                "on_false": null
+            },
+            "mail": {
+                "type": "action",
+                "action": "notify.email",
+                "config": {
+                    "to": "purchasing@example.com",
+                    "subject": "{{ item.qty_ordered|number:0 }} x {{ item.sku }} in order {{ trigger.increment_id }}",
+                    "body": "Item {{ loop.index }}: {{ item.name }}"
+                },
+                "next": null
+            },
+            "summary": {
+                "type": "action",
+                "action": "order.add_comment",
+                "config": {
+                    "comment": "{{ steps.each_item.count }} items checked, {{ steps.each_item.failed }} failed."
+                },
+                "next": null
+            }
+        }
+    },
+    "loop_guard_depth": 1
+}

@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Api;
 
 /**
- * GET /V1/workflows/meta/actions (F6, canvas stage 1): lists the ActionPool as
+ * GET /V1/workflows/meta/actions: lists the ActionPool as
  * palette/config metadata. ACL `MageOS_Workflows::view` (read-only, like every
  * other meta endpoint); the palette display is ACL-filtered for convenience but
  * the save path re-gates authoring via authorizeActionCodes.

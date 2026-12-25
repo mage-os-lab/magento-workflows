@@ -28,7 +28,6 @@
                 "action": "notify.webhook",
                 "config": {
                     "url": "https://hooks.example/fraud",
-                    "capture_as": "fraud",
                     "timeout": 5,
                     "sign_with": "{{ secrets.fraud_hmac }}"
                 },

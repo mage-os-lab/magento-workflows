@@ -57,6 +57,30 @@ class DefinitionTest extends TestCase
         ]);
     }
 
+    /**
+     * Imported files and API calls can have anything in them
+     */
+    public function testValuesOfTheWrongTypeAreRejected(): void
+    {
+        $stop = ['type' => Definition::STEP_STOP];
+        $definitions = [
+            'type' => ['entry' => 's1', 'steps' => ['s1' => ['type' => ['stop']]]],
+            'step' => ['entry' => 's1', 'steps' => ['s1' => 7]],
+            'text as step' => ['entry' => 's1', 'steps' => ['s1' => 'stop']],
+            'edge' => ['entry' => 's1', 'steps' => ['s1' => $stop + ['next' => ['s1']]]],
+            'entry' => ['entry' => ['s1'], 'steps' => ['s1' => $stop]],
+        ];
+        foreach ($definitions as $label => $definition) {
+            try {
+                Definition::fromArray(['schema' => 1] + $definition);
+                $rejected = false;
+            } catch (\InvalidArgumentException) {
+                $rejected = true;
+            }
+            $this->assertTrue($rejected, $label);
+        }
+    }
+
     public function testInvalidStepKeyRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);

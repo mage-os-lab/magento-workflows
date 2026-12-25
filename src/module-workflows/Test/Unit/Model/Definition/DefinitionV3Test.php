@@ -68,6 +68,23 @@ class DefinitionV3Test extends TestCase
         $this->assertSame(Definition::SCHEMA_VERSION, $definition->getSchemaVersion());
     }
 
+    public function testEdgesThatAreNoStepsAreRejected(): void
+    {
+        $definition = $this->switchDefinition();
+        $definition['steps']['route']['default'] = ['a'];
+        try {
+            Definition::fromArray($definition);
+            $this->assertTrue(false, 'A list is no step');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('unknown step "array"', $e->getMessage());
+        }
+
+        $definition = $this->switchDefinition();
+        $definition['steps']['route']['cases'][0]['next'] = ['a'];
+        $this->expectException(\InvalidArgumentException::class);
+        Definition::fromArray($definition);
+    }
+
     public function testSwitchWithoutCasesRejected(): void
     {
         $data = $this->switchDefinition();

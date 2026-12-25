@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Api;
 
 /**
- * GET /V1/workflows/meta/entity-types (F6, canvas stage 1): the workflow entity
+ * GET /V1/workflows/meta/entity-types: the workflow entity
  * types available in config-panel selects. Sourced from a DI-registered list
  * (etc/di.xml) so the catalogue is authoritative in core, not duplicated in
  * admin-ui. ACL `MageOS_Workflows::view`.

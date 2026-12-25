@@ -10,10 +10,8 @@ namespace MageOS\Workflows\Api;
 use Magento\Framework\DataObject;
 
 /**
- * One directed entity relation (F5, docs/discovery/entity-cross-referencing.md):
- * "from a source entity, which target-entity ids are related?" Register
- * implementations into MageOS\Workflows\Model\Relation\RelationPool via
- * di.xml — the pool IS the extension surface, mirroring ActionPool:
+ * Says which records belong to another one, such as the customer of an order.
+ * Relations are registered in di.xml:
  *
  * <type name="MageOS\Workflows\Model\Relation\RelationPool">
  *     <arguments>
@@ -23,10 +21,8 @@ use Magento\Framework\DataObject;
  *     </arguments>
  * </type>
  *
- * INVARIANT: feature code never calls resolveIds() directly — all resolution
- * goes through RelationContext::resolve(), which centralizes memoization,
- * website scoping, the resolution cap, and the fail-toward-false rule.
- * A consumer bypassing the context silently loses exactly those guarantees.
+ * Always ask RelationContext::resolve(), never resolveIds(): the context remembers the
+ * answer, sees to the website and the limit, and turns errors into "nothing related".
  *
  * @api
  */

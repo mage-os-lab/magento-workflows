@@ -12,9 +12,11 @@ namespace MageOS\Workflows\Api;
  *
  * Semantics consumed by the engine:
  *  - success: output is merged into the execution context as steps.<step_key>
- *  - skipped: recorded, execution continues (output may carry a "reason")
+ *  - skipped: what the step should do is already so, or the record has nothing it applies to (a guest has no
+ *    customer account). Recorded with the "reason", execution continues.
  *  - failure + retryable: the step is parked and the queue message redelivered
- *  - failure + not retryable: terminal step failure, the execution fails
+ *  - failure + not retryable: the step can't do its job. The execution fails, so that no later step tells a
+ *    customer about something that didn't happen.
  *
  * Use the MageOS\Workflows\Model\Action\ActionResult factories
  * (success/skipped/failure) to build instances.

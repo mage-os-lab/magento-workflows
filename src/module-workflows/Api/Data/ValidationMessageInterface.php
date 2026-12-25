@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Api\Data;
 
 /**
- * One save-time validation finding (docs/discovery/implementation/00-foundations.md, F2).
+ * One save-time validation finding.
  *
  * Errors block the save; warnings travel with it (admin form messages, REST
  * validate responses, CLI import output). The code is a stable machine code
@@ -25,26 +25,36 @@ interface ValidationMessageInterface
 
     /**
      * 'error' or 'warning'
+     *
+     * @return string
      */
     public function getSeverity(): string;
 
     /**
      * Stable machine code, e.g. GRAPH_CYCLE
+     *
+     * @return string
      */
     public function getCode(): string;
 
     /**
      * Human-readable, translated message text
+     *
+     * @return string
      */
     public function getMessage(): string;
 
     /**
      * Step key the finding targets; null for document-level findings
+     *
+     * @return string|null
      */
     public function getStepKey(): ?string;
 
     /**
      * Edge name on the target step (e.g. on_false, case:eu); null when not edge-specific
+     *
+     * @return string|null
      */
     public function getEdge(): ?string;
 }
