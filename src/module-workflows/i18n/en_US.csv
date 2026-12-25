@@ -220,3 +220,4 @@
 "Would wait until %1 (%2)","Would wait until %1 (%2)"
 "Would wait until %1 (%2) — clamped to the maximum delay ceiling","Would wait until %1 (%2) — clamped to the maximum delay ceiling"
 "You are not authorized to author the ""%1"" action into a workflow (step ""%2"").","You are not authorized to author the ""%1"" action into a workflow (step ""%2"")."
+"You don't have permission to see these records.","You don't have permission to see these records."

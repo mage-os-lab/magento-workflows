@@ -1,5 +1,8 @@
+"%1 stars, by %2","%1 stars, by %2"
+"1 star, by %1","1 star, by %1"
 "A customer submits a product review.","A customer submits a product review."
 "A product review is approved or rejected.","A product review is approved or rejected."
+"By %1","By %1"
 "Catalog","Catalog"
 "Invalid review status ""%1"" (approved|pending|not_approved)","Invalid review status ""%1"" (approved|pending|not_approved)"
 "New status","New status"
