@@ -26,6 +26,7 @@ import type {
 
 const EDGE_KEYS = [
   'next',
+  'body',
   'on_true',
   'on_false',
   'on_event',
@@ -37,6 +38,12 @@ const EDGE_KEYS = [
 
 export function isReadOnly(schema: number, knownSchemaVersion: number): boolean {
   return schema > knownSchemaVersion;
+}
+
+/** The engine may know how to run a loop before this canvas can edit its body. */
+export function needsViewer(definition: Definition, knownSchemaVersion: number): boolean {
+  return isReadOnly(definition.schema, knownSchemaVersion) ||
+    Object.values(definition.steps ?? {}).some((step) => step.type === 'foreach');
 }
 
 /**
@@ -84,7 +91,7 @@ export function toGraph(definition: Definition, config: MountConfig): Graph {
     nodes,
     edges,
     schema: definition.schema,
-    readOnly: isReadOnly(definition.schema, config.knownSchemaVersion),
+    readOnly: needsViewer(definition, config.knownSchemaVersion),
     entry: definition.entry ?? null,
   };
 }

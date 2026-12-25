@@ -13,6 +13,7 @@ import type { EdgeMap, StepNode } from './types';
  * these exact edge names.
  *
  *   action/delay => { next }
+ *   foreach      => { body, next }
  *   branch       => { on_true, on_false }
  *   wait         => { on_event, on_timeout }
  *   switch       => { 'case:<key>': …, …, default }
@@ -27,6 +28,8 @@ export function getStepEdges(step: StepNode): EdgeMap {
     case 'action':
     case 'delay':
       return { next: edge(step.next) };
+    case 'foreach':
+      return { body: edge(step.body), next: edge(step.next) };
     case 'branch':
       return { on_true: edge(step.on_true), on_false: edge(step.on_false) };
     case 'wait':
@@ -71,6 +74,8 @@ export function edgeLabel(edgeName: string): string {
   switch (edgeName) {
     case 'next':
       return '';
+    case 'body':
+      return t('For each item');
     case 'on_true':
       return t('yes');
     case 'on_false':

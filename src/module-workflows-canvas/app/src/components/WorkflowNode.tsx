@@ -56,6 +56,8 @@ function typeLabel(type: string): string {
       return t('Action');
     case 'delay':
       return t('Delay');
+    case 'foreach':
+      return t('For each item');
     case 'branch':
       return t('Branch');
     case 'wait':
@@ -201,6 +203,7 @@ function renderSourceHandles(edges: string[]): JSX.Element[] {
 /** Node-type map for ReactFlow: every step type routes to WorkflowNode. */
 export const nodeTypes = {
   action: WorkflowNode,
+  foreach: WorkflowNode,
   delay: WorkflowNode,
   branch: WorkflowNode,
   wait: WorkflowNode,

@@ -73,6 +73,20 @@ describe('mapping — round-trips every spec/fixtures file (modulo ui)', () => {
 });
 
 describe('mapping — version gate', () => {
+  it('displays both loop routes without offering a lossy edit', () => {
+    const def = extractDefinition(JSON.parse(readFileSync(
+      resolve(FIXTURES_DIR, 'large-order-items-loop.json'), 'utf8',
+    )));
+    const graph = toGraph(def, config(def, 5));
+
+    expect(graph.readOnly).toBe(true);
+    expect(graph.edges.filter((edge) => edge.source === 'each_item')
+      .map((edge) => [edge.sourceHandle, edge.target])).toEqual([
+      ['body', 'is_large'], ['next', 'summary'],
+    ]);
+    expect(stripUi(toDefinition(graph))).toEqual(stripUi(def));
+  });
+
   it('schema > known forces read-only', () => {
     expect(isReadOnly(4, 3)).toBe(true);
     expect(isReadOnly(3, 3)).toBe(false);

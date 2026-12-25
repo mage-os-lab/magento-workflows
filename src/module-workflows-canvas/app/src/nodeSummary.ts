@@ -27,6 +27,8 @@ export function nodeSummary(
       const known = actions[code];
       return known ? known.label : code || t('Action');
     }
+    case 'foreach':
+      return step.list || t('For each item');
     case 'delay':
       return `${t('Wait')} ${humanizeDuration(String(step.config?.duration ?? ''))}`;
     case 'branch': {
