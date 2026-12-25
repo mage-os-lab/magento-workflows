@@ -13,6 +13,7 @@
         "ext-intl": "*",
         "ext-bcmath": "*",
         "magento/framework": ">=103.0.5",
+        "magento/module-backend": "*",
         "magento/module-store": "*",
         "magento/module-rule": "*",
         "magento/module-config": "*",
