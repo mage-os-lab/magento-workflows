@@ -49,7 +49,7 @@ class DefinitionV4Test extends TestCase
     {
         $definition = Definition::fromArray($this->approvalDefinition());
 
-        $this->assertSame(4, $definition->getSchemaVersion());
+        $this->assertSame(Definition::SCHEMA_VERSION, $definition->getSchemaVersion());
         $this->assertSame(Definition::STEP_APPROVAL, $definition->getStep('gate')['type']);
     }
 
@@ -315,7 +315,7 @@ class DefinitionV4Test extends TestCase
         $data = json_decode((string) file_get_contents($path), true);
 
         $definition = Definition::fromArray($data['definition']);
-        $this->assertSame(4, $definition->getSchemaVersion());
+        $this->assertSame(Definition::SCHEMA_VERSION, $definition->getSchemaVersion());
         $this->assertSame(
             ['on_approved' => 'issue_credit', 'on_rejected' => 'policy_email', 'on_timeout' => 'escalate'],
             $definition->getStepEdges('gate')

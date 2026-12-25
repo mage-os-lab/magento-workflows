@@ -10,6 +10,8 @@ namespace MageOS\Workflows\Api;
 /**
  * Something that delivers events to workflows (extension point, di.xml pool on
  * MageOS\Workflows\Model\Trigger\TriggerAvailability).
+ *
+ * @api
  */
 interface TriggerSourceInterface
 {

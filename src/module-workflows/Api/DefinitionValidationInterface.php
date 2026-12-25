@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Api;
 
 /**
- * Validate-only entry point (F6): runs the same save-time validation
+ * Validate-only entry point: runs the same save-time validation
  * pipeline a real save would run (structural, graph, profile, action codes,
  * conditions shape — per-action ACL is skipped, this is not an authoring
  * path) against a posted definition, without persisting anything. Primary

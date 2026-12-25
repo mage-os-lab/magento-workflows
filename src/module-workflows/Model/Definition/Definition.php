@@ -8,32 +8,22 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Definition;
 
 /**
- * Parsed, validated step-graph definition (docs/04-definition-format.md).
- * The single contract shared by the form UI, canvas, import/export, executor.
+ * The steps of a workflow, parsed and checked (docs/04-definition-format.md).
  *
- * Schema versions: there is exactly one current schema (4). Historical
- * versions 1-3 differed only by which step types they gated (v2 added "wait"
- * and the delay extras business_days / at, v3 "switch", v4 "approval") —
- * every v1-v3 document is a valid v4 document. Legacy numbers are still
- * accepted as *input* and normalized to SCHEMA_VERSION on parse:
- * getSchemaVersion() always returns 4 and toArray()/toJson() always emit 4,
- * so stored legacy documents upgrade transparently on their next save. No
- * step type is version-gated.
+ * Older schema versions only had fewer kinds of steps, so they are read like the current one and
+ * become it with the next save.
  *
- * The optional top-level "ui" block (canvas layout persistence) is
- * non-semantic: it is preserved verbatim through fromArray()/toArray(),
- * legal at any schema version, and never read by the engine. It is the only
- * whitelisted non-semantic key — there is no general unknown-key passthrough.
+ * "ui" is what the editor remembers, such as positions. The engine only passes it on.
  */
 class Definition
 {
-    public const SCHEMA_VERSION = 4;
+    public const SCHEMA_VERSION = 5;
 
     /**
      * Legacy version numbers accepted as input; all normalize to
      * SCHEMA_VERSION on parse.
      */
-    public const SCHEMA_VERSIONS = [1, 2, 3, 4];
+    public const SCHEMA_VERSIONS = [1, 2, 3, 4, 5];
 
     public const STEP_ACTION = 'action';
     public const STEP_DELAY = 'delay';
@@ -42,6 +32,7 @@ class Definition
     public const STEP_WAIT = 'wait';
     public const STEP_SWITCH = 'switch';
     public const STEP_APPROVAL = 'approval';
+    public const STEP_FOREACH = 'foreach';
 
     public const STEP_TYPES = [
         self::STEP_ACTION,
@@ -51,16 +42,30 @@ class Definition
         self::STEP_WAIT,
         self::STEP_SWITCH,
         self::STEP_APPROVAL,
+        self::STEP_FOREACH,
+    ];
+
+    /**
+     * What may run once per item. Nothing that parks the run, and no loop in a loop.
+     */
+    public const LOOP_STEP_TYPES = [self::STEP_ACTION, self::STEP_BRANCH, self::STEP_SWITCH, self::STEP_STOP];
+
+    private const MAX_LABEL_LENGTH = 100;
+
+    public const EDGE_FIELDS = [
+        'next', 'body', 'on_true', 'on_false', 'on_event', 'on_timeout', 'on_approved', 'on_rejected',
     ];
 
     /**
      * @param array<string, array> $steps step_key => step node
      * @param array|null $ui non-semantic canvas layout block, preserved verbatim
+     * @param array<string, mixed> $triggerConfig own values for the settings of the start, see TriggerSettings
      */
     private function __construct(
         private readonly array $steps,
         private readonly ?string $entry,
-        private readonly ?array $ui = null
+        private readonly ?array $ui = null,
+        private readonly array $triggerConfig = []
     ) {
     }
 
@@ -84,12 +89,14 @@ class Definition
     {
         $schema = $data['schema'] ?? null;
         if (!in_array($schema, self::SCHEMA_VERSIONS, true)) {
-            throw new \InvalidArgumentException(sprintf('Unsupported definition schema "%s"', (string) $schema));
+            throw new \InvalidArgumentException(
+                sprintf('Unsupported definition schema "%s"', is_scalar($schema) ? $schema : gettype($schema))
+            );
         }
-        // Legacy numbers (1-3) normalize upward here; the parsed document is
+        // Legacy numbers (1-4) normalize upward here; the parsed document is
         // always current-schema. Serialization emits SCHEMA_VERSION, so stored
         // legacy documents upgrade on their next save.
-        $steps = $data['steps'] ?? [];
+        $steps = self::keepOldWaits($data)['steps'] ?? [];
         if (!is_array($steps)) {
             throw new \InvalidArgumentException('Definition "steps" must be an object');
         }
@@ -97,15 +104,22 @@ class Definition
             if (!is_string($key) || !preg_match('/^[a-zA-Z0-9_\-]{1,64}$/', $key)) {
                 throw new \InvalidArgumentException(sprintf('Invalid step key "%s"', (string) $key));
             }
-            $type = $step['type'] ?? null;
+            $type = is_array($step) ? $step['type'] ?? null : null;
             if (!in_array($type, self::STEP_TYPES, true)) {
-                throw new \InvalidArgumentException(sprintf('Step "%s" has invalid type "%s"', $key, (string) $type));
+                throw new \InvalidArgumentException(
+                    sprintf('Step "%s" has invalid type "%s"', $key, is_scalar($type) ? $type : gettype($type))
+                );
             }
-            foreach (['next', 'on_true', 'on_false', 'on_event', 'on_timeout', 'on_approved', 'on_rejected'] as $edge) {
+            foreach (self::EDGE_FIELDS as $edge) {
                 $target = $step[$edge] ?? null;
-                if ($target !== null && !isset($steps[$target])) {
+                if ($target !== null && (!is_scalar($target) || !isset($steps[$target]))) {
                     throw new \InvalidArgumentException(
-                        sprintf('Step "%s" edge "%s" points to unknown step "%s"', $key, $edge, (string) $target)
+                        sprintf(
+                            'Step "%s" edge "%s" points to unknown step "%s"',
+                            $key,
+                            $edge,
+                            is_scalar($target) ? $target : gettype($target)
+                        )
                     );
                 }
             }
@@ -131,10 +145,16 @@ class Definition
             if ($type === self::STEP_APPROVAL) {
                 self::assertApprovalStep($step, $key);
             }
+            // Which list makes sense is LoopCheck's concern: a draft may not have one yet
+            if ($type === self::STEP_FOREACH && isset($step['list']) && !is_string($step['list'])) {
+                throw new \InvalidArgumentException(sprintf('Loop step "%s" "list" must be a string', $key));
+            }
         }
         $entry = $data['entry'] ?? null;
-        if ($entry !== null && !isset($steps[$entry])) {
-            throw new \InvalidArgumentException(sprintf('Entry step "%s" does not exist', (string) $entry));
+        if ($entry !== null && (!is_scalar($entry) || !isset($steps[$entry]))) {
+            throw new \InvalidArgumentException(
+                sprintf('Entry step "%s" does not exist', is_scalar($entry) ? $entry : gettype($entry))
+            );
         }
         if ($entry === null && $steps !== []) {
             throw new \InvalidArgumentException('Definition with steps must declare "entry"');
@@ -143,7 +163,34 @@ class Definition
         if ($ui !== null && !is_array($ui)) {
             throw new \InvalidArgumentException('Definition "ui" must be an object when present');
         }
-        return new self($steps, $entry, $ui);
+        $triggerConfig = $data['trigger_config'] ?? [];
+        if (!is_array($triggerConfig) || ($triggerConfig !== [] && array_is_list($triggerConfig))) {
+            throw new \InvalidArgumentException('Definition "trigger_config" must be an object when present');
+        }
+        return new self($steps, $entry, $ui, $triggerConfig);
+    }
+
+    /**
+     * "Wait 3 days, then continue at 9" used to let three full days pass and
+     * then go on the next time it was 9. Since schema 5 it is the third day at 9.
+     * Workflows from before keep their meaning.
+     *
+     * @param array<string, mixed> $data definition of any schema
+     * @return array<string, mixed>
+     */
+    public static function keepOldWaits(array $data): array
+    {
+        if (!in_array($data['schema'] ?? null, [1, 2, 3, 4], true) || !is_array($data['steps'] ?? null)) {
+            return $data;
+        }
+        foreach ($data['steps'] as $key => $step) {
+            $config = is_array($step) && ($step['type'] ?? null) === self::STEP_DELAY ? $step['config'] ?? null : null;
+            // With hours in it, a wait means the same as before
+            if (isset($config['at']) && !str_contains((string) ($config['duration'] ?? ''), 'T')) {
+                $data['steps'][$key]['config']['full_days'] = true;
+            }
+        }
+        return $data;
     }
 
     /**
@@ -181,6 +228,15 @@ class Definition
                 );
             }
             $seenKeys[$caseKey] = true;
+            $label = $case['label'] ?? null;
+            if ($label !== null && (!is_string($label) || mb_strlen($label) > self::MAX_LABEL_LENGTH)) {
+                throw new \InvalidArgumentException(sprintf(
+                    'Switch step "%s" case "%s" label must be a text of up to %d characters',
+                    $key,
+                    $caseKey,
+                    self::MAX_LABEL_LENGTH
+                ));
+            }
             $conditions = $case['conditions_serialized'] ?? null;
             if ($conditions !== null && !is_string($conditions)) {
                 throw new \InvalidArgumentException(
@@ -188,21 +244,21 @@ class Definition
                 );
             }
             $target = $case['next'] ?? null;
-            if ($target !== null && !isset($steps[$target])) {
+            if ($target !== null && (!is_scalar($target) || !isset($steps[$target]))) {
                 throw new \InvalidArgumentException(sprintf(
                     'Switch step "%s" case "%s" points to unknown step "%s"',
                     $key,
                     $caseKey,
-                    (string) $target
+                    is_scalar($target) ? $target : gettype($target)
                 ));
             }
         }
         $default = $step['default'] ?? null;
-        if ($default !== null && !isset($steps[$default])) {
+        if ($default !== null && (!is_scalar($default) || !isset($steps[$default]))) {
             throw new \InvalidArgumentException(sprintf(
                 'Switch step "%s" default edge points to unknown step "%s"',
                 $key,
-                (string) $default
+                is_scalar($default) ? $default : gettype($default)
             ));
         }
         $revalidate = $step['revalidate_entity'] ?? null;
@@ -214,14 +270,10 @@ class Definition
     }
 
     /**
-     * Approval step: a human-decision gate parked on the wait spine.
-     * config.title is the request label (interpolated at park time); timeout is
-     * REQUIRED — a gate that never times out would leave an open task forever
-     * (docs/discovery/approval-gate.md §4 "No indefinite parks"). Optional
-     * payload_fields declare the value form the decider fills in; each entry's
-     * key is unique and constrained so it can key context output safely.
+     * An approval needs a time limit, otherwise the run could wait forever. The keys of
+     * payload_fields become names of values, so they have to be unique and simple.
      *
-     * @throws \InvalidArgumentException on invalid approval shape
+     * @throws \InvalidArgumentException
      */
     private static function assertApprovalStep(array $step, string $key): void
     {
@@ -242,17 +294,28 @@ class Definition
         // Required: a gate must be able to resolve itself by the timeout clock.
         self::assertDuration($config['timeout'] ?? null, $key, 'config.timeout');
 
-        $assigneeRole = $config['assignee_role'] ?? null;
-        if ($assigneeRole !== null && (!is_string($assigneeRole) || $assigneeRole === '')) {
+        foreach (['assignee_role', 'assignee_user'] as $field) {
+            $assignee = $config[$field] ?? null;
+            if ($assignee !== null && (!is_string($assignee) || $assignee === '')) {
+                throw new \InvalidArgumentException(
+                    sprintf('Approval step "%s" config.%s must be a non-empty string', $key, $field)
+                );
+            }
+        }
+        if (isset($config['assignee_role'], $config['assignee_user'])) {
             throw new \InvalidArgumentException(
-                sprintf('Approval step "%s" config.assignee_role must be a non-empty string', $key)
+                sprintf('Approval step "%s" config needs assignee_role or assignee_user, not both', $key)
             );
         }
-        $allowBulk = $config['allow_bulk'] ?? null;
-        if ($allowBulk !== null && !is_bool($allowBulk)) {
-            throw new \InvalidArgumentException(
-                sprintf('Approval step "%s" config.allow_bulk must be boolean', $key)
-            );
+        foreach (['allow_bulk', 'reject_needs_note'] as $field) {
+            if (!is_bool($config[$field] ?? false)) {
+                throw new \InvalidArgumentException(
+                    sprintf('Approval step "%s" config.%s must be boolean', $key, $field)
+                );
+            }
+        }
+        if (isset($config['remind_every'])) {
+            self::assertDuration($config['remind_every'], $key, 'config.remind_every');
         }
 
         $notifyEmails = $config['notify_emails'] ?? null;
@@ -352,6 +415,12 @@ class Definition
     {
         $businessDays = $step['config']['business_days'] ?? null;
         $at = $step['config']['at'] ?? null;
+        $fullDays = $step['config']['full_days'] ?? null;
+        if ($fullDays !== null && !is_bool($fullDays)) {
+            throw new \InvalidArgumentException(
+                sprintf('Delay step "%s" config.full_days must be boolean', $key)
+            );
+        }
         if ($businessDays === null && $at === null) {
             return;
         }
@@ -399,20 +468,18 @@ class Definition
     }
 
     /**
-     * The step's full declared edge map, read from step data — the single
-     * source of "what edges does this step have" (F1, docs/discovery/
-     * implementation/00-foundations.md). Topology only: runtime *selection*
-     * (which edge to follow) stays in each consumer.
+     * Where a step can go on, by the name of the way. The only place that knows this.
      *
      *   action/delay => ['next' => …]
      *   branch       => ['on_true' => …, 'on_false' => …]
      *   wait         => ['on_event' => …, 'on_timeout' => …]
      *   switch       => ['case:<key>' => …, …, 'default' => …]
      *   approval     => ['on_approved' => …, 'on_rejected' => …, 'on_timeout' => …]
+     *   foreach      => ['body' => …, 'next' => …]
      *   stop         => []
      *
-     * @return array<string, ?string> edge name => target step key or null
-     * @throws \InvalidArgumentException on an unknown step key
+     * @return array<string, ?string> name => key of the next step or null
+     * @throws \InvalidArgumentException when there is no such step
      */
     public function getStepEdges(string $stepKey): array
     {
@@ -434,6 +501,8 @@ class Definition
                     'on_rejected' => $edge($step, 'on_rejected'),
                     'on_timeout' => $edge($step, 'on_timeout'),
                 ];
+            case self::STEP_FOREACH:
+                return ['body' => $edge($step, 'body'), 'next' => $edge($step, 'next')];
             case self::STEP_SWITCH:
                 $edges = [];
                 foreach ((array) ($step['cases'] ?? []) as $case) {
@@ -450,12 +519,106 @@ class Definition
     }
 
     /**
+     * Every step that runs once per item: whatever can be reached from the
+     * loop's "body" edge.
+     *
+     * @return string[]
+     */
+    public function getLoopSteps(string $loopKey): array
+    {
+        $found = [];
+        $queue = [$this->getStepEdges($loopKey)['body'] ?? null];
+        while ($queue !== []) {
+            $key = array_shift($queue);
+            if ($key === null || $key === $loopKey || isset($found[$key])) {
+                continue;
+            }
+            $found[$key] = true;
+            array_push($queue, ...array_values($this->getStepEdges($key)));
+        }
+        return array_map('strval', array_keys($found));
+    }
+
+    /**
+     * Every step that may have run when this one starts, in the order they run
+     *
+     * @return string[]
+     */
+    public function getStepsBefore(string $stepKey): array
+    {
+        $before = [];
+        do {
+            $found = count($before);
+            foreach (array_keys($this->steps) as $key) {
+                $key = (string) $key;
+                foreach ($this->getStepEdges($key) as $target) {
+                    if ($key !== $stepKey && $target !== null && ($target === $stepKey || isset($before[$target]))) {
+                        $before[$key] = true;
+                    }
+                }
+            }
+        } while (count($before) > $found);
+        return array_values(array_filter($this->getRunOrder(), static fn (string $key): bool => isset($before[$key])));
+    }
+
+    /**
+     * All steps, each one after those that lead to it
+     *
+     * @return string[]
+     */
+    public function getRunOrder(): array
+    {
+        $order = $seen = [];
+        $visit = function (string $key) use (&$visit, &$order, &$seen): void {
+            if (isset($seen[$key]) || !$this->hasStep($key)) {
+                return;
+            }
+            $seen[$key] = true;
+            foreach (array_reverse($this->getStepEdges($key)) as $target) {
+                if ($target !== null) {
+                    $visit($target);
+                }
+            }
+            array_unshift($order, $key);
+        };
+        foreach (array_reverse(array_keys($this->steps)) as $key) {
+            $visit((string) $key);
+        }
+        return $order;
+    }
+
+    /**
+     * The loop a step belongs to, or null
+     */
+    public function getLoopOf(string $stepKey): ?string
+    {
+        foreach ($this->steps as $key => $step) {
+            if (($step['type'] ?? null) === self::STEP_FOREACH
+                && in_array($stepKey, $this->getLoopSteps((string) $key), true)
+            ) {
+                return (string) $key;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Non-semantic canvas layout block; null when the document has none.
      * Never read by the engine — preserved for round-tripping only.
      */
     public function getUi(): ?array
     {
         return $this->ui;
+    }
+
+    /**
+     * The name a merchant gave a step, '' when it has none
+     */
+    public function getStepTitle(string $stepKey): string
+    {
+        $title = $this->ui['nodes'][$stepKey]['title'] ?? '';
+
+        return is_string($title) ? trim($title) : '';
     }
 
     /**
@@ -490,6 +653,16 @@ class Definition
         return array_values(array_unique($events));
     }
 
+    /**
+     * Settings of what starts the workflow, for example after how many hours a cart counts as abandoned
+     *
+     * @return array<string, mixed>
+     */
+    public function getTriggerConfig(): array
+    {
+        return $this->triggerConfig;
+    }
+
     public function toArray(): array
     {
         $data = [
@@ -497,6 +670,9 @@ class Definition
             'steps' => $this->steps,
             'entry' => $this->entry,
         ];
+        if ($this->triggerConfig !== []) {
+            $data['trigger_config'] = $this->triggerConfig;
+        }
         if ($this->ui !== null) {
             $data['ui'] = $this->ui;
         }
