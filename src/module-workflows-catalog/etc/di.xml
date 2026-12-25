@@ -151,4 +151,21 @@
             </argument>
         </arguments>
     </type>
+
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="catalog_product" xsi:type="string">Magento_Catalog::products</item>
+                <item name="catalog_category" xsi:type="string">Magento_Catalog::categories</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\EntityLookupPool">
+        <arguments>
+            <argument name="lookups" xsi:type="array">
+                <item name="catalog_product" xsi:type="object">MageOS\WorkflowsCatalog\Model\Lookup\ProductLookup</item>
+                <item name="catalog_category" xsi:type="object">MageOS\WorkflowsCatalog\Model\Lookup\CategoryLookup</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

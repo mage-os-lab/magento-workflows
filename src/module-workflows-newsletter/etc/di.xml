@@ -88,4 +88,19 @@
             </argument>
         </arguments>
     </type>
+
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="newsletter_subscriber" xsi:type="string">Magento_Newsletter::subscriber</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\EntityLookupPool">
+        <arguments>
+            <argument name="lookups" xsi:type="array">
+                <item name="newsletter_subscriber" xsi:type="object">MageOS\WorkflowsNewsletter\Model\Lookup\SubscriberLookup</item>
+            </argument>
+        </arguments>
+    </type>
 </config>
