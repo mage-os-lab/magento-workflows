@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <preference for="MageOS\Tags\Api\TagManagementInterface" type="MageOS\Tags\Model\TagManagement"/>
+    <preference for="MageOS\Tags\Api\ProductTagManagementInterface" type="MageOS\Tags\Model\ProductTagManagement"/>
+    <preference for="MageOS\Tags\Api\TagListInterface" type="MageOS\Tags\Model\TagList"/>
+    <preference for="MageOS\Tags\Api\OrderFieldManagementInterface" type="MageOS\Tags\Model\OrderFieldManagement"/>
+    <preference for="MageOS\Tags\Api\CustomerNoteInterface" type="MageOS\Tags\Model\CustomerNote"/>
+    <preference for="MageOS\Tags\Api\Data\TagInterface" type="MageOS\Tags\Model\TagUsage"/>
+    <preference for="MageOS\Tags\Api\Data\OrderFieldInterface" type="MageOS\Tags\Model\OrderField"/>
+
+    <type name="MageOS\Tags\Model\ResourceModel\Tag\Collection">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">mageos_tag</argument>
+            <argument name="identifierName" xsi:type="string">tag_id</argument>
+        </arguments>
+    </type>
+
+    <!-- Global, because the export of a list can run as a cron job -->
+    <type name="Magento\Framework\View\Element\UiComponent\DataProvider\CollectionFactory">
+        <arguments>
+            <argument name="collections" xsi:type="array">
+                <item name="mageos_tags_listing_data_source" xsi:type="string">MageOS\Tags\Model\ResourceModel\Tag\Collection</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <type name="Magento\Sales\Model\ResourceModel\Order\Grid\Collection">
+        <plugin name="mageos_tags" type="MageOS\Tags\Plugin\GridCollectionPlugin"/>
+    </type>
+    <type name="Magento\Customer\Model\ResourceModel\Grid\Collection">
+        <plugin name="mageos_tags" type="MageOS\Tags\Plugin\GridCollectionPlugin"/>
+    </type>
+</config>

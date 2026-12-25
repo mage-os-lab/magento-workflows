@@ -1,0 +1,94 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="mageos_tag" resource="default" engine="innodb" comment="Tags">
+        <column xsi:type="int" name="tag_id" unsigned="true" nullable="false" identity="true" comment="Tag ID"/>
+        <column xsi:type="varchar" name="name" length="60" nullable="false" comment="Name as first written"/>
+        <column xsi:type="varbinary" name="name_key" length="255" nullable="false"
+                comment="Name in lower case. Binary, so that accents make a difference"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Created At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="tag_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="MAGEOS_TAG_NAME_KEY">
+            <column name="name_key"/>
+        </constraint>
+    </table>
+
+    <table name="mageos_tag_order" resource="default" engine="innodb" comment="Tags of Orders">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="false" comment="Order ID"/>
+        <column xsi:type="int" name="tag_id" unsigned="true" nullable="false" identity="false" comment="Tag ID"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+            <column name="tag_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_TAG_ORDER_ENTITY_ID" table="mageos_tag_order"
+                    column="entity_id" referenceTable="sales_order" referenceColumn="entity_id" onDelete="CASCADE"/>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_TAG_ORDER_TAG_ID" table="mageos_tag_order"
+                    column="tag_id" referenceTable="mageos_tag" referenceColumn="tag_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_TAG_ORDER_TAG_ID" indexType="btree">
+            <column name="tag_id"/>
+        </index>
+    </table>
+
+    <table name="mageos_tag_customer" resource="default" engine="innodb" comment="Tags of Customers">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="false"
+                comment="Customer ID"/>
+        <column xsi:type="int" name="tag_id" unsigned="true" nullable="false" identity="false" comment="Tag ID"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+            <column name="tag_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_TAG_CUSTOMER_ENTITY_ID" table="mageos_tag_customer"
+                    column="entity_id" referenceTable="customer_entity" referenceColumn="entity_id"
+                    onDelete="CASCADE"/>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_TAG_CUSTOMER_TAG_ID" table="mageos_tag_customer"
+                    column="tag_id" referenceTable="mageos_tag" referenceColumn="tag_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_TAG_CUSTOMER_TAG_ID" indexType="btree">
+            <column name="tag_id"/>
+        </index>
+    </table>
+
+    <table name="mageos_tag_product" resource="default" engine="innodb" comment="Tags of Products">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="false"
+                comment="Product ID"/>
+        <column xsi:type="int" name="tag_id" unsigned="true" nullable="false" identity="false" comment="Tag ID"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+            <column name="tag_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_TAG_PRODUCT_ENTITY_ID" table="mageos_tag_product"
+                    column="entity_id" referenceTable="catalog_product_entity" referenceColumn="entity_id"
+                    onDelete="CASCADE"/>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_TAG_PRODUCT_TAG_ID" table="mageos_tag_product"
+                    column="tag_id" referenceTable="mageos_tag" referenceColumn="tag_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_TAG_PRODUCT_TAG_ID" indexType="btree">
+            <column name="tag_id"/>
+        </index>
+    </table>
+
+    <table name="mageos_order_field" resource="default" engine="innodb" comment="Custom Fields of Orders">
+        <column xsi:type="int" name="order_id" unsigned="true" nullable="false" identity="false" comment="Order ID"/>
+        <column xsi:type="varchar" name="code" length="64" nullable="false" comment="Name for other systems"/>
+        <column xsi:type="varchar" name="name" length="64" nullable="false" comment="Name"/>
+        <column xsi:type="text" name="value" nullable="false" comment="Value"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="order_id"/>
+            <column name="code"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_ORDER_FIELD_ORDER_ID" table="mageos_order_field"
+                    column="order_id" referenceTable="sales_order" referenceColumn="entity_id" onDelete="CASCADE"/>
+        <!-- With the name, so that listing the names in use doesn't read a row for every order -->
+        <index referenceId="MAGEOS_ORDER_FIELD_CODE_NAME" indexType="btree">
+            <column name="code"/>
+            <column name="name"/>
+        </index>
+    </table>
+</schema>

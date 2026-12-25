@@ -1,0 +1,144 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_configuration.xsd">
+    <argument name="data" xsi:type="array">
+        <item name="js_config" xsi:type="array">
+            <item name="provider" xsi:type="string">mageos_tags_listing.mageos_tags_listing_data_source</item>
+        </item>
+    </argument>
+    <settings>
+        <spinner>mageos_tags_columns</spinner>
+        <deps>
+            <dep>mageos_tags_listing.mageos_tags_listing_data_source</dep>
+        </deps>
+    </settings>
+    <dataSource name="mageos_tags_listing_data_source" component="Magento_Ui/js/grid/provider">
+        <settings>
+            <storageConfig>
+                <param name="indexField" xsi:type="string">tag_id</param>
+            </storageConfig>
+            <updateUrl path="mui/index/render"/>
+        </settings>
+        <aclResource>MageOS_Tags::manage</aclResource>
+        <dataProvider class="Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider"
+                      name="mageos_tags_listing_data_source">
+            <settings>
+                <requestFieldName>id</requestFieldName>
+                <primaryFieldName>tag_id</primaryFieldName>
+            </settings>
+        </dataProvider>
+    </dataSource>
+    <container name="dialog" component="MageOS_Tags/js/grid/tag-dialog">
+        <argument name="data" xsi:type="array">
+            <item name="config" xsi:type="array">
+                <item name="provider" xsi:type="string">mageos_tags_listing.mageos_tags_listing_data_source</item>
+                <item name="renameUrl" xsi:type="url" path="mageos_tags/tag/rename"/>
+                <item name="mergeUrl" xsi:type="url" path="mageos_tags/tag/merge"/>
+                <item name="deleteUrl" xsi:type="url" path="mageos_tags/tag/delete"/>
+            </item>
+        </argument>
+    </container>
+    <listingToolbar name="listing_top">
+        <settings>
+            <sticky>true</sticky>
+        </settings>
+        <bookmark name="bookmarks"/>
+        <columnsControls name="columns_controls"/>
+        <filters name="listing_filters"/>
+        <massaction name="listing_massaction">
+            <action name="merge">
+                <settings>
+                    <callback>
+                        <target>merge</target>
+                        <provider>mageos_tags_listing.mageos_tags_listing.dialog</provider>
+                    </callback>
+                    <type>merge</type>
+                    <label translate="true">Merge</label>
+                </settings>
+            </action>
+            <action name="delete">
+                <settings>
+                    <callback>
+                        <target>deleteSelected</target>
+                        <provider>mageos_tags_listing.mageos_tags_listing.dialog</provider>
+                    </callback>
+                    <type>delete</type>
+                    <label translate="true">Delete</label>
+                </settings>
+            </action>
+        </massaction>
+        <paging name="listing_paging"/>
+    </listingToolbar>
+    <columns name="mageos_tags_columns">
+        <selectionsColumn name="ids">
+            <settings>
+                <indexField>tag_id</indexField>
+            </settings>
+        </selectionsColumn>
+        <column name="name">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Tag</label>
+                <sorting>asc</sorting>
+            </settings>
+        </column>
+        <column name="orders" class="MageOS\Tags\Ui\Component\Listing\UsesColumn"
+                component="Magento_Ui/js/grid/columns/link">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="recordType" xsi:type="string">order</item>
+                    <item name="link" xsi:type="string">orders_link</item>
+                </item>
+            </argument>
+            <settings>
+                <filter>textRange</filter>
+                <label translate="true">Orders</label>
+            </settings>
+        </column>
+        <column name="customers" class="MageOS\Tags\Ui\Component\Listing\UsesColumn"
+                component="Magento_Ui/js/grid/columns/link">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="recordType" xsi:type="string">customer</item>
+                    <item name="link" xsi:type="string">customers_link</item>
+                </item>
+            </argument>
+            <settings>
+                <filter>textRange</filter>
+                <label translate="true">Customers</label>
+            </settings>
+        </column>
+        <column name="products" class="MageOS\Tags\Ui\Component\Listing\UsesColumn"
+                component="Magento_Ui/js/grid/columns/link">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="recordType" xsi:type="string">product</item>
+                    <item name="link" xsi:type="string">products_link</item>
+                </item>
+            </argument>
+            <settings>
+                <filter>textRange</filter>
+                <label translate="true">Products</label>
+            </settings>
+        </column>
+        <column name="created_at" class="Magento\Ui\Component\Listing\Columns\Date"
+                component="Magento_Ui/js/grid/columns/date">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <label translate="true">Created</label>
+            </settings>
+        </column>
+        <actionsColumn name="actions" class="MageOS\Tags\Ui\Component\Listing\TagActions">
+            <settings>
+                <indexField>tag_id</indexField>
+            </settings>
+        </actionsColumn>
+    </columns>
+</listing>
