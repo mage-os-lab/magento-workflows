@@ -14,7 +14,14 @@
             "loop_guard_depth": true,
             "fan_out": true,
             "created_at": true,
-            "updated_at": true
+            "updated_at": true,
+            "applied_at": true,
+            "applied_by": true,
+            "enabled_by": true,
+            "enabled_by_id": true,
+            "error_notified_at": true,
+            "error_told_at": true,
+            "retry_told_at": true
         },
         "index": {
             "MAGEOS_WORKFLOW_STATUS_TRIGGER_TYPE": true
@@ -34,7 +41,9 @@
         "constraint": {
             "PRIMARY": true,
             "MAGEOS_WF_WEBSITE_WORKFLOW_ID": true,
-            "MAGEOS_WF_WEBSITE_WEBSITE_ID": true
+            "MAGEOS_WF_WEBSITE_WEBSITE_ID": true,
+            "MAGEOS_WORKFLOW_WEBSITE_WORKFLOW_ID_MAGEOS_WORKFLOW_WORKFLOW_ID": true,
+            "MAGEOS_WORKFLOW_WEBSITE_WEBSITE_ID_STORE_WEBSITE_WEBSITE_ID": true
         }
     },
     "mageos_workflow_revision": {
@@ -44,12 +53,16 @@
             "version": true,
             "definition": true,
             "conditions_serialized": true,
-            "created_at": true
+            "created_at": true,
+            "settings": true,
+            "applied_at": true,
+            "applied_by": true
         },
         "constraint": {
             "PRIMARY": true,
             "MAGEOS_WORKFLOW_REVISION_WORKFLOW_ID_VERSION": true,
-            "MAGEOS_WF_REVISION_WORKFLOW_ID": true
+            "MAGEOS_WF_REVISION_WORKFLOW_ID": true,
+            "MAGEOS_WORKFLOW_REVISION_WORKFLOW_ID_MAGEOS_WORKFLOW_WORKFLOW_ID": true
         }
     },
     "mageos_workflow_execution": {
@@ -68,20 +81,37 @@
             "chain_depth": true,
             "current_step": true,
             "triggered_at": true,
+            "queued_at": true,
+            "redelivered_at": true,
             "completed_at": true,
             "waiting_event": true,
-            "origin_uuid": true
+            "origin_uuid": true,
+            "entity_type": true,
+            "retry_of": true,
+            "started_by": true,
+            "condition_checks": true,
+            "waiting_for": true
         },
         "index": {
             "MAGEOS_WORKFLOW_EXECUTION_WORKFLOW_ID_STATUS": true,
             "MAGEOS_WORKFLOW_EXECUTION_UUID": true,
             "MAGEOS_WORKFLOW_EXECUTION_STATUS_TRIGGERED_AT": true,
             "MAGEOS_WORKFLOW_EXECUTION_WAIT_MATCH": true,
-            "MAGEOS_WORKFLOW_EXECUTION_ORIGIN_UUID": true
+            "MAGEOS_WORKFLOW_EXECUTION_ORIGIN_UUID": true,
+            "MAGEOS_WORKFLOW_EXECUTION_STATUS_WAITING_EVENT_ENTITY_ID": true,
+            "MAGEOS_WORKFLOW_EXECUTION_WORKFLOW_ID_STATUS_MODE_TRIGGERED_AT": true,
+            "MAGEOS_WORKFLOW_EXECUTION_ENTITY_TYPE_ENTITY_ID": true,
+            "MAGEOS_WORKFLOW_EXECUTION_RETRY_OF": true,
+            "MAGEOS_WORKFLOW_EXECUTION_WAITING_FOR_WORKFLOW_ID": true,
+            "MAGEOS_WORKFLOW_EXECUTION_STATUS_MODE_WAITING_FOR_TRIGGERED_AT": true,
+            "IDX_5B85A6B3D589C8E05BF1BBD580BF5172": true,
+            "MAGEOS_WORKFLOW_EXECUTION_COMPLETED_AT": true,
+            "MAGEOS_WORKFLOW_EXECUTION_STORE_ID": true
         },
         "constraint": {
             "PRIMARY": true,
-            "MAGEOS_WF_EXECUTION_WORKFLOW_ID": true
+            "MAGEOS_WF_EXECUTION_WORKFLOW_ID": true,
+            "FK_BA1500BAA54F0AE0BEB9DC339AFA3F92": true
         }
     },
     "mageos_workflow_execution_step": {
@@ -89,21 +119,26 @@
             "step_execution_id": true,
             "execution_id": true,
             "step_key": true,
+            "iteration": true,
             "status": true,
             "result": true,
             "error": true,
             "resume_at": true,
             "claimed_at": true,
             "started_at": true,
-            "finished_at": true
+            "finished_at": true,
+            "input": true,
+            "attempts": true
         },
         "index": {
             "MAGEOS_WORKFLOW_EXECUTION_STEP_EXECUTION_ID": true,
+            "MAGEOS_WORKFLOW_EXECUTION_STEP_EXECUTION_ID_STEP_KEY_ITERATION": true,
             "MAGEOS_WORKFLOW_EXECUTION_STEP_STATUS_RESUME_AT": true
         },
         "constraint": {
             "PRIMARY": true,
-            "MAGEOS_WF_EXECUTION_STEP_EXECUTION_ID": true
+            "MAGEOS_WF_EXECUTION_STEP_EXECUTION_ID": true,
+            "FK_D7D23A99E89BCDC4480317770E3FA33D": true
         }
     },
     "mageos_workflow_debounce": {
@@ -112,12 +147,14 @@
             "workflow_id": true,
             "entity_id": true,
             "time_bucket": true,
+            "execution_id": true,
             "created_at": true
         },
         "constraint": {
             "PRIMARY": true,
             "MAGEOS_WORKFLOW_DEBOUNCE_WORKFLOW_ID_ENTITY_ID_TIME_BUCKET": true,
-            "MAGEOS_WF_DEBOUNCE_WORKFLOW_ID": true
+            "MAGEOS_WF_DEBOUNCE_WORKFLOW_ID": true,
+            "MAGEOS_WORKFLOW_DEBOUNCE_WORKFLOW_ID_MAGEOS_WORKFLOW_WORKFLOW_ID": true
         }
     },
     "mageos_workflow_batch": {
@@ -140,7 +177,8 @@
         "constraint": {
             "PRIMARY": true,
             "MAGEOS_WORKFLOW_BATCH_WORKFLOW_ID_WINDOW_KEY": true,
-            "MAGEOS_WF_BATCH_WORKFLOW_ID": true
+            "MAGEOS_WF_BATCH_WORKFLOW_ID": true,
+            "MAGEOS_WORKFLOW_BATCH_WORKFLOW_ID_MAGEOS_WORKFLOW_WORKFLOW_ID": true
         }
     },
     "mageos_workflow_batch_item": {
@@ -154,7 +192,8 @@
         "constraint": {
             "PRIMARY": true,
             "MAGEOS_WORKFLOW_BATCH_ITEM_BATCH_ID_ENTITY_ID": true,
-            "MAGEOS_WF_BATCH_ITEM_BATCH_ID": true
+            "MAGEOS_WF_BATCH_ITEM_BATCH_ID": true,
+            "FK_314BC6F9A60D7C06F2B063D530AAD3B0": true
         }
     },
     "mageos_workflow_secret": {
@@ -162,6 +201,8 @@
             "secret_id": true,
             "key": true,
             "value": true,
+            "type": true,
+            "details": true,
             "created_at": true,
             "updated_at": true
         },
@@ -182,10 +223,141 @@
         },
         "constraint": {
             "PRIMARY": true,
-            "MAGEOS_WF_TPL_INSTALL_WORKFLOW_ID": true
+            "MAGEOS_WF_TPL_INSTALL_WORKFLOW_ID": true,
+            "FK_E8F59108F3756886BEB08F058CD26C4F": true
         },
         "index": {
             "MAGEOS_WORKFLOW_TEMPLATE_INSTALL_WORKFLOW_ID": true
+        }
+    },
+    "mageos_workflow_draft": {
+        "column": {
+            "workflow_id": true,
+            "settings": true,
+            "base_version": true,
+            "updated_at": true,
+            "updated_by": true,
+            "session": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGEOS_WORKFLOW_DRAFT_WORKFLOW_ID_MAGEOS_WORKFLOW_WORKFLOW_ID": true
+        }
+    },
+    "mageos_workflow_tag": {
+        "column": {
+            "workflow_id": true,
+            "tag": true
+        },
+        "index": {
+            "MAGEOS_WORKFLOW_TAG_TAG": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGEOS_WORKFLOW_TAG_WORKFLOW_ID_MAGEOS_WORKFLOW_WORKFLOW_ID": true
+        }
+    },
+    "mageos_workflow_once": {
+        "column": {
+            "dedupe_key": true,
+            "execution_id": true
+        },
+        "index": {
+            "MAGEOS_WORKFLOW_ONCE_EXECUTION_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_57FADB418BDC9A8C47AF2ED69DCDDD23": true
+        }
+    },
+    "mageos_workflow_daily_use": {
+        "column": {
+            "code": true,
+            "day": true,
+            "used": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "mageos_workflow_execution_event": {
+        "column": {
+            "event_id": true,
+            "execution_id": true,
+            "type": true,
+            "step_key": true,
+            "message": true,
+            "author": true,
+            "created_at": true
+        },
+        "index": {
+            "MAGEOS_WORKFLOW_EXECUTION_EVENT_EXECUTION_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_C8BB0756EB56674EC4895FE4AD986C81": true
+        }
+    },
+    "mageos_workflow_event": {
+        "column": {
+            "event_id": true,
+            "workflow_id": true,
+            "type": true,
+            "author": true,
+            "created_at": true
+        },
+        "index": {
+            "MAGEOS_WORKFLOW_EVENT_WORKFLOW_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGEOS_WORKFLOW_EVENT_WORKFLOW_ID_MAGEOS_WORKFLOW_WORKFLOW_ID": true
+        }
+    },
+    "mageos_workflow_deleted": {
+        "column": {
+            "workflow_id": true,
+            "name": true,
+            "deleted_by": true,
+            "deleted_at": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "mageos_workflow_draft_history": {
+        "column": {
+            "draft_id": true,
+            "workflow_id": true,
+            "settings": true,
+            "updated_at": true,
+            "updated_by": true
+        },
+        "index": {
+            "MAGEOS_WORKFLOW_DRAFT_HISTORY_WORKFLOW_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_61D72A998F9475278A57BE701CA02A2D": true
+        }
+    },
+    "mageos_workflow_email": {
+        "column": {
+            "email_id": true,
+            "execution_id": true,
+            "step_key": true,
+            "recipient": true,
+            "subject": true,
+            "is_to_customer": true,
+            "sent_at": true
+        },
+        "index": {
+            "MAGEOS_WORKFLOW_EMAIL_EXECUTION_ID": true,
+            "MAGEOS_WORKFLOW_EMAIL_RECIPIENT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_90912E2708D704DD11FAA4C48734FFCF": true
         }
     }
 }

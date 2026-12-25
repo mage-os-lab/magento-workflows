@@ -13,12 +13,12 @@ use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #1 (docs/20-integration-test-plan.md §4): the declarative schema as
- * installed by the test framework. Pins that every table in db_schema.xml
- * exists, that the whitelist is in sync with the declared schema, and the
- * FK/cascade semantics the runtime relies on (website links and execution
- * steps die with their parent; executions die with their workflow — the
- * retention clock in PruneExecutions is the only other row reaper).
+ * The declarative schema as installed by the test framework. Pins that every
+ * table in db_schema.xml exists, that the whitelist is in sync with the
+ * declared schema, and the FK/cascade semantics the runtime relies on (website
+ * links and execution steps die with their parent; executions die with their
+ * workflow — the retention clock in PruneExecutions is the only other row
+ * reaper).
  */
 class DeclarativeSchemaTest extends TestCase
 {
@@ -83,6 +83,27 @@ class DeclarativeSchemaTest extends TestCase
     }
 
     /**
+     * With a million runs the list of runs, its numbers and the clean-up take minutes without these
+     */
+    public function testBigTablesHaveTheIndexesTheirQueriesNeed(): void
+    {
+        $indexes = [];
+        foreach (['mageos_workflow_execution', 'mageos_workflow_execution_step'] as $table) {
+            foreach ($this->resource->getConnection()->getIndexList($this->resource->getTableName($table)) as $index) {
+                $indexes[$table][] = implode(',', $index['COLUMNS_LIST']);
+            }
+        }
+
+        $this->assertContains(
+            'status,mode,triggered_at,waiting_for,entity_type,store_id,queued_at',
+            $indexes['mageos_workflow_execution']
+        );
+        $this->assertContains('completed_at', $indexes['mageos_workflow_execution']);
+        $this->assertContains('store_id', $indexes['mageos_workflow_execution']);
+        $this->assertContains('execution_id,step_key,iteration', $indexes['mageos_workflow_execution_step']);
+    }
+
+    /**
      * JSON payloads are declared mediumtext, never xsi:type="json".
      *
      * MariaDB implements JSON as an alias for LONGTEXT, so the declarative-schema
@@ -112,7 +133,7 @@ class DeclarativeSchemaTest extends TestCase
     /**
      * @magentoDbIsolation enabled
      */
-    public function testDeletingWorkflowCascadesWebsiteLinksRevisionsAndExecutions(): void
+    public function testDeletingAWorkflowTakesItsLinksAndRevisionsAndARunItsSteps(): void
     {
         $connection = $this->resource->getConnection();
         $workflowTable = $this->resource->getTableName('mageos_workflow');
@@ -155,19 +176,20 @@ class DeclarativeSchemaTest extends TestCase
         ]);
 
         $connection->delete($workflowTable, ['workflow_id = ?' => $workflowId]);
+        // Runs stay, see KeepRunsOfDeletedWorkflow
+        self::assertSame(1, $connection->delete($executionTable, ['workflow_id = ?' => $workflowId]));
 
         foreach (
             [
                 'website links' => [$websiteTable, 'workflow_id', $workflowId],
                 'revisions' => [$revisionTable, 'workflow_id', $workflowId],
-                'executions' => [$executionTable, 'workflow_id', $workflowId],
                 'execution steps' => [$stepTable, 'execution_id', $executionId],
             ] as $label => [$table, $column, $id]
         ) {
             $count = (int)$connection->fetchOne(
                 $connection->select()->from($table, 'COUNT(*)')->where($column . ' = ?', $id)
             );
-            $this->assertSame(0, $count, sprintf('Expected %s to cascade on workflow delete', $label));
+            $this->assertSame(0, $count, sprintf('Expected %s to cascade', $label));
         }
     }
 

@@ -22,9 +22,18 @@ class WorkflowRevision extends AbstractDb
 
     /**
      * Archive a prior definition revision
+     *
+     * @param array<string, mixed>|null $settings all fields, see WorkflowFields
      */
-    public function archive(int $workflowId, int $version, string $definition, ?string $conditionsSerialized): void
-    {
+    public function archive(
+        int $workflowId,
+        int $version,
+        string $definition,
+        ?string $conditionsSerialized,
+        ?array $settings = null,
+        ?string $appliedAt = null,
+        ?string $appliedBy = null
+    ): void {
         $this->getConnection()->insertOnDuplicate(
             $this->getMainTable(),
             [
@@ -32,8 +41,13 @@ class WorkflowRevision extends AbstractDb
                 'version' => $version,
                 'definition' => $definition,
                 'conditions_serialized' => $conditionsSerialized,
+                'settings' => $settings !== null
+                    ? json_encode($settings, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
+                    : null,
+                'applied_at' => $appliedAt,
+                'applied_by' => $appliedBy,
             ],
-            ['definition', 'conditions_serialized']
+            ['definition', 'conditions_serialized', 'settings', 'applied_at', 'applied_by']
         );
     }
 
@@ -42,13 +56,19 @@ class WorkflowRevision extends AbstractDb
      *
      * @return array<int, array<string, mixed>>
      */
-    public function getRevisions(int $workflowId): array
+    public function getRevisions(int $workflowId, ?int $version = null, ?int $limit = null): array
     {
         $connection = $this->getConnection();
         $select = $connection->select()
             ->from($this->getMainTable())
             ->where('workflow_id = ?', $workflowId)
             ->order('version DESC');
+        if ($version !== null) {
+            $select->where('version = ?', $version);
+        }
+        if ($limit !== null) {
+            $select->limit($limit);
+        }
 
         return $connection->fetchAll($select);
     }
