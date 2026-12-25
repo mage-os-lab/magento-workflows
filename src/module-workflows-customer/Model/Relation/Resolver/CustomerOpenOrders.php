@@ -7,23 +7,15 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCustomer\Model\Relation\Resolver;
 
-use Magento\Framework\Api\SearchCriteriaBuilder;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DataObject;
-use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\Order;
 use MageOS\Workflows\Api\RelationInterface;
-use MageOS\Workflows\Model\Relation\Resolver\OrderIdCollector;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 
 /**
- * `customer.open_orders` — a customer's currently-open orders by
- * `customer_id`, state in {new, processing, holded}
- * (docs/discovery/entity-cross-referencing.md §4). Conditions today ("has an
- * open order over $500"); a fan-out target later ("act on each open order").
- *
- * The open-state list is fixed in code, not merchant-configurable in v1
- * (discovery §9). Newest-first so the RelationContext cap keeps the most
- * recent open orders.
+ * The open orders of a customer, newest first: when there are too many, the most
+ * recent ones count.
  */
 class CustomerOpenOrders implements RelationInterface
 {
@@ -33,8 +25,7 @@ class CustomerOpenOrders implements RelationInterface
     private const OPEN_STATES = [Order::STATE_NEW, Order::STATE_PROCESSING, Order::STATE_HOLDED];
 
     public function __construct(
-        private readonly OrderRepositoryInterface $orderRepository,
-        private readonly SearchCriteriaBuilder $searchCriteriaBuilder
+        private readonly ResourceConnection $resourceConnection
     ) {
     }
 
@@ -66,14 +57,19 @@ class CustomerOpenOrders implements RelationInterface
     public function resolveIds(DataObject $source, ?int $websiteId): array
     {
         $customerId = (int) ($source->getData('entity_id') ?: 0);
-        if ($customerId <= 0) {
+        $email = trim((string) $source->getData('email'));
+        if ($customerId <= 0 && $email === '') {
             return [];
         }
 
-        $this->searchCriteriaBuilder->addFilter('customer_id', $customerId, 'eq');
-        $this->searchCriteriaBuilder->addFilter('state', self::OPEN_STATES, 'in');
-        $result = $this->orderRepository->getList($this->searchCriteriaBuilder->create());
-
-        return OrderIdCollector::newestFirst($result->getItems());
+        $connection = $this->resourceConnection->getConnection('sales');
+        return array_map('intval', $connection->fetchCol(
+            $connection->select()
+                ->from($this->resourceConnection->getTableName('sales_order', 'sales'), 'entity_id')
+                // A guest has no account, only the email address
+                ->where(...($customerId > 0 ? ['customer_id = ?', $customerId] : ['customer_email = ?', $email]))
+                ->where('state IN (?)', self::OPEN_STATES)
+                ->order(['created_at DESC', 'entity_id DESC'])
+        ));
     }
 }

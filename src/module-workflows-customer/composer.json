@@ -16,8 +16,10 @@
         "magento/framework": ">=103.0.5",
         "magento/module-customer": "*",
         "magento/module-eav": "*",
+        "magento/module-quote": "*",
         "magento/module-sales": "*",
         "magento/module-store": "*",
+        "magento/module-vault": "*",
         "magento/module-rule": "*"
     },
     "autoload": {

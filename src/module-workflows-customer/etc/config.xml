@@ -10,9 +10,7 @@
     <default>
         <mageos_workflows>
             <scheduler>
-                <!-- BirthdayDetector (CUS-T3): publish customer.birthday_upcoming this many
-                     days before a customer's birthday anniversary. 0 disables the detector.
-                     Path: mageos_workflows/scheduler/birthday_days_ahead. -->
+                <!-- For the Customer Birthday Upcoming trigger. 0 or empty turns it off. -->
                 <birthday_days_ahead>7</birthday_days_ahead>
             </scheduler>
         </mageos_workflows>
