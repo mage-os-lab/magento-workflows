@@ -7,60 +7,44 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Secrets;
 
-use Magento\Framework\App\ResourceConnection;
-use Magento\Framework\Encryption\EncryptorInterface;
+use Magento\Framework\Exception\LocalizedException;
+use MageOS\Workflows\Model\Connection\Connection;
+use MageOS\Workflows\Model\Connection\ConnectionStore;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 
 /**
- * Secrets stored in mageos_workflow_secret, values encrypted at rest via
- * EncryptorInterface. Definitions reference them as {{ secrets.<key> }};
- * values are write-only in the UI and never exported.
+ * The plain passwords and keys among the stored connections. Definitions
+ * reference them as {{ secrets.<key> }}; values are write-only in the UI and
+ * never exported.
  */
 class ConfigSecretsProvider implements SecretsProviderInterface
 {
-    private const TABLE = 'mageos_workflow_secret';
-
     public function __construct(
-        private readonly ResourceConnection $resourceConnection,
-        private readonly EncryptorInterface $encryptor
+        private readonly ConnectionStore $connectionStore
     ) {
     }
 
     public function get(string $key): ?string
     {
-        $connection = $this->resourceConnection->getConnection();
-        $select = $connection->select()
-            ->from($this->getTable(), ['value'])
-            ->where($connection->quoteIdentifier('key') . ' = ?', $key);
-
-        $value = $connection->fetchOne($select);
-        if ($value === false || $value === null) {
-            return null;
-        }
-
-        return $this->encryptor->decrypt((string)$value);
+        return $this->connectionStore->getValue($key, Connection::TYPE_KEY);
     }
 
+    /**
+     * @throws LocalizedException when an account of a service has this name
+     */
     public function set(string $key, string $value): void
     {
-        $connection = $this->resourceConnection->getConnection();
-        $connection->insertOnDuplicate(
-            $this->getTable(),
-            [
-                'key' => $key,
-                'value' => $this->encryptor->encrypt($value),
-            ],
-            ['value']
-        );
+        $this->assertIsNoAccount($key);
+        $this->connectionStore->save($key, Connection::TYPE_KEY, $value);
     }
 
+    /**
+     * @throws LocalizedException when an account of a service has this name
+     */
     public function delete(string $key): void
     {
-        $connection = $this->resourceConnection->getConnection();
-        $connection->delete(
-            $this->getTable(),
-            [$connection->quoteIdentifier('key') . ' = ?' => $key]
-        );
+        $this->assertIsNoAccount($key);
+        $this->connectionStore->delete($key);
     }
 
     /**
@@ -68,16 +52,19 @@ class ConfigSecretsProvider implements SecretsProviderInterface
      */
     public function listKeys(): array
     {
-        $connection = $this->resourceConnection->getConnection();
-        $select = $connection->select()
-            ->from($this->getTable(), ['key'])
-            ->order('key ASC');
-
-        return array_map('strval', $connection->fetchCol($select));
+        return array_map('strval', array_keys($this->connectionStore->getList(Connection::TYPE_KEY)));
     }
 
-    private function getTable(): string
+    /**
+     * @throws LocalizedException
+     */
+    private function assertIsNoAccount(string $key): void
     {
-        return $this->resourceConnection->getTableName(self::TABLE);
+        $connection = $this->connectionStore->get($key);
+        if ($connection !== null && $connection->type !== Connection::TYPE_KEY) {
+            throw new LocalizedException(
+                __('"%1" is a connected account. Change it on the page "Connections".', $connection->name)
+            );
+        }
     }
 }

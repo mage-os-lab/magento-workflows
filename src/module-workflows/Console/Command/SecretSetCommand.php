@@ -19,21 +19,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\Question;
 
 /**
- * `bin/magento workflow:secret:set <key>` — the missing entry point for
- * ConfigSecretsProvider::set() (GitHub issue #3): before this command,
- * secrets were readable via {{ secrets.* }} and listable via
- * GET /V1/workflows/meta/secrets, but nothing could create or rotate one.
- * Creating and rotating are the same operation — set() overwrites.
- *
- * Depends on SecretsProviderInterface (the ConfigSecretsProvider preference
- * in etc/di.xml), never the concrete class, so this command follows whatever
- * the DI preference resolves to.
- *
- * Values are write-only (docs/10-security.md, "Secrets"): the value is
- * never echoed back, never logged, and by default is read via a hidden
- * interactive prompt so it doesn't land in shell history or terminal
- * scrollback. --value is a non-interactive escape hatch for scripting and
- * prints a warning that the value will be visible in shell history.
+ * Creates or changes a secret. The value is never shown or logged. It is asked for without echo;
+ * with --value it would end up in the history of the shell, so the command warns.
  */
 class SecretSetCommand extends Command
 {

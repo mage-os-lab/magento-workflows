@@ -22,7 +22,9 @@ class StubAction implements ActionInterface, ActionMetadataInterface
     public function __construct(
         private readonly string $code = 'stub.action',
         private readonly string $label = 'Stub Action',
-        private readonly ?string $aclResource = null
+        private readonly ?string $aclResource = null,
+        private readonly array $applicableEntities = [],
+        private readonly array $configForm = []
     ) {
     }
 
@@ -48,12 +50,12 @@ class StubAction implements ActionInterface, ActionMetadataInterface
 
     public function getApplicableEntities(): array
     {
-        return [];
+        return $this->applicableEntities;
     }
 
     public function getConfigForm(): array
     {
-        return [];
+        return $this->configForm;
     }
 
     public function getAclResource(): ?string
