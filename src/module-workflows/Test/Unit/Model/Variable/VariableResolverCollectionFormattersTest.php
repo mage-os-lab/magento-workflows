@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Test\Unit\Model\Variable;
 use MageOS\Workflows\Model\Aggregation\ItemProjector;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Variable\VariableResolver;
-use MageOS\Workflows\Test\Unit\Stub\SecretsProviderStub;
+use MageOS\Workflows\Test\Unit\Stub\StubVariableResolver;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use PHPUnit\Framework\TestCase;
 
@@ -25,7 +25,7 @@ class VariableResolverCollectionFormattersTest extends TestCase
 
     public function setUp(): void
     {
-        $this->resolver = new VariableResolver(new SecretsProviderStub());
+        $this->resolver = new StubVariableResolver();
     }
 
     private function context(array $items): ExecutionContext
@@ -56,21 +56,18 @@ class VariableResolverCollectionFormattersTest extends TestCase
         $this->assertSame('A | B', $this->resolver->resolve("{{ trigger.items|join:' | ' }}", $ctx));
     }
 
-    public function testTableEscapesCells(): void
+    public function testATableIsLinesInAText(): void
     {
         $ctx = $this->context([
-            ['sku' => 'A<1>', 'name' => 'Tom & Jerry'],
-            ['sku' => 'B', 'name' => 'Plain'],
+            ['sku' => 'A<1>', 'name' => 'Tom & Jerry', 'qty' => 2],
+            ['sku' => 'B', 'name' => "Two\nlines"],
         ]);
 
-        $result = $this->resolver->resolve("{{ trigger.items|table:'sku,name' }}", $ctx);
-
-        $this->assertStringContainsString('<table>', $result);
-        $this->assertStringContainsString('<th>sku</th><th>name</th>', $result);
-        // Cell content HTML-escaped.
-        $this->assertStringContainsString('A&lt;1&gt;', $result);
-        $this->assertStringContainsString('Tom &amp; Jerry', $result);
-        $this->assertTrue(!str_contains($result, '<1>'));
+        $this->assertSame(
+            "sku | name | qty\nA<1> | Tom & Jerry | 2\nB | Two lines | ",
+            $this->resolver->resolve("{{ trigger.items|table:'sku, name, qty' }}", $ctx)
+        );
+        $this->assertSame('', $this->resolver->resolve('{{ trigger.items|table }}', $ctx));
     }
 
     public function testJson(): void

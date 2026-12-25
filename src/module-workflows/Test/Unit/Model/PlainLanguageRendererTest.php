@@ -9,12 +9,14 @@ namespace MageOS\Workflows\Test\Unit\Model;
 
 use Magento\Framework\DataObject;
 use MageOS\Workflows\Api\RelationInterface;
+use MageOS\Workflows\Api\TriggerDescriberInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\PlainLanguageRenderer;
 use MageOS\Workflows\Model\Relation\RelationPool;
 use MageOS\Workflows\Model\Rule\Condition\RelatedEntity\Combine as RelatedEntityCombine;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 use MageOS\Workflows\Test\Unit\Stub\StubAction;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
 use PHPUnit\Framework\TestCase;
 
 class PlainLanguageRendererTest extends TestCase
@@ -79,8 +81,24 @@ class PlainLanguageRendererTest extends TestCase
                 'order.add_comment' => new StubAction('order.add_comment', 'Add Order Comment'),
             ]),
             $registry,
-            $this->relationPool()
+            $this->relationPool(),
+            ['schedule' => $this->describer()]
         );
+    }
+
+    private function describer(): TriggerDescriberInterface
+    {
+        return new class implements TriggerDescriberInterface {
+            public function describe(string $triggerRef): string
+            {
+                return $triggerRef === '0 9 * * *' ? 'Every day at 09:00' : 'On a schedule';
+            }
+
+            public function getNextStart(string $triggerRef, array $websiteIds): ?\DateTimeImmutable
+            {
+                return null;
+            }
+        };
     }
 
     private function render(array $definition, ?string $conditions = null): string
@@ -91,6 +109,30 @@ class PlainLanguageRendererTest extends TestCase
             'sales_order',
             $conditions,
             (string) json_encode($definition)
+        );
+    }
+
+    public function testSchedulesSayWhenAndForWhat(): void
+    {
+        $renderer = new PlainLanguageRenderer(
+            new ActionPool([]),
+            new StubTriggerRegistry([], ['sales_order' => ['label' => 'Order']]),
+            $this->relationPool(),
+            ['schedule' => $this->describer()]
+        );
+        $definition = '{"schema":1,"entry":"s1","steps":{"s1":{"type":"stop"}}}';
+
+        $this->assertSame(
+            'Every day at 09:00, for each Order, then: stop.',
+            $renderer->renderFromFields('schedule', '0 9 * * *', 'sales_order', null, $definition)
+        );
+        $this->assertSame(
+            'Every day at 09:00, then: stop.',
+            $renderer->renderFromFields('schedule', '0 9 * * *', 'none', null, $definition)
+        );
+        $this->assertSame(
+            'When manually run, then: stop.',
+            $renderer->renderFromFields('manual', '', 'none', null, $definition)
         );
     }
 
@@ -128,7 +170,7 @@ class PlainLanguageRendererTest extends TestCase
         );
 
         $this->assertStringContainsString(
-            'for each of a customer account matching the order email (up to 100)',
+            'for each of a customer account matching the order email (up to 5000)',
             $sentence
         );
     }
@@ -207,6 +249,35 @@ class PlainLanguageRendererTest extends TestCase
         $this->assertSame(
             'When Order Created, then: if 1 more condition still holds (otherwise: stop), Add Order Comment.',
             $sentence
+        );
+    }
+
+    public function testABranchNamesTheRecordItChecks(): void
+    {
+        $relation = ['type' => RelatedEntityCombine::class, 'relation' => 'order.customer_by_email', 'value' => '0'];
+        $describe = fn (array $conditions, ?string $otherwise): string => $this->render([
+            'schema' => 1,
+            'entry' => 'b1',
+            'steps' => [
+                'b1' => [
+                    'type' => 'branch',
+                    'conditions_serialized' => json_encode(['type' => 'combine', 'conditions' => $conditions]),
+                    'on_true' => 'yes',
+                    'on_false' => $otherwise,
+                ],
+                'yes' => ['type' => 'action', 'action' => 'order.add_comment', 'next' => null],
+                'no' => ['type' => 'stop'],
+            ],
+        ]);
+        $name = $this->relationPool()->get('order.customer_by_email')->getLabel();
+
+        $this->assertSame(
+            "When Order Created, then: if $name does not exist (otherwise: stop), Add Order Comment.",
+            $describe([$relation], 'no')
+        );
+        $this->assertSame(
+            "When Order Created, then: if 1 more condition still holds and $name does not exist, Add Order Comment.",
+            $describe([['attribute' => 'status'], $relation], null)
         );
     }
 
@@ -400,7 +471,7 @@ class PlainLanguageRendererTest extends TestCase
         $sentence = $this->renderBatch($definition, (string) $aggregation, (string) $conditions);
 
         $this->assertSame(
-            'Once a day, as one digest, for everything that matches 1 condition, then: Add Order Comment.',
+            'Every day at 09:00, as one digest, for everything that matches 1 condition, then: Add Order Comment.',
             $sentence
         );
     }
@@ -419,6 +490,22 @@ class PlainLanguageRendererTest extends TestCase
 
         $sentence = $this->renderBatch($definition, (string) $aggregation);
 
-        $this->assertSame('Every 1 hour, as one digest, for everything, then: stop.', $sentence);
+        $this->assertSame('Every hour, as one digest, for everything, then: stop.', $sentence);
+    }
+
+    public function testLoopRendersItsStepsInBracketsAndContinues(): void
+    {
+        $this->assertSame(
+            'When Order Created, then: for each item in a list (Add Order Comment), stop.',
+            $this->render([
+                'schema' => 5,
+                'entry' => 'loop',
+                'steps' => [
+                    'loop' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'note', 'next' => 'end'],
+                    'note' => ['type' => 'action', 'action' => 'order.add_comment', 'next' => null],
+                    'end' => ['type' => 'stop'],
+                ],
+            ])
+        );
     }
 }
