@@ -20,21 +20,15 @@
             <resource ref="MageOS_Workflows::view"/>
         </resources>
     </route>
-    <!-- Validate-only (F6): runs the save-time pipeline on a posted
-         definition without persisting. Owned by branching stage 2
-         (docs/discovery/implementation/01-branching.md). -->
+    <!-- Checks a definition like saving does, without storing it -->
     <route url="/V1/workflows/validate" method="POST">
         <service class="MageOS\Workflows\Api\DefinitionValidationInterface" method="validate"/>
         <resources>
             <resource ref="MageOS_Workflows::manage"/>
         </resources>
     </route>
-    <!-- Dry-run (03): synchronous, side-effect-free preview. Route shapes are
-         deliberately non-colliding with GET /V1/workflows/:workflowId (distinct
-         method + segment depth); a GET on …/dry-run falls through to
-         getById('dry-run') → 404 (pinned by a contract test) — do not "fix" it
-         into a collision. Gated by the dedicated ::dry_run resource, which does
-         NOT imply ::manual_run. -->
+    <!-- Tests need a permission of their own, starting a workflow by hand is another one.
+         A GET here means the workflow with the ID "dry-run", so a 404. -->
     <route url="/V1/workflows/dry-run" method="POST">
         <service class="MageOS\Workflows\Api\WorkflowDryRunInterface" method="runOnDefinition"/>
         <resources>
@@ -66,8 +60,6 @@
         </resources>
     </route>
 
-    <!-- Relation metadata (F6 / entity cross-referencing stage 4): lists the
-         registered relation pool for the canvas picker, gallery, and CI. -->
     <route url="/V1/workflows/meta/relations" method="GET">
         <service class="MageOS\Workflows\Api\RelationMetadataProviderInterface" method="getRelations"/>
         <resources>
@@ -75,9 +67,7 @@
         </resources>
     </route>
 
-    <!-- Remaining F6 metadata endpoints (canvas stage 1): palette + config-panel
-         generation. All read-only under ::view; the palette display is
-         ACL-filtered for convenience, the save path is the real gate. -->
+    <!-- What an editor offers. Saving checks the permissions for the actions. -->
     <route url="/V1/workflows/meta/actions" method="GET">
         <service class="MageOS\Workflows\Api\ActionMetadataProviderInterface" method="getActions"/>
         <resources>
@@ -103,9 +93,7 @@
             <resource ref="MageOS_Workflows::view"/>
         </resources>
     </route>
-    <!-- Option-source union (F6): ?source=<code>&q=… bind to the method args by
-         name. Bounded sources return their whole list on an empty query;
-         search-typed sources filter + cap. -->
+    <!-- Choices for a setting: ?source=<code>&q=<text> -->
     <route url="/V1/workflows/meta/options" method="GET">
         <service class="MageOS\Workflows\Api\OptionSourceProviderInterface" method="getOptions"/>
         <resources>
@@ -115,18 +103,18 @@
 
     <!-- Workflow executions (read-only) -->
     <route url="/V1/workflow-executions" method="GET">
-        <service class="MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface" method="getList"/>
+        <service class="MageOS\Workflows\Api\WorkflowExecutionReaderInterface" method="getList"/>
         <resources>
             <resource ref="MageOS_Workflows::view"/>
         </resources>
     </route>
     <route url="/V1/workflow-executions/:executionId" method="GET">
-        <service class="MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface" method="getById"/>
+        <service class="MageOS\Workflows\Api\WorkflowExecutionReaderInterface" method="getById"/>
         <resources>
             <resource ref="MageOS_Workflows::view"/>
         </resources>
     </route>
-    <!-- Per-step timeline (07): powers the canvas execution overlay. Step rows
+    <!-- Per-step timeline: powers the canvas execution overlay. Step rows
          are not otherwise REST-exposed. -->
     <route url="/V1/workflow-executions/:executionId/steps" method="GET">
         <service class="MageOS\Workflows\Api\WorkflowExecutionStepsProviderInterface" method="getSteps"/>

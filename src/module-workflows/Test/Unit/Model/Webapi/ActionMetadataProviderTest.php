@@ -11,7 +11,9 @@ use Magento\Framework\AuthorizationInterface;
 use MageOS\Workflows\Api\ActionInterface;
 use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\Data\ActionMetadataItemInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
+use MageOS\Workflows\Model\Action\AbstractAction;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Webapi\ActionMetadataProvider;
 use PHPUnit\Framework\TestCase;
@@ -129,6 +131,60 @@ class ActionMetadataProviderTest extends TestCase
         $codes = array_map(static fn ($i) => $i->getCode(), $items);
         sort($codes);
         $this->assertSame(['a.allowed', 'a.nullacl'], $codes);
+    }
+
+    public function testDescriptionIsOptional(): void
+    {
+        $described = new class extends AbstractAction {
+            public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
+            {
+                throw new \LogicException('not exercised by metadata');
+            }
+
+            public function getCode(): string
+            {
+                return 'order.described';
+            }
+
+            public function getLabel(): string
+            {
+                return 'Described';
+            }
+
+            public function getDescription(): string
+            {
+                return 'Says what it does.';
+            }
+
+            public function getGroup(): string
+            {
+                return 'Sales';
+            }
+
+            public function getAclResource(): ?string
+            {
+                return null;
+            }
+        };
+        $pool = new ActionPool([
+            'order.described' => $described,
+            'order.plain' => $this->action('order.plain', 'Sales', [], [], null),
+        ]);
+
+        $items = (new ActionMetadataProvider($pool, $this->authorization([])))->getActions();
+
+        $this->assertSame('Says what it does.', $items[0]->getDescription());
+        $this->assertSame('', $items[1]->getDescription());
+    }
+
+    /**
+     * Magento reads the types from the annotations and answers with an error without them.
+     */
+    public function testRestCanReadEveryField(): void
+    {
+        foreach ((new \ReflectionClass(ActionMetadataItemInterface::class))->getMethods() as $method) {
+            $this->assertStringContainsString('@return ', (string) $method->getDocComment(), $method->getName());
+        }
     }
 
     public function testEntityTypeFilterNarrowsApplicableActions(): void

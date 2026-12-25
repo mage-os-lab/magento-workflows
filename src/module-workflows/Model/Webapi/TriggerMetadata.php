@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Webapi;
 use MageOS\Workflows\Api\Data\TriggerMetadataInterface;
 
 /**
- * Immutable webapi DTO for a GET /V1/workflows/meta/triggers entry (F6).
+ * Immutable webapi DTO for a GET /V1/workflows/meta/triggers entry.
  */
 class TriggerMetadata implements TriggerMetadataInterface
 {
