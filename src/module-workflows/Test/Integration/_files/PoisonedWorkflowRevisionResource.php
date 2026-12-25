@@ -17,8 +17,15 @@ use MageOS\Workflows\Model\ResourceModel\WorkflowRevision;
  */
 class PoisonedWorkflowRevisionResource extends WorkflowRevision
 {
-    public function archive(int $workflowId, int $version, string $definition, ?string $conditionsSerialized): void
-    {
+    public function archive(
+        int $workflowId,
+        int $version,
+        string $definition,
+        ?string $conditionsSerialized,
+        ?array $settings = null,
+        ?string $appliedAt = null,
+        ?string $appliedBy = null
+    ): void {
         throw new \RuntimeException('poisoned revision archive');
     }
 }

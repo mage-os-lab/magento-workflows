@@ -15,13 +15,13 @@
             <guards>
                 <debounce_window_seconds>60</debounce_window_seconds>
                 <circuit_breaker_threshold>10</circuit_breaker_threshold>
-                <manual_run_cap>1000</manual_run_cap>
                 <max_delay_days>365</max_delay_days>
                 <relation_cap>100</relation_cap>
-                <fan_out_cap>100</fan_out_cap>
+                <fan_out_cap>5000</fan_out_cap>
+                <loop_limit>1000</loop_limit>
             </guards>
             <simulation>
-                <redact_shadow_secrets>0</redact_shadow_secrets>
+                <redact_shadow_secrets>1</redact_shadow_secrets>
             </simulation>
             <dry_run>
                 <persist>1</persist>

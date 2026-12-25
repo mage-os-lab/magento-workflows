@@ -11,7 +11,7 @@ use MageOS\Workflows\Test\Unit\PackageLocator;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Golden composition test (domain-packs S0). Snapshots the whole monorepo's
+ * Golden composition test. Snapshots the whole monorepo's
  * merged registration surface — action codes, condition combines, relation
  * codes, hydrator keys, aggregate providers, option-source codes, trigger
  * events, async events and observers — and asserts byte-equality against a
@@ -57,11 +57,18 @@ final class CompositionSurfaceTest extends TestCase
 
     public function testMergedSurfaceMatchesFixture(): void
     {
-        // PackageLocator resolves the sibling packages in BOTH layouts (monorepo
-        // src/module-*, install vendor/mage-os/workflows*) and throws rather than
-        // returning an empty set — a scan that found nothing would otherwise
-        // report the entire fixture as "removed".
+        if (!PackageLocator::isRepository()) {
+            $this->markTestSkipped('The fixture describes all packages of the repository.');
+        }
+        // PackageLocator throws rather than returning an empty set: a scan that
+        // found nothing would report the entire fixture as "removed".
         $actual = CompositionSurfaceExtractor::extract(PackageLocator::packageDirs());
+        if (getenv('UPDATE_COMPOSITION_SURFACE')) {
+            file_put_contents(
+                self::FIXTURE,
+                json_encode($actual, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n"
+            );
+        }
         $expected = self::expected();
 
         if ($actual === $expected) {
@@ -70,8 +77,8 @@ final class CompositionSurfaceTest extends TestCase
         }
 
         $this->fail(
-            "Merged composition surface changed — the S1–S5 moves must be pure relocations.\n"
-            . "If this change is intentional, regenerate the fixture from CompositionSurfaceExtractor.\n\n"
+            "What the packages register has changed.\n"
+            . "If that's intended, run this test again with UPDATE_COMPOSITION_SURFACE=1.\n\n"
             . self::diff($expected, $actual)
         );
     }

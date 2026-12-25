@@ -16,108 +16,111 @@
             <label>Workflows</label>
             <tab>mageos</tab>
             <resource>MageOS_Workflows::manage</resource>
-            <group id="general" translate="label" type="text" sortOrder="10" showInDefault="1">
+            <group id="general" translate="label comment" type="text" sortOrder="10" showInDefault="1">
                 <label>General</label>
-                <field id="suppress_all" translate="label comment" type="select" sortOrder="10" showInDefault="1">
-                    <label>Suppress All Workflow Dispatch</label>
-                    <comment>Emergency switch and bulk-operation guard: no new executions are created while enabled.</comment>
+                <comment>To stop all workflows at once, choose "Pause all" above the list of workflows.</comment>
+                <!-- Only for bin/magento config:set. In the admin it is on the page of the workflows -->
+                <field id="suppress_all" translate="label comment" type="select" sortOrder="10" showInDefault="0">
+                    <label>Pause All Workflows</label>
+                    <comment>No workflow starts. Runs that started before go on.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
             </group>
-            <group id="guards" translate="label" type="text" sortOrder="20" showInDefault="1">
-                <label>Guards</label>
+            <group id="guards" translate="label comment" type="text" sortOrder="100" showInDefault="1">
+                <label>Advanced</label>
+                <comment>Limits that protect the shop from mistakes. Most shops never need to change them.</comment>
                 <field id="debounce_window_seconds" translate="label comment" type="text" sortOrder="10" showInDefault="1">
-                    <label>Debounce Window (seconds)</label>
-                    <comment>Executions for the same workflow and entity within this window collapse to one.</comment>
+                    <label>Ignore Repetitions For (seconds)</label>
+                    <comment>If the same happens to the same order, customer or product again within this time, a workflow starts only once.</comment>
                     <validate>validate-digits</validate>
                 </field>
                 <field id="circuit_breaker_threshold" translate="label comment" type="text" sortOrder="20" showInDefault="1">
-                    <label>Circuit Breaker Threshold</label>
-                    <comment>Consecutive step failures before a workflow is auto-suspended.</comment>
-                    <validate>validate-digits</validate>
-                </field>
-                <field id="manual_run_cap" translate="label" type="text" sortOrder="30" showInDefault="1">
-                    <label>Manual Mass-Run Cap</label>
+                    <label>Turn a Workflow Off After Failed Runs</label>
+                    <comment>A workflow that fails this many times in a row is turned off, and you get a notification. A step that is tried again counts once.</comment>
                     <validate>validate-digits</validate>
                 </field>
                 <field id="max_delay_days" translate="label comment" type="text" sortOrder="40" showInDefault="1">
-                    <label>Maximum Delay / Wait (days)</label>
-                    <comment>Delay and wait steps are clamped to this ceiling so a mistyped duration cannot park an execution silently.</comment>
+                    <label>Longest Wait (days)</label>
+                    <comment>No step can wait longer than this.</comment>
                     <validate>validate-digits</validate>
                 </field>
                 <field id="relation_cap" translate="label comment" type="text" sortOrder="50" showInDefault="1">
-                    <label>Related-Entity Resolution Cap</label>
-                    <comment>Maximum related-entity ids a single relation lookup may return; excess is dropped with a logged warning.</comment>
+                    <label>Related Records per Condition</label>
+                    <comment>A condition about related records, such as other orders of the customer, looks at this many of them at most.</comment>
                     <validate>validate-digits</validate>
                 </field>
                 <field id="fan_out_cap" translate="label comment" type="text" sortOrder="60" showInDefault="1">
-                    <label>Fan-Out Cap</label>
-                    <comment>Global ceiling on how many executions one triggering event may fan out to. Per-workflow fan-out caps clamp to this value; excess targets are dropped with a logged, admin-visible marker.</comment>
+                    <label>Runs per Event</label>
+                    <comment>When a workflow runs for related records, such as each customer who saved a product, one event starts at most this many runs. A workflow can have a lower limit. The page of a run says so when records were left out.</comment>
+                    <validate>validate-digits</validate>
+                </field>
+                <field id="match_cap" translate="label comment" type="text" sortOrder="65" showInDefault="1">
+                    <label>Records per Scheduled Start</label>
+                    <comment>A workflow on a schedule starts for at most this many orders, customers or products each time.</comment>
+                    <config_path>mageos_workflows/scheduler/match_cap</config_path>
+                    <validate>validate-digits</validate>
+                </field>
+                <field id="loop_limit" translate="label comment" type="text" sortOrder="70" showInDefault="1">
+                    <label>Items per Loop</label>
+                    <comment>The step "Repeat for each item" stops after this many items. The run says so when a list was longer.</comment>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                </field>
+                <field id="max_timeout" translate="label comment" type="text" sortOrder="80" showInDefault="1">
+                    <label>Longest Time for an Answer (seconds)</label>
+                    <comment>A step that asks another system can't wait longer than this.</comment>
+                    <config_path>mageos_workflows/webhook/max_timeout</config_path>
                     <validate>validate-digits</validate>
                 </field>
             </group>
             <group id="retention" translate="label" type="text" sortOrder="30" showInDefault="1">
-                <label>Execution Retention</label>
+                <label>How Long Runs Are Kept</label>
                 <field id="days" translate="label comment" type="text" sortOrder="10" showInDefault="1">
-                    <label>Prune Executions After (days)</label>
-                    <comment>Execution contexts contain entity snapshots (PII). Lower this to hours-equivalent (fractions unsupported; use 1) for strict containment.</comment>
+                    <label>Delete Runs After (days)</label>
+                    <comment>Runs contain data of your customers and orders. Keep them only as long as you need them to look something up.</comment>
                     <validate>validate-digits</validate>
                 </field>
             </group>
             <group id="webhook" translate="label" type="text" sortOrder="40" showInDefault="1">
-                <label>Webhook Action</label>
+                <label>Requests to Other Systems</label>
                 <field id="allow_insecure_http" translate="label comment" type="select" sortOrder="10" showInDefault="1">
-                    <label>Allow Plain HTTP</label>
-                    <comment>Discouraged. Webhook steps must also opt in per step.</comment>
+                    <label>Allow Addresses Without Encryption (http://)</label>
+                    <comment>Others could read what is sent. The step "Tell Another System (Webhook)" has to allow it, too.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
                 <field id="private_host_allowlist" translate="label comment" type="textarea" sortOrder="20" showInDefault="1">
-                    <label>Private Host Allowlist</label>
-                    <comment>Comma-separated hostnames allowed to resolve to private address ranges. Everything else resolving to private, loopback, link-local, or metadata ranges is rejected (SSRF hardening).</comment>
+                    <label>Allowed Servers in Your Own Network</label>
+                    <comment>Names of servers, separated by commas. Workflows can't reach any others in your internal network, so nobody can use them to get in there.</comment>
                 </field>
                 <field id="default_timeout" translate="label" type="text" sortOrder="30" showInDefault="1">
-                    <label>Default Timeout (seconds)</label>
-                    <validate>validate-digits</validate>
-                </field>
-                <field id="max_timeout" translate="label" type="text" sortOrder="40" showInDefault="1">
-                    <label>Maximum Timeout (seconds)</label>
+                    <label>Wait for an Answer (seconds)</label>
                     <validate>validate-digits</validate>
                 </field>
             </group>
-            <group id="simulation" translate="label" type="text" sortOrder="45" showInDefault="1">
-                <label>Simulation</label>
-                <field id="redact_shadow_secrets" translate="label comment" type="select" sortOrder="10" showInDefault="1">
-                    <label>Redact Secrets in Shadow Mode</label>
-                    <comment>When enabled, shadow-mode executions resolve {{ secrets.* }} placeholders to ***name*** instead of real values — the same redaction dry-runs always use. Default off preserves existing shadow behavior.</comment>
+            <!-- These two groups are only for bin/magento config:set, for shops without the visual editor -->
+            <group id="simulation" translate="label" type="text" sortOrder="45" showInDefault="0">
+                <label>Trial Runs</label>
+                <field id="redact_shadow_secrets" translate="label comment" type="select" sortOrder="10" showInDefault="0">
+                    <label>Hide Passwords and Keys</label>
+                    <comment>A trial run shows what it would send. With "Yes", it shows ***name*** in place of a password or key, as a test does.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
             </group>
-            <group id="dry_run" translate="label" type="text" sortOrder="46" showInDefault="1">
-                <label>Dry-Run</label>
-                <field id="persist" translate="label comment" type="select" sortOrder="10" showInDefault="1">
-                    <label>Persist Admin Dry-Runs of Saved Workflows</label>
-                    <comment>When enabled, an admin dry-run of a SAVED workflow is recorded as a dry_run-mode execution row for audit and reuse of the execution view. Unsaved-definition dry-runs are always transient.</comment>
+            <group id="dry_run" translate="label" type="text" sortOrder="46" showInDefault="0">
+                <label>Tests</label>
+                <field id="persist" translate="label comment" type="select" sortOrder="10" showInDefault="0">
+                    <label>Keep Tests</label>
+                    <comment>Only without the visual editor: a test of a saved workflow is kept like a run, with a link to it.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="retention_days" translate="label comment" type="text" sortOrder="20" showInDefault="1">
-                    <label>Prune Dry-Run Executions After (days)</label>
-                    <comment>Dry-run audit rows are pruned aggressively, separate from the live-execution retention. Default 7.</comment>
+                <field id="retention_days" translate="label" type="text" sortOrder="20" showInDefault="0">
+                    <label>Delete Tests After (days)</label>
                     <validate>validate-digits</validate>
                 </field>
             </group>
-            <!-- The Scheduler group holds only the engine-generic scheduling field.
-                 Domain-specific detector thresholds live in the packs that own the
-                 detector and merge into this same section/group/field id (Magento
-                 merges system.xml across modules): abandoned_hours ->
-                 mage-os/workflows-sales, stock_threshold -> mage-os/workflows-inventory
-                 (domain-packs S6). Config paths are unchanged. -->
-            <group id="scheduler" translate="label" type="text" sortOrder="50" showInDefault="1">
-                <label>Scheduler</label>
-                <field id="match_cap" translate="label comment" type="text" sortOrder="10" showInDefault="1">
-                    <label>Per-Run Match Cap</label>
-                    <comment>Maximum entities a scheduled workflow may dispatch per run.</comment>
-                    <validate>validate-digits</validate>
-                </field>
+            <!-- Other modules add their fields to this group, such as the hours after which a cart counts
+                 as abandoned -->
+            <group id="scheduler" translate="label" type="text" sortOrder="17" showInDefault="1">
+                <label>When Workflows Start</label>
             </group>
         </section>
     </system>

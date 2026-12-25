@@ -53,6 +53,7 @@
             <xs:documentation>A single trigger declaration bound to one async event.</xs:documentation>
         </xs:annotation>
         <xs:sequence>
+            <xs:element name="setting" type="settingType" minOccurs="0"/>
             <xs:element name="field" type="fieldType" minOccurs="0" maxOccurs="unbounded">
                 <xs:annotation>
                     <xs:documentation>
@@ -97,6 +98,7 @@
                     Entity type the trigger payload represents (e.g. "sales_order",
                     "customer", "catalog_product", "quote"). Selects the condition
                     combine class and the grids a manual run may target.
+                    "none" starts the workflow without a record.
                 </xs:documentation>
             </xs:annotation>
         </xs:attribute>
@@ -120,6 +122,61 @@
         </xs:attribute>
     </xs:complexType>
 
+    <xs:complexType name="settingType">
+        <xs:annotation>
+            <xs:documentation>
+                The setting of the shop this trigger depends on, with a "note" or a number for each
+                workflow in "field".
+            </xs:documentation>
+        </xs:annotation>
+        <xs:attribute name="path" type="configPathType" use="required"/>
+        <xs:attribute name="note" type="labelType">
+            <xs:annotation>
+                <xs:documentation>
+                    One sentence about what the setting does while it is on: "Products from an import don't
+                    start it." The editor shows it with a link to the setting.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="field" type="fieldNameType">
+            <xs:annotation>
+                <xs:documentation>
+                    Each workflow can have its own whole number, stored in the definition as
+                    trigger_config.[field]. The event has the number it is meant for under the same
+                    name. Without an own number, the one of the shop counts.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="label" type="labelType">
+            <xs:annotation>
+                <xs:documentation>The question in the editor, for "field".</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="summary" type="labelType">
+            <xs:annotation>
+                <xs:documentation>For the card of the start: "Cart left for {hours} hours".</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="summary_one" type="labelType">
+            <xs:annotation>
+                <xs:documentation>The same for 1: "Cart left for 1 hour".</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="max" type="xs:positiveInteger"/>
+        <xs:attribute name="fallback" type="xs:positiveInteger">
+            <xs:annotation>
+                <xs:documentation>Counts while the setting is empty or 0. Without it, the trigger is off then.</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="translate" type="xs:string"/>
+    </xs:complexType>
+
+    <xs:simpleType name="configPathType">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[a-zA-Z0-9_]+(/[a-zA-Z0-9_]+){2}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
     <xs:complexType name="entityType">
         <xs:annotation>
             <xs:documentation>
@@ -140,7 +197,18 @@
         <xs:attribute name="label" type="labelType" use="required"/>
         <xs:attribute name="sample" type="xs:string">
             <xs:annotation>
-                <xs:documentation>Example value for previews and test runs.</xs:documentation>
+                <xs:documentation>
+                    Example value for previews and test runs. For a list it is JSON with one entry,
+                    so the editor knows its columns.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="common" type="xs:boolean" default="true">
+            <xs:annotation>
+                <xs:documentation>
+                    Set to "false" for a value few people look for. The editor shows it behind
+                    the common ones.
+                </xs:documentation>
             </xs:annotation>
         </xs:attribute>
         <xs:attribute name="translate" type="xs:string"/>

@@ -129,6 +129,7 @@ class ApprovalLifecycleTest extends TestCase
         // No decision arrives; the ResumeSweeper's resume publish is delivered.
         // With no decision written into the step result, the consumer routes
         // on_timeout and expires the still-open task through the seam.
+        $this->endWait($executionId);
         $this->resume($executionId);
 
         $this->assertSame(
