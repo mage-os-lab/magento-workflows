@@ -12,16 +12,18 @@ use Magento\Framework\Api\Search\FilterGroupBuilder;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\Api\SearchResultsInterface;
-use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DataObject;
-use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
-use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\WorkflowIndex;
 use MageOS\WorkflowsScheduler\Cron\RunScheduledWorkflows;
 use MageOS\WorkflowsScheduler\Model\QueryRunner;
-use Psr\Log\NullLogger;
+use MageOS\WorkflowsScheduler\Model\SchedulePlanner;
+use MageOS\WorkflowsScheduler\Test\Unit\Stub\FixedScheduleStore;
+use MageOS\WorkflowsScheduler\Test\Unit\Stub\InMemoryScheduleState;
+use MageOS\WorkflowsScheduler\Test\Unit\Stub\RecordingLogger;
+use MageOS\WorkflowsScheduler\Test\Unit\Stub\RecordingQueryRunner;
+use MageOS\WorkflowsScheduler\Test\Unit\Stub\WorkflowStub;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -270,103 +272,65 @@ class RunScheduledWorkflowsTest extends TestCase
         };
     }
 
-    private function storeManager(): StoreManagerInterface
-    {
-        return new class implements StoreManagerInterface {
-            public function getStore($storeId = null)
-            {
-                throw new \LogicException('not used in this test');
-            }
-            public function setIsSingleStoreModeAllowed($value) { throw new \BadMethodCallException(__METHOD__); }
-            public function hasSingleStore() { return false; }
-            public function isSingleStoreMode() { return false; }
-            public function getStores($withDefault = false, $codeKey = false) { return []; }
-            public function getWebsite($websiteId = null) { throw new \BadMethodCallException(__METHOD__); }
-            public function getWebsites($withDefault = false, $codeKey = false) { return []; }
-            public function reinitStores() {}
-            public function getDefaultStoreView() { return null; }
-            public function getGroup($groupId = null) { throw new \BadMethodCallException(__METHOD__); }
-            public function getGroups($withDefault = false) { return []; }
-            public function setCurrentStore($store) {}
-        };
-    }
-
-    private function timezone(): TimezoneInterface
-    {
-        return new class implements TimezoneInterface {
-            public function getConfigTimezone($scopeType = null, $scopeCode = null): string
-            {
-                throw new \LogicException('not used in this test');
-            }
-            public function getDefaultTimezonePath() { throw new \BadMethodCallException(__METHOD__); }
-            public function getDefaultTimezone() { throw new \BadMethodCallException(__METHOD__); }
-            public function getDateFormat($type = \IntlDateFormatter::SHORT) { throw new \BadMethodCallException(__METHOD__); }
-            public function getDateFormatWithLongYear() { throw new \BadMethodCallException(__METHOD__); }
-            public function getTimeFormat($type = null) { throw new \BadMethodCallException(__METHOD__); }
-            public function getDateTimeFormat($type) { throw new \BadMethodCallException(__METHOD__); }
-            public function date($date = null, $locale = null, $useTimezone = true, $includeTime = true) { throw new \BadMethodCallException(__METHOD__); }
-            public function scopeDate($scope = null, $date = null, $includeTime = false) { throw new \BadMethodCallException(__METHOD__); }
-            public function scopeTimeStamp($scope = null) { throw new \BadMethodCallException(__METHOD__); }
-            public function formatDate($date = null, $format = \IntlDateFormatter::SHORT, $showTime = false) { throw new \BadMethodCallException(__METHOD__); }
-            public function isScopeDateInInterval($scope, $dateFrom = null, $dateTo = null) { throw new \BadMethodCallException(__METHOD__); }
-            public function formatDateTime($date, $dateType = \IntlDateFormatter::SHORT, $timeType = \IntlDateFormatter::SHORT, $locale = null, $timezone = null, $pattern = null) { throw new \BadMethodCallException(__METHOD__); }
-            public function convertConfigTimeToUtc($date, $format = 'Y-m-d H:i:s') { throw new \BadMethodCallException(__METHOD__); }
-        };
-    }
-
-    /**
-     * Bare QueryRunner test double: bypasses the real constructor (dispatcher,
-     * condition mapping, repositories, etc. are not needed) since the gate
-     * under test never reaches QueryRunner::run().
-     */
-    private function queryRunner(): QueryRunner
-    {
-        return new class extends QueryRunner {
-            public function __construct()
-            {
-            }
-        };
-    }
-
-    /**
-     * Inert ResourceConnection double: bypasses the real constructor (no
-     * ConfigInterface/ConnectionFactory/DeploymentConfig in the standalone
-     * runner) and is never touched, since the index gate short-circuits the
-     * cron before it reaches the query path.
-     */
-    private function resourceConnection(): ResourceConnection
-    {
-        return new class extends ResourceConnection {
-            public function __construct()
-            {
-            }
-
-            public function getConnection($resourceName = self::DEFAULT_CONNECTION)
-            {
-                throw new \BadMethodCallException(__METHOD__);
-            }
-
-            public function getTableName($modelEntity, $connectionName = self::DEFAULT_CONNECTION)
-            {
-                return (string) $modelEntity;
-            }
-        };
-    }
-
-    private function cron(WorkflowIndex $index, object $repository): RunScheduledWorkflows
-    {
+    private function cron(
+        WorkflowIndex $index,
+        object $repository,
+        ?QueryRunner $queryRunner = null,
+        ?InMemoryScheduleState $state = null,
+        ?RecordingLogger $logger = null
+    ): RunScheduledWorkflows {
+        $state ??= new InMemoryScheduleState();
         return new RunScheduledWorkflows(
             $repository,
             $this->searchCriteriaBuilder(),
             $this->filterBuilder(),
             $this->filterGroupBuilder(),
-            $this->storeManager(),
-            $this->timezone(),
-            $this->resourceConnection(),
-            $this->queryRunner(),
-            new NullLogger(),
+            new SchedulePlanner($state, new FixedScheduleStore('UTC')),
+            $state,
+            $queryRunner ?? new RecordingQueryRunner(),
+            $logger ?? new RecordingLogger(),
             $index
         );
+    }
+
+    public function testABrokenScheduleDoesNotStopTheOthers(): void
+    {
+        $queryRunner = new RecordingQueryRunner();
+        $logger = new RecordingLogger();
+        $daily = '{"rules":[{"every":"day","at":"09:00"}]}';
+
+        $this->cron(
+            $this->workflowIndex([1, 2]),
+            $this->repository([
+                new WorkflowStub(['workflow_id' => 1, 'trigger_ref' => '{"rules":[]}']),
+                new WorkflowStub(['workflow_id' => 2, 'trigger_ref' => $daily]),
+            ]),
+            $queryRunner,
+            null,
+            $logger
+        )->runDue(new \DateTimeImmutable('2026-12-24 09:00:05', new \DateTimeZone('UTC')));
+
+        $this->assertSame([[2, null, ['scheduled_at' => '2026-12-24 09:00:00']]], $queryRunner->calls);
+        $this->assertTrue($logger->hasMessageContaining('error', '#1'));
+    }
+
+    public function testTheWatermarkOfTheLastDigestIsPassedOn(): void
+    {
+        $queryRunner = new RecordingQueryRunner('new');
+        $state = new InMemoryScheduleState();
+        $state->saveWatermark(1, 'old');
+
+        $this->cron(
+            $this->workflowIndex([1]),
+            $this->repository([
+                new WorkflowStub(['workflow_id' => 1, 'trigger_ref' => '{"rules":[{"every":"hour"}]}']),
+            ]),
+            $queryRunner,
+            $state
+        )->runDue(new \DateTimeImmutable('2026-12-24 09:00:05', new \DateTimeZone('UTC')));
+
+        $this->assertSame('old', $queryRunner->calls[0][1]);
+        $this->assertSame('new', $state->rows[1]['last_run_watermark']);
     }
 
     public function testEmptyIndexSkipsRepositoryQueryEntirely(): void

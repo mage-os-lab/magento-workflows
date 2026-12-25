@@ -13,9 +13,5 @@
         <job name="mageos_workflows_scheduler" instance="MageOS\WorkflowsScheduler\Cron\RunScheduledWorkflows" method="execute">
             <schedule>* * * * *</schedule>
         </job>
-        <!-- The abandoned-cart query trigger (mageos_workflows_abandoned_carts /
-             AbandonedCartDetector) moved to mage-os/workflows-sales (domain-packs S1). -->
-        <!-- The stock-threshold query trigger (mageos_workflows_stock_threshold /
-             StockThresholdDetector) moved to mage-os/workflows-inventory (domain-packs S4). -->
     </group>
 </config>

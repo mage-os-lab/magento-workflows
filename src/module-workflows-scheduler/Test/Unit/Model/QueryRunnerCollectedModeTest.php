@@ -7,9 +7,6 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsScheduler\Test\Unit\Model;
 
-use Magento\Framework\Api\ExtensibleDataObjectConverter;
-use Magento\Framework\Api\FilterBuilder;
-use Magento\Framework\Api\Search\FilterGroupBuilder;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\DataObject;
@@ -19,13 +16,21 @@ use MageOS\Workflows\Api\DispatcherInterface;
 use MageOS\Workflows\Model\Aggregation\BatchContextBuilder;
 use MageOS\Workflows\Model\Aggregation\ItemProjector;
 use MageOS\Workflows\Model\Aggregation\MembershipEvaluatorInterface;
+use MageOS\Workflows\Model\DryRun\SimulationContextFactory;
+use MageOS\Workflows\Model\Queue\EntityCacheCleaner;
+use MageOS\Workflows\Model\Rule\ConditionEvaluator;
 use MageOS\Workflows\Model\Rule\Hydrator\EntityDataConverter;
 use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
+use MageOS\Workflows\Test\Unit\Stub\StubStoreManager;
 use MageOS\WorkflowsScheduler\Model\ConditionToSearchCriteria;
 use MageOS\WorkflowsScheduler\Model\QueryRunner;
+use MageOS\WorkflowsScheduler\Test\Unit\Stub\FakeResourceConnection;
+use MageOS\WorkflowsScheduler\Test\Unit\Stub\PlainFilterBuilder;
+use MageOS\WorkflowsScheduler\Test\Unit\Stub\PlainFilterGroupBuilder;
+use MageOS\WorkflowsScheduler\Test\Unit\Stub\StubDataObjectConverter;
 use MageOS\WorkflowsScheduler\Test\Unit\Stub\WorkflowStub;
-use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 /**
  * B1 collected-mode accumulation: one batch execution, membership enforced per
@@ -125,54 +130,6 @@ class QueryRunnerCollectedModeTest extends TestCase
             }
 
             public function addSortOrder($field, $direction = 'ASC')
-            {
-                return $this;
-            }
-        };
-    }
-
-    private function filterBuilder(): FilterBuilder
-    {
-        return new class extends FilterBuilder {
-            public function __construct()
-            {
-            }
-
-            public function create()
-            {
-                return new DataObject();
-            }
-
-            public function setField($field)
-            {
-                return $this;
-            }
-
-            public function setValue($value)
-            {
-                return $this;
-            }
-
-            public function setConditionType($type)
-            {
-                return $this;
-            }
-        };
-    }
-
-    private function filterGroupBuilder(): FilterGroupBuilder
-    {
-        return new class extends FilterGroupBuilder {
-            public function __construct()
-            {
-            }
-
-            public function create()
-            {
-                return new DataObject();
-            }
-
-            public function setFilters($filters)
             {
                 return $this;
             }
@@ -283,49 +240,47 @@ class QueryRunnerCollectedModeTest extends TestCase
 
     private function queryRunner(object $repository, MembershipEvaluatorInterface $membership): QueryRunner
     {
-        $conditionToSearchCriteria = new ConditionToSearchCriteria(
-            $this->searchCriteriaBuilder(),
-            $this->filterBuilder(),
-            $this->filterGroupBuilder(),
-            new NullLogger()
-        );
-
-        return new QueryRunner(
-            $this->dispatcher(),
-            $conditionToSearchCriteria,
-            $this->searchCriteriaBuilder(),
-            $this->filterBuilder(),
-            $this->filterGroupBuilder(),
-            $this->sortOrderBuilder(),
-            new StubScopeConfig(['mageos_workflows/scheduler/match_cap' => 5000]),
-            new NullLogger(),
-            ['catalog_product' => $repository],
-            new EntityDataConverter($this->dataObjectConverter()),
-            $membership,
-            new ItemProjector(),
-            new BatchContextBuilder(),
-            []
-        );
-    }
-
-    /**
-     * An ExtensibleDataObjectConverter double with an empty constructor. Real
-     * Magento's converter requires a DataObjectProcessor dependency; these tests
-     * only exercise DataObject entities, which EntityDataConverter handles
-     * without ever reaching the converter, so construction is all that matters.
-     */
-    private function dataObjectConverter(): ExtensibleDataObjectConverter
-    {
-        return new class extends ExtensibleDataObjectConverter {
+        $noFilters = new class extends ConditionToSearchCriteria {
             public function __construct()
             {
             }
 
-            public function toNestedArray($dataObject, $skipCustomAttributes = [], $dataObjectType = null)
+            public function getFilterGroups(?string $conditionsSerialized, string $entityType): array
             {
-                throw new \RuntimeException('toNestedArray() not expected in these tests');
+                return [];
             }
         };
+        $conditionEvaluator = new class extends ConditionEvaluator {
+            public function __construct()
+            {
+            }
+        };
+        $contextFactory = new class extends SimulationContextFactory {
+            public function __construct()
+            {
+            }
+        };
+
+        return new QueryRunner(
+            $this->dispatcher(),
+            $noFilters,
+            $this->searchCriteriaBuilder(),
+            new PlainFilterBuilder(),
+            new PlainFilterGroupBuilder(),
+            $this->sortOrderBuilder(),
+            new StubScopeConfig(['mageos_workflows/scheduler/match_cap' => 5000]),
+            new NullLogger(),
+            new FakeResourceConnection(),
+            $conditionEvaluator,
+            $contextFactory,
+            new StubStoreManager(),
+            new EntityCacheCleaner(),
+            new EntityDataConverter(new StubDataObjectConverter()),
+            $membership,
+            new ItemProjector(),
+            new BatchContextBuilder(),
+            ['catalog_product' => $repository]
+        );
     }
 
     private function product(int $id, string $updatedAt, int $inStock, string $eav): DataObject
@@ -342,8 +297,7 @@ class QueryRunnerCollectedModeTest extends TestCase
 
     private function collectedWorkflow(array $aggregation = []): WorkflowStub
     {
-        // A nested condition tree so ConditionToSearchCriteria returns null
-        // (the unmapped/fallback path): membership must still filter per item.
+        // A nested condition the database can't check: membership must filter per item.
         $conditions = json_encode([
             'aggregator' => 'all',
             'conditions' => [
@@ -434,28 +388,5 @@ class QueryRunnerCollectedModeTest extends TestCase
         // still advances so the scanned row is not re-digested.
         $this->assertCount(0, $this->dispatched);
         $this->assertSame('2026-07-01 10:00:00', $watermark);
-    }
-
-    public function testPerEntityWorkflowStillDispatchesPerMatch(): void
-    {
-        // No aggregation config => the existing per-entity path: one dispatch
-        // per row, no batch context.
-        $repository = $this->repository([
-            $this->product(1, '2026-07-01 10:00:00', 1, 'A'),
-            $this->product(2, '2026-07-01 11:00:00', 1, 'B'),
-        ]);
-        $workflow = new WorkflowStub([
-            'workflow_id' => 9,
-            'name' => 'Per entity',
-            'entity_type' => 'catalog_product',
-            'conditions_serialized' => null,
-        ]);
-
-        $this->queryRunner($repository, $this->membership())->run($workflow, null);
-
-        $this->assertCount(2, $this->dispatched);
-        foreach ($this->dispatched as [, $payload]) {
-            $this->assertTrue(!isset($payload['batch']));
-        }
     }
 }

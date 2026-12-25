@@ -9,11 +9,15 @@
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
 
     <table name="mageos_workflow_schedule_state" resource="default" engine="innodb"
-           comment="Per-workflow last-run bookkeeping for schedule-type workflows - double-fire guard and watermark">
+           comment="Planned and last runs of scheduled workflows">
         <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" identity="false"
                 comment="Workflow ID (mageos_workflow.workflow_id)"/>
         <column xsi:type="timestamp" name="last_run_at" on_update="false" nullable="true"
-                comment="UTC timestamp (minute precision) this workflow last fired - avoids double-fires within the same minute"/>
+                comment="Last Run (UTC)"/>
+        <column xsi:type="timestamp" name="next_run_at" on_update="false" nullable="true"
+                comment="Next Planned Run (UTC), null when the schedule is over"/>
+        <column xsi:type="varchar" name="schedule_key" nullable="true" length="64"
+                comment="Hash of the schedule and time zone the next run was planned with"/>
         <column xsi:type="varchar" name="last_run_watermark" nullable="true" length="32"
                 comment="High-water mark (created_at for sales_order, updated_at otherwise) of the last entity dispatched"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
@@ -21,7 +25,18 @@
         </constraint>
     </table>
 
-    <!-- mageos_workflow_abandoned_flag moved to mage-os/workflows-sales with the
-         AbandonedCartDetector (domain-packs S1). -->
-
+    <table name="mageos_workflow_schedule_match" resource="default" engine="innodb"
+           comment="Records a scheduled workflow already ran for">
+        <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" identity="false"
+                comment="Workflow ID"/>
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="false"
+                comment="Entity ID"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="workflow_id"/>
+            <column name="entity_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_SCHEDULE_MATCH_WORKFLOW_ID"
+                    table="mageos_workflow_schedule_match" column="workflow_id"
+                    referenceTable="mageos_workflow" referenceColumn="workflow_id" onDelete="CASCADE"/>
+    </table>
 </schema>
