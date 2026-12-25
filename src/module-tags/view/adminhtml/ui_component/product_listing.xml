@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_configuration.xsd">
+    <container name="mageos_tags_dialog" component="MageOS_Tags/js/grid/dialog"/>
+    <container name="mageos_tags_url_filter" component="Magento_Ui/js/grid/url-filter-applier">
+        <argument name="data" xsi:type="array">
+            <item name="config" xsi:type="array">
+                <item name="listingNamespace" xsi:type="string">product_listing</item>
+            </item>
+        </argument>
+    </container>
+    <listingToolbar name="listing_top">
+        <massaction name="listing_massaction">
+            <action name="mageos_add_tags" class="MageOS\Tags\Ui\Component\MassAction">
+                <argument name="data" xsi:type="array">
+                    <item name="config" xsi:type="array">
+                        <item name="recordType" xsi:type="string">product</item>
+                        <item name="mode" xsi:type="string">add</item>
+                    </item>
+                </argument>
+                <settings>
+                    <type>mageos_add_tags</type>
+                    <label translate="true">Add tags</label>
+                </settings>
+            </action>
+            <action name="mageos_remove_tags" class="MageOS\Tags\Ui\Component\MassAction">
+                <argument name="data" xsi:type="array">
+                    <item name="config" xsi:type="array">
+                        <item name="recordType" xsi:type="string">product</item>
+                        <item name="mode" xsi:type="string">remove</item>
+                    </item>
+                </argument>
+                <settings>
+                    <type>mageos_remove_tags</type>
+                    <label translate="true">Remove tags</label>
+                </settings>
+            </action>
+        </massaction>
+        <filters name="listing_filters">
+            <filterSelect name="mageos_tags" provider="${ $.parentName }"
+                          component="Magento_Ui/js/form/element/ui-select"
+                          template="ui/grid/filters/elements/ui-select">
+                <argument name="data" xsi:type="array">
+                    <item name="config" xsi:type="array">
+                        <item name="filterOptions" xsi:type="boolean">true</item>
+                        <item name="multiple" xsi:type="boolean">true</item>
+                        <item name="levelsVisibility" xsi:type="number">1</item>
+                        <item name="emptyOptionsHtml" xsi:type="string" translate="true">No tags yet</item>
+                    </item>
+                </argument>
+                <settings>
+                    <options class="MageOS\Tags\Ui\Component\ProductTagOptions"/>
+                    <label translate="true">Tags</label>
+                    <dataScope>mageos_tags</dataScope>
+                </settings>
+            </filterSelect>
+        </filters>
+    </listingToolbar>
+    <columns name="product_columns">
+        <column name="mageos_tags" component="MageOS_Tags/js/grid/tags" sortOrder="45">
+            <settings>
+                <label translate="true">Tags</label>
+                <sortable>false</sortable>
+            </settings>
+        </column>
+    </columns>
+</listing>

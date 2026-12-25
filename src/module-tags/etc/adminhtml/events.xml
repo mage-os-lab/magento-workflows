@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="adminhtml_customer_save_after">
+        <observer name="mageos_tags_customer_note" instance="MageOS\Tags\Observer\SaveCustomerNoteObserver"/>
+    </event>
+    <event name="controller_action_catalog_product_save_entity_after">
+        <observer name="mageos_tags_new_product" instance="MageOS\Tags\Observer\SaveNewProductTagsObserver"/>
+    </event>
+</config>

@@ -1,0 +1,19 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+/** @var \MageOS\Tags\Block\Adminhtml\TagEditor $block */
+/** @var \Magento\Framework\Escaper $escaper */
+?>
+<div class="mageos-tags mageos-tags--page"
+     data-mage-init='<?= $escaper->escapeHtmlAttr((string) json_encode([
+         'MageOS_Tags/js/tag-editor' => $block->getEditorConfig(),
+     ])) ?>'>
+    <span class="mageos-tags__label"><?= $escaper->escapeHtml(__('Tags')) ?></span>
+    <ul class="mageos-tags__list">
+        <?php foreach ($block->getTags() as $tag): ?>
+            <li class="mageos-tags__tag"><?= $escaper->escapeHtml($tag) ?></li>
+        <?php endforeach; ?>
+    </ul>
+</div>

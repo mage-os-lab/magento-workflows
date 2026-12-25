@@ -1,0 +1,13 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<div class="data-grid-cell-content">
+    <!-- ko if: $col.getTags($row()).length -->
+    <ul class="mageos-tags__list mageos-tags--grid" data-bind="foreach: $col.getTags($row())">
+        <li class="mageos-tags__tag" data-bind="text: $data, attr: { title: $data }"></li>
+    </ul>
+    <!-- /ko -->
+</div>

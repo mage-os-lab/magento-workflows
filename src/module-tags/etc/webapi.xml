@@ -1,0 +1,171 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<!-- For integrations and admins only. No route is "anonymous" or "self".
+     Replacing tags is a POST: Magento fails on a PUT whose body is nothing but a list. -->
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Webapi:etc/webapi.xsd">
+    <route url="/V1/tags" method="GET">
+        <service class="MageOS\Tags\Api\TagListInterface" method="getList"/>
+        <resources>
+            <resource ref="MageOS_Tags::tags"/>
+        </resources>
+    </route>
+
+    <!-- Orders -->
+    <route url="/V1/orders/:recordId/tags" method="GET">
+        <service class="MageOS\Tags\Api\TagManagementInterface" method="getList"/>
+        <resources>
+            <resource ref="Magento_Sales::actions_view"/>
+            <resource ref="MageOS_Tags::tags"/>
+        </resources>
+        <data>
+            <parameter name="type" force="true">order</parameter>
+        </data>
+    </route>
+    <route url="/V1/orders/:recordId/tags" method="POST">
+        <service class="MageOS\Tags\Api\TagManagementInterface" method="add"/>
+        <resources>
+            <resource ref="Magento_Sales::actions_view"/>
+            <resource ref="MageOS_Tags::order_tags"/>
+        </resources>
+        <data>
+            <parameter name="type" force="true">order</parameter>
+        </data>
+    </route>
+    <route url="/V1/orders/:recordId/tags/replace" method="POST">
+        <service class="MageOS\Tags\Api\TagManagementInterface" method="replace"/>
+        <resources>
+            <resource ref="Magento_Sales::actions_view"/>
+            <resource ref="MageOS_Tags::order_tags"/>
+        </resources>
+        <data>
+            <parameter name="type" force="true">order</parameter>
+        </data>
+    </route>
+    <route url="/V1/orders/:recordId/tags" method="DELETE">
+        <service class="MageOS\Tags\Api\TagManagementInterface" method="remove"/>
+        <resources>
+            <resource ref="Magento_Sales::actions_view"/>
+            <resource ref="MageOS_Tags::order_tags"/>
+        </resources>
+        <data>
+            <parameter name="type" force="true">order</parameter>
+        </data>
+    </route>
+
+    <!-- Customers -->
+    <route url="/V1/customers/:recordId/tags" method="GET">
+        <service class="MageOS\Tags\Api\TagManagementInterface" method="getList"/>
+        <resources>
+            <resource ref="Magento_Customer::manage"/>
+            <resource ref="MageOS_Tags::tags"/>
+        </resources>
+        <data>
+            <parameter name="type" force="true">customer</parameter>
+        </data>
+    </route>
+    <route url="/V1/customers/:recordId/tags" method="POST">
+        <service class="MageOS\Tags\Api\TagManagementInterface" method="add"/>
+        <resources>
+            <resource ref="Magento_Customer::manage"/>
+            <resource ref="MageOS_Tags::customer_tags"/>
+        </resources>
+        <data>
+            <parameter name="type" force="true">customer</parameter>
+        </data>
+    </route>
+    <route url="/V1/customers/:recordId/tags/replace" method="POST">
+        <service class="MageOS\Tags\Api\TagManagementInterface" method="replace"/>
+        <resources>
+            <resource ref="Magento_Customer::manage"/>
+            <resource ref="MageOS_Tags::customer_tags"/>
+        </resources>
+        <data>
+            <parameter name="type" force="true">customer</parameter>
+        </data>
+    </route>
+    <route url="/V1/customers/:recordId/tags" method="DELETE">
+        <service class="MageOS\Tags\Api\TagManagementInterface" method="remove"/>
+        <resources>
+            <resource ref="Magento_Customer::manage"/>
+            <resource ref="MageOS_Tags::customer_tags"/>
+        </resources>
+        <data>
+            <parameter name="type" force="true">customer</parameter>
+        </data>
+    </route>
+
+    <!-- Products, by SKU like the other product routes -->
+    <route url="/V1/products/:sku/tags" method="GET">
+        <service class="MageOS\Tags\Api\ProductTagManagementInterface" method="getList"/>
+        <resources>
+            <resource ref="Magento_Catalog::products"/>
+            <resource ref="MageOS_Tags::tags"/>
+        </resources>
+    </route>
+    <route url="/V1/products/:sku/tags" method="POST">
+        <service class="MageOS\Tags\Api\ProductTagManagementInterface" method="add"/>
+        <resources>
+            <resource ref="Magento_Catalog::products"/>
+            <resource ref="MageOS_Tags::product_tags"/>
+        </resources>
+    </route>
+    <route url="/V1/products/:sku/tags/replace" method="POST">
+        <service class="MageOS\Tags\Api\ProductTagManagementInterface" method="replace"/>
+        <resources>
+            <resource ref="Magento_Catalog::products"/>
+            <resource ref="MageOS_Tags::product_tags"/>
+        </resources>
+    </route>
+    <route url="/V1/products/:sku/tags" method="DELETE">
+        <service class="MageOS\Tags\Api\ProductTagManagementInterface" method="remove"/>
+        <resources>
+            <resource ref="Magento_Catalog::products"/>
+            <resource ref="MageOS_Tags::product_tags"/>
+        </resources>
+    </route>
+
+    <!-- Custom fields of orders -->
+    <route url="/V1/orders/:orderId/custom-fields" method="GET">
+        <service class="MageOS\Tags\Api\OrderFieldManagementInterface" method="getList"/>
+        <resources>
+            <resource ref="Magento_Sales::actions_view"/>
+            <resource ref="MageOS_Tags::tags"/>
+        </resources>
+    </route>
+    <route url="/V1/orders/:orderId/custom-fields" method="PUT">
+        <service class="MageOS\Tags\Api\OrderFieldManagementInterface" method="set"/>
+        <resources>
+            <resource ref="Magento_Sales::actions_view"/>
+            <resource ref="MageOS_Tags::order_fields"/>
+        </resources>
+    </route>
+    <route url="/V1/orders/:orderId/custom-fields/:name" method="DELETE">
+        <service class="MageOS\Tags\Api\OrderFieldManagementInterface" method="remove"/>
+        <resources>
+            <resource ref="Magento_Sales::actions_view"/>
+            <resource ref="MageOS_Tags::order_fields"/>
+        </resources>
+    </route>
+
+    <!-- The team's note about a customer -->
+    <route url="/V1/customers/:customerId/note" method="GET">
+        <service class="MageOS\Tags\Api\CustomerNoteInterface" method="get"/>
+        <resources>
+            <resource ref="Magento_Customer::manage"/>
+            <resource ref="MageOS_Tags::customer_note"/>
+        </resources>
+    </route>
+    <route url="/V1/customers/:customerId/note" method="PUT">
+        <service class="MageOS\Tags\Api\CustomerNoteInterface" method="save"/>
+        <resources>
+            <resource ref="Magento_Customer::manage"/>
+            <resource ref="MageOS_Tags::customer_note"/>
+        </resources>
+    </route>
+</routes>
