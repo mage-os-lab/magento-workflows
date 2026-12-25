@@ -34,7 +34,7 @@ class ChangeStatusTest extends TestCase
 
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('status', (string)$result->getError());
+        $this->assertStringContainsString('Target Status', (string)$result->getError());
         $this->assertSame(0, $fixture['repository']->saveCalls);
     }
 

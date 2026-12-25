@@ -25,7 +25,7 @@ class SetSpecialPriceTest extends TestCase
 
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('price', $result->getError());
+        $this->assertStringContainsString('Special Price', $result->getError());
     }
 
     public function testExecuteWithNegativePriceFails(): void
@@ -107,7 +107,7 @@ class SetSpecialPriceTest extends TestCase
         $result = $action->simulate($ctx, []);
 
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('price', $result->getError());
+        $this->assertStringContainsString('Special Price', $result->getError());
     }
 
     public function testSimulateWithNegativePriceFails(): void

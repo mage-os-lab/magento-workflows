@@ -1,0 +1,14 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<!--@subject {{var subject}} @-->
+<!--@vars {
+"var subject":"Email Subject",
+"var body":"Email Body (safe HTML from the workflow step)"
+} @-->
+{{template config_path="design/email/header_template"}}
+{{var body|raw}}
+{{template config_path="design/email/footer_template"}}
