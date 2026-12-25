@@ -60,17 +60,16 @@ class ProfileCheckTest extends TestCase
         ]);
 
         return new ProfileCheck(
-            [
-                'aggregated' => [
-                    'step_types' => ['action', 'delay', 'branch', 'switch', 'stop'],
-                    'require_batch_capable_actions' => true,
-                    'forbid_revalidate' => true,
-                    'require_in_snapshot_conditions' => true,
-                ],
-            ],
             $pool,
             $classifier,
-            $snapshot
+            $snapshot,
+            [
+                'aggregated' => [
+                    'step_types' => ['action', 'delay', 'branch', 'switch', 'stop', 'foreach'],
+                    'require_batch_capable_actions' => true,
+                    'require_in_snapshot_conditions' => true,
+                ],
+            ]
         );
     }
 
@@ -144,59 +143,13 @@ class ProfileCheckTest extends TestCase
         $this->assertTrue(in_array(ProfileCheck::CODE_ACTION_NOT_BATCH_CAPABLE, $this->codes($messages), true));
     }
 
-    public function testRevalidateEntityForbidden(): void
+    public function testADigestCanCheckAConditionLikeAnyOtherWorkflow(): void
     {
         $definition = $this->definition([
-            's1' => [
-                'type' => 'branch',
-                'revalidate_entity' => true,
-                'conditions_serialized' => null,
-                'on_true' => null,
-                'on_false' => null,
-            ],
+            's1' => ['type' => 'branch', 'conditions_serialized' => null, 'on_true' => null, 'on_false' => null],
         ]);
 
-        $messages = $this->check()->check($this->subject($definition), $this->aggregatedContext());
-
-        $this->assertTrue(in_array(ProfileCheck::CODE_REVALIDATE_FORBIDDEN, $this->codes($messages), true));
-    }
-
-    public function testAbsentRevalidateOnBranchForbidden(): void
-    {
-        // Branch/switch default to revalidate_entity = true when the key is
-        // absent (the executor's `?? true` convention) — an omitted key in an
-        // aggregated workflow must be flagged exactly like an explicit true,
-        // or REST/CLI-authored definitions pass validation and fail-close at
-        // run time against entity_id = 0.
-        $definition = $this->definition([
-            's1' => [
-                'type' => 'branch',
-                'conditions_serialized' => null,
-                'on_true' => null,
-                'on_false' => null,
-            ],
-        ]);
-
-        $messages = $this->check()->check($this->subject($definition), $this->aggregatedContext());
-
-        $this->assertTrue(in_array(ProfileCheck::CODE_REVALIDATE_FORBIDDEN, $this->codes($messages), true));
-    }
-
-    public function testExplicitFalseRevalidateOnBranchAllowed(): void
-    {
-        $definition = $this->definition([
-            's1' => [
-                'type' => 'branch',
-                'revalidate_entity' => false,
-                'conditions_serialized' => null,
-                'on_true' => null,
-                'on_false' => null,
-            ],
-        ]);
-
-        $messages = $this->check()->check($this->subject($definition), $this->aggregatedContext());
-
-        $this->assertFalse(in_array(ProfileCheck::CODE_REVALIDATE_FORBIDDEN, $this->codes($messages), true));
+        $this->assertSame([], $this->check()->check($this->subject($definition), $this->aggregatedContext()));
     }
 
     public function testCrossEntityRootConditionForbidden(): void
@@ -227,7 +180,7 @@ class ProfileCheckTest extends TestCase
 
         $codes = $this->codes($messages);
         $this->assertTrue(in_array(ProfileCheck::CODE_CONDITION_NOT_IN_SNAPSHOT, $codes, true));
-        $this->assertStringContainsString('customer_group', $messages[0]->getMessage());
+        $this->assertStringContainsString('"Customer group"', $messages[0]->getMessage());
     }
 
     public function testInSnapshotAttributeRootConditionPasses(): void
@@ -306,5 +259,24 @@ class ProfileCheckTest extends TestCase
         // not second-guessed because the shape is undeclared.
         $this->assertCount(1, $messages);
         $this->assertSame(ProfileCheck::CODE_CONDITION_NOT_IN_SNAPSHOT, $messages[0]->getCode());
+    }
+
+    public function testActionsForSingleRecordsAreFineInsideALoop(): void
+    {
+        $steps = [
+            'loop' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 's2', 'next' => null],
+            's2' => ['type' => 'action', 'action' => 'order.hold', 'next' => null],
+        ];
+        $codes = $this->codes(
+            $this->check()->check($this->subject($this->definition($steps, 'loop')), $this->aggregatedContext())
+        );
+        $this->assertFalse(in_array(ProfileCheck::CODE_ACTION_NOT_BATCH_CAPABLE, $codes, true));
+
+        $steps['loop']['next'] = 's3';
+        $steps['s3'] = ['type' => 'action', 'action' => 'order.hold', 'next' => null];
+        $codes = $this->codes(
+            $this->check()->check($this->subject($this->definition($steps, 'loop')), $this->aggregatedContext())
+        );
+        $this->assertTrue(in_array(ProfileCheck::CODE_ACTION_NOT_BATCH_CAPABLE, $codes, true));
     }
 }

@@ -17,9 +17,8 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #4 (docs/20 §4): the ValidateWorkflowOnSave plugin is DI-wired onto the
- * repository INTERFACE — this suite proves the merged configuration actually
- * delivers it (the "protection lives in di.xml" risk, docs/19). An invalid
+ * The ValidateWorkflowOnSave plugin is DI-wired onto the repository INTERFACE —
+ * this suite proves the merged configuration actually delivers it. An invalid
  * definition throws ValidatorException through a plain repository save; a
  * status-only save of a workflow whose stored definition references a
  * nonexistent action skips validation (the disable-after-uninstall guarantee);
@@ -52,7 +51,7 @@ class ValidateWorkflowOnSaveTest extends TestCase
             $this->repository->save($workflow);
             $this->fail('Expected ValidatorException for an unknown action code');
         } catch (ValidatorException $e) {
-            $this->assertStringContainsString('cannot be saved', $e->getMessage());
+            $this->assertStringContainsString('can\'t be saved', $e->getMessage());
         }
 
         // The plugin records the failing result before throwing.
@@ -91,6 +90,50 @@ class ValidateWorkflowOnSaveTest extends TestCase
             WorkflowInterface::STATUS_DISABLED,
             $this->repository->getById($workflowId)->getStatus()
         );
+    }
+
+    public function testAConditionWithoutAValueCannotGoLive(): void
+    {
+        $workflow = $this->newWorkflow('forgot the value', [
+            'schema' => 1,
+            'entry' => 's1',
+            'steps' => ['s1' => ['type' => 'action', 'action' => 'order.cancel', 'config' => [], 'next' => null]],
+        ]);
+        $workflow->setConditionsSerialized((string) json_encode([
+            'type' => \MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine::class,
+            'aggregator' => 'all',
+            'value' => '1',
+            'conditions' => [[
+                'type' => \MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute::class,
+                'attribute' => 'customer_email',
+                'operator' => '{}',
+                'value' => '',
+            ]],
+        ]));
+        $this->expectException(ValidatorException::class);
+        $this->expectExceptionMessage('"Customer Email contains" has no value');
+        $this->repository->save($workflow);
+    }
+
+    /**
+     * The run of a digest has no single order, so nothing could ever continue it after the wait
+     */
+    public function testAWorkflowThatWaitsForAnEventCannotBecomeADigest(): void
+    {
+        $workflow = $this->repository->save($this->newWorkflow('waits', [
+            'schema' => 5,
+            'entry' => 's1',
+            'steps' => ['s1' => [
+                'type' => 'wait',
+                'config' => ['event' => 'sales.order.paid', 'timeout' => 'P1D'],
+                'on_event' => null,
+                'on_timeout' => null,
+            ]],
+        ]));
+        $workflow->setAggregation('{"mode":"window","window":{"type":"interval","duration":"PT1H"},"item_cap":500}');
+
+        $this->expectException(ValidatorException::class);
+        $this->repository->save($workflow);
     }
 
     public function testWarningsLandInRegistryAndDoNotBlockTheSave(): void
