@@ -12,7 +12,7 @@ use Magento\Framework\Api\SearchCriteriaBuilder;
 use MageOS\Workflows\Model\Option\AbstractOptionSource;
 
 /**
- * Bounded option source: customer group id => code (F6). Enumerable in full,
+ * Bounded option source: customer group id => code. Enumerable in full,
  * referenced with min_chars: 0 or inlined by an action.
  */
 class CustomerGroupOptionSource extends AbstractOptionSource

@@ -7,11 +7,6 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
-    <!-- Customer domain pack (domain-packs S2). Every registration here relocated
-         verbatim from the engine / actions-core / scheduler packages: same
-         codes/keys, only the class FQCNs move into MageOS\WorkflowsCustomer. -->
-
-    <!-- Condition root: the customer combine (relocated from the engine). -->
     <type name="MageOS\Workflows\Model\Rule\ConditionCombinePool">
         <arguments>
             <argument name="combines" xsi:type="array">
@@ -20,7 +15,6 @@
         </arguments>
     </type>
 
-    <!-- Phase-2 hydrator for customer (relocated from the engine). -->
     <type name="MageOS\Workflows\Model\Rule\HydrationProvider">
         <arguments>
             <argument name="hydrators" xsi:type="array">
@@ -29,8 +23,6 @@
         </arguments>
     </type>
 
-    <!-- customer.* relations (relocated from the engine): they appear in the UI
-         on the customer source entity, so they live with customer. -->
     <type name="MageOS\Workflows\Model\Relation\RelationPool">
         <arguments>
             <argument name="relations" xsi:type="array">
@@ -39,7 +31,7 @@
         </arguments>
     </type>
 
-    <!-- Birthday aggregates on the customer root (CUS-C4), contributed through
+    <!-- Birthday aggregates on the customer root, contributed through
          the aggregate pool ALONGSIDE the sales pack's order-history provider.
          The pool keys entity_type => provider[], so registering another item
          under "customer" merges with (does not replace) sales' entry. -->
@@ -48,16 +40,15 @@
             <argument name="providers" xsi:type="array">
                 <item name="customer" xsi:type="array">
                     <item name="birthday" xsi:type="object">MageOS\WorkflowsCustomer\Model\Rule\Hydrator\CustomerBirthdayAggregateProvider</item>
-                    <!-- Default billing/shipping address leaves (CUS-C2). -->
+                    <item name="staff_note" xsi:type="object">MageOS\WorkflowsCustomer\Model\Rule\Hydrator\CustomerNoteAggregateProvider</item>
+                    <!-- Default billing/shipping address leaves. -->
                     <item name="addresses" xsi:type="object">MageOS\WorkflowsCustomer\Model\Rule\Hydrator\CustomerDefaultAddressAggregateProvider</item>
                 </item>
             </argument>
         </arguments>
     </type>
 
-    <!-- RelatedEntity child-condition option for the customer target (relocated
-         from the engine). The customer leaf classes are reused from the
-         customer condition subtree. -->
+    <!-- Conditions on the customer of another record -->
     <type name="MageOS\Workflows\Model\Rule\Condition\RelatedEntity\Combine">
         <arguments>
             <argument name="targetChildConditions" xsi:type="array">
@@ -66,9 +57,6 @@
         </arguments>
     </type>
 
-    <!-- Option sources: customer groups (relocated from the engine) and the
-         searchable customer-attribute source backing customer.set_attribute's
-         attribute_code picker. Both live with their consumers. -->
     <type name="MageOS\Workflows\Model\Option\OptionSourcePool">
         <arguments>
             <argument name="sources" xsi:type="array">
@@ -90,41 +78,37 @@
         </arguments>
     </type>
 
-    <!-- entity:customer_group alias for the source above; a bounded list. -->
-    <type name="MageOS\Workflows\Model\Option\EntityOptionSourceRegistry">
-        <arguments>
-            <argument name="map" xsi:type="array">
-                <item name="customer_group" xsi:type="array">
-                    <item name="source" xsi:type="string">customer_groups</item>
-                    <item name="bounded" xsi:type="boolean">true</item>
-                </item>
-            </argument>
-        </arguments>
-    </type>
-
-    <!-- Customer actions (relocated from actions-core). Action codes unchanged.
-         customer.newsletter and the anonymize-unsubscribe plugin live in
-         mage-os/workflows-newsletter (domain-packs S5). -->
     <type name="MageOS\Workflows\Model\Action\ActionPool">
         <arguments>
             <argument name="actions" xsi:type="array">
                 <!-- Customer -->
                 <item name="customer.assign_group" xsi:type="object">MageOS\WorkflowsCustomer\Action\Customer\AssignGroup</item>
                 <item name="customer.set_attribute" xsi:type="object">MageOS\WorkflowsCustomer\Action\Customer\SetAttribute</item>
+                <item name="customer.clear_attribute" xsi:type="object">MageOS\WorkflowsCustomer\Action\Customer\ClearAttribute</item>
+                <item name="customer.set_note" xsi:type="object">MageOS\WorkflowsCustomer\Action\Customer\SetNote</item>
                 <item name="customer.anonymize" xsi:type="object">MageOS\WorkflowsCustomer\Action\Customer\Anonymize</item>
+                <item name="customer.delete" xsi:type="object">MageOS\WorkflowsCustomer\Action\Customer\Delete</item>
+                <!-- Get data -->
+                <item name="data.find_customers" xsi:type="object">MageOS\WorkflowsCustomer\Action\Data\FindCustomers</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Deny-by-default attribute list for customer.set_attribute
-         (docs/10-security.md, deferred privilege escalation; relocated from
-         actions-core). Third parties may EXTEND this via di.xml array merge;
-         removing shipped entries is a deliberate, visible act.
-         CustomerAttributeOptionSource reads the list back off this action, so the
-         attribute_code picker never offers a code the action would refuse. -->
-    <type name="MageOS\WorkflowsCustomer\Action\Customer\SetAttribute">
+    <!-- "Get data" steps: one action, the source says what it looks up -->
+    <virtualType name="MageOS\WorkflowsCustomer\Action\Data\FindCustomers" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsCustomer\Model\Search\CustomerSource</argument>
+            <argument name="code" xsi:type="string">data.find_customers</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- Customer attributes workflows must never write (docs/10-security.md):
+         the ID, credentials, the group, and what Magento maintains itself. Extensions
+         can add to the list; removing an entry is a deliberate, visible act. -->
+    <type name="MageOS\WorkflowsCustomer\Model\CustomerAttributes">
         <arguments>
             <argument name="deniedAttributes" xsi:type="array">
+                <item name="id" xsi:type="string">id</item>
                 <item name="password_hash" xsi:type="string">password_hash</item>
                 <item name="rp_token" xsi:type="string">rp_token</item>
                 <item name="rp_token_created_at" xsi:type="string">rp_token_created_at</item>
@@ -134,22 +118,27 @@
                 <item name="store_id" xsi:type="string">store_id</item>
                 <item name="confirmation" xsi:type="string">confirmation</item>
                 <item name="email" xsi:type="string">email</item>
+                <item name="created_at" xsi:type="string">created_at</item>
+                <item name="updated_at" xsi:type="string">updated_at</item>
+                <item name="created_in" xsi:type="string">created_in</item>
+                <item name="default_billing" xsi:type="string">default_billing</item>
+                <item name="default_shipping" xsi:type="string">default_shipping</item>
+                <item name="failures_num" xsi:type="string">failures_num</item>
+                <item name="first_failure" xsi:type="string">first_failure</item>
+                <item name="lock_expires" xsi:type="string">lock_expires</item>
+                <item name="session_cutoff" xsi:type="string">session_cutoff</item>
+                <item name="staff_note" xsi:type="string">staff_note</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- GDPR erasure hook (docs/10-security.md "PII containment" #3): deleting
-         a customer through the repository scrubs their PII out of persisted
-         workflow execution contexts and step results. Scope and limits are
-         documented on ExecutionPiiScrubber. -->
+    <!-- Removes a deleted customer from stored runs -->
     <type name="Magento\Customer\Api\CustomerRepositoryInterface">
         <plugin name="mageos_workflows_customer_erasure_scrub"
                 type="MageOS\WorkflowsCustomer\Plugin\CustomerErasureScrubPlugin"/>
     </type>
 
-    <!-- Scheduler QueryRunner entity map: customer (relocated from the
-         scheduler). QueryRunner itself stays in mage-os/workflows-scheduler;
-         only its repository/DTO map entries for this entity type move here. -->
+    <!-- How planned workflows load customers -->
     <type name="MageOS\WorkflowsScheduler\Model\QueryRunner">
         <arguments>
             <argument name="repositories" xsi:type="array">
@@ -160,8 +149,15 @@
             </argument>
         </arguments>
     </type>
+    <type name="MageOS\WorkflowsScheduler\Model\ConditionToSearchCriteria">
+        <arguments>
+            <argument name="tables" xsi:type="array">
+                <item name="customer" xsi:type="string">customer_entity</item>
+            </argument>
+        </arguments>
+    </type>
 
-    <!-- Dry-run entity picker (03): the customer recent-entity provider. Global
+    <!-- Dry-run entity picker: the customer recent-entity provider. Global
          scope for the same array_replace reason the admin-ui registration
          documents — an area-scope declaration would wipe providers other packs
          declare in global di.xml. -->
@@ -173,7 +169,7 @@
         </arguments>
     </type>
 
-    <!-- Condition classes that lived in the engine before the domain packs. -->
+    <!-- Class names in conditions that were saved by older versions -->
     <type name="MageOS\Workflows\Model\Rule\ConditionTypeResolver">
         <arguments>
             <argument name="renamedTypes" xsi:type="array">
@@ -211,6 +207,44 @@
         <arguments>
             <argument name="sources" xsi:type="array">
                 <item name="customer.birthday_upcoming" xsi:type="object">MageOS\WorkflowsCustomer\Model\BirthdayRecords</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Publishes customer.locked -->
+    <type name="Magento\Customer\Model\AuthenticationInterface">
+        <plugin name="mageos_workflows_customer_locked"
+                type="MageOS\WorkflowsCustomer\Plugin\CustomerLockedPlugin"/>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="customer.created" xsi:type="string" translate="true">new customer, sign up, registration, new account, registered, welcome</item>
+                <item name="customer.updated" xsi:type="string" translate="true">customer changed, profile edited, new data</item>
+                <item name="customer.deleted" xsi:type="string" translate="true">account removed, account closed</item>
+                <item name="customer.login" xsi:type="string" translate="true">sign in, comes back, visits</item>
+                <item name="customer.group_changed" xsi:type="string" translate="true">wholesale, VIP, became</item>
+                <item name="customer.address_changed" xsi:type="string" translate="true">moved, new address, delivery address</item>
+                <item name="customer.confirmed" xsi:type="string" translate="true">email confirmed, activated, verified</item>
+                <item name="customer.locked" xsi:type="string" translate="true">wrong password, blocked, too many logins</item>
+                <item name="customer.birthday_upcoming" xsi:type="string" translate="true">date of birth, congratulations, gift, anniversary</item>
+                <item name="customer.payment_method.added" xsi:type="string" translate="true">credit card saved, new card, PayPal</item>
+                <item name="customer.payment_method.changed" xsi:type="string" translate="true">credit card, card updated</item>
+                <item name="customer.payment_method.removed" xsi:type="string" translate="true">credit card deleted</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="customer.assign_group" xsi:type="string" translate="true">VIP, wholesale, move, upgrade, B2B prices</item>
+                <item name="customer.set_attribute" xsi:type="string" translate="true">edit customer, update customer, save on the customer</item>
+                <item name="customer.clear_attribute" xsi:type="string" translate="true">empty, delete a value</item>
+                <item name="customer.set_note" xsi:type="string" translate="true">remark, comment, internal</item>
+                <item name="customer.anonymize" xsi:type="string" translate="true">GDPR, privacy, delete data, forget</item>
+                <item name="customer.delete" xsi:type="string" translate="true">remove the account, GDPR</item>
+                <item name="data.find_customers" xsi:type="string" translate="true">list of customers, search customers, buyers, everyone who, newsletter list</item>
+            </argument>
+            <argument name="fields" xsi:type="array">
+                <item name="MageOS\WorkflowsCustomer\Model\Rule\Condition\Customer\Combine" xsi:type="string" translate="true">first order, new customer, number of orders, regular customer, birthday, name</item>
             </argument>
         </arguments>
     </type>
