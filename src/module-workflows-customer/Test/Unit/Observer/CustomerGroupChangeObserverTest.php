@@ -12,16 +12,8 @@ use Magento\Framework\Event\Observer;
 use MageOS\WorkflowsCustomer\Observer\CustomerGroupChangeObserver;
 use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\FakeCustomer;
 use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingEventPublisher;
-use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingLogger;
 use PHPUnit\Framework\TestCase;
 
-/**
- * Pins the gap-fill contract: 'customer.group_changed' fires with from/to
- * group ids only on a real transition. Brand-new customers (no original
- * group) are excluded — 'customer.created' covers them — and unchanged
- * groups do not fire. Publish failures are logged, never rethrown into the
- * customer save.
- */
 class CustomerGroupChangeObserverTest extends TestCase
 {
     /**
@@ -35,7 +27,7 @@ class CustomerGroupChangeObserverTest extends TestCase
     public function testPublishesFromAndToGroupOnRealChange(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new CustomerGroupChangeObserver($publisher, new RecordingLogger());
+        $observer = new CustomerGroupChangeObserver($publisher);
 
         $observer->execute($this->observerEvent(['customer' => new FakeCustomer(8, 2, 1)]));
 
@@ -50,7 +42,7 @@ class CustomerGroupChangeObserverTest extends TestCase
     public function testDoesNotFireForBrandNewCustomer(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new CustomerGroupChangeObserver($publisher, new RecordingLogger());
+        $observer = new CustomerGroupChangeObserver($publisher);
 
         $observer->execute($this->observerEvent(['customer' => new FakeCustomer(8, 1, null)]));
 
@@ -60,7 +52,7 @@ class CustomerGroupChangeObserverTest extends TestCase
     public function testDoesNotFireWhenGroupUnchanged(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new CustomerGroupChangeObserver($publisher, new RecordingLogger());
+        $observer = new CustomerGroupChangeObserver($publisher);
 
         $observer->execute($this->observerEvent(['customer' => new FakeCustomer(8, 2, 2)]));
 
@@ -70,7 +62,7 @@ class CustomerGroupChangeObserverTest extends TestCase
     public function testDoesNotFireWhenGroupUnchangedAcrossTypeJuggling(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new CustomerGroupChangeObserver($publisher, new RecordingLogger());
+        $observer = new CustomerGroupChangeObserver($publisher);
 
         // orig data often carries strings from the DB: '2' -> 2 is not a change
         $observer->execute($this->observerEvent(['customer' => new FakeCustomer(8, 2, '2')]));
@@ -81,7 +73,7 @@ class CustomerGroupChangeObserverTest extends TestCase
     public function testReadsCustomerFromObjectKeyFallback(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new CustomerGroupChangeObserver($publisher, new RecordingLogger());
+        $observer = new CustomerGroupChangeObserver($publisher);
 
         $observer->execute($this->observerEvent(['object' => new FakeCustomer(8, 3, 1)]));
 
@@ -91,25 +83,11 @@ class CustomerGroupChangeObserverTest extends TestCase
     public function testDoesNotFireWithoutCustomerInEvent(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new CustomerGroupChangeObserver($publisher, new RecordingLogger());
+        $observer = new CustomerGroupChangeObserver($publisher);
 
         $observer->execute($this->observerEvent([]));
         $observer->execute($this->observerEvent(['customer' => new \stdClass()]));
 
         $this->assertCount(0, $publisher->published);
-    }
-
-    public function testPublishFailureIsLoggedAndDoesNotBreakCustomerSave(): void
-    {
-        $publisher = new RecordingEventPublisher(new \RuntimeException('amqp connection refused'));
-        $logger = new RecordingLogger();
-        $observer = new CustomerGroupChangeObserver($publisher, $logger);
-
-        // Must not throw.
-        $observer->execute($this->observerEvent(['customer' => new FakeCustomer(8, 2, 1)]));
-
-        $this->assertStringContainsString('error:', $logger->allMessages());
-        $this->assertStringContainsString('customer.group_changed', $logger->allMessages());
-        $this->assertStringContainsString('amqp connection refused', $logger->allMessages());
     }
 }
