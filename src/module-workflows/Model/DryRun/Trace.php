@@ -10,15 +10,10 @@ namespace MageOS\Workflows\Model\DryRun;
 use MageOS\Workflows\Api\Data\ValidationMessageInterface;
 
 /**
- * The result of a dry-run (pinned shape, docs/discovery/implementation/
- * 03-dry-run.md): the validation findings the definition produced under the
- * dry-run check subset, and — when the graph was sound enough to walk — the
- * flat ordered list of visited steps.
+ * The result of a test: what is wrong with the definition, and what each step would do.
  *
- * A broken graph (or a missing entity) yields a Trace with findings and an
- * empty step list: dry-run returns validation results, never a fabricated
- * trace. A workflow whose root conditions do not match the entity yields an
- * empty step list flagged {@see isSkipped()}.
+ * There are no steps if the definition is broken or the record doesn't exist, and none
+ * if the conditions of the workflow don't match, see isSkipped().
  */
 class Trace
 {
@@ -27,14 +22,10 @@ class Trace
      * @param array{type: string, id?: ?int} $entity
      * @param ValidationMessageInterface[] $validation
      * @param TraceStep[] $steps
-     */
-    /**
-     * @param array{id?: int, name?: string} $workflow
-     * @param array{type: string, id?: ?int} $entity
-     * @param ValidationMessageInterface[] $validation
-     * @param TraceStep[] $steps
-     * @param array<string, mixed>|null $fanOut fan-out preview node (04): what a
+     * @param array<string, mixed>|null $fanOut fan-out preview node: what a
      *        source event would fan out to; null for non-fan-out workflows
+     * @param array<int, array<string, mixed>> $checks what the workflow's conditions found, see ConditionReport
+     * @param string|null $obstacle why the workflow wouldn't start with this record, although the test shows its steps
      */
     public function __construct(
         private readonly array $workflow,
@@ -43,7 +34,9 @@ class Trace
         private readonly array $steps = [],
         private readonly bool $skipped = false,
         private readonly bool $truncated = false,
-        private readonly ?array $fanOut = null
+        private readonly ?array $fanOut = null,
+        private readonly array $checks = [],
+        private readonly ?string $obstacle = null
     ) {
     }
 
@@ -111,7 +104,7 @@ class Trace
     }
 
     /**
-     * Fan-out preview node (04): "would dispatch N executions (first 3: …)" for
+     * Fan-out preview node: "would dispatch N executions (first 3: …)" for
      * a source event, or null when the workflow does not fan out.
      *
      * @return array<string, mixed>|null
@@ -119,6 +112,19 @@ class Trace
     public function getFanOut(): ?array
     {
         return $this->fanOut;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function getChecks(): array
+    {
+        return $this->checks;
+    }
+
+    public function getObstacle(): ?string
+    {
+        return $this->obstacle;
     }
 
     public function toArray(): array
@@ -139,6 +145,7 @@ class Trace
             ),
             'steps' => array_map(static fn (TraceStep $s): array => $s->toArray(), $this->steps),
             'skipped' => $this->skipped,
+            'obstacle' => $this->obstacle,
             'truncated' => $this->truncated,
         ];
     }

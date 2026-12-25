@@ -8,35 +8,19 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\DryRun;
 
 /**
- * The routing-only half of the dry-run walk: it owns traversal order, path-id
- * assignment, fan-out, rejoin detection, and the distinct-step-visit cap — and
- * nothing about what a step means (that is the {@see Walker}). Keeping the two
- * apart is the divergence control from discovery §5: all the graph semantics
- * live next to the shared edge helper, and the bookkeeping is testable on its
- * own.
+ * Which step the Walker looks at next. One path is followed to its end before the next one starts.
  *
- * Traversal is depth-first pre-order so a reader sees a whole path before the
- * next fan-out sibling. The cap counts DISTINCT steps, not leaf paths
- * (discovery §4): waits and failed branch evaluations fan out to every edge,
- * and their branches commonly reconverge on a shared tail; that tail is
- * emitted once and accumulates every path id that reaches it, so nested waits
- * cannot multiply the trace.
- *
- * Usage is a pull loop driven by the Walker:
- *
- *     $explorer->seed($entryKey);
- *     while (($visit = $explorer->next()) !== null) {
- *         [$step, $edges, $stops] = $walker->evaluate($visit);
- *         $explorer->place($visit, $step, $edges, $stops);
- *     }
- *     $steps = $explorer->getSteps();
+ * Paths often meet again. A step they share is only tested once and knows all paths that lead to
+ * it, so many waiting steps can't multiply the result. The limit counts steps, not paths.
  */
 class PathExplorer
 {
+    public const DEFAULT_MAX_DISTINCT_STEPS = 200;
+
     /**
-     * Pending frontier: each entry is [stepKey, pathId, pastProductionStop].
+     * Pending frontier: each entry is [stepKey, pathId, pastProductionStop, time].
      *
-     * @var array<int, array{0: string, 1: string, 2: bool}>
+     * @var array<int, array{0: string, 1: string, 2: bool, 3: ?\DateTimeImmutable}>
      */
     private array $stack = [];
 
@@ -52,6 +36,8 @@ class PathExplorer
 
     private int $pathCounter = 0;
 
+    private string $pathPrefix = 'p';
+
     private bool $truncated = false;
 
     public function __construct(
@@ -59,11 +45,27 @@ class PathExplorer
     ) {
     }
 
-    public const DEFAULT_MAX_DISTINCT_STEPS = 200;
-
-    public function seed(string $entryKey): void
+    /**
+     * @param Visit|null $loop walk the steps inside this loop: they start on its path
+     */
+    public function seed(string $entryKey, ?Visit $loop = null): void
     {
-        $this->stack[] = [$entryKey, $this->nextPathId(), false];
+        if ($loop === null) {
+            $this->stack[] = [$entryKey, $this->nextPathId(), false, null];
+            return;
+        }
+        $this->pathPrefix = $loop->getPathId() . '.';
+        $this->stack[] = [$entryKey, $loop->getPathId(), $loop->isPastProductionStop(), $loop->getTime()];
+    }
+
+    /**
+     * Add the finished steps of a loop's items behind the loop itself
+     *
+     * @param TraceStep[] $steps
+     */
+    public function append(array $steps): void
+    {
+        array_push($this->steps, ...$steps);
     }
 
     /**
@@ -73,7 +75,7 @@ class PathExplorer
     public function next(): ?Visit
     {
         while ($this->stack !== []) {
-            [$stepKey, $pathId, $pastStop] = array_pop($this->stack);
+            [$stepKey, $pathId, $pastStop, $time] = array_pop($this->stack);
 
             if (isset($this->index[$stepKey])) {
                 // Rejoin: the shared tail is already rendered; just record that
@@ -87,7 +89,7 @@ class PathExplorer
                 return null;
             }
 
-            return new Visit($stepKey, $pathId, $pastStop);
+            return new Visit($stepKey, $pathId, $pastStop, $time);
         }
         return null;
     }
@@ -117,12 +119,16 @@ class PathExplorer
 
         $pastStop = $visit->isPastProductionStop() || $productionStops;
         $fanOut = count($targets) > 1;
+        $timing = $step->getTiming();
+        $time = $timing === null
+            ? $visit->getTime()
+            : new \DateTimeImmutable($timing['resume_at'], new \DateTimeZone('UTC'));
 
         // Reverse so the first declared edge is popped (and thus rendered) first
         // under the LIFO stack — depth-first pre-order.
         foreach (array_reverse($targets) as $edge) {
             $pathId = $fanOut ? $this->nextPathId() : $visit->getPathId();
-            $this->stack[] = [(string) $edge['target'], $pathId, $pastStop];
+            $this->stack[] = [(string) $edge['target'], $pathId, $pastStop, $time];
         }
     }
 
@@ -141,6 +147,6 @@ class PathExplorer
 
     private function nextPathId(): string
     {
-        return 'p' . (++$this->pathCounter);
+        return $this->pathPrefix . (++$this->pathCounter);
     }
 }
