@@ -7,45 +7,22 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsSales\Model\Rule\Condition\Order;
 
-use Magento\Customer\Model\ResourceModel\Group\CollectionFactory as CustomerGroupCollectionFactory;
 use Magento\Framework\DataObject;
-use Magento\Payment\Model\Config\Source\Allmethods as PaymentMethods;
 use Magento\Rule\Model\Condition\Context;
-use Magento\Sales\Model\Order\Config as OrderConfig;
-use Magento\Shipping\Model\Config\Source\Allmethods as ShippingMethods;
-use Magento\Store\Model\System\Store as SystemStore;
 use MageOS\Workflows\Model\Rule\AggregateProviderPool;
 use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCondition;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
-use MageOS\WorkflowsSales\Model\Option\CartPriceRuleOptionSource;
+use MageOS\Workflows\Model\Rule\SuggestsValuesInterface;
+use MageOS\WorkflowsSales\Model\Search\SalesOptions;
 
 /**
- * Order attribute condition over common flat sales_order columns, plus the
- * lifecycle-flag aggregates contributed to the order root through the
- * AggregateProviderPool (ORD-C1 / E2) — can_invoice, can_ship, can_creditmemo,
- * is_virtual, invoice_count, shipment_count — plus the `applied_rule_ids`
- * multiselect (ORD-C2).
+ * Conditions on the columns of an order, and on what other classes add with an
+ * AggregateProviderInterface, such as can_ship.
  *
- * The flat columns are fully snapshot-servable for event triggers riding the
- * async-events order payload; anything missing (e.g. shipping_method on a slim
- * payload) falls back to phase-2 hydration via AbstractWorkflowCondition. The
- * aggregates are never present in a snapshot, so they always classify as
- * needs_hydration and resolve in phase 2 against the hydrated order (OrderHydrator
- * merges them through the same pool); absent-for-this-order aggregates then
- * only match the negative operators (fail-toward-false).
- *
- * applied_rule_ids (ORD-C2) is the flat, comma-separated list of cart-price-rule
- * ids the order matched (a snapshot-friendly sales_order column). It is a
- * multiselect handled with SET semantics, mirroring category_ids in the catalog
- * pack's Product/Attribute: the stored "1,4,7" string is exploded into a list so
- * the `is one of` / `is not one of` operators reduce to set intersection against
- * the selected rule ids (core's array_intersect branch). Options come from the
- * pack's CartPriceRuleOptionSource. An order that matched NO rule is the empty
- * set — "is one of X" is false, "is not one of X" is true — which is a genuine
- * answer, distinct from an indeterminable (absent) attribute that only the
- * negative operators match.
+ * applied_rule_ids is stored as "1,4,7" and compared as a list. An order without a
+ * rule has an empty list: "is one of" is false for it, "is not one of" is true.
  */
-class Attribute extends AbstractWorkflowCondition
+class Attribute extends AbstractWorkflowCondition implements SuggestsValuesInterface
 {
     /**
      * attribute code => label (flat sales_order columns + derived payment_method)
@@ -53,9 +30,9 @@ class Attribute extends AbstractWorkflowCondition
     private const ATTRIBUTES = [
         'status' => 'Order Status',
         'state' => 'Order State',
-        'grand_total' => 'Grand Total',
+        'grand_total' => 'Order Total',
         'subtotal' => 'Subtotal',
-        'total_qty_ordered' => 'Total Quantity Ordered',
+        'total_qty_ordered' => 'Number of Items',
         'customer_group_id' => 'Customer Group',
         'store_id' => 'Store View',
         'payment_method' => 'Payment Method',
@@ -63,21 +40,30 @@ class Attribute extends AbstractWorkflowCondition
         'customer_email' => 'Customer Email',
         'coupon_code' => 'Coupon Code',
         'weight' => 'Weight',
-        'created_at' => 'Created At',
-        'order_currency_code' => 'Order Currency',
-        'discount_amount' => 'Discount Amount',
-        'total_paid' => 'Total Paid',
+        'created_at' => 'Order Date',
+        'order_currency_code' => 'Currency',
+        'discount_amount' => 'Discount',
+        'total_paid' => 'Amount Paid',
+        'total_due' => 'Amount Due',
         'total_refunded' => 'Total Refunded',
-        'customer_is_guest' => 'Customer Is Guest',
+        'customer_is_guest' => 'Is Guest Order',
         'billing_country' => 'Billing Country',
-        'billing_region' => 'Billing State/Province',
+        'billing_region' => 'Billing State or Province',
         'billing_postcode' => 'Billing Postcode',
         'billing_city' => 'Billing City',
         'shipping_country' => 'Shipping Country',
-        'shipping_region' => 'Shipping State/Province',
+        'shipping_region' => 'Shipping State or Province',
         'shipping_postcode' => 'Shipping Postcode',
         'shipping_city' => 'Shipping City',
         'applied_rule_ids' => 'Applied Cart Price Rules',
+    ];
+
+    private const HELP = [
+        'status' => 'What you see in the list of orders. Your shop can have its own.',
+        'state' => 'The phase Magento puts an order in. Several statuses can belong to one phase.',
+        'grand_total' => 'With shipping, tax and discount.',
+        'subtotal' => 'The products, without shipping, tax and discount.',
+        'discount_amount' => 'Magento stores a discount as a negative amount: -20 is 20 off.',
     ];
 
     /**
@@ -100,7 +86,7 @@ class Attribute extends AbstractWorkflowCondition
 
     /**
      * Aggregate-attribute metadata for the order root, resolved once from the
-     * pool: code => ['label' => ..., 'input_type' => ...] (E2 / ORD-C1).
+     * pool: code => ['label' => ..., 'input_type' => ...].
      *
      * @var array<string, array{label: string, input_type: string}>|null
      */
@@ -108,13 +94,8 @@ class Attribute extends AbstractWorkflowCondition
 
     public function __construct(
         Context $context,
-        private readonly OrderConfig $orderConfig,
-        private readonly CustomerGroupCollectionFactory $customerGroupCollectionFactory,
-        private readonly SystemStore $systemStore,
-        private readonly PaymentMethods $paymentMethods,
-        private readonly ShippingMethods $shippingMethods,
+        private readonly SalesOptions $salesOptions,
         private readonly AggregateProviderPool $aggregateProviderPool,
-        private readonly CartPriceRuleOptionSource $cartPriceRuleOptionSource,
         array $data = []
     ) {
         parent::__construct($context, $data);
@@ -149,6 +130,13 @@ class Attribute extends AbstractWorkflowCondition
         return $this;
     }
 
+    public function getFieldHelp(): string
+    {
+        $help = self::HELP[(string) $this->getAttribute()] ?? '';
+
+        return $help === '' ? '' : (string) __($help);
+    }
+
     /**
      * @return string
      */
@@ -161,10 +149,11 @@ class Attribute extends AbstractWorkflowCondition
         }
         return match ($code) {
             'grand_total', 'subtotal', 'total_qty_ordered', 'weight',
-            'discount_amount', 'total_paid', 'total_refunded' => 'numeric',
+            'discount_amount', 'total_paid', 'total_due', 'total_refunded' => 'numeric',
             'created_at' => 'date',
             'customer_is_guest' => 'boolean',
-            'status', 'state', 'customer_group_id', 'store_id', 'payment_method', 'shipping_method' => 'select',
+            'status', 'state', 'customer_group_id', 'store_id', 'payment_method', 'shipping_method',
+            'order_currency_code', 'billing_country', 'shipping_country' => 'select',
             'applied_rule_ids' => 'multiselect',
             default => 'string',
         };
@@ -189,26 +178,20 @@ class Attribute extends AbstractWorkflowCondition
     public function getValueSelectOptions()
     {
         if (!$this->hasData('value_select_options')) {
-            $options = match ((string)$this->getAttribute()) {
-                'status' => $this->hashToOptions($this->orderConfig->getStatuses()),
-                'state' => $this->hashToOptions($this->orderConfig->getStates()),
-                'customer_group_id' => $this->customerGroupCollectionFactory->create()->toOptionArray(),
-                'store_id' => $this->systemStore->getStoreValuesForForm(),
-                'payment_method' => $this->paymentMethods->toOptionArray(),
-                'shipping_method' => $this->shippingMethods->toOptionArray(),
-                // Cart-price-rule ids from the pack's search-typed option source
-                // (F6); capped at the source's RESULT_LIMIT.
-                'applied_rule_ids' => $this->cartPriceRuleOptionSource->fetch(),
-                default => [],
+            $code = (string)$this->getAttribute();
+            $options = match ($code) {
+                'status' => $this->hashToOptions($this->salesOptions->getStatuses()),
+                'state' => $this->hashToOptions($this->salesOptions->getStates()),
+                'customer_group_id' => $this->salesOptions->getCustomerGroups(),
+                'store_id' => $this->salesOptions->getStores(),
+                'payment_method' => $this->salesOptions->getPaymentMethods(),
+                'shipping_method' => $this->salesOptions->getShippingMethods(),
+                'applied_rule_ids' => $this->salesOptions->getCartPriceRules(),
+                'order_currency_code' => $this->salesOptions->getCurrencies(),
+                'billing_country', 'shipping_country' => $this->salesOptions->getCountries(),
+                'billing_region', 'shipping_region' => $this->salesOptions->getRegions(),
+                default => $this->getAggregateOptions($this->getAggregateAttributes()[$code] ?? []),
             };
-            // Yes/No for every boolean attribute — the flat customer_is_guest
-            // flag and the boolean lifecycle aggregates (can_invoice, ...) alike.
-            if ($options === [] && $this->getInputType() === 'boolean') {
-                $options = [
-                    ['value' => 1, 'label' => __('Yes')],
-                    ['value' => 0, 'label' => __('No')],
-                ];
-            }
             $this->setData('value_select_options', $options);
         }
         return $this->getData('value_select_options');

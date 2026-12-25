@@ -206,7 +206,7 @@ class ItemsFoundTest extends TestCase
             $itemsFound->getNewChildSelectOptions()
         );
 
-        $this->assertFalse(in_array('Product Attribute', $labels, true));
+        $this->assertFalse(in_array('Product', $labels, true));
     }
 
     public function testChildOptionsOfferProductAttributesWhenLeafRegistered(): void
@@ -218,6 +218,6 @@ class ItemsFoundTest extends TestCase
             $itemsFound->getNewChildSelectOptions()
         );
 
-        $this->assertTrue(in_array('Product Attribute', $labels, true));
+        $this->assertTrue(in_array('Product', $labels, true));
     }
 }

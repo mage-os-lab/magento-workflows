@@ -11,7 +11,6 @@ use Magento\Rule\Model\Condition\Context;
 use MageOS\Workflows\Model\Relation\RelationPool;
 use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCombine;
 use MageOS\Workflows\Model\Rule\ConditionCombinePool;
-use MageOS\Workflows\Model\Rule\Condition\TriggerData;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 
 /**
@@ -58,11 +57,10 @@ class Combine extends AbstractWorkflowCombine
         return array_merge_recursive(
             parent::getNewChildSelectOptions(),
             [
-                ['value' => self::class, 'label' => __('Conditions Combination')],
-                ['value' => ItemsFound::class, 'label' => __('Order Items')],
+                ['value' => self::class, 'label' => __('Group of conditions')],
+                ['value' => ItemsFound::class, 'label' => __('Products in the order')],
                 ...$customerOptions,
-                ['value' => TriggerData::class, 'label' => __('Trigger Data (advanced)')],
-                ['label' => __('Order Attribute'), 'value' => $attributeOptions],
+                ['label' => __('Order'), 'value' => $attributeOptions],
             ],
             $this->relatedEntityChildOptions($this->relationPool, HydrationProviderInterface::TYPE_ORDER)
         );

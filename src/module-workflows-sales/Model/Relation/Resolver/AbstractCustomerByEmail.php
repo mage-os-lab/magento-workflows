@@ -14,24 +14,11 @@ use MageOS\Workflows\Api\RelationInterface;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 
 /**
- * Shared email → customer lookup (docs/discovery/entity-cross-referencing.md
- * §4–5) behind `order.customer_by_email` and `quote.customer_by_email`: the
- * only difference between the two is the source entity type, so they subclass
- * this.
+ * Finds the customer account with an email address.
  *
- * Website scoping is decided ONCE, here, and honored via the $websiteId the
- * RelationContext derives from the source entity's own store columns:
- *  - per-website account sharing → $websiteId is set → the lookup is scoped
- *    to that website (getting this wrong produces false "customer exists" hits
- *    on multi-site installs);
- *  - global account sharing → RelationContext passes null → the lookup is
- *    global.
- * Email comparison follows Magento's own semantics (accounts are stored
- * lower-cased), so the value is lower-cased before matching.
- *
- * A missing/blank email resolves to none (the guest never entered one); a
- * repository failure surfaces as a thrown exception that RelationContext
- * catches and turns into "not related" (fail-toward-false).
+ * Shops can share accounts between websites or not. RelationContext decides that:
+ * with a website ID, only accounts of that website count, without one all of them.
+ * Accounts are stored in lower case.
  */
 abstract class AbstractCustomerByEmail implements RelationInterface
 {
