@@ -14,6 +14,7 @@ use MageOS\WorkflowsNewsletter\Model\Rule\Hydrator\SubscriberHydrationService;
 use MageOS\WorkflowsNewsletter\Model\Rule\Hydrator\SubscriberHydrator;
 use MageOS\WorkflowsNewsletter\Test\Unit\Stub\FakeSubscriber;
 use MageOS\WorkflowsNewsletter\Test\Unit\Stub\FakeSubscriberFactory;
+use MageOS\WorkflowsNewsletter\Model\UnsubscribeLink;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -45,6 +46,10 @@ class SubscriberHydratorTest extends TestCase
     private function dataObjectFactory(): DataObjectFactory
     {
         return new class extends DataObjectFactory {
+            public function __construct()
+            {
+            }
+
             /**
              * @param array<string, mixed> $data
              */
@@ -112,7 +117,7 @@ class SubscriberHydratorTest extends TestCase
             'store_id' => 1,
             'customer_id' => 7,
         ]);
-        $hydrator = new SubscriberHydrator($this->service($subscriber), $this->dataObjectFactory());
+        $hydrator = $this->hydrator($subscriber);
 
         $entity = $hydrator->hydrate(42);
 
@@ -120,12 +125,22 @@ class SubscriberHydratorTest extends TestCase
         $this->assertSame(Subscriber::STATUS_UNSUBSCRIBED, $entity->getData('subscriber_status'));
         $this->assertSame('buyer@example.com', $entity->getData('subscriber_email'));
         $this->assertTrue($entity->getData('is_customer'));
+        $this->assertNull($entity->getData('unsubscribe_url'), 'There is nothing to leave any more');
+    }
+
+    private function hydrator(FakeSubscriber $subscriber): SubscriberHydrator
+    {
+        return new SubscriberHydrator(
+            $this->service($subscriber),
+            $this->dataObjectFactory(),
+            (new \ReflectionClass(UnsubscribeLink::class))->newInstanceWithoutConstructor()
+        );
     }
 
     public function testHydratorReturnsNullWhenSubscriberMissing(): void
     {
         $subscriber = new FakeSubscriber(['subscriber_id' => 0]);
-        $hydrator = new SubscriberHydrator($this->service($subscriber), $this->dataObjectFactory());
+        $hydrator = $this->hydrator($subscriber);
 
         $this->assertNull($hydrator->hydrate(999));
     }
