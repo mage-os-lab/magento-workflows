@@ -7,33 +7,39 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsTemplates\Test\Unit\Templates;
 
-use MageOS\Workflows\Model\Trigger\TriggerPayload;
-use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
-use MageOS\Workflows\Model\Variable\VariableCatalog;
-use Magento\Framework\App\ProductMetadataInterface;
-use Magento\Framework\DataObjectFactory;
-use Magento\Framework\Exception\LocalizedException;
-use Magento\Framework\Module\Dir\Reader as ModuleDirReader;
-use Magento\Framework\Module\Manager as ModuleManager;
-use Magento\Framework\AuthorizationInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
+use MageOS\Workflows\Model\Definition\StepNames;
 use MageOS\Workflows\Model\DryRun\DryRunRequest;
 use MageOS\Workflows\Model\DryRun\DryRunService;
 use MageOS\Workflows\Model\DryRun\FanOutTracePreview;
+use MageOS\Workflows\Model\DryRun\SimulatedChanges;
 use MageOS\Workflows\Model\DryRun\Walker;
 use MageOS\Workflows\Model\Engine\DelayCalculator;
+use MageOS\Workflows\Model\Engine\LoopItems;
+use MageOS\Workflows\Model\Engine\WebsiteScope;
 use MageOS\Workflows\Model\Import\ImportResult;
 use MageOS\Workflows\Model\Import\WorkflowImporter;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
+use MageOS\Workflows\Model\Lookup\EntityLookupPool;
+use MageOS\Workflows\Model\Lookup\RecordUrls;
+use MageOS\Workflows\Model\Lookup\TriggerRecordsPool;
+use MageOS\Workflows\Model\Option\EntityOptionSourceRegistry;
+use MageOS\Workflows\Model\Option\OptionSourcePool;
 use MageOS\Workflows\Model\Relation\RelationContext;
 use MageOS\Workflows\Model\Relation\RelationPool;
+use MageOS\Workflows\Model\Rule\AttributeClassifier;
 use MageOS\Workflows\Model\Rule\ConditionTypeResolver;
+use MageOS\Workflows\Model\Secrets\SecretMask;
 use MageOS\Workflows\Model\Template\BundledTemplateSource;
 use MageOS\Workflows\Model\Template\CompatibilityChecker;
 use MageOS\Workflows\Model\Template\InstallProvenance;
 use MageOS\Workflows\Model\Template\ParameterEngine;
-use MageOS\Workflows\Model\Template\TemplateInstaller;
 use MageOS\Workflows\Model\Template\TemplateInstallRequest;
+use MageOS\Workflows\Model\Template\TemplateInstaller;
+use MageOS\Workflows\Model\Text\ShopFormats;
+use MageOS\Workflows\Model\Trigger\SnapshotShapeProvider;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 use MageOS\Workflows\Model\Validation\Check\ActionAuthorizationCheck;
 use MageOS\Workflows\Model\Validation\Check\ActionCodesCheck;
@@ -47,17 +53,30 @@ use MageOS\Workflows\Model\Validation\Check\StructuralCheck;
 use MageOS\Workflows\Model\Validation\ValidationContext;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 use MageOS\Workflows\Model\Validation\WorkflowValidator;
+use MageOS\Workflows\Model\Variable\ReadableValue;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
-use MageOS\Workflows\Model\Variable\VariableResolver;
-use MageOS\Workflows\Test\Unit\Stub\SecretsProviderStub;
+use MageOS\Workflows\Model\Variable\VariableCatalog;
 use MageOS\Workflows\Test\Unit\Stub\StubAction;
+use MageOS\Workflows\Test\Unit\Stub\StubBackendUrl;
 use MageOS\Workflows\Test\Unit\Stub\StubConditionEvaluator;
 use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
+use MageOS\Workflows\Test\Unit\Stub\StubRecordAccess;
 use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
+use MageOS\Workflows\Test\Unit\Stub\StubSecretReferences;
 use MageOS\Workflows\Test\Unit\Stub\StubSimulateableAction;
 use MageOS\Workflows\Test\Unit\Stub\StubSimulationContextFactory;
 use MageOS\Workflows\Test\Unit\Stub\StubStoreManager;
+use MageOS\Workflows\Test\Unit\Stub\StubStores;
+use MageOS\Workflows\Test\Unit\Stub\StubTemplateTexts;
+use MageOS\Workflows\Test\Unit\Stub\StubTimezone;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
+use MageOS\Workflows\Test\Unit\Stub\StubVariableResolver;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
+use Magento\Framework\App\ProductMetadataInterface;
+use Magento\Framework\AuthorizationInterface;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Module\Dir\Reader as ModuleDirReader;
+use Magento\Framework\Module\Manager as ModuleManager;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -217,11 +236,13 @@ class SeedPackFixtureTest extends TestCase
             $installer = new TemplateInstaller(
                 $source,
                 $compatibilityChecker,
-                new ParameterEngine(),
+                new ParameterEngine(new OptionSourcePool(), new EntityOptionSourceRegistry()),
                 $importer,
                 $this->noopProvenance(),
                 $this->noopSecrets(),
-                new NullLogger()
+                new NullLogger(),
+                new StubSecretReferences(),
+                new StubTemplateTexts()
             );
 
             $paramValues = self::REQUIRED_PARAM_VALUES[$code] ?? [];
@@ -565,10 +586,10 @@ class SeedPackFixtureTest extends TestCase
             }
         };
 
-        return new WorkflowValidator([
+        return new WorkflowValidator(new StepNames($pool, $triggerRegistry), [
             'structural' => new StructuralCheck(),
             'graph' => new GraphCheck(),
-            'profile' => new ProfileCheck([]),
+            'profile' => new ProfileCheck($pool, new AttributeClassifier(), new SnapshotShapeProvider()),
             'action_codes' => new ActionCodesCheck($pool),
             'action_authorization' => new ActionAuthorizationCheck($pool, $this->permissiveAuthorization()),
             'conditions_shape' => new ConditionsShapeCheck(),
@@ -710,39 +731,70 @@ class SeedPackFixtureTest extends TestCase
             'to_status' => 'processing',
         ];
 
-        $validator = new WorkflowValidator([
+        $validator = new WorkflowValidator(new StepNames($pool, new StubTriggerRegistry()), [
             new StructuralCheck(),
             new GraphCheck(),
             new ActionCodesCheck($pool),
             new ConditionsShapeCheck(),
         ]);
-        $conditionEvaluator = new StubConditionEvaluator();
-        $hydrationProvider = new StubHydrationProvider([]);
         $walker = new Walker(
-            $conditionEvaluator,
-            $hydrationProvider,
-            new VariableResolver(new SecretsProviderStub()),
+            new StubConditionEvaluator([]),
+            new StubHydrationProvider([]),
+            new StubVariableResolver(),
             $pool,
             new DelayCalculator(),
-            new StubScopeConfig(['general/locale/timezone' => 'UTC'])
+            new StubScopeConfig(['general/locale/timezone' => 'UTC']),
+            new LoopItems(new StubScopeConfig()),
+            new StubTriggerRegistry(),
+            new SimulatedChanges(),
+            new StubTimezone(),
+            new StubRecordAccess(),
+            new SecretMask()
         );
         $dryRunService = new DryRunService(
             $validator,
-            $conditionEvaluator,
-            $hydrationProvider,
+            new StubConditionEvaluator([]),
+            new StubHydrationProvider([]),
             $walker,
             new StubSimulationContextFactory(),
             new FanOutTracePreview(
                 new RelationPool([]),
-                new RelationContext(new RelationPool([]), new StubStoreManager(), new StubScopeConfig([]), new NullLogger()),
-                $hydrationProvider,
-                new DataObjectFactory(),
+                new RelationContext(
+                    new RelationPool([]),
+                    new StubStoreManager(),
+                    new StubScopeConfig([]),
+                    new NullLogger()
+                ),
+                new StubHydrationProvider([]),
                 new StubScopeConfig([])
             ),
             new VariableCatalog(
                 new StubTriggerRegistry(),
-                new TriggerPayload(new StubTriggerRegistry(), $hydrationProvider)
-            )
+                new TriggerPayload(new StubTriggerRegistry(), new StubHydrationProvider([]), new StubRecordAccess()),
+                $pool,
+                new LoopItems(new StubScopeConfig()),
+                new ReadableValue(new ActionPool()),
+                new ShopFormats(new StubTimezone(), new StubScopeConfig(), new StubStores()),
+                new RecordUrls(new StubBackendUrl())
+            ),
+            new StubRecordAccess(),
+            new WebsiteScope(new StubStoreManager()),
+            new class extends WorkflowLifecycle {
+                public function __construct()
+                {
+                }
+
+                public function assertMayTest(array $fields, int $workflowId): void
+                {
+                    (new StubSecretReferences())->assertMayChange($fields);
+                }
+            },
+            new TriggerRecordsPool(
+                new EntityLookupPool(new StubRecordAccess(), []),
+                new StubRecordAccess(),
+                []
+            ),
+            new SimulatedChanges()
         );
 
         $trace = $dryRunService->run(new DryRunRequest(

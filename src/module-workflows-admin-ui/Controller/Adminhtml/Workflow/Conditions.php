@@ -43,7 +43,7 @@ class Conditions extends Action implements HttpPostActionInterface
      * be silently normalized upward on parse and, once 3 leaves the accepted
      * input list, would fail the very structural check it exists to satisfy.
      */
-    private const PROBE_DEFINITION = '{"schema":4,"entry":"s1","steps":{"s1":{"type":"stop"}}}';
+    private const PROBE_DEFINITION = '{"schema":5,"entry":"s1","steps":{"s1":{"type":"stop"}}}';
 
     public function __construct(
         Action\Context $context,

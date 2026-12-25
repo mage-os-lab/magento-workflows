@@ -10,16 +10,14 @@
     <acl>
         <resources>
             <resource id="Magento_Backend::admin">
-                <!-- Grafts two resources into the existing core tree (declared
-                     in module-workflows-admin-ui acl.xml). Deciding is
-                     deliberately separate from ::manage — the people who approve
-                     refunds are usually not the people who author workflows (§5,
-                     §10.4). -->
-                <resource id="MageOS_Workflows::workflows">
-                    <resource id="MageOS_WorkflowsApprovals::approvals_view"
-                              title="View Approval Tasks" sortOrder="47"/>
-                    <resource id="MageOS_WorkflowsApprovals::approvals_decide"
-                              title="Decide Approval Tasks" sortOrder="48"/>
+                <resource id="Magento_Backend::marketing">
+                    <!-- Deciding is separate from building workflows: other people approve refunds -->
+                    <resource id="MageOS_Workflows::workflows">
+                        <resource id="MageOS_WorkflowsApprovals::approvals_view"
+                                  title="View Approvals" sortOrder="47"/>
+                        <resource id="MageOS_WorkflowsApprovals::approvals_decide"
+                                  title="Approve and Reject (with View Approvals)" sortOrder="48"/>
+                    </resource>
                 </resource>
             </resource>
         </resources>

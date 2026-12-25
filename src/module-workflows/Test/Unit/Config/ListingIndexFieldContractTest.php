@@ -33,13 +33,17 @@ class ListingIndexFieldContractTest extends TestCase
      * Discovery goes through PackageLocator so the listings are found in BOTH
      * layouts — <repo>/src/module-* and, in CI's real Magento install,
      * <magento>/vendor/mage-os/workflows* — and an empty package scan throws
-     * rather than passing this contract vacuously.
+     * rather than passing this contract vacuously. Files without a data source
+     * only add something to a listing of Magento, such as customer_listing.
      *
      * @return string[]
      */
     private function listingFiles(): array
     {
-        return PackageLocator::globInPackages('view/adminhtml/ui_component/*_listing.xml');
+        return array_values(array_filter(
+            PackageLocator::globInPackages('view/adminhtml/ui_component/*_listing.xml'),
+            static fn (string $file): bool => str_contains((string) file_get_contents($file), '<dataSource ')
+        ));
     }
 
     private function relative(string $path): string
