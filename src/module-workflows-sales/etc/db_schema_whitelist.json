@@ -2,11 +2,39 @@
     "mageos_workflow_abandoned_flag": {
         "column": {
             "quote_id": true,
+            "age": true,
             "flagged_at": true
         },
         "index": {},
         "constraint": {
             "PRIMARY": true
+        }
+    },
+    "mageos_workflow_unpaid_invoice_flag": {
+        "column": {
+            "invoice_id": true,
+            "age": true,
+            "flagged_at": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "sales_order": {
+        "index": {
+            "SALES_ORDER_CUSTOMER_EMAIL": true
+        }
+    },
+    "mageos_workflow_coupon_recipient": {
+        "column": {
+            "workflow_id": true,
+            "recipient": true,
+            "run": true,
+            "created_at": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_5F2634E98E6EA3CEA1EFBADF0BF90E48": true
         }
     }
 }

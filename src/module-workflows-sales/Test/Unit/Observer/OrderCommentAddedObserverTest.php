@@ -11,18 +11,10 @@ use Magento\Framework\Event;
 use Magento\Framework\Event\Observer;
 use Magento\Sales\Model\Order\Status\History;
 use MageOS\WorkflowsSales\Observer\OrderCommentAddedObserver;
+use MageOS\WorkflowsTriggersCore\Service\FirstSave;
 use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingEventPublisher;
-use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingLogger;
 use PHPUnit\Framework\TestCase;
 
-/**
- * Pins the comment-added contract (ORD-T2): 'sales.order.comment_added' is
- * published hydrating the parent order (entity=sales_order) with the comment
- * text, status and notified/visible flags as payload extras — ONLY for rows
- * that carry real comment text (a status-only row is left to
- * sales.order.status_changed). No parent id -> no publish; a publish failure is
- * logged and never breaks the save.
- */
 class OrderCommentAddedObserverTest extends TestCase
 {
     private function history(
@@ -67,6 +59,10 @@ class OrderCommentAddedObserverTest extends TestCase
             {
                 return $this->entityId;
             }
+            public function getOrder()
+            {
+                return null;
+            }
         };
     }
 
@@ -75,10 +71,25 @@ class OrderCommentAddedObserverTest extends TestCase
         return new Observer(['event' => new Event($history === null ? [] : ['data_object' => $history])]);
     }
 
+    public function testCommentIsPublishedOnlyWhenItIsNew(): void
+    {
+        $publisher = new RecordingEventPublisher();
+        $observer = new OrderCommentAddedObserver($publisher, new FirstSave());
+        $new = $this->history(55, 'Ready for pickup');
+        $existing = $this->history(55, 'Old');
+        $existing->setOrigData('entity_id', '7');
+
+        $observer->execute($this->event($new));
+        $observer->execute($this->event($new));
+        $observer->execute($this->event($existing));
+
+        $this->assertSame(['Ready for pickup'], array_column(array_column($publisher->published, 'data'), 'comment'));
+    }
+
     public function testPublishesCommentAddedHydratingTheParentOrder(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new OrderCommentAddedObserver($publisher, new RecordingLogger());
+        $observer = new OrderCommentAddedObserver($publisher, new FirstSave());
 
         $observer->execute($this->event($this->history(
             parentId: 55,
@@ -105,7 +116,7 @@ class OrderCommentAddedObserverTest extends TestCase
     public function testDoesNotFireForStatusOnlyRowWithoutComment(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new OrderCommentAddedObserver($publisher, new RecordingLogger());
+        $observer = new OrderCommentAddedObserver($publisher, new FirstSave());
 
         $observer->execute($this->event($this->history(parentId: 55, comment: '   ')));
 
@@ -115,7 +126,7 @@ class OrderCommentAddedObserverTest extends TestCase
     public function testDoesNotFireWithoutParentOrderId(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new OrderCommentAddedObserver($publisher, new RecordingLogger());
+        $observer = new OrderCommentAddedObserver($publisher, new FirstSave());
 
         $observer->execute($this->event($this->history(parentId: 0, comment: 'orphan comment')));
 
@@ -125,24 +136,10 @@ class OrderCommentAddedObserverTest extends TestCase
     public function testDoesNotFireWithoutHistoryInEvent(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new OrderCommentAddedObserver($publisher, new RecordingLogger());
+        $observer = new OrderCommentAddedObserver($publisher, new FirstSave());
 
         $observer->execute($this->event(null));
 
         $this->assertCount(0, $publisher->published);
-    }
-
-    public function testPublishFailureIsLoggedAndDoesNotBreakSave(): void
-    {
-        $publisher = new RecordingEventPublisher(new \RuntimeException('amqp connection refused'));
-        $logger = new RecordingLogger();
-        $observer = new OrderCommentAddedObserver($publisher, $logger);
-
-        // Must not throw.
-        $observer->execute($this->event($this->history(parentId: 55, comment: 'Packed')));
-
-        $this->assertStringContainsString('error:', $logger->allMessages());
-        $this->assertStringContainsString('sales.order.comment_added', $logger->allMessages());
-        $this->assertStringContainsString('amqp connection refused', $logger->allMessages());
     }
 }
