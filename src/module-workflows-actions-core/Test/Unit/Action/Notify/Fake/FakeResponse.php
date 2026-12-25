@@ -22,7 +22,10 @@ class FakeResponse implements ResponseInterface
 
     private FakeStream $body;
 
-    public function __construct(int $statusCode = 200, string $body = '')
+    /**
+     * @param array<string, string> $headers
+     */
+    public function __construct(int $statusCode = 200, string $body = '', private readonly array $headers = [])
     {
         $this->statusCode = $statusCode;
         $this->body = new FakeStream($body);
@@ -55,7 +58,7 @@ class FakeResponse implements ResponseInterface
 
     public function getHeaderLine($name): string
     {
-        return '';
+        return $this->headers[$name] ?? '';
     }
 
     public function withHeader($name, $value): MessageInterface

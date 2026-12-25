@@ -13,19 +13,11 @@ use Magento\TestFramework\Mail\Template\TransportBuilderMock;
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\WorkflowsActionsCore\Action\Notify\Email;
 use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
-use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Plan #19 (docs/20-integration-test-plan.md §5) — notify.email captured via
- * the integration framework's TransportBuilderMock: template resolution,
- * recipient resolution, and the send-once guard whose marker persists so a
- * redelivery does NOT resend.
- *
- * The two-connection race for the non-atomic check-and-set (Email.php:106-109,
- * docs/19 risk note) is pinned separately as @group known-divergence: the
- * guard is a plain cache check-then-set, so removing the marker between two
- * sequential executes lets the second send — demonstrating that two truly
- * concurrent consumers could both send.
+ * notify.email captured via the integration framework's TransportBuilderMock:
+ * template resolution, recipient resolution, and the send-once guard whose
+ * entry persists so a redelivery does NOT resend.
  *
  * @magentoAppIsolation enabled
  * @magentoDbIsolation enabled
@@ -45,12 +37,8 @@ class EmailTest extends ActionTestCase
 
     public function testAdhocEmailIsSentAndCaptured(): void
     {
-        // Distinct UUID per sending test: the send-once guard is a cache marker
-        // keyed on the execution dedupe key (uuid:step), and the cache is NOT
-        // reset by @magentoDbIsolation. Sharing the default UUID lets whichever
-        // send-test runs first leave a marker that suppresses the FIRST send of
-        // the others.
-        $ctx = $this->buildContext(1, 1, 's1', 'e1111111-1111-1111-1111-111111111111');
+        // The marker of an email that was sent outlives the test
+        $ctx = $this->buildContext(1, 1, 's1', uniqid('', true));
         $result = $this->action->execute($ctx, [
             'to' => self::RECIPIENT,
             'subject' => self::SUBJECT,
@@ -58,7 +46,7 @@ class EmailTest extends ActionTestCase
         ]);
 
         $this->assertTrue($result->isSuccess(), $result->getError() ?? '');
-        $this->assertSame('adhoc', $result->getOutput()['mode']);
+        $this->assertSame(1, $result->getOutput()['sent']);
 
         $message = $this->sentMessage();
         $this->assertNotNull($message, 'TransportBuilderMock must have captured a message');
@@ -68,7 +56,7 @@ class EmailTest extends ActionTestCase
 
     public function testSendOnceGuardSuppressesRedelivery(): void
     {
-        $ctx = $this->buildContext(1, 1, 's1', 'e2222222-2222-2222-2222-222222222222');
+        $ctx = $this->buildContext(1, 1, 's1', uniqid('', true));
         $config = ['to' => self::RECIPIENT, 'subject' => self::SUBJECT, 'body' => 'once'];
 
         $first = $this->action->execute($ctx, $config);
@@ -83,17 +71,21 @@ class EmailTest extends ActionTestCase
         );
     }
 
-    public function testTemplateAndAdhocAreMutuallyExclusive(): void
+    public function testHtmlIsSentInTheShopDesign(): void
     {
-        $ctx = $this->buildContext(1);
+        $ctx = $this->buildContext(1, 0, 's1', uniqid('', true));
         $result = $this->action->execute($ctx, [
             'to' => self::RECIPIENT,
-            'template_id' => 'some_template',
+            'content' => 'html',
             'subject' => self::SUBJECT,
-            'body' => 'x',
+            'body_html' => '<h1>Integration heading</h1>',
+            'with_layout' => '1',
         ]);
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
+
+        $this->assertTrue($result->isSuccess(), $result->getError() ?? '');
+        $html = quoted_printable_decode((string)$this->sentMessage()?->getBodyText());
+        $this->assertStringContainsString('Integration heading</h1>', $html);
+        $this->assertStringContainsString('class="footer"', $html);
     }
 
     public function testInvalidRecipientIsTerminalFailure(): void
@@ -109,32 +101,19 @@ class EmailTest extends ActionTestCase
     }
 
     /**
-     * The send-once guard is a non-atomic cache check-and-set: it protects
-     * sequential redelivery but not two concurrent consumers. Proven here by
-     * clearing the marker between two sequential executes — the second one
-     * sends again, exactly as a racing consumer that read the cache before the
-     * first wrote it would. Quarantined (docs/19 risk note, Email.php:106-109).
-     *
-     * @group known-divergence
+     * A deployment kills the consumer and empties the cache
      */
-    #[Group('known-divergence')]
-    public function testConcurrentSendersCanBothSendKnownDivergence(): void
+    public function testNothingIsSentAgainAfterTheCacheWasEmptied(): void
     {
-        $ctx = $this->buildContext(1, 1, 's1', 'e3333333-3333-3333-3333-333333333333');
-        $config = ['to' => self::RECIPIENT, 'subject' => self::SUBJECT, 'body' => 'race'];
+        $ctx = $this->buildContext(1, 1, 's1', uniqid('', true));
+        $config = ['to' => self::RECIPIENT, 'subject' => self::SUBJECT, 'body' => 'once'];
+        $this->assertTrue($this->action->execute($ctx, $config)->isSuccess());
 
-        $first = $this->action->execute($ctx, $config);
-        $this->assertTrue($first->isSuccess());
+        $this->resolve(CacheInterface::class)->clean();
 
-        // Simulate the racing consumer: the guard key is not yet visible to it.
-        $guardKey = 'mageos_workflows_email_sent_' . sha1($ctx->getDedupeKey('s1'));
-        $this->resolve(CacheInterface::class)->remove($guardKey);
-
-        $second = $this->action->execute($ctx, $config);
-        $this->assertTrue(
-            $second->isSuccess(),
-            'With the marker cleared (as a concurrent consumer would see it), the second send goes through — '
-            . 'the check-and-set is not atomic'
+        $this->assertSame(
+            ActionResultInterface::STATUS_SKIPPED,
+            $this->action->execute($ctx, $config)->getStatus()
         );
     }
 

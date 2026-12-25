@@ -35,7 +35,7 @@ class AssignWebsitesTest extends TestCase
         $action = new AssignWebsites($this->productRepo(new FakeProduct()), $this->websiteRepo([1, 2]), $this->optionSource());
         $result = $action->execute($this->ctx(), []);
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('website_ids', (string)$result->getError());
+        $this->assertStringContainsString('Websites', (string)$result->getError());
     }
 
     public function testNonNumericWebsiteIdFails(): void

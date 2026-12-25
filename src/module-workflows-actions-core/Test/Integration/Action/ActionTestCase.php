@@ -14,12 +14,11 @@ use MageOS\Workflows\Model\WorkflowExecution;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Shared scaffolding for the actions-core integration suites (docs/20 §5,
- * #18–21): builds a real ExecutionContext around a transient (unsaved)
- * WorkflowExecution so actions receive the same dedupe key / entity id /
- * store id they would at runtime. The execution carries a fixed UUID per
- * context so the UUID+step-key dedupe/guard markers are deterministic and a
- * redelivery can be simulated by executing twice with the SAME context.
+ * Shared scaffolding for the actions-core integration suites: builds a real ExecutionContext around
+ * a transient (unsaved) WorkflowExecution so actions receive the same dedupe key / entity id /
+ * store id they would at runtime. The execution carries a fixed UUID per context so the
+ * UUID+step-key dedupe/guard markers are deterministic and a redelivery can be simulated by
+ * executing twice with the SAME context.
  */
 abstract class ActionTestCase extends TestCase
 {

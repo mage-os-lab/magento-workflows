@@ -10,8 +10,6 @@ namespace MageOS\WorkflowsActionsCore\Test\Unit\Action;
 use MageOS\Workflows\Model\Action\AbstractAction;
 use MageOS\Workflows\Model\Action\ActionResult;
 use MageOS\Workflows\Api\ExecutionContextInterface;
-use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
-use MageOS\Workflows\Model\Execution\ExecutionContext;
 use PHPUnit\Framework\TestCase;
 
 class AbstractActionTest extends TestCase
