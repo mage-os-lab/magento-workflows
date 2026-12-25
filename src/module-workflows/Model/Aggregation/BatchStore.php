@@ -13,7 +13,7 @@ use Magento\Framework\App\ResourceConnection;
  * Production BatchStoreInterface adapter over ResourceConnection.
  *
  * Item and batch upserts use insertOnDuplicate (mirroring
- * StockThresholdDetector / RunScheduledWorkflows) — NOT the dispatcher's
+ * BirthdayDetector / RunScheduledWorkflows) — NOT the dispatcher's
  * insert-and-catch debounce idiom. The flush claim is an atomic conditional
  * UPDATE (open→flushing), the same race-safe claim as Dispatcher::resumeWaiting.
  */
@@ -70,7 +70,8 @@ class BatchStore implements BatchStoreInterface
                 ->from($table)
                 ->where('workflow_id = ?', $workflowId)
                 ->where('status = ?', 'open')
-                ->order('batch_id DESC')
+                // One that had too few records is open again. It gets the next ones, so that it can be sent
+                ->order('batch_id ASC')
                 ->limit(1)
         );
         return is_array($row) && $row !== [] ? $row : null;
@@ -79,20 +80,33 @@ class BatchStore implements BatchStoreInterface
     public function upsertItem(int $batchId, int $entityId, string $snapshotJson): bool
     {
         $connection = $this->resourceConnection->getConnection();
-        $table = $this->resourceConnection->getTableName(self::ITEM_TABLE);
-
-        $affected = $connection->insertOnDuplicate(
-            $table,
-            [
-                'batch_id' => $batchId,
-                'entity_id' => $entityId,
-                'snapshot' => $snapshotJson,
-                'created_at' => gmdate('Y-m-d H:i:s'),
-            ],
-            ['snapshot']
-        );
-        // insertOnDuplicate: 1 affected row = fresh insert, 2 = existing updated.
-        return (int) $affected === 1;
+        $connection->beginTransaction();
+        try {
+            // Locked, so that claimDueForFlush() waits until the record is in it
+            $status = $connection->fetchOne(
+                $connection->select()
+                    ->from($this->resourceConnection->getTableName(self::BATCH_TABLE), 'status')
+                    ->where('batch_id = ?', $batchId)
+                    ->forUpdate()
+            );
+            if ($status === 'open') {
+                $connection->insertOnDuplicate(
+                    $this->resourceConnection->getTableName(self::ITEM_TABLE),
+                    [
+                        'batch_id' => $batchId,
+                        'entity_id' => $entityId,
+                        'snapshot' => $snapshotJson,
+                        'created_at' => gmdate('Y-m-d H:i:s'),
+                    ],
+                    ['snapshot']
+                );
+            }
+            $connection->commit();
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+            throw $e;
+        }
+        return $status === 'open';
     }
 
     public function syncItemCount(int $batchId): int

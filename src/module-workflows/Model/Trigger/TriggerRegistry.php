@@ -15,6 +15,8 @@ use MageOS\Workflows\Model\Trigger\Config\Data;
  * Each trigger record is:
  * ['event' => string, 'entity' => string, 'label' => string, 'description' => ?string,
  *  'group' => ?string, 'resolver' => ?string, 'document' => ?string, 'id_field' => ?string,
+ *  'setting' => ?['path' => string, 'note' => ?string, 'field' => ?string,
+ *                 'label' => ?string, 'summary' => ?string, 'summary_one' => ?string, 'max' => int, 'fallback' => int],
  *  'fields' => [['name' => string, 'label' => string, 'sample' => ?string], ...]]
  */
 class TriggerRegistry

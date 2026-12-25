@@ -15,14 +15,26 @@ use MageOS\Workflows\Api\Data\WorkflowExecutionInterfaceFactory;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Aggregation\BatchAccumulator;
+use MageOS\Workflows\Model\Aggregation\CronSchedule;
+use MageOS\Workflows\Model\Aggregation\ItemProjector;
+use MageOS\Workflows\Model\Aggregation\WindowKeyCalculator;
+use MageOS\Workflows\Model\Engine\ChainGuard;
 use MageOS\Workflows\Model\Engine\Dispatcher;
+use MageOS\Workflows\Model\Engine\WebsiteScope;
+use MageOS\Workflows\Model\Engine\WorkflowChain;
+use MageOS\Workflows\Model\Execution\ExecutionBuilder;
 use MageOS\Workflows\Model\Suppression\WorkflowSuppression;
+use MageOS\Workflows\Test\Unit\Stub\FakeBatchStore;
+use MageOS\Workflows\Test\Unit\Stub\StubMembership;
+use MageOS\Workflows\Test\Unit\Stub\StubPauseSwitch;
 use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
 use MageOS\Workflows\Test\Unit\Stub\StubStoreManager;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
-use Psr\Log\LoggerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * Dispatch-layer guards (docs/07-actions.md "Loop prevention, storms, and
@@ -50,6 +62,8 @@ class DispatcherGuardsTest extends TestCase
 
     private GuardFakeConnection $connection;
 
+    private WorkflowChain $workflowChain;
+
     /** @var object publisher fake exposing $published */
     private object $publisherFake;
 
@@ -63,9 +77,10 @@ class DispatcherGuardsTest extends TestCase
         // the NOTE there); force that file to load before we type against it.
         \class_exists(\MageOS\Workflows\Test\Unit\Model\Engine\DispatcherTest::class);
 
-        $this->suppression = new WorkflowSuppression(new StubScopeConfig());
+        $this->suppression = new WorkflowSuppression(new StubPauseSwitch());
         $this->logger = new GuardRecordingLogger();
         $this->connection = new GuardFakeConnection();
+        $this->workflowChain = new WorkflowChain();
     }
 
     public function tearDown(): void
@@ -121,11 +136,16 @@ class DispatcherGuardsTest extends TestCase
         };
 
         $this->executionRepositoryFake = new class implements WorkflowExecutionRepositoryInterface {
+            public ?\Exception $exception = null;
+
             /** @var WorkflowExecutionInterface[] */
             public array $saved = [];
 
             public function save(WorkflowExecutionInterface $execution): WorkflowExecutionInterface
             {
+                if ($this->exception !== null) {
+                    throw $this->exception;
+                }
                 $this->saved[] = $execution;
                 return $execution;
             }
@@ -148,11 +168,16 @@ class DispatcherGuardsTest extends TestCase
         };
 
         $this->publisherFake = new class implements PublisherInterface {
+            public ?\Exception $exception = null;
+
             /** @var array<int, array{topic: string, data: mixed}> */
             public array $published = [];
 
             public function publish($topicName, $data)
             {
+                if ($this->exception !== null) {
+                    throw $this->exception;
+                }
                 $this->published[] = ['topic' => $topicName, 'data' => $data];
                 return null;
             }
@@ -161,15 +186,24 @@ class DispatcherGuardsTest extends TestCase
         return new Dispatcher(
             $workflowRepository,
             $this->executionRepositoryFake,
-            new WorkflowExecutionInterfaceFactory(
+            new ExecutionBuilder(new WorkflowExecutionInterfaceFactory(
                 static fn (array $data = []): WorkflowExecutionInterface => new WorkflowExecutionStub()
-            ),
+            )),
             $this->suppression,
-            new StubStoreManager($websiteOfEveryStore),
+            new WebsiteScope(new StubStoreManager($websiteOfEveryStore)),
             new StubScopeConfig(),
             new GuardFakeResourceConnection($this->connection),
             $this->publisherFake,
-            $this->logger
+            $this->logger,
+            $this->workflowChain,
+            new BatchAccumulator(
+                new FakeBatchStore(),
+                new StubMembership(),
+                new ItemProjector(),
+                new WindowKeyCalculator(new CronSchedule()),
+                new NullLogger()
+            ),
+            new ChainGuard(new GuardFakeResourceConnection($this->connection))
         );
     }
 
@@ -203,6 +237,44 @@ class DispatcherGuardsTest extends TestCase
         $this->assertNotNull($execution);
         $this->assertCount(1, $this->publisherFake->published);
         $this->assertStringNotContainsString('loop_suppressed', $this->logger->allMessages());
+    }
+
+    public function testWorkflowDoesNotStartItselfAgain(): void
+    {
+        $dispatcher = $this->dispatcher($this->workflow());
+        $execution = null;
+        $this->workflowChain->follow([42], static function () use ($dispatcher, &$execution): void {
+            $execution = $dispatcher->dispatch(42, ['entity_id' => 5]);
+        });
+
+        $this->assertNull($execution);
+        $this->assertStringContainsString('loop_suppressed', $this->logger->allMessages());
+    }
+
+    public function testLongChainOfOtherWorkflowsIsNoLoop(): void
+    {
+        $dispatcher = $this->dispatcher($this->workflow());
+        $execution = null;
+        $this->workflowChain->follow([7, 8, 9], static function () use ($dispatcher, &$execution): void {
+            $execution = $dispatcher->dispatch(42, ['entity_id' => 5]);
+        });
+
+        $this->assertNotNull($execution);
+        $this->assertSame(3, $execution->getChainDepth());
+        $this->assertSame([7, 8, 9], json_decode((string) $execution->getContext(), true)['workflow']['chain']);
+    }
+
+    public function testHigherLoopGuardDepthAllowsMoreRunsInAChain(): void
+    {
+        $dispatcher = $this->dispatcher($this->workflow()->setLoopGuardDepth(2));
+        $results = [];
+        foreach ([[42], [42, 42]] as $chain) {
+            $this->workflowChain->follow($chain, static function () use ($dispatcher, &$results): void {
+                $results[] = $dispatcher->dispatch(42, ['entity_id' => 5]) !== null;
+            });
+        }
+
+        $this->assertSame([true, false], $results);
     }
 
     // ------------------------------------------------------------------
@@ -261,6 +333,86 @@ class DispatcherGuardsTest extends TestCase
         $this->assertSame(Dispatcher::TOPIC_EXECUTE, $this->publisherFake->published[0]['topic']);
     }
 
+    public function testOnlyTheSameChangeSharesADebounceKey(): void
+    {
+        $dispatcher = $this->dispatcher($this->workflow());
+        foreach (['holded', 'pending', 'holded'] as $status) {
+            $dispatcher->dispatch(42, ['entity_id' => 5, 'to_status' => $status]);
+        }
+        $keys = array_map(
+            // Without the time part, which could change while the test runs
+            static fn (array $row): string => explode(':', $row['bind']['time_bucket'])[1],
+            $this->connection->inserted
+        );
+
+        $this->assertSame($keys[0], $keys[2]);
+        $this->assertFalse($keys[0] === $keys[1]);
+    }
+
+    public function testAnEventWithAnIdIsRecognisedHoweverLateItComesAgain(): void
+    {
+        $dispatcher = $this->dispatcher($this->workflow());
+        $origin = ['event' => 'review.status_changed', 'entity_id' => 9, 'event_id' => 'aa11'];
+        $payloads = [
+            ['entity_id' => 5, 'event_id' => 'aa11'],
+            // Fan-out: a delivery has its own trace ID, the event behind it is the same
+            ['entity_id' => 5, 'name' => 'A', 'origin' => $origin + ['trace_uuid' => 't1']],
+            ['entity_id' => 5, 'name' => 'B', 'origin' => $origin + ['trace_uuid' => 't2']],
+            ['entity_id' => 5, 'event_id' => 'bb22'],
+        ];
+        foreach ($payloads as $payload) {
+            $dispatcher->dispatch(42, $payload);
+        }
+        $keys = array_column(array_column($this->connection->inserted, 'bind'), 'time_bucket');
+
+        $this->assertSame('event:' . hash('md5', 'aa11'), $keys[0]);
+        $this->assertSame($keys[0], $keys[1]);
+        $this->assertSame($keys[0], $keys[2]);
+        $this->assertSame('event:' . hash('md5', 'bb22'), $keys[3]);
+    }
+
+    public function testAProductAttributeNamedOriginDoesNotHideAChange(): void
+    {
+        $dispatcher = $this->dispatcher($this->workflow());
+        foreach ([10, 12] as $price) {
+            $dispatcher->dispatch(42, ['entity_id' => 5, 'origin' => 'Italy', 'price' => $price]);
+        }
+        $keys = array_column(array_column($this->connection->inserted, 'bind'), 'time_bucket');
+
+        $this->assertCount(2, array_unique($keys));
+    }
+
+    public function testTheRunIsSavedTogetherWithItsRepeatMarker(): void
+    {
+        $dispatcher = $this->dispatcher($this->workflow());
+        $dispatcher->dispatch(42, ['entity_id' => 5]);
+        $this->assertSame(['begin', 'commit'], $this->connection->log);
+
+        // Without the run there must be no marker, or the next delivery starts nothing
+        $this->connection->log = [];
+        $this->executionRepositoryFake->exception = new \RuntimeException('Gone away');
+        try {
+            $dispatcher->dispatch(42, ['entity_id' => 6]);
+            $this->fail('The error was hidden');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(['begin', 'rollback'], $this->connection->log);
+        }
+    }
+
+    /**
+     * LostRuns sends its message again
+     */
+    public function testARunThatCanNotBeQueuedIsKept(): void
+    {
+        $dispatcher = $this->dispatcher($this->workflow());
+        $this->publisherFake->exception = new \RuntimeException('Queue is down');
+
+        $this->assertNotNull($dispatcher->dispatch(42, ['entity_id' => 5, 'event_id' => 'aa11']));
+
+        $this->assertCount(1, $this->executionRepositoryFake->saved);
+        $this->assertSame(['begin', 'commit'], $this->connection->log);
+    }
+
     // ------------------------------------------------------------------
     // Website scope
     // ------------------------------------------------------------------
@@ -301,6 +453,13 @@ class DispatcherGuardsTest extends TestCase
         $execution = $dispatcher->dispatch(42, ['entity_id' => 5]);
 
         $this->assertNotNull($execution);
+    }
+
+    public function testChangeForAllStoresPassesTheScopeCheck(): void
+    {
+        $dispatcher = $this->dispatcher($this->workflow()->setWebsiteIds([2]), 0);
+
+        $this->assertNotNull($dispatcher->dispatch(42, ['entity_id' => 5, 'store_id' => 0]));
     }
 
     // ------------------------------------------------------------------
@@ -361,6 +520,33 @@ class GuardFakeConnection
 
     public ?\Exception $insertException = null;
 
+    /** @var string[] transaction steps and deletes, in order */
+    public array $log = [];
+
+    public function beginTransaction(): self
+    {
+        $this->log[] = 'begin';
+        return $this;
+    }
+
+    public function commit(): self
+    {
+        $this->log[] = 'commit';
+        return $this;
+    }
+
+    public function rollBack(): self
+    {
+        $this->log[] = 'rollback';
+        return $this;
+    }
+
+    public function delete($table, array $where)
+    {
+        $this->log[] = 'delete ' . $table . ' ' . json_encode(array_values($where));
+        return 1;
+    }
+
     public function insert($table, array $bind)
     {
         if ($this->insertException !== null) {
@@ -402,47 +588,47 @@ class GuardRecordingLogger implements LoggerInterface
         return implode("\n", $this->records);
     }
 
-    public function emergency(string|\Stringable $message, array $context = []): void
+    public function emergency($message, array $context = []): void
     {
         $this->records[] = 'emergency: ' . $message;
     }
 
-    public function alert(string|\Stringable $message, array $context = []): void
+    public function alert($message, array $context = []): void
     {
         $this->records[] = 'alert: ' . $message;
     }
 
-    public function critical(string|\Stringable $message, array $context = []): void
+    public function critical($message, array $context = []): void
     {
         $this->records[] = 'critical: ' . $message;
     }
 
-    public function error(string|\Stringable $message, array $context = []): void
+    public function error($message, array $context = []): void
     {
         $this->records[] = 'error: ' . $message;
     }
 
-    public function warning(string|\Stringable $message, array $context = []): void
+    public function warning($message, array $context = []): void
     {
         $this->records[] = 'warning: ' . $message;
     }
 
-    public function notice(string|\Stringable $message, array $context = []): void
+    public function notice($message, array $context = []): void
     {
         $this->records[] = 'notice: ' . $message;
     }
 
-    public function info(string|\Stringable $message, array $context = []): void
+    public function info($message, array $context = []): void
     {
         $this->records[] = 'info: ' . $message;
     }
 
-    public function debug(string|\Stringable $message, array $context = []): void
+    public function debug($message, array $context = []): void
     {
         $this->records[] = 'debug: ' . $message;
     }
 
-    public function log($level, string|\Stringable $message, array $context = []): void
+    public function log($level, $message, array $context = []): void
     {
         $this->records[] = $level . ': ' . $message;
     }

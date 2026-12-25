@@ -17,6 +17,7 @@ use MageOS\Workflows\Api\DispatcherInterface;
 use MageOS\Workflows\Api\RelationInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Engine\FanOutExpander;
+use MageOS\Workflows\Model\Queue\EntityCacheCleaner;
 use MageOS\Workflows\Model\Relation\RelationContext;
 use MageOS\Workflows\Model\Relation\RelationPool;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
@@ -37,6 +38,8 @@ class FanOutExpanderTest extends TestCase
     public const CUSTOMER = HydrationProviderInterface::TYPE_CUSTOMER;
     public const ORDER = HydrationProviderInterface::TYPE_ORDER;
 
+    private ?object $cleaned = null;
+
     /**
      * A `customer.open_orders`-shaped relation (customer -> sales_order, many)
      * resolving to the given ids.
@@ -47,7 +50,7 @@ class FanOutExpanderTest extends TestCase
     {
         return new class ($ids) implements RelationInterface {
             /** @param int[] $ids */
-            public function __construct(private readonly array $ids)
+            public function __construct(public array $ids)
             {
             }
 
@@ -76,8 +79,11 @@ class FanOutExpanderTest extends TestCase
                 return self::CARDINALITY_MANY;
             }
 
+            public ?DataObject $source = null;
+
             public function resolveIds(DataObject $source, ?int $websiteId): array
             {
+                $this->source = $source;
                 return $this->ids;
             }
         };
@@ -274,7 +280,15 @@ class FanOutExpanderTest extends TestCase
             $dispatcher,
             $this->dataObjectFactory(),
             new StubScopeConfig($config),
-            new NullLogger()
+            new NullLogger(),
+            new EntityCacheCleaner([$this->cleaned = new class {
+                public int $times = 0;
+
+                public function _resetState(): void
+                {
+                    $this->times++;
+                }
+            }])
         );
     }
 
@@ -324,6 +338,26 @@ class FanOutExpanderTest extends TestCase
 
         $this->assertNull($result);
         $this->assertSame(0, $dispatcher->created);
+    }
+
+    public function testARelationGetsTheWholeRecordAndNotOnlyWhatTheEventBrings(): void
+    {
+        $relation = $this->relation([11]);
+        $customer = new DataObject(['entity_id' => 7, 'email' => 'jane@example.com', 'group_id' => 1]);
+        $entities = [self::CUSTOMER . ':7' => $customer] + $this->orderEntities([11]);
+        $event = ['entity_id' => 7, 'group_id' => 2, 'event_id' => 'aa11'];
+        $dispatcher = $this->dispatcher();
+        $this->expander($this->fanOutWorkflow(), $relation, $dispatcher, $entities)
+            ->expand(42, $event, 'customer.group_changed', 'trace-abc');
+
+        $this->assertSame('jane@example.com', $relation->source->getData('email'));
+        $this->assertSame(2, $relation->source->getData('group_id'));
+        $this->assertSame('aa11', $dispatcher->payloads[0]['origin']['event_id']);
+
+        // The record is gone, the event has all there is
+        $this->expander($this->fanOutWorkflow(), $relation, $this->dispatcher(), $entities)
+            ->expand(42, ['entity_id' => 7, 'is_deleted' => true], 'customer.group_changed', null);
+        $this->assertNull($relation->source->getData('email'));
     }
 
     public function testExpandsOnePerTargetWithOrigin(): void
@@ -473,6 +507,36 @@ class FanOutExpanderTest extends TestCase
 
         $this->assertSame(10, $result->getDispatched());
         $this->assertTrue($result->isTruncated());
+    }
+
+    public function testLongListsRunInPortionsAndEachRunKnowsWhatWasLeftOut(): void
+    {
+        $ids = range(1, 250);
+        $dispatcher = $this->dispatcher();
+        $expander = $this->expander($this->fanOutWorkflow(), $this->relation($ids), $dispatcher, $this->orderEntities($ids));
+        // The limit for conditions (100) doesn't matter here
+        $this->assertSame(250, $expander->expand(42, ['entity_id' => 7], 'x', null)->getDispatched());
+        $this->assertSame(3, $this->cleaned->times);
+        $this->assertFalse(isset($dispatcher->payloads[0]['origin']['related']));
+
+        $dispatcher = $this->dispatcher();
+        $this->expander($this->fanOutWorkflow(200), $this->relation($ids), $dispatcher, $this->orderEntities($ids))
+            ->expand(42, ['entity_id' => 7], 'x', null);
+        $this->assertSame(200, $dispatcher->created);
+        $this->assertSame(250, $dispatcher->payloads[199]['origin']['related']);
+        $this->assertSame(200, $dispatcher->payloads[199]['origin']['limit']);
+    }
+
+    public function testTheNextEventOfTheSameRecordLooksAgain(): void
+    {
+        $relation = $this->relation([1]);
+        $dispatcher = $this->dispatcher();
+        $expander = $this->expander($this->fanOutWorkflow(), $relation, $dispatcher, $this->orderEntities([1, 2]));
+        $expander->expand(42, ['entity_id' => 7], 'x', null);
+        $relation->ids = [2];
+        $expander->expand(42, ['entity_id' => 7], 'x', null);
+
+        $this->assertSame([1, 2], array_column($dispatcher->payloads, 'entity_id'));
     }
 
     public function testEmptyRelationDispatchesNothing(): void

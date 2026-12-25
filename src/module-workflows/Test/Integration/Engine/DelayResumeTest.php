@@ -19,15 +19,16 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #8 (docs/20 §4): delay parking and the ResumeSweeper (docs/08). A delay
- * step parks the execution `waiting` with a step row carrying resume_at;
- * rewinding resume_at and sweeping claims the execution exactly once
- * (waiting -> pending conditioned UPDATE) and publishes exactly one resume; a
- * publish failure rolls the claim back so the next sweep retries; a zombie step
- * (claimed_at rewound past the 30-minute cutoff) is re-claimed exactly once;
- * ResumeConsumer continues the walk from the parked step.
+ * Delay parking and the ResumeSweeper (docs/08). A delay step parks the
+ * execution `waiting` with a step row carrying resume_at; rewinding resume_at
+ * and sweeping claims the execution exactly once (waiting -> pending
+ * conditioned UPDATE) and publishes exactly one resume; a publish failure rolls
+ * the claim back so the next sweep retries; a zombie step (claimed_at rewound
+ * past the 30-minute cutoff) is re-claimed exactly once; ResumeConsumer
+ * continues the walk from the parked step.
  *
  * @magentoDbIsolation enabled
+ * @magentoDataFixture Magento/Sales/_files/order.php
  */
 class DelayResumeTest extends TestCase
 {
@@ -52,7 +53,7 @@ class DelayResumeTest extends TestCase
             'definition' => $definition,
             'status' => WorkflowInterface::STATUS_SHADOW,
         ]);
-        $execution = $this->seedExecution((int) $workflow->getWorkflowId(), $workflow->getDefinition(), 55, 1);
+        $execution = $this->seedExecution((int) $workflow->getWorkflowId(), $workflow->getDefinition(), (int) $this->seededOrder()->getId(), 1);
 
         $this->om()->get(ExecuteConsumer::class)->process((string) $execution->getExecutionId());
 
@@ -122,6 +123,7 @@ class DelayResumeTest extends TestCase
         $id = $this->parkDelayExecution();
         $this->rewindTimestamp('mageos_workflow_execution_step', 'resume_at', $this->gmPast(120), 'execution_id', $id);
 
+        $this->endWait($id);
         $this->om()->get(ResumeConsumer::class)->process((string) $id);
 
         $execution = $this->reloadExecution($id);

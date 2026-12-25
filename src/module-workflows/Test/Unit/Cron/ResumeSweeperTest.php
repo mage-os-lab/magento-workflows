@@ -8,8 +8,10 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Test\Unit\Cron;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Select;
 use Magento\Framework\MessageQueue\PublisherInterface;
 use MageOS\Workflows\Cron\ResumeSweeper;
+use MageOS\Workflows\Test\Unit\Stub\StubLostRuns;
 use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
 
@@ -32,10 +34,13 @@ class ResumeSweeperTest extends TestCase
 
     private SweeperRecordingPublisher $publisher;
 
+    private StubLostRuns $lostRuns;
+
     public function setUp(): void
     {
         $this->connection = new SweeperFakeConnection();
         $this->publisher = new SweeperRecordingPublisher();
+        $this->lostRuns = new StubLostRuns();
     }
 
     private function sweeper(): ResumeSweeper
@@ -43,7 +48,8 @@ class ResumeSweeperTest extends TestCase
         return new ResumeSweeper(
             new SweeperFakeResourceConnection($this->connection),
             $this->publisher,
-            new NullLogger()
+            new NullLogger(),
+            $this->lostRuns
         );
     }
 
@@ -73,8 +79,27 @@ class ResumeSweeperTest extends TestCase
         $this->assertCount(1, $this->publisher->published);
         $this->assertSame(ResumeSweeper::TOPIC_RESUME, $this->publisher->published[0]['topic']);
         $this->assertSame('11', $this->publisher->published[0]['data']);
+        $this->assertSame(1, $this->lostRuns->sweeps);
         // Claimed atomically: the execution left "waiting" before the publish.
         $this->assertSame('pending', $this->connection->executions[11]['status']);
+    }
+
+    public function testThousandsThatAreDueAtTheSameTimeGoOnInTheSameMinute(): void
+    {
+        for ($id = 1; $id <= 3000; $id++) {
+            $this->connection->steps[] = [
+                'step_execution_id' => $id,
+                'execution_id' => $id,
+                'status' => 'waiting',
+                'resume_at' => $this->past(60),
+                'claimed_at' => null,
+            ];
+            $this->connection->executions[$id] = ['execution_id' => $id, 'status' => 'waiting'];
+        }
+
+        $this->sweeper()->execute();
+
+        $this->assertCount(3000, $this->publisher->published);
     }
 
     public function testDelayNotYetDueIsNotPublished(): void
@@ -168,6 +193,7 @@ class ResumeSweeperTest extends TestCase
             'resume_at' => null,
             'claimed_at' => $this->past(31 * 60),
         ];
+        $this->connection->executions[21] = ['execution_id' => 21, 'status' => 'running'];
 
         $this->sweeper()->execute();
 
@@ -176,6 +202,42 @@ class ResumeSweeperTest extends TestCase
         $this->assertSame('21', $this->publisher->published[0]['data']);
         // Re-claimed: claimed_at refreshed so the next sweep skips this zombie.
         $this->assertTrue($this->connection->steps[0]['claimed_at'] > $this->past(60));
+    }
+
+    public function testStepsOfOtherRunsDoNotHoldUpTheOnesThatAreDue(): void
+    {
+        for ($id = 1; $id <= 10001; $id++) {
+            $this->connection->steps[] = [
+                'step_execution_id' => $id,
+                'execution_id' => $id,
+                'status' => $id % 2 ? 'waiting' : 'running',
+                'resume_at' => $id % 2 ? $this->past(90000) : null,
+                'claimed_at' => $id % 2 ? null : $this->past(90000),
+            ];
+            // Lost long ago, or cancelled while its step was running
+            $this->connection->executions[$id] = ['execution_id' => $id, 'status' => $id % 2 ? 'pending' : 'cancelled'];
+        }
+        $this->connection->executions[10001]['status'] = 'waiting';
+
+        $this->sweeper()->execute();
+
+        $this->assertSame(['10001'], array_column($this->publisher->published, 'data'));
+    }
+
+    public function testAStepThatStoppedDaysAgoIsLeftToTheMerchant(): void
+    {
+        $this->connection->steps[] = [
+            'step_execution_id' => 5,
+            'execution_id' => 21,
+            'status' => 'running',
+            'resume_at' => null,
+            'claimed_at' => $this->past(90000),
+        ];
+        $this->connection->executions[21] = ['execution_id' => 21, 'status' => 'running'];
+
+        $this->sweeper()->execute();
+
+        $this->assertCount(0, $this->publisher->published);
     }
 
     public function testRecentlyClaimedRunningStepIsNotAZombie(): void
@@ -202,6 +264,7 @@ class ResumeSweeperTest extends TestCase
             'resume_at' => null,
             'claimed_at' => $this->past(31 * 60),
         ];
+        $this->connection->executions[21] = ['execution_id' => 21, 'status' => 'running'];
         // Another overlapping sweep refreshed claimed_at between our SELECT
         // and UPDATE: the conditional re-claim reports 0 rows.
         $this->connection->forcedStepUpdateResult = 0;
@@ -216,7 +279,7 @@ class ResumeSweeperTest extends TestCase
  * Chainable select recorder (from/where/limit), consumed by the fake
  * connection's fetch methods.
  */
-class SweeperFakeSelect
+class SweeperFakeSelect extends Select
 {
     public string $table = '';
 
@@ -228,20 +291,29 @@ class SweeperFakeSelect
 
     public ?int $limit = null;
 
-    public function from($table, $columns = '*'): self
+    public function __construct()
     {
-        $this->table = (string) $table;
+    }
+
+    public function join($name, $cond, $cols = '*', $schema = null): self
+    {
+        return $this;
+    }
+
+    public function from($table, $columns = '*', $schema = null): self
+    {
+        $this->table = (string) reset($table);
         $this->columns = is_array($columns) ? array_values($columns) : [(string) $columns];
         return $this;
     }
 
-    public function where($condition, $value = null): self
+    public function where($condition, $value = null, $type = null): self
     {
         $this->wheres[] = [(string) $condition, $value];
         return $this;
     }
 
-    public function limit($count, $offset = 0): self
+    public function limit($count = null, $offset = null): self
     {
         $this->limit = (int) $count;
         return $this;
@@ -382,6 +454,10 @@ class SweeperFakeConnection
      */
     private function matchesCondition(array $row, string $condition, mixed $value): bool
     {
+        if (str_starts_with($condition, 'run.')) {
+            $row = $this->executions[$row['execution_id']] ?? [];
+        }
+        $condition = (string) preg_replace('/^(run|step)\./', '', $condition);
         if (str_contains($condition, 'IS NOT NULL')) {
             $column = trim(str_replace('IS NOT NULL', '', $condition));
             return ($row[$column] ?? null) !== null;
@@ -392,6 +468,7 @@ class SweeperFakeConnection
         $actual = $row[$column] ?? null;
         return match ($operator) {
             '=' => (string) $actual === (string) $value,
+            '>=' => $actual !== null && strcmp((string) $actual, (string) $value) >= 0,
             '<' => $actual !== null && strcmp((string) $actual, (string) $value) < 0,
             '<=' => $actual !== null && strcmp((string) $actual, (string) $value) <= 0,
             default => false,

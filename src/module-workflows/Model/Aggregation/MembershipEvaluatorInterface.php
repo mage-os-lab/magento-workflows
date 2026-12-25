@@ -13,9 +13,8 @@ use MageOS\Workflows\Api\Data\WorkflowInterface;
  * Snapshot-only membership test: does a single flat projection satisfy the
  * aggregated workflow's root conditions?
  *
- * The one evaluator shared by B1 (collected mode — one execution, no
- * per-execution re-filter) and B2 (accumulator — evaluated per event in the
- * dispatch hot path). Evaluation is zero-query by construction: the save-time
+ * Shared by both kinds of digest, planned ones and those of events, where it
+ * runs for every event. Evaluation is zero-query by construction: the save-time
  * ProfileCheck guarantees the root conditions classify fully in-snapshot, so
  * no attribute miss ever reaches hydration.
  */

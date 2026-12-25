@@ -7,33 +7,27 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Integration\Model;
 
+use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\MessageQueue\Consumer\Config\ConsumerConfigItemInterface;
+use Magento\Framework\MessageQueue\Consumer\ConfigInterface as ConsumerConfigInterface;
+use Magento\Framework\ObjectManagerInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Health\EventQueue;
 use MageOS\Workflows\Model\Health\HealthCheck;
+use MageOS\Workflows\Model\Queue\LostRuns;
 use MageOS\Workflows\Model\WorkflowFactory;
+use MageOS\Workflows\Test\Unit\Stub\ArrayCache;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 /**
- * Plan #31 (docs/20-integration-test-plan.md §7): HealthCheck::runChecks()
- * against the real DB. Every check is independent (HealthCheck.php class
- * docblock); this suite seeds the exact degradation each DB-backed check
- * detects and pins both the healthy (green) and degraded read.
- *
- * Two of the six checks (`queue_backend`, `async_events_module`) read
- * deployment config / installed-module state rather than seedable table rows
- * — they are not "degradations to seed" in a DB-transaction sense, so this
- * suite only pins their result SHAPE (a well-formed ok/warn/fail + message),
- * not a specific value, since that value is a property of the CI
- * environment's env.php / composer install, not of fixture data. The
- * remaining four checks are fully DB-seedable and get both a green and a
- * red pin.
- *
- * No sleeps: every "stale" scenario rewinds a persisted timestamp with a
- * direct UPDATE after the row is inserted, per docs/20 §2.4.
+ * Each check that reads the database, with and without what it is there to find. The queue and the
+ * modules of an installation can't be changed here, so for those only the form of the answer counts.
  *
  * @magentoDbIsolation enabled
  */
@@ -69,9 +63,11 @@ class HealthCheckTest extends TestCase
             HealthCheck::CODE_CRON_ALIVE,
             HealthCheck::CODE_SWEEPER_SCHEDULED,
             HealthCheck::CODE_STUCK_EXECUTIONS,
+            HealthCheck::CODE_LOST_RUNS,
             HealthCheck::CODE_OVERDUE_RESUMES,
             HealthCheck::CODE_ASYNC_EVENTS_MODULE,
             HealthCheck::CODE_TRIGGERS,
+            HealthCheck::CODE_FORMER_OWNERS,
         ], $codes);
 
         foreach ($checks as $check) {
@@ -114,7 +110,7 @@ class HealthCheckTest extends TestCase
 
         $workflowId = $this->saveEnabledWorkflow('health check stuck execution fixture');
         $executionId = $this->insertExecution($workflowId, WorkflowExecutionInterface::STATUS_PENDING);
-        $this->rewindTriggeredAt($executionId, '-15 minutes');
+        $this->rewindTriggeredAt($executionId, '-20 minutes');
 
         $degraded = $this->checkFor(HealthCheck::CODE_STUCK_EXECUTIONS);
         $this->assertSame(HealthCheck::STATUS_FAIL, $degraded['status']);
@@ -146,16 +142,145 @@ class HealthCheckTest extends TestCase
         $this->assertStringContainsString('overdue for resume', $degraded['message']);
     }
 
-    public function testQueueBackendAndAsyncEventsModuleReturnWellFormedResults(): void
+    public function testEventsThatNobodyReadsFailWithoutRabbitMq(): void
     {
-        foreach ([HealthCheck::CODE_QUEUE_BACKEND, HealthCheck::CODE_ASYNC_EVENTS_MODULE] as $code) {
-            $result = $this->checkFor($code);
-            $this->assertSame($code, $result['code']);
-            $this->assertContains(
-                $result['status'],
-                [HealthCheck::STATUS_OK, HealthCheck::STATUS_WARN, HealthCheck::STATUS_FAIL]
-            );
+        $config = $this->createStub(DeploymentConfig::class);
+        $consumer = $this->createStub(ConsumerConfigItemInterface::class);
+        $consumer->method('getConnection')->willReturn('db');
+        $consumers = $this->createStub(ConsumerConfigInterface::class);
+        $consumers->method('getConsumer')->willReturn($consumer);
+        $objectManager = Bootstrap::getObjectManager();
+        $this->healthCheck = $objectManager->create(HealthCheck::class, [
+            'eventQueue' => $objectManager->create(
+                EventQueue::class,
+                ['deploymentConfig' => $config, 'consumerConfig' => $consumers]
+            ),
+        ]);
+
+        $this->insertEvent('-5 minutes');
+        $this->assertSame(HealthCheck::STATUS_WARN, $this->checkFor(HealthCheck::CODE_QUEUE_BACKEND)['status']);
+
+        $this->insertEvent('-20 minutes');
+        $unread = $this->checkFor(HealthCheck::CODE_QUEUE_BACKEND);
+        $this->assertSame(HealthCheck::STATUS_FAIL, $unread['status']);
+        $this->assertStringContainsString('1 event(s) waiting', $unread['message']);
+    }
+
+    public function testEventsThatNobodyReadsInRabbitMqFailAfterAWhile(): void
+    {
+        foreach ([10 => HealthCheck::STATUS_OK, 18 => HealthCheck::STATUS_FAIL] as $minutes => $status) {
+            $queue = $this->useRabbitMq();
+            // 12 events, then one more every four minutes
+            for ($count = 12; $minutes >= 0; $minutes -= 4, $count++) {
+                $queue->clock = time() - $minutes * 60;
+                $queue->answer = [$count, 0];
+                $queue->watch();
+            }
+            $check = $this->checkFor(HealthCheck::CODE_QUEUE_BACKEND);
+            $this->assertSame($status, $check['status']);
         }
+        $this->assertSame('16', $check['detail']);
+
+        // Cron started a consumer for a moment
+        $queue->clock = time();
+        $queue->answer = [3, 0];
+        $queue->watch();
+        $this->assertSame(HealthCheck::STATUS_OK, $this->checkFor(HealthCheck::CODE_QUEUE_BACKEND)['status']);
+    }
+
+    public function testABusyConsumerIsNoProblem(): void
+    {
+        $queue = $this->useRabbitMq();
+        foreach ([20, 16, 12, 8, 4, 0] as $index => $minutes) {
+            $queue->clock = time() - $minutes * 60;
+            $queue->answer = [100 + $index, 1];
+            $queue->watch();
+        }
+        $this->assertSame(HealthCheck::STATUS_OK, $this->checkFor(HealthCheck::CODE_QUEUE_BACKEND)['status']);
+    }
+
+    public function testAHostThatDoesNotAnswerFailsAtOnce(): void
+    {
+        $this->useRabbitMq()->answer = null;
+
+        $this->assertSame(HealthCheck::STATUS_FAIL, $this->checkFor(HealthCheck::CODE_QUEUE_UNREACHABLE)['status']);
+    }
+
+    /**
+     * @return EventQueue&object{clock: int, answer: array{int, int}|null}
+     */
+    private function useRabbitMq(): EventQueue
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $queue = new class (
+            $objectManager->get(DeploymentConfig::class),
+            $objectManager->get(ConsumerConfigInterface::class),
+            $objectManager->get(ObjectManagerInterface::class),
+            new ArrayCache(),
+            new NullLogger()
+        ) extends EventQueue {
+            public ?int $clock = null;
+
+            /** @var array{int, int}|null */
+            public ?array $answer = [0, 0];
+
+            public function usesRabbitMq(): bool
+            {
+                return true;
+            }
+
+            public function hasHost(): bool
+            {
+                return true;
+            }
+
+            protected function now(): int
+            {
+                return $this->clock ?? time();
+            }
+
+            protected function ask(): array
+            {
+                return $this->answer ?? throw new \RuntimeException('Connection refused');
+            }
+        };
+        $this->healthCheck = $objectManager->create(HealthCheck::class, ['eventQueue' => $queue]);
+
+        return $queue;
+    }
+
+    private function insertEvent(string $age): void
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $connection->insertOnDuplicate($this->resourceConnection->getTableName('queue'), ['name' => 'event.trigger']);
+        $connection->insert(
+            $this->resourceConnection->getTableName('queue_message'),
+            ['topic_name' => 'event.trigger', 'body' => '{}']
+        );
+        $messageId = $connection->lastInsertId();
+        $connection->insert($this->resourceConnection->getTableName('queue_message_status'), [
+            'queue_id' => $connection->fetchOne(
+                $connection->select()
+                    ->from($this->resourceConnection->getTableName('queue'), 'id')
+                    ->where('name = ?', 'event.trigger')
+            ),
+            'message_id' => $messageId,
+            'status' => 2,
+            'updated_at' => gmdate('Y-m-d H:i:s', strtotime($age)),
+        ]);
+    }
+
+    public function testACheckThatFailsItselfLeavesTheOthersAlone(): void
+    {
+        $lostRuns = $this->createStub(LostRuns::class);
+        $lostRuns->method('countOld')->willThrowException(new \RuntimeException('Table not found'));
+        $healthCheck = Bootstrap::getObjectManager()->create(HealthCheck::class, ['lostRuns' => $lostRuns]);
+
+        $statuses = array_column($healthCheck->runChecks(), 'status', 'code');
+
+        $this->assertCount(9, $statuses);
+        $this->assertSame(HealthCheck::STATUS_WARN, $statuses[HealthCheck::CODE_LOST_RUNS]);
+        $this->assertSame(HealthCheck::STATUS_OK, $statuses[HealthCheck::CODE_OVERDUE_RESUMES]);
     }
 
     /**

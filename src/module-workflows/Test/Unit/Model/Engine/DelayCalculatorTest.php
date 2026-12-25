@@ -218,4 +218,33 @@ class DelayCalculatorTest extends TestCase
         $this->assertSame($expected->format('Y-m-d H:i:s'), $resume->format('Y-m-d H:i:s'));
         $this->assertFalse($clamped);
     }
+
+    public function testDaysWithATimeMeanThatDay(): void
+    {
+        // Thursday, 24 December 2026, 10:10
+        $now = new \DateTimeImmutable('2026-12-24 10:10:00', new \DateTimeZone('UTC'));
+        $cases = [
+            'the third day at 9' => ['P3D', '09:00', [], '2026-12-27 09:00'],
+            'later than now' => ['P3D', '18:00', [], '2026-12-27 18:00'],
+            'the way it was before schema 5' => ['P3D', '09:00', ['full_days' => true], '2026-12-28 09:00'],
+            'the second working day' => ['P2D', '09:00', ['business_days' => true], '2026-12-28 09:00'],
+            'a month' => ['P1M', '09:00', [], '2027-01-24 09:00'],
+            'a day and some hours' => ['P1DT2H', '09:00', [], '2026-12-26 09:00'],
+            'only the time' => ['PT0S', '09:00', [], '2026-12-25 09:00'],
+        ];
+        foreach ($cases as $name => [$duration, $at, $more, $expected]) {
+            [$resume] = (new DelayCalculator())
+                ->computeResumeAt($now, ['duration' => $duration, 'at' => $at] + $more, 'UTC', 365);
+            $this->assertSame($expected, $resume->format('Y-m-d H:i'), $name);
+        }
+    }
+
+    public function testTheLongestWaitCanEndLaterOnItsLastDay(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-24 08:00:00', new \DateTimeZone('UTC'));
+        [$resume, $isClamped] = (new DelayCalculator())
+            ->computeResumeAt($now, ['duration' => 'P10D', 'at' => '09:00'], 'UTC', 10);
+
+        $this->assertSame(['2027-01-03 09:00', false], [$resume->format('Y-m-d H:i'), $isClamped]);
+    }
 }

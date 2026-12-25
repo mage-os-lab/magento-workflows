@@ -8,19 +8,8 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Trigger;
 
 /**
- * Which attribute codes an entity type's trigger snapshot carries (F4 input).
- *
- * The AttributeClassifier is deliberately pure — it takes the snapshot
- * attribute list as an argument rather than discovering it. This provider is
- * that source of truth: a di.xml-configured map of entity type => attribute
- * codes present in the event snapshot for that entity's triggers.
- *
- * An entity type with no configured entry returns null ("shape unknown"): the
- * batch ProfileCheck then enforces only the hydration-forcing node-type
- * constraint (cross-entity/relation conditions), skipping per-attribute
- * verification it cannot perform — never silently passing a cross-entity
- * condition, only declining to second-guess plain attributes whose snapshot
- * membership it cannot see.
+ * Which fields the events for a record type have (di.xml), for conditions that can't load the record.
+ * Null when nobody said, then ProfileCheck doesn't complain about single fields.
  */
 class SnapshotShapeProvider
 {

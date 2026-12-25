@@ -31,6 +31,7 @@ class WorkflowExecutionStub implements WorkflowExecutionInterface
     private int $chainDepth = 0;
     private ?string $currentStep = null;
     private ?string $waitingEvent = null;
+    private ?string $waitingFor = null;
     private ?string $originUuid = null;
 
     public function __construct(
@@ -197,6 +198,17 @@ class WorkflowExecutionStub implements WorkflowExecutionInterface
         return $this;
     }
 
+    public function getWaitingFor(): ?string
+    {
+        return $this->status === self::STATUS_WAITING ? $this->waitingFor : null;
+    }
+
+    public function setWaitingFor(?string $waitingFor): self
+    {
+        $this->waitingFor = $waitingFor;
+        return $this;
+    }
+
     public function getOriginUuid(): ?string
     {
         return $this->originUuid;
@@ -206,5 +218,15 @@ class WorkflowExecutionStub implements WorkflowExecutionInterface
     {
         $this->originUuid = $originUuid === '' ? null : $originUuid;
         return $this;
+    }
+
+    public function getTriggeredAt(): ?string
+    {
+        return '2026-12-24 12:00:00';
+    }
+
+    public function getCompletedAt(): ?string
+    {
+        return null;
     }
 }

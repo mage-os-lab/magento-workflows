@@ -7,15 +7,11 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Engine;
 
-use Magento\Framework\DataObject;
-use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
-use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
-use MageOS\Workflows\Model\Trigger\TriggerPayload;
-use Magento\Framework\App\CacheInterface;
+use MageOS\Workflows\Test\Unit\Stub\ExecutorFactory;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DataObject;
 use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\Framework\Notification\NotifierInterface;
 use MageOS\Workflows\Api\ActionInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
@@ -26,17 +22,17 @@ use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Action\ActionResult;
-use MageOS\Workflows\Model\Engine\CircuitBreaker;
-use MageOS\Workflows\Model\Engine\DelayCalculator;
+use MageOS\Workflows\Model\Action\MissingRecordException;
 use MageOS\Workflows\Model\Engine\Executor;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Rule\ConditionEvaluator;
-use MageOS\Workflows\Model\Variable\VariableResolver;
+use MageOS\Workflows\Model\Secrets\SecretMask;
+use MageOS\Workflows\Test\Unit\Stub\RecordingCircuitBreaker;
 use MageOS\Workflows\Test\Unit\Stub\SecretsProviderStub;
-use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
+use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
+use MageOS\Workflows\Test\Unit\Stub\StubVariableResolver;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
-use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -56,6 +52,8 @@ class ExecutorWalkTest extends TestCase
     private RecordingConnection $connection;
     private RecordingEventManager $events;
     private WorkflowExecutionStub $execution;
+    private RecordingCircuitBreaker $circuitBreaker;
+    private SecretMask $secretMask;
 
     /** @var array<string, RecordingAction> */
     private array $actions = [];
@@ -63,13 +61,18 @@ class ExecutorWalkTest extends TestCase
     /** @var array<string, DataObject> */
     private array $entities = [];
 
+    private int $countedFailures = 0;
+
     public function setUp(): void
     {
         $this->recorder = new WalkRecorder();
         $this->connection = new RecordingConnection($this->recorder);
         $this->events = new RecordingEventManager();
+        $this->circuitBreaker = new RecordingCircuitBreaker();
+        $this->secretMask = new SecretMask();
         $this->actions = [];
         $this->entities = [];
+        $this->countedFailures = 0;
     }
 
     // ------------------------------------------------------------------
@@ -94,6 +97,33 @@ class ExecutorWalkTest extends TestCase
         $this->assertNotNull($this->connection->lastExecutionTableUpdate());
     }
 
+    public function testConditionsAreCheckedWithoutARecordToo(): void
+    {
+        $this->execution = $this->newExecution($this->chainDefinition());
+        $this->execution->setEntityId(0);
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(false), 'none')->execute(101);
+
+        $this->assertSame(WorkflowExecutionInterface::STATUS_SKIPPED, $this->execution->getStatus());
+    }
+
+    public function testARunEndsWhenItsRecordWasDeletedWhileItWaited(): void
+    {
+        $this->entities = ['sales_order:8' => new DataObject([])];
+        foreach (['{"trigger":{}}' => 'skipped', '{"trigger":{"is_deleted":true}}' => 'complete'] as $context => $status) {
+            $this->execution = $this->newExecution($this->chainDefinition());
+            $this->execution->setEntityId(7);
+            $this->execution->setContext($context);
+            $this->execution->setCurrentStep('a2');
+            $this->execution->setStatus(WorkflowExecutionInterface::STATUS_RUNNING);
+
+            $this->buildExecutor(new FakeWalkConditionEvaluator(true))->execute(101);
+
+            $this->assertSame($status, $this->execution->getStatus());
+        }
+        $this->entities = [];
+    }
+
     public function testFirstRunAddsTheEntitysDataAndKeepsWhatTheEventSaid(): void
     {
         $seen = null;
@@ -101,6 +131,7 @@ class ExecutorWalkTest extends TestCase
             'increment_id' => '000000007',
             'status' => 'complete',
             'protect_code' => 'secret',
+            'giftcard_code' => 'E8213F19AD44C0B7',
             'customer_email' => 'jane@example.com',
         ])];
         $this->execution = $this->newExecution($this->chainDefinition(
@@ -222,6 +253,177 @@ class ExecutorWalkTest extends TestCase
         $this->assertNotNull($failed);
         $this->assertSame('boom', $failed['error']);
         $this->assertSame('a1', $failed['step_key']);
+    }
+
+    public function testSaysWhichStepNeedsAnExtensionThatIsGone(): void
+    {
+        $definition = json_decode($this->chainDefinition(), true);
+        $definition['steps']['a2']['action'] = 'loyalty.change_points';
+        $definition['ui']['nodes']['a2']['title'] = 'Reward the customer';
+        $this->execution = $this->newExecution((string) json_encode($definition));
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->execute(101);
+
+        $this->assertSame(WorkflowExecutionInterface::STATUS_FAILED, $this->execution->getStatus());
+        $this->assertSame(
+            'The extension this step needs is switched off or was removed '
+            . '(loyalty.change_points). Switch the extension on again, or delete this step from the workflow.',
+            $this->connection->lastStepRow('a2')['error'] ?? null
+        );
+    }
+
+    public function testARunWhoseRecordIsGoneFailsForGood(): void
+    {
+        $this->execution = $this->newExecution($this->chainDefinition(
+            static fn (): ActionResultInterface => throw new MissingRecordException('Order 7 not found')
+        ));
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->execute(101);
+
+        $this->assertSame(WorkflowExecutionInterface::STATUS_FAILED, $this->execution->getStatus());
+        $this->assertSame('Order 7 not found', $this->connection->lastStepRow('a1')['error'] ?? null);
+    }
+
+    public function testARunCancelledDuringAStepEndsBeforeTheNextOne(): void
+    {
+        $this->execution = $this->newExecution($this->chainDefinition(function (): ActionResultInterface {
+            // What the repository does when it finds the run cancelled
+            $this->execution->setStatus(WorkflowExecutionInterface::STATUS_CANCELLED);
+            return ActionResult::success();
+        }));
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->execute(101);
+
+        $this->assertSame(WorkflowExecutionInterface::STATUS_CANCELLED, $this->execution->getStatus());
+        $this->assertSame(0, $this->actions['act.second']->runs);
+        $this->assertSame(null, $this->events->last('workflow_execution_complete'));
+    }
+
+    public function testStoresWhatAStepGotWithoutSecrets(): void
+    {
+        $this->registerAction('act.mail');
+        $this->execution = $this->newExecution((string) json_encode(['schema' => 1, 'entry' => 'm', 'steps' => [
+            'm' => ['type' => 'action', 'action' => 'act.mail', 'next' => null, 'config' => [
+                'subject' => 'Order {{ trigger.increment_id }}',
+                'token' => '{{ secrets.token }}',
+                'text' => str_repeat('ä', 6000),
+            ]],
+        ]]));
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->execute(101);
+
+        $input = array_values(array_filter(array_column($this->connection->stepRows('m'), 'input')))[0];
+        $input = json_decode($input, true);
+        $this->assertSame('Order 000000123', $input['subject']);
+        $this->assertSame('***token***', $input['token']);
+        $this->assertSame(5001, mb_strlen($input['text']));
+    }
+
+    public function testAStoredKeyStaysOutOfEverythingARunKeeps(): void
+    {
+        $actions = [
+            static fn () => ActionResult::success(['answer' => ['you sent' => 's3cr3t-key']]),
+            static fn () => ActionResult::failure('s3cr3t-key was refused', false, ['body' => 's3cr3t-key']),
+            static fn () => ActionResult::failure('s3cr3t-key was refused', true),
+            static fn () => throw new \RuntimeException('No answer to s3cr3t-key'),
+        ];
+        foreach ($actions as $number => $action) {
+            $this->execution = $this->newExecution($this->chainDefinition(function () use ($action) {
+                $this->secretMask->remember('token', 's3cr3t-key');
+                return $action();
+            }));
+            $executor = $this->buildExecutor(new FakeWalkConditionEvaluator(true));
+            try {
+                $executor->execute(101);
+            } catch (\RuntimeException $e) {
+                $executor->fail(101, $e->getMessage());
+            }
+
+            // Emails and the trigger "Workflow Failed" send this error on as it is
+            $failed = $this->events->last('workflow_execution_failed');
+            $this->assertSame($number > 0, str_contains($failed['error'] ?? '', '***token***'));
+            $kept = print_r([
+                $this->connection->stepRows('a1'),
+                $this->execution->getContext(),
+                $failed['error'] ?? '',
+                $this->circuitBreaker->runs,
+            ], true);
+            $this->assertStringNotContainsString('s3cr3t-key', $kept);
+            $this->assertStringContainsString('***token***', $kept);
+            $this->assertSame($number > 0, $failed !== null);
+        }
+    }
+
+    public function testAStoredKeyDoesNotChangeTheDataOfStepsThatDoNotUseIt(): void
+    {
+        $this->secretMask->remember('login', '000000123');
+        $this->execution = $this->newExecution($this->chainDefinition(
+            static fn (): ActionResultInterface => ActionResult::success(['order' => '000000123'])
+        ));
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->execute(101);
+
+        $context = json_decode((string) $this->execution->getContext(), true);
+        $this->assertSame('000000123', $context['trigger']['increment_id']);
+        $this->assertSame('000000123', $context['steps']['a1']['order']);
+    }
+
+    public function testKeepsWhatAFailedStepReturnedWhereThePageOfTheRunLooksForIt(): void
+    {
+        $this->execution = $this->newExecution($this->chainDefinition(
+            static fn (): ActionResultInterface => ActionResult::failure('Refused', false, ['status_code' => 404])
+        ));
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->execute(101);
+
+        $result = json_decode((string) $this->connection->lastStepRow('a1')['result'], true);
+        $this->assertSame(['status_code' => 404], $result['output']);
+    }
+
+    public function testFailEndsARunThatNothingFinishes(): void
+    {
+        $this->execution = $this->newExecution($this->chainDefinition());
+        $this->execution->setCurrentStep('a1');
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->fail(101, 'no answer');
+
+        $this->assertSame(WorkflowExecutionInterface::STATUS_FAILED, $this->execution->getStatus());
+        $this->assertSame('no answer', $this->connection->lastStepRow('a1')['error'] ?? null);
+        $this->assertSame('no answer', $this->events->last('workflow_execution_failed')['error'] ?? null);
+    }
+
+    public function testTheCircuitBreakerCountsRunsNotAttempts(): void
+    {
+        $this->execution = $this->newExecution($this->chainDefinition(
+            static fn (): ActionResultInterface => ActionResult::failure('flaky upstream', true)
+        ));
+        $executor = $this->buildExecutor(new FakeWalkConditionEvaluator(true));
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            try {
+                $executor->execute(101);
+            } catch (\RuntimeException) {
+                continue;
+            }
+        }
+        $this->assertSame([], $this->circuitBreaker->runs);
+
+        $executor->fail(101, 'flaky upstream');
+        $this->assertSame(['a1: flaky upstream'], $this->circuitBreaker->runs);
+
+        $this->execution = $this->newExecution($this->chainDefinition());
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->execute(101);
+        $this->assertSame(['a1: flaky upstream', 'ok'], $this->circuitBreaker->runs);
+    }
+
+    public function testFailLeavesAFinishedRunAlone(): void
+    {
+        $this->execution = $this->newExecution($this->chainDefinition());
+        $this->execution->setStatus(WorkflowExecutionInterface::STATUS_COMPLETE);
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->fail(101, 'an observer failed');
+
+        $this->assertSame(WorkflowExecutionInterface::STATUS_COMPLETE, $this->execution->getStatus());
+        $this->assertSame([], $this->circuitBreaker->runs);
     }
 
     // ------------------------------------------------------------------
@@ -508,7 +710,7 @@ class ExecutorWalkTest extends TestCase
         $this->assertSame(WorkflowExecutionInterface::STATUS_FAILED, $this->execution->getStatus());
         $failed = $this->events->last('workflow_execution_failed');
         $this->assertNotNull($failed);
-        $this->assertStringContainsString('iteration limit', $failed['error']);
+        $this->assertStringContainsString('stopped after 1000 steps', $failed['error']);
         // The walk was bounded by the cap (docs/08: ~1000), not unbounded.
         $this->assertSame(1000, $this->actions['act.ping']->runs + $this->actions['act.pong']->runs);
     }
@@ -630,93 +832,27 @@ class ExecutorWalkTest extends TestCase
         return $execution;
     }
 
-    private function buildExecutor(ConditionEvaluator $conditions): Executor
+    private function buildExecutor(ConditionEvaluator $conditions, string $entityType = 'sales_order'): Executor
     {
         $workflow = (new WorkflowStub(42))
             ->setStatus(WorkflowInterface::STATUS_ENABLED)
-            ->setEntityType('sales_order')
+            ->setEntityType($entityType)
             ->setConditionsSerialized('{"root":"tree"}');
         $workflowRepository = new FakeWorkflowRepository($workflow);
         $executionRepository = new FakeExecutionRepository($this->recorder, $this->execution);
 
-        return new Executor(
+        return ExecutorFactory::create(
             $executionRepository,
             $workflowRepository,
             $conditions,
             new ActionPool($this->actions),
-            new VariableResolver(new SecretsProviderStub()),
-            $this->circuitBreaker($workflowRepository),
             $this->connection->asResource(),
             $this->events,
-            new NullLogger(),
-            new DelayCalculator(),
-            new StubScopeConfig(['general/locale/timezone' => 'UTC']),
-            new TriggerPayload(new StubTriggerRegistry(), new StubHydrationProvider($this->entities)),
-            null,
-            null
+            $this->circuitBreaker,
+            records: new StubHydrationProvider($this->entities),
+            redactingResolver: new StubVariableResolver(new SecretsProviderStub(['token' => '***token***'])),
+            secretMask: $this->secretMask
         );
-    }
-
-    private function circuitBreaker(WorkflowRepositoryInterface $workflowRepository): CircuitBreaker
-    {
-        // Inert doubles: the breaker never trips in these walks (threshold 10).
-        $cache = new class implements CacheInterface {
-            public function load($identifier)
-            {
-                return false;
-            }
-
-            public function save($data, $identifier, $tags = [], $lifeTime = null)
-            {
-                return true;
-            }
-
-            public function remove($identifier)
-            {
-                return true;
-            }
-
-            public function getFrontend()
-            {
-                throw new \BadMethodCallException(__METHOD__);
-            }
-
-            public function clean($tags = [])
-            {
-                throw new \BadMethodCallException(__METHOD__);
-            }
-        };
-        $notifier = new class implements NotifierInterface {
-            public function add($severity, $title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function addCritical($title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function addMajor($title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function addMinor($title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function addNotice($title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function remove($notificationId)
-            {
-            }
-
-            public function markAsRead($notificationId)
-            {
-            }
-        };
-
-        return new CircuitBreaker($cache, new StubScopeConfig(), $workflowRepository, $notifier, new NullLogger());
     }
 }
 
