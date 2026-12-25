@@ -11,58 +11,13 @@ use Magento\Customer\Model\Address;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use MageOS\WorkflowsTriggersCore\Service\EventPublisher;
-use Psr\Log\LoggerInterface;
 
 /**
- * Gap-fill publisher for CUS-T2: publishes 'customer.address_changed' (declared
- * in etc/async_events.xml) on create / update / delete of a customer address,
- * with a 'change_type' payload key (created|updated|deleted) plus a snapshot of
- * the address in flight.
+ * Publishes customer.address_changed when an address of a customer is created,
+ * changed or deleted.
  *
- * VER-1 reconciliation (July 2026, audited against mageos-common-async-events):
- * upstream declares customer.address.created / customer.address.updated
- * (address-entity payload via AsyncCustomerAddressManagement::getById) but NO
- * delete event. This observer deliberately coexists rather than being dropped:
- * different event name (customer.address_changed — no declaration collision),
- * CUSTOMER-entity payload so conditions author against the owner, and unified
- * coverage including change_type=deleted, which upstream cannot express.
- *
- * One observer class, two seams — both AbstractModel events dispatched by
- * Magento\Customer\Model\Address ('_eventPrefix = customer_address'):
- *   - customer_address_save_after   -> created (no orig entity_id) | updated
- *   - customer_address_delete_after -> deleted
- * The seam is read from the dispatched event name ($observer->getEvent()
- * ->getName()); created-vs-updated is read from getOrigData('entity_id'), the
- * pre-save snapshot AbstractModel::afterSave() still holds when the event fires
- * (updateStoredData() runs after the dispatch) — the same convention
- * CustomerGroupChangeObserver / OrderStatusChangeObserver use.
- *
- * entity = customer: the payload hydrates through
- * CustomerRepositoryInterface::getById($customerId) and conditions author
- * against the address's OWNER (the customer), not the address. The address
- * fields ride along as extra payload keys for Trigger Data conditions.
- *
- * Deleted-address caveat: on delete the row is already gone, so the payload
- * carries the address's LAST-KNOWN data captured from the model still populated
- * in memory at delete_after; hydration then returns the customer, whose default
- * address list no longer contains the deleted address. Author deleted-address
- * conditions on the Trigger Data payload keys (address_id, country_id, ...),
- * not on the hydrated customer's CUS-C2 default-address leaves.
- *
- * Default-flag caveat: is_default_billing / is_default_shipping report what the
- * saving operation set on the model in flight (the address form / repository
- * flags them); a bare load-then-delete that never carried the flags reports
- * false. Best-effort, last-known — consistent with the deleted-address framing.
- *
- * Boundary: this covers customer-account addresses only. Guest / sales_order
- * addresses live in a different table (sales_order_address) and a different
- * model — they are NOT customer addresses and are out of scope here.
- *
- * Loop-guard / debounce: this is a plain gap-fill publisher; it emits one event
- * per address save/delete and holds no state. It does not itself mutate the
- * customer, so it cannot self-trigger; standard engine debounce applies to the
- * published event like any other trigger. Publishing failures are logged, never
- * allowed to break the address save/delete.
+ * The record of the event is the customer. The address comes with it: of a
+ * deleted one that's all there is, the customer doesn't have it any more.
  */
 class CustomerAddressChangeObserver implements ObserverInterface
 {
@@ -75,8 +30,7 @@ class CustomerAddressChangeObserver implements ObserverInterface
     private const DELETE_EVENT = 'customer_address_delete_after';
 
     public function __construct(
-        private readonly EventPublisher $eventPublisher,
-        private readonly LoggerInterface $logger
+        private readonly EventPublisher $eventPublisher
     ) {
     }
 
@@ -105,35 +59,37 @@ class CustomerAddressChangeObserver implements ObserverInterface
         }
 
         $changeType = $this->resolveChangeType((string) $event->getName(), $address);
-
-        try {
-            $this->eventPublisher->publish(self::EVENT_NAME, [
-                // 'customerId' hydrates via CustomerRepositoryInterface::getById($customerId)
-                'customerId' => $customerId,
-                // entity_id = the OWNER customer id (the condition entity)
-                'entity_id' => $customerId,
-                'change_type' => $changeType,
-                'address_id' => (int) $address->getId(),
-                'country_id' => $address->getCountryId(),
-                'region' => $address->getRegion(),
-                'postcode' => $address->getPostcode(),
-                'city' => $address->getCity(),
-                'is_default_billing' => (bool) $address->getIsDefaultBilling(),
-                'is_default_shipping' => (bool) $address->getIsDefaultShipping(),
-            ]);
-        } catch (\Throwable $exception) {
-            $this->logger->error(
-                sprintf(
-                    'Failed to publish %s (%s) for customer #%d address #%d: %s',
-                    self::EVENT_NAME,
-                    $changeType,
-                    $customerId,
-                    (int) $address->getId(),
-                    $exception->getMessage()
-                ),
-                ['exception' => $exception]
-            );
+        if ($changeType === self::CHANGE_UPDATED && !$this->hasChanged($address)) {
+            // Saving a customer saves all their addresses again
+            return;
         }
+
+        $this->eventPublisher->publishSafely(self::EVENT_NAME, static fn (): array => [
+            // 'customerId' hydrates via CustomerRepositoryInterface::getById($customerId)
+            'customerId' => $customerId,
+            // entity_id = the OWNER customer id (the condition entity)
+            'entity_id' => $customerId,
+            'change_type' => $changeType,
+            'address_id' => (int) $address->getId(),
+            'country_id' => $address->getCountryId(),
+            'region' => $address->getRegion(),
+            'postcode' => $address->getPostcode(),
+            'city' => $address->getCity(),
+            'is_default_billing' => (bool) $address->getIsDefaultBilling(),
+            'is_default_shipping' => (bool) $address->getIsDefaultShipping(),
+            'store_id' => (int) $address->getCustomer()->getStoreId(),
+        ]);
+    }
+
+    private function hasChanged(Address $address): bool
+    {
+        foreach ((array) $address->getOrigData() as $key => $value) {
+            // Loose on purpose: the database returns "1" for 1
+            if ($key !== 'updated_at' && $address->getData($key) != $value) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function resolveChangeType(string $eventName, Address $address): string

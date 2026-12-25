@@ -8,29 +8,16 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCustomer\Model\Rule\Hydrator;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use MageOS\Workflows\Model\Rule\AggregateProviderInterface;
 use MageOS\WorkflowsCustomer\Model\BirthdayCalculator;
 
 /**
- * Birthday aggregates for the customer condition root (CUS-C4), contributed
- * through AggregateProviderPool under entity type 'customer' — registered
- * ALONGSIDE the sales pack's order-history provider (the pool accepts multiple
- * providers per entity type; verified against AggregateProviderPool, which
- * keys entity_type => provider[] and merges every provider's aggregates).
+ * Conditions on the birthday of a customer: birthday_month, and
+ * days_until_birthday, which is 0 on the day itself. "Today" is the date in the
+ * time zone of the shop, like for BirthdayDetector.
  *
- *  - days_until_birthday: whole days to the customer's next birthday, 0 = today
- *    (computed from dob's next anniversary via the shared BirthdayCalculator,
- *    same math the detector uses).
- *  - birthday_month: the customer's birth month, 1-12.
- *
- * Both are ABSENT (not null-set) when the customer has no dob: absent
- * attributes only match the negative operators (fail-toward-false,
- * AbstractWorkflowCondition::validateAttribute()), consistent with the
- * order-history aggregates.
- *
- * Like the order-history provider, these are hydration-time only — never part
- * of a trigger snapshot — so conditions on them always classify as
- * needs_hydration and resolve in phase 2.
+ * Without a date of birth both are missing, and only "is not" matches.
  */
 class CustomerBirthdayAggregateProvider implements AggregateProviderInterface
 {
@@ -47,7 +34,8 @@ class CustomerBirthdayAggregateProvider implements AggregateProviderInterface
 
     public function __construct(
         private readonly ResourceConnection $resourceConnection,
-        private readonly BirthdayCalculator $birthdayCalculator
+        private readonly BirthdayCalculator $birthdayCalculator,
+        private readonly TimezoneInterface $timezone
     ) {
     }
 
@@ -56,7 +44,15 @@ class CustomerBirthdayAggregateProvider implements AggregateProviderInterface
      */
     public function getAttributeMetadata(): array
     {
-        return self::ATTRIBUTE_METADATA;
+        $metadata = self::ATTRIBUTE_METADATA;
+        $metadata['birthday_month']['options'] = static function (): array {
+            $months = [];
+            for ($month = 1; $month <= 12; $month++) {
+                $months[$month] = __(date('F', (int) mktime(0, 0, 0, $month, 1, 2026)));
+            }
+            return $months;
+        };
+        return $metadata;
     }
 
     /**
@@ -70,7 +66,7 @@ class CustomerBirthdayAggregateProvider implements AggregateProviderInterface
             return [];
         }
 
-        $today = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $today = new \DateTimeImmutable('now', new \DateTimeZone($this->timezone->getConfigTimezone()));
         return [
             'days_until_birthday' => $this->birthdayCalculator->daysUntilNextBirthday($dob, $today),
             'birthday_month' => $this->birthdayCalculator->birthdayMonth($dob),
