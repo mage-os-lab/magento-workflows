@@ -5,28 +5,6 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!--
-/**
- * DI wiring for the trigger layer.
- *
- * Notifier pool: registers WorkflowNotifier under the name "workflow" in the
- * async-events NotifierFactory. The pool argument is `notifierClasses` and its
- * entries are resolved NotifierInterface *instances* (xsi:type="object", not
- * class-name strings) — verified against mage-os/mageos-async-events @ b249976
- * (Service/AsyncEvent/NotifierFactory.php:14,25 takes `array $notifierClasses`
- * and returns `$notifierClasses[$type]` only if it `instanceof NotifierInterface`;
- * upstream etc/di.xml registers the built-in "http" => HttpNotifier the same way).
- * The pool KEY is the subscription's `metadata` value: EventDispatcher resolves
- * the notifier via `$notifierFactory->create($asyncEvent->getMetadata())`
- * (Service/AsyncEvent/EventDispatcher.php:64,66), so SubscriptionManager stamps
- * metadata = "workflow" to route deliveries here.
- *
- * No wiring is required for the core module's workflow_triggers.xml reader
- * quartet (MageOS\Workflows\Model\Trigger\Config\*): Reader, SchemaLocator
- * and Data bind their collaborators, file name and cache id via concrete
- * constructor defaults.
- */
--->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
     <!-- Register the workflow notifier in the async-events notifier pool -->
@@ -53,5 +31,36 @@
         <plugin name="mageos_workflows_subscription_ownership"
                 type="MageOS\WorkflowsTriggersCore\Plugin\SubscriptionOwnershipPlugin"
                 sortOrder="10"/>
+    </type>
+
+    <!-- Publish after the change is saved, with the workflows that caused it -->
+    <type name="MageOS\CommonAsyncEvents\Service\PublishingService">
+        <plugin name="mageos_workflows_publish_after_commit"
+                type="MageOS\WorkflowsTriggersCore\Plugin\PublishAfterCommitPlugin"/>
+    </type>
+    <type name="MageOS\AsyncEvents\Model\AsyncEventTriggerHandler">
+        <plugin name="mageos_workflows_queued_event"
+                type="MageOS\WorkflowsTriggersCore\Plugin\QueuedEventPlugin"/>
+    </type>
+
+    <!-- Common Async Events reports a record once per request. For a consumer that is every message. -->
+    <type name="MageOS\Workflows\Model\Queue\EntityCacheCleaner">
+        <arguments>
+            <argument name="caches" xsi:type="array">
+                <item name="changed_customers" xsi:type="object">MageOS\CommonAsyncEvents\Model\ChangedCustomerDataRegistry</item>
+                <item name="reported_customers" xsi:type="object">MageOS\CommonAsyncEvents\Model\ProcessedCustomersRegistry</item>
+                <item name="reported_addresses" xsi:type="object">MageOS\CommonAsyncEvents\Model\ProcessedCustomerAddressesRegistry</item>
+                <item name="reported_orders" xsi:type="object">MageOS\CommonAsyncEvents\Model\ProcessedOrderEventsRegistry</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="workflow.failed" xsi:type="string" translate="true">error, problem, something went wrong, automation</item>
+            </argument>
+        </arguments>
     </type>
 </config>

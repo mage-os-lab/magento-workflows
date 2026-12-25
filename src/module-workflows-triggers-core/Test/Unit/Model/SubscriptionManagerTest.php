@@ -108,15 +108,37 @@ class SubscriptionManagerTest extends TestCase
         $this->assertSame(0, $this->repository->saveCount, 'in-sync subscription must not be re-saved');
     }
 
-    public function testTriggerRefChangeRebindsEventName(): void
+    public function testAnotherTriggerGetsAnotherSubscription(): void
     {
-        $seeded = $this->seedSubscription('workflow:5', 'sales.order.created', true);
+        $created = $this->seedSubscription('workflow:5', 'sales.order.created', true);
 
         $this->manager()->ensureSubscription($this->eventWorkflow(5, 'customer.created'));
+        $this->assertSame(['customer.created'], $this->activeEvents());
+        $this->assertFalse($created->getStatus());
 
-        $this->assertSame('customer.created', $seeded->getEventName());
-        $this->assertTrue($seeded->getStatus());
-        $this->assertCount(1, $this->repository->items);
+        $this->manager()->ensureSubscription($this->eventWorkflow(5, 'sales.order.created'));
+        $this->assertSame(['sales.order.created'], $this->activeEvents());
+        $this->assertCount(2, $this->repository->items, 'The first one is used again');
+    }
+
+    public function testATurnedOffWorkflowListensToNothing(): void
+    {
+        $this->seedSubscription('workflow:5', 'sales.order.created', true);
+        $this->seedSubscription('workflow:5', 'customer.created', true);
+
+        $this->manager()->disableSubscription($this->eventWorkflow());
+
+        $this->assertSame([], $this->activeEvents());
+    }
+
+    /**
+     * @return string[]
+     */
+    private function activeEvents(): array
+    {
+        $active = array_filter($this->repository->items, static fn (FakeAsyncEvent $item): bool => (bool) $item->getStatus());
+
+        return array_values(array_map(static fn (FakeAsyncEvent $item): string => $item->getEventName(), $active));
     }
 
     public function testDisableDeactivatesButKeepsRow(): void

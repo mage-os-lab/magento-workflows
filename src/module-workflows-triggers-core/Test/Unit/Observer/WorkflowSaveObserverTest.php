@@ -11,6 +11,7 @@ use Magento\Framework\Event;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Math\Random;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
+use MageOS\Workflows\Test\Unit\Stub\RecordingResourceConnection;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
 use MageOS\WorkflowsTriggersCore\Model\OwnershipBypassRegistry;
 use MageOS\WorkflowsTriggersCore\Model\SubscriptionManager;
@@ -45,7 +46,8 @@ class WorkflowSaveObserverTest extends TestCase
             new FakeAsyncEventFactory(),
             new FakeSearchCriteriaBuilder(),
             new OwnershipBypassRegistry(),
-            new Random()
+            new Random(),
+            new RecordingResourceConnection()
         ));
     }
 

@@ -9,8 +9,9 @@ namespace MageOS\WorkflowsImportSuppression\Test\Unit\Plugin;
 
 use Magento\ImportExport\Model\Import;
 use MageOS\Workflows\Model\Suppression\WorkflowSuppression;
-use MageOS\WorkflowsImportSuppression\Plugin\SuppressWorkflowsDuringImport;
+use MageOS\Workflows\Test\Unit\Stub\StubPauseSwitch;
 use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
+use MageOS\WorkflowsImportSuppression\Plugin\SuppressWorkflowsDuringImport;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -33,7 +34,7 @@ class SuppressWorkflowsDuringImportTest extends TestCase
     {
         // A config that never raises the global kill switch, so isSuppressed()
         // here reflects only the nesting depth this plugin manipulates.
-        $this->suppressionChecker = new WorkflowSuppression(new StubScopeConfig());
+        $this->suppressionChecker = new WorkflowSuppression(new StubPauseSwitch());
     }
 
     public function tearDown(): void
