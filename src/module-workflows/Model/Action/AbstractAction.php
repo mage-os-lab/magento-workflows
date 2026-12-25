@@ -7,8 +7,10 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Action;
 
+use Magento\Framework\Exception\LocalizedException;
 use MageOS\Workflows\Api\ActionInterface;
 use MageOS\Workflows\Api\ActionMetadataInterface;
+use MageOS\Workflows\Api\DescribesActionInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 
 /**
@@ -16,27 +18,22 @@ use MageOS\Workflows\Api\ExecutionContextInterface;
  * interpolated ({{ trigger.* }} etc.) — interpolation supplies values, never
  * structure, so config KEYS and attribute/action codes are always static.
  */
-abstract class AbstractAction implements ActionInterface, ActionMetadataInterface
+abstract class AbstractAction implements ActionInterface, ActionMetadataInterface, DescribesActionInterface
 {
+    /**
+     * @inheritDoc
+     */
+    public function getDescription(): string
+    {
+        return '';
+    }
+
     /**
      * @inheritDoc
      */
     public function getApplicableEntities(): array
     {
         return [];
-    }
-
-    /**
-     * Whether this action is meaningful over a whole batch (aggregated
-     * workflow) rather than per entity. Default false: most actions mutate a
-     * single entity and belong in per-entity or fan-out workflows. The
-     * batch-safe core actions override this AND implement
-     * BatchCapableActionInterface (the marker the ProfileCheck actually keys
-     * on); this method is first-party ergonomics only.
-     */
-    public function supportsBatch(): bool
-    {
-        return false;
     }
 
     /**
@@ -48,6 +45,7 @@ abstract class AbstractAction implements ActionInterface, ActionMetadataInterfac
         'order' => 'sales',
         'customer' => 'customer',
         'product' => 'catalog',
+        'category' => 'catalog',
         'marketing' => 'marketing',
         'notify' => 'notify',
         'flow' => 'flow',
@@ -72,6 +70,8 @@ abstract class AbstractAction implements ActionInterface, ActionMetadataInterfac
 
     /**
      * Uniform simulate() payload: success with a human description of the would-be effect
+     *
+     * @param array<string, mixed> $extra
      */
     protected function simulated(string $would, array $extra = []): ActionResult
     {
@@ -83,13 +83,26 @@ abstract class AbstractAction implements ActionInterface, ActionMetadataInterfac
      */
     protected function missingConfig(string $key): ActionResult
     {
+        $label = array_column($this->getConfigForm(), 'label', 'name')[$key] ?? $key;
         return ActionResult::failure(
-            (string)__('Missing required config "%1" for action "%2"', $key, $this->getCode())
+            (string)__('"%1" is empty. Fill it in, or check the value you inserted there.', $label)
         );
     }
 
     /**
+     * An error while saving. What Magento itself refuses stays refused, anything
+     * else (a deadlock, a lost connection) can work in the next attempt.
+     */
+    protected function saveFailed(string $error, \Exception $e): ActionResult
+    {
+        // Repositories wrap the cause
+        return ActionResult::failure($error, !($e->getPrevious() ?? $e) instanceof LocalizedException);
+    }
+
+    /**
      * Trimmed non-empty string config value or null
+     *
+     * @param array<string, mixed> $config
      */
     protected function stringConfig(array $config, string $key, ?string $default = null): ?string
     {
@@ -101,6 +114,9 @@ abstract class AbstractAction implements ActionInterface, ActionMetadataInterfac
         return $value === '' ? $default : $value;
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     protected function boolConfig(array $config, string $key, bool $default = false): bool
     {
         $value = $config[$key] ?? null;
@@ -116,6 +132,9 @@ abstract class AbstractAction implements ActionInterface, ActionMetadataInterfac
         return (bool)$value;
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     protected function intConfig(array $config, string $key, ?int $default = null): ?int
     {
         $value = $config[$key] ?? null;

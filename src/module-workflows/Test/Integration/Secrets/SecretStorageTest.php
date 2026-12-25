@@ -20,11 +20,10 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Plan #17 (docs/20-integration-test-plan.md §5) — secret storage against the
- * real DB (docs/10 §Secrets): values are EncryptorInterface-encrypted at rest,
- * the key validator guards the storage boundary, and the workflow:secret:*
- * console commands round-trip through the object-manager-built commands with
- * list never printing a value.
+ * Secret storage against the real DB (docs/10 §Secrets): values are
+ * EncryptorInterface-encrypted at rest, the key validator guards the storage
+ * boundary, and the workflow:secret:* console commands round-trip through the
+ * object-manager-built commands with list never printing a value.
  *
  * @magentoDbIsolation enabled
  */
