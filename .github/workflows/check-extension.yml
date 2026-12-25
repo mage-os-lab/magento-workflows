@@ -51,7 +51,7 @@ jobs:
       latest_matrix: ${{ steps.latest.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
-      - uses: graycoreio/github-actions-magento2/supported-version@v9.3.0
+      - uses: graycoreio/github-actions-magento2/supported-version@v9.5.0
         id: supported-version
         with:
           kind: currently-supported
@@ -92,7 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: graycoreio/github-actions-magento2/setup-magento@v9.3.0
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.5.0
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
@@ -117,7 +117,7 @@ jobs:
       - run: composer update --no-install
         working-directory: ${{ steps.setup-magento.outputs.path }}
 
-      - uses: graycoreio/github-actions-magento2/cache-magento@v9.3.0
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.5.0
         with:
           working-directory: ${{ steps.setup-magento.outputs.path }}
 
@@ -174,7 +174,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: graycoreio/github-actions-magento2/setup-magento@v9.3.0
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.5.0
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
@@ -199,7 +199,7 @@ jobs:
       - run: composer update --no-install
         working-directory: ${{ steps.setup-magento.outputs.path }}
 
-      - uses: graycoreio/github-actions-magento2/cache-magento@v9.3.0
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.5.0
         with:
           working-directory: ${{ steps.setup-magento.outputs.path }}
 
@@ -209,7 +209,7 @@ jobs:
         env:
           COMPOSER_MIRROR_PATH_REPOS: 1
 
-      - uses: graycoreio/github-actions-magento2/setup-di-compile@v9.3.0
+      - uses: graycoreio/github-actions-magento2/setup-di-compile@v9.5.0
         with:
           path: ${{ steps.setup-magento.outputs.path }}
 
@@ -281,7 +281,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: graycoreio/github-actions-magento2/setup-magento@v9.3.0
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.5.0
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
@@ -306,7 +306,7 @@ jobs:
       - run: composer update --no-install
         working-directory: ${{ steps.setup-magento.outputs.path }}
 
-      - uses: graycoreio/github-actions-magento2/cache-magento@v9.3.0
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.5.0
         with:
           working-directory: ${{ steps.setup-magento.outputs.path }}
 
@@ -410,7 +410,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: graycoreio/github-actions-magento2/setup-magento@v9.3.0
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.5.0
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
@@ -438,7 +438,7 @@ jobs:
       - run: composer update --no-install
         working-directory: ${{ steps.setup-magento.outputs.path }}
 
-      - uses: graycoreio/github-actions-magento2/cache-magento@v9.3.0
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.5.0
         with:
           working-directory: ${{ steps.setup-magento.outputs.path }}
 
