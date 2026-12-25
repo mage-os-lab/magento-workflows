@@ -11,7 +11,7 @@ use Magento\Sales\Model\Order\Config as OrderConfig;
 use MageOS\Workflows\Model\Option\AbstractOptionSource;
 
 /**
- * Bounded option source: every order status code => label (F6). Small and
+ * Bounded option source: every order status code => label. Small and
  * fully enumerable, so a field may inline these or reference this source with
  * min_chars: 0.
  */
