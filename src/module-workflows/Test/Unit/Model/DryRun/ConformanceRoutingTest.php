@@ -10,16 +10,21 @@ namespace MageOS\Workflows\Test\Unit\Model\DryRun;
 use Magento\Framework\DataObject;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\DryRun\SimulatedChanges;
 use MageOS\Workflows\Model\DryRun\TraceStep;
 use MageOS\Workflows\Model\DryRun\Walker;
 use MageOS\Workflows\Model\Engine\DelayCalculator;
+use MageOS\Workflows\Model\Engine\LoopItems;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
-use MageOS\Workflows\Model\Variable\VariableResolver;
-use MageOS\Workflows\Test\Unit\Stub\SecretsProviderStub;
+use MageOS\Workflows\Model\Secrets\SecretMask;
 use MageOS\Workflows\Test\Unit\Stub\StubConditionEvaluator;
 use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
+use MageOS\Workflows\Test\Unit\Stub\StubRecordAccess;
 use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
 use MageOS\Workflows\Test\Unit\Stub\StubSimulateableAction;
+use MageOS\Workflows\Test\Unit\Stub\StubTimezone;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
+use MageOS\Workflows\Test\Unit\Stub\StubVariableResolver;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use PHPUnit\Framework\TestCase;
 
@@ -64,10 +69,16 @@ class ConformanceRoutingTest extends TestCase
         $walker = new Walker(
             new StubConditionEvaluator($conditionResults),
             new StubHydrationProvider($entities),
-            new VariableResolver(new SecretsProviderStub()),
+            new StubVariableResolver(),
             new ActionPool($actions),
             new DelayCalculator(),
-            new StubScopeConfig(['general/locale/timezone' => 'UTC'])
+            new StubScopeConfig(['general/locale/timezone' => 'UTC']),
+            new LoopItems(new StubScopeConfig()),
+            new StubTriggerRegistry(),
+            new SimulatedChanges(),
+            new StubTimezone(),
+            new StubRecordAccess(),
+            new SecretMask()
         );
         $definition = Definition::fromArray($def);
         $ctx = new ExecutionContext(
@@ -152,7 +163,7 @@ class ConformanceRoutingTest extends TestCase
 
         // The placeholder payload flows into the downstream credit-memo config so
         // {{ steps.gate.payload.approved_amount }} renders instead of collapsing.
-        $this->assertSame('SIMULATED', $steps['issue_credit']->getConfig()['adjustment_positive'] ?? null);
+        $this->assertSame('[Approved amount]', $steps['issue_credit']->getConfig()['adjustment_positive'] ?? null);
     }
 
     public function testAbandonedCartWaitFansOutBothOutcomes(): void

@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Test\Unit\Model\DryRun;
 
 use MageOS\Workflows\Api\RecentEntityProviderInterface;
 use MageOS\Workflows\Model\DryRun\RecentEntityProviderPool;
+use MageOS\Workflows\Test\Unit\Stub\StubRecordAccess;
 use PHPUnit\Framework\TestCase;
 
 class RecentEntityProviderPoolTest extends TestCase
@@ -34,18 +35,16 @@ class RecentEntityProviderPoolTest extends TestCase
 
     public function testResolvesProviderByEntityType(): void
     {
-        $pool = new RecentEntityProviderPool([
+        $pool = new RecentEntityProviderPool(new StubRecordAccess(), [
             $this->provider('sales_order', [['id' => 5, 'label' => '#100']]),
         ]);
 
-        $this->assertTrue($pool->hasProvider('sales_order'));
         $this->assertSame([['id' => 5, 'label' => '#100']], $pool->getRecent('sales_order'));
     }
 
     public function testUnknownEntityTypeYieldsEmptyList(): void
     {
-        $pool = new RecentEntityProviderPool([]);
-        $this->assertFalse($pool->hasProvider('customer'));
+        $pool = new RecentEntityProviderPool(new StubRecordAccess(), []);
         $this->assertSame([], $pool->getRecent('customer'));
     }
 
@@ -55,7 +54,7 @@ class RecentEntityProviderPoolTest extends TestCase
         for ($i = 1; $i <= 30; $i++) {
             $rows[] = ['id' => $i, 'label' => (string) $i];
         }
-        $pool = new RecentEntityProviderPool([$this->provider('sales_order', $rows)]);
+        $pool = new RecentEntityProviderPool(new StubRecordAccess(), [$this->provider('sales_order', $rows)]);
 
         $this->assertCount(5, $pool->getRecent('sales_order', 5));
         $this->assertCount(RecentEntityProviderPool::DEFAULT_LIMIT, $pool->getRecent('sales_order', 0));
@@ -64,6 +63,6 @@ class RecentEntityProviderPoolTest extends TestCase
     public function testRejectsNonProviderEntries(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        new RecentEntityProviderPool([new \stdClass()]);
+        new RecentEntityProviderPool(new StubRecordAccess(), [new \stdClass()]);
     }
 }

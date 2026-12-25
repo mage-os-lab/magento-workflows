@@ -8,15 +8,10 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\DryRun;
 
 /**
- * One visited step in a dry-run trace (pinned shape, docs/discovery/
- * implementation/03-dry-run.md). The trace is a flat ordered list; a step's
- * position in the graph's fan-out is encoded by {@see getPathIds()} rather
- * than by nesting — a rejoined shared tail is emitted once and carries every
- * contributing path id, so renderers rebuild the tree from that.
+ * One step in the result of a test. The steps are a flat list. A step that several
+ * ways lead to is in there once, with the IDs of all of them (getPathIds()).
  *
- * The DTO is intentionally mutable in two narrow ways: path ids accumulate as
- * fan-out paths reconverge on it, and notes append as the walker annotates.
- * Everything else is fixed at construction.
+ * Only these IDs and the notes are added later, everything else is fixed.
  */
 class TraceStep
 {
@@ -26,11 +21,16 @@ class TraceStep
     /** @var string[] */
     private array $notes;
 
+    private bool $stale = false;
+
+    private ?string $error = null;
+
     /**
      * @param array $config interpolated config, secrets already redacted
      * @param array{serialized: string, result: bool, revalidated: bool}|null $condition
      * @param array{resume_at: string, clamped: bool, timezone: string}|null $timing
      * @param string[] $notes
+     * @param array<string, mixed> $output what later steps can use, or what a condition step found
      */
     public function __construct(
         private readonly string $stepKey,
@@ -41,9 +41,24 @@ class TraceStep
         private readonly ?array $condition = null,
         private readonly ?array $timing = null,
         private readonly ?string $edgeTaken = null,
-        array $notes = []
+        array $notes = [],
+        private readonly array $output = [],
+        private ?int $iteration = null
     ) {
         $this->notes = array_values($notes);
+    }
+
+    /**
+     * Which item of a loop this step ran for, counted from 0; null outside of a loop
+     */
+    public function getIteration(): ?int
+    {
+        return $this->iteration;
+    }
+
+    public function setIteration(int $iteration): void
+    {
+        $this->iteration = $iteration;
     }
 
     public function getStepKey(): string
@@ -113,6 +128,14 @@ class TraceStep
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function getOutput(): array
+    {
+        return $this->output;
+    }
+
+    /**
      * @return string[]
      */
     public function getNotes(): array
@@ -125,10 +148,43 @@ class TraceStep
         $this->notes[] = $note;
     }
 
+    /**
+     * Why it would fail, without anything around it
+     */
+    public function getError(): ?string
+    {
+        return $this->error;
+    }
+
+    public function setError(string $error): self
+    {
+        $this->error = $error;
+
+        return $this;
+    }
+
+    /**
+     * Whether this step looked at data that an earlier step would have changed. A real run can find something else.
+     */
+    public function isStale(): bool
+    {
+        return $this->stale;
+    }
+
+    public function markStale(): void
+    {
+        $this->stale = true;
+        $this->addNote((string) __(
+            'A test changes nothing, so this step looked at the data from before the earlier steps. '
+            . 'A real run can find something else.'
+        ));
+    }
+
     public function toArray(): array
     {
         return [
             'step_key' => $this->stepKey,
+            'iteration' => $this->iteration,
             'type' => $this->type,
             'status' => $this->status->value,
             'path_ids' => $this->pathIds,
@@ -137,7 +193,9 @@ class TraceStep
             'condition' => $this->condition,
             'timing' => $this->timing,
             'edge_taken' => $this->edgeTaken,
+            'output' => $this->output,
             'notes' => $this->notes,
+            'stale' => $this->stale,
         ];
     }
 }
