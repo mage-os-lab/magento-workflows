@@ -15,11 +15,10 @@ use MageOS\WorkflowsSales\Action\Order\AddComment;
 use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 
 /**
- * Plan #18 (docs/20-integration-test-plan.md §5) — order.add_comment writes a
- * real status-history row, and its execution-UUID + step-key dedupe marker
- * survives redelivery: a second execute() with the SAME context finds the
- * marker and skips, leaving exactly one comment (docs/08 dedupe amendment:
- * UUID + step key).
+ * order.add_comment writes a real status-history row, and its execution-UUID +
+ * step-key dedupe marker survives redelivery: a second execute() with the SAME
+ * context finds the marker and skips, leaving exactly one comment (docs/08
+ * dedupe amendment: UUID + step key).
  *
  * @magentoDbIsolation enabled
  */
@@ -73,8 +72,7 @@ class AddCommentTest extends ActionTestCase
     }
 
     /**
-     * A different step key is a different dedupe marker: two comment steps coexist
-     * (docs/19: "the key is UUID + step key ... two comment steps coexist").
+     * A different step key is a different dedupe marker: two comment steps coexist.
      *
      * @magentoDataFixture Magento/Sales/_files/order.php
      */

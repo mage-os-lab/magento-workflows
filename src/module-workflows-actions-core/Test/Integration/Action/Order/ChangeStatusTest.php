@@ -16,12 +16,10 @@ use MageOS\WorkflowsSales\Action\Order\ChangeStatus;
 use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 
 /**
- * Plan #18 (docs/20-integration-test-plan.md §5) — order.change_status
- * respects the real state machine: a status assigned to the order's current
- * state applies (legal transition), a status NOT assigned to it is a terminal
- * step failure (docs/07:48 "an invalid transition = step failure", which is
- * NOT on the docs/19 docs-stale list and matches the implementation), and a
- * no-op (already at the target status) is skipped.
+ * order.change_status respects the real state machine: a status assigned to the
+ * order's current state applies (legal transition), a status NOT assigned to it
+ * is a terminal step failure, and a no-op (already at the target status) is
+ * skipped.
  *
  * @magentoDbIsolation enabled
  */

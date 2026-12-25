@@ -15,9 +15,9 @@ use MageOS\WorkflowsSales\Action\Order\CreateShipment;
 use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 
 /**
- * Plan #18 (docs/20-integration-test-plan.md §5) — order.create_shipment
- * creates a real shipment for shippable items, and a redelivery is SKIPPED
- * once fully shipped (canShip() false => skipped, not double-shipped).
+ * order.create_shipment creates a real shipment for shippable items, and a
+ * redelivery is SKIPPED once fully shipped (canShip() false => skipped, not
+ * double-shipped).
  *
  * @magentoDbIsolation enabled
  */
