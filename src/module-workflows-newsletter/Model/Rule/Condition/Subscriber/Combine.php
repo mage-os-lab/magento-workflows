@@ -10,23 +10,9 @@ namespace MageOS\WorkflowsNewsletter\Model\Rule\Condition\Subscriber;
 use Magento\Framework\DataObject;
 use Magento\Rule\Model\Condition\Context;
 use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCombine;
-use MageOS\Workflows\Model\Rule\Condition\TriggerData;
 
 /**
- * Newsletter subscriber condition subtree — the root combine of
- * newsletter_subscriber-entity workflows (SUB-C1).
- *
- * The validated model IS the subscriber: either the trigger snapshot built by
- * SubscriberHydrationService, or the phase-2 hydrated subscriber from
- * SubscriberHydrator. Children validate it directly.
- *
- * Deliberately minimal for v1 (per the core-coverage backlog): attribute
- * leaves, nested combinations and the generic Trigger Data leaf only. NO
- * relations and NO customer subtree — a subscriber links to a customer through
- * customer_id, but cross-entity traversal to the customer root is out of scope
- * here; the is_customer flag answers the common "guest vs. account holder"
- * question without a join. Revisit if a subscriber → customer relation is
- * requested.
+ * The conditions of workflows that run for newsletter subscribers
  */
 class Combine extends AbstractWorkflowCombine
 {
@@ -51,9 +37,8 @@ class Combine extends AbstractWorkflowCombine
         return array_merge_recursive(
             parent::getNewChildSelectOptions(),
             [
-                ['value' => self::class, 'label' => __('Conditions Combination')],
-                ['value' => TriggerData::class, 'label' => __('Trigger Data (advanced)')],
-                ['label' => __('Subscriber Attribute'), 'value' => $attributeOptions],
+                ['value' => self::class, 'label' => __('Group of conditions')],
+                ['label' => __('Subscriber'), 'value' => $attributeOptions],
             ]
         );
     }

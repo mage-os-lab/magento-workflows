@@ -5,19 +5,17 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!--
-/**
- * Newsletter trigger metadata (SUB-T1). newsletter.subscription_changed is
- * declared and published by this module (etc/async_events.xml,
- * Observer\SubscriptionChangeObserver), over the newsletter_subscriber entity
- * root (SUB-C1). Grouped under Marketing.
- */
--->
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
     <entity type="newsletter_subscriber" label="Newsletter subscriber" translate="label">
         <field name="subscriber_email" label="Email" sample="jane@example.com" translate="label"/>
-        <field name="customer_id" label="Customer ID" sample="123" translate="label"/>
+        <field name="unsubscribe_url" label="Unsubscribe link" translate="label"
+               sample="https://example.com/newsletter/subscriber/unsubscribe/id/123/code/abc/"/>
+        <field name="customer_id" label="Customer ID" common="false" sample="123" translate="label"/>
+    </entity>
+    <entity type="customer" label="Customer" translate="label">
+        <field name="unsubscribe_url" label="Unsubscribe link" translate="label"
+               sample="https://example.com/newsletter/subscriber/unsubscribe/id/123/code/abc/"/>
     </entity>
 
     <!-- Newsletter -->
