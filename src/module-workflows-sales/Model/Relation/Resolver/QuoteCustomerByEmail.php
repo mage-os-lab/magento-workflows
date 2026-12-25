@@ -10,10 +10,7 @@ namespace MageOS\WorkflowsSales\Model\Relation\Resolver;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 
 /**
- * `quote.customer_by_email` — the customer whose account email matches a
- * quote's `customer_email` (docs/discovery/entity-cross-referencing.md §4).
- * Powers guest abandoned-cart flows on `quote.abandoned` (known email, no
- * account): identical scoping to the order twin, different source entity.
+ * The customer account with the email address of a cart
  */
 class QuoteCustomerByEmail extends AbstractCustomerByEmail
 {

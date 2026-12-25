@@ -10,8 +10,9 @@ namespace MageOS\WorkflowsSales\Test\Unit\Model\Rule\Condition\Order;
 use Magento\Framework\DataObject;
 use MageOS\Workflows\Model\Rule\AggregateProviderInterface;
 use MageOS\Workflows\Model\Rule\AggregateProviderPool;
-use MageOS\WorkflowsSales\Model\Option\CartPriceRuleOptionSource;
+use MageOS\Workflows\Model\Rule\ConditionMetaProvider;
 use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute;
+use MageOS\WorkflowsSales\Model\Search\SalesOptions;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -38,30 +39,32 @@ class AttributeTest extends TestCase
         return $attribute;
     }
 
-    private function attributeWithSource(CartPriceRuleOptionSource $source): Attribute
+    private function attributeWithChoices(): Attribute
     {
-        $ref = new \ReflectionClass(Attribute::class);
-        /** @var Attribute $attribute */
         $attribute = $this->attributeWithPool($this->pool());
-        $prop = $ref->getProperty('cartPriceRuleOptionSource');
-        $prop->setValue($attribute, $source);
-        return $attribute;
-    }
-
-    private function ruleSourceReturning(array $options): CartPriceRuleOptionSource
-    {
-        return new class($options) extends CartPriceRuleOptionSource {
-            /**
-             * @param array<int, array{value: string, label: string}> $options
-             */
-            public function __construct(private readonly array $options)
+        $choices = new class extends SalesOptions {
+            public function __construct()
             {
             }
-            protected function loadOptions(): array
+            public function getCartPriceRules(): array
             {
-                return $this->options;
+                return [['value' => '1', 'label' => 'Summer Sale'], ['value' => '4', 'label' => 'VIP']];
+            }
+            public function getCountries(): array
+            {
+                return [['value' => 'DE', 'label' => 'Germany']];
+            }
+            public function getRegions(): array
+            {
+                return [['value' => 'Bayern', 'label' => 'Bayern (Germany)']];
+            }
+            public function getCurrencies(): array
+            {
+                return [['value' => 'USD', 'label' => 'US Dollar']];
             }
         };
+        (new \ReflectionClass(Attribute::class))->getProperty('salesOptions')->setValue($attribute, $choices);
+        return $attribute;
     }
 
     private function pool(): AggregateProviderPool
@@ -124,11 +127,7 @@ class AttributeTest extends TestCase
         $attribute = $this->attributeWithPool($this->pool());
         $attribute->setData('attribute', 'can_ship');
 
-        $options = $attribute->getValueSelectOptions();
-
-        $values = array_column($options, 'value');
-        $this->assertTrue(in_array(1, $values, true));
-        $this->assertTrue(in_array(0, $values, true));
+        $this->assertSame(['Yes', 'No'], array_column(ConditionMetaProvider::getChoices($attribute), 'label'));
         $this->assertSame('select', $attribute->getValueElementType());
     }
 
@@ -144,18 +143,22 @@ class AttributeTest extends TestCase
         $this->assertArrayHasKey('applied_rule_ids', $attribute->loadAttributeOptions()->getAttributeOption());
     }
 
-    public function testAppliedRuleIdsOptionsComeFromCartPriceRuleSource(): void
+    public function testPeopleChooseByName(): void
     {
-        $attribute = $this->attributeWithSource($this->ruleSourceReturning([
-            ['value' => '1', 'label' => 'Summer Sale'],
-            ['value' => '4', 'label' => 'VIP'],
-        ]));
-        $attribute->setData('attribute', 'applied_rule_ids');
+        foreach ([
+            'applied_rule_ids' => ['multiselect', ['Summer Sale', 'VIP']],
+            'shipping_country' => ['select', ['Germany']],
+            'order_currency_code' => ['select', ['US Dollar']],
+            // The shop doesn't know every region, so this is a text with suggestions
+            'billing_region' => ['text', ['Bayern (Germany)']],
+            'billing_city' => ['text', []],
+        ] as $code => [$element, $labels]) {
+            $attribute = $this->attributeWithChoices();
+            $attribute->setData('attribute', $code);
 
-        $options = $attribute->getValueSelectOptions();
-
-        $this->assertSame(['1', '4'], array_column($options, 'value'));
-        $this->assertSame(['Summer Sale', 'VIP'], array_column($options, 'label'));
+            $this->assertSame($element, $attribute->getValueElementType(), $code);
+            $this->assertSame($labels, array_column(ConditionMetaProvider::getChoices($attribute), 'label'), $code);
+        }
     }
 
     public function testAppliedRuleIdsIsOneOfMatchesOnSetIntersection(): void

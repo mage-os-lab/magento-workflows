@@ -11,27 +11,27 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Sales\Model\Order;
 use MageOS\WorkflowsTriggersCore\Service\EventPublisher;
-use Psr\Log\LoggerInterface;
 
 /**
- * Gap-fill publisher: detects order status transitions on
- * 'sales_order_save_after' and publishes the 'sales.order.status_changed'
- * async event (declared in etc/async_events.xml) with the from/to statuses
- * in the payload — data mageos-common-async-events' plain
- * 'sales.order.updated' cannot carry.
- *
- * New orders (no original status) are excluded: 'sales.order.created'
- * covers them. Publishing failures are logged, never allowed to break the
- * order save.
+ * Publishes sales.order.status_changed with the old and the new status, which
+ * sales.order.updated doesn't have. A new order is sales.order.created.
  */
 class OrderStatusChangeObserver implements ObserverInterface
 {
     public const EVENT_NAME = 'sales.order.status_changed';
 
+    /**
+     * An order object keeps its original data when it is saved, so remember the
+     * status for the next save
+     *
+     * @var \WeakMap<Order, string|null>
+     */
+    private \WeakMap $savedStatus;
+
     public function __construct(
-        private readonly EventPublisher $eventPublisher,
-        private readonly LoggerInterface $logger
+        private readonly EventPublisher $eventPublisher
     ) {
+        $this->savedStatus = new \WeakMap();
     }
 
     /**
@@ -44,30 +44,20 @@ class OrderStatusChangeObserver implements ObserverInterface
             return;
         }
 
-        $fromStatus = $order->getOrigData('status');
+        $fromStatus = $this->savedStatus[$order] ?? $order->getOrigData('status');
         $toStatus = $order->getStatus();
+        $this->savedStatus[$order] = $toStatus;
         if ($fromStatus === null || $fromStatus === $toStatus) {
             return;
         }
 
-        try {
-            $this->eventPublisher->publish(self::EVENT_NAME, [
-                // 'id' hydrates the payload via OrderRepositoryInterface::get($id)
-                'id' => (int) $order->getEntityId(),
-                'entity_id' => (int) $order->getEntityId(),
-                'from_status' => (string) $fromStatus,
-                'to_status' => (string) $toStatus,
-            ]);
-        } catch (\Throwable $exception) {
-            $this->logger->error(
-                sprintf(
-                    'Failed to publish %s for order #%s: %s',
-                    self::EVENT_NAME,
-                    $order->getIncrementId(),
-                    $exception->getMessage()
-                ),
-                ['exception' => $exception]
-            );
-        }
+        $this->eventPublisher->publishSafely(self::EVENT_NAME, static fn (): array => [
+            // 'id' hydrates the payload via OrderRepositoryInterface::get($id)
+            'id' => (int) $order->getEntityId(),
+            'entity_id' => (int) $order->getEntityId(),
+            'from_status' => (string) $fromStatus,
+            'to_status' => (string) $toStatus,
+            'store_id' => (int) $order->getStoreId(),
+        ]);
     }
 }

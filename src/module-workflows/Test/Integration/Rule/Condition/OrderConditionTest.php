@@ -15,15 +15,15 @@ use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute as OrderAttribute
 use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine as OrderCombine;
 use MageOS\Workflows\Model\Rule\ConditionEvaluator;
 use MageOS\Workflows\Model\WorkflowExecution;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #15 (docs/20-integration-test-plan.md §5) — sales_order condition
- * evaluation against a REAL order loaded through the two-phase evaluator
- * (docs/06-conditions.md). Trigger snapshot is left empty so every leaf
- * misses phase 1 and forces phase-2 hydration of the real order via the
- * OrderHydrator — i.e. these assertions exercise real EAV/flat column reads,
- * not a hand-fed payload.
+ * sales_order condition evaluation against a REAL order loaded through the
+ * two-phase evaluator (docs/06-conditions.md). Trigger snapshot is left empty
+ * so every leaf misses phase 1 and forces phase-2 hydration of the real order
+ * via the OrderHydrator — i.e. these assertions exercise real EAV/flat column
+ * reads, not a hand-fed payload.
  *
  * Attribute values are read back from the loaded order and conditions are
  * built RELATIVE to them, so the pins survive core-fixture drift across the
@@ -41,6 +41,56 @@ class OrderConditionTest extends TestCase
         $objectManager = Bootstrap::getObjectManager();
         $this->evaluator = $objectManager->get(ConditionEvaluator::class);
         $this->orderRepository = $objectManager->get(OrderRepositoryInterface::class);
+    }
+
+    /**
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     * @magentoConfigFixture current_store general/locale/timezone Europe/Berlin
+     * @dataProvider getOrderDates
+     */
+    #[DataProvider('getOrderDates')]
+    public function testDatesAreDaysOfTheShop(string $operator, string $day, bool $expected): void
+    {
+        $order = $this->loadFixtureOrder();
+        $order->setCreatedAt('2026-12-20 23:30:00');
+
+        $this->assertSame($expected, $this->evaluator->evaluateSerialized(
+            $this->tree($this->leaf('created_at', $operator, $day)),
+            'sales_order',
+            $this->contextFor($order),
+            false
+        ));
+    }
+
+    /**
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     */
+    public function testANumberNobodyCanReadNeverMatches(): void
+    {
+        $ctx = $this->contextFor($this->loadFixtureOrder());
+        foreach (['>=', '<', '!='] as $operator) {
+            $tree = $this->tree($this->leaf('grand_total', $operator, '1.000,50'));
+            $this->assertFalse($this->evaluator->evaluateSerialized($tree, 'sales_order', $ctx, false));
+            $this->assertSame('$100.00, but "1.000,50" is no number', $this->evaluator->getChecks()[0]['actual']);
+
+            $none = ['value' => '0'] + json_decode($tree, true);
+            $this->assertFalse(
+                $this->evaluator->evaluateSerialized((string) json_encode($none), 'sales_order', $ctx, false)
+            );
+        }
+    }
+
+    /**
+     * @return array<string, array{string, string, bool}>
+     */
+    public static function getOrderDates(): array
+    {
+        return [
+            'on the day' => ['==', '2026-12-21', true],
+            'from the day on' => ['>=', '2026-12-21', true],
+            'before the day' => ['<', '2026-12-21', false],
+            'on the day before' => ['==', '2026-12-20', false],
+        ];
     }
 
     /**
@@ -108,41 +158,15 @@ class OrderConditionTest extends TestCase
             )
         );
 
-        // The core guest order fixture never sets customer_group_id, and the
-        // sales_order column is nullable with no default — so on this order the
-        // attribute is ABSENT, not 0. An absent attribute only matches negative
-        // operators (fail-toward-false), so a naive "== 0" cannot pass. Assert
-        // relative to the real value: equality when present, absent-semantics
-        // when null, keeping the pin robust if a version starts defaulting it.
-        $groupId = $order->getCustomerGroupId();
-        if ($groupId === null) {
-            $this->assertFalse(
-                $this->evaluator->evaluateSerialized(
-                    $this->tree($this->leaf('customer_group_id', '==', '0')),
-                    'sales_order',
-                    $ctx,
-                    false
-                ),
-                'An absent customer_group_id cannot satisfy a positive equality'
-            );
-            $this->assertTrue(
-                $this->evaluator->evaluateSerialized(
-                    $this->tree($this->leaf('customer_group_id', '!=', '0')),
-                    'sales_order',
-                    $ctx,
-                    false
-                ),
-                'An absent customer_group_id matches the negative operator'
-            );
-        } else {
-            $this->assertTrue(
-                $this->evaluator->evaluateSerialized(
-                    $this->tree($this->leaf('customer_group_id', '==', (string)(int)$groupId)),
-                    'sales_order',
-                    $ctx,
-                    false
-                )
-            );
+        // The guest order of the core fixture has no group at all
+        $groupId = (string) (int) $order->getCustomerGroupId();
+        foreach (['==' => true, '!=' => false] as $operator => $expected) {
+            $this->assertSame($expected, $this->evaluator->evaluateSerialized(
+                $this->tree($this->leaf('customer_group_id', $operator, $groupId)),
+                'sales_order',
+                $ctx,
+                false
+            ));
         }
     }
 
@@ -165,6 +189,51 @@ class OrderConditionTest extends TestCase
             $this->evaluator->evaluateSerialized($json, 'sales_order', $ctx, false),
             'ALL must be false when one leaf fails'
         );
+    }
+
+    /**
+     * An unfinished condition must not match every order, whatever it compares and wherever it is
+     *
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     */
+    public function testAConditionWithoutAValueNeverMatches(): void
+    {
+        $ctx = $this->contextFor($this->loadFixtureOrder());
+        $evaluate = fn (string $tree): bool => $this->evaluator->evaluateSerialized($tree, 'sales_order', $ctx, false);
+
+        foreach (['customer_email', 'grand_total', 'created_at', 'status', 'customer_is_guest'] as $attribute) {
+            foreach (['==', '!=', '>=', '<=', '{}', '!{}', '()', '!()'] as $operator) {
+                $leaf = $this->leaf($attribute, $operator, '');
+                $this->assertFalse($evaluate($this->tree($leaf)), $attribute . ' ' . $operator);
+                $none = ['value' => '0'] + json_decode($this->tree($leaf), true);
+                $this->assertFalse($evaluate((string)json_encode($none)), 'none of: ' . $attribute . ' ' . $operator);
+            }
+        }
+        $this->assertTrue($evaluate($this->tree($this->leaf('coupon_code', 'empty', ''))));
+        $this->assertTrue($evaluate($this->tree($this->leaf('customer_email', '!empty', ''))));
+    }
+
+    /**
+     * "Total paid is at least the order total"
+     *
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     */
+    public function testAFieldCanBeComparedWithAnotherValueOfTheRun(): void
+    {
+        $order = $this->loadFixtureOrder();
+        $total = (float)$order->getGrandTotal();
+        $ctx = new ExecutionContext(
+            $this->newExecution((int)$order->getId(), (int)$order->getStoreId()),
+            ['limit' => (string)$total, 'higher' => (string)($total + 1)]
+        );
+        foreach (['limit' => true, 'higher' => false, 'missing' => false] as $value => $expected) {
+            $this->assertSame($expected, $this->evaluator->evaluateSerialized(
+                $this->tree($this->leaf('grand_total', '>=', '{{ trigger.' . $value . ' }}')),
+                'sales_order',
+                $ctx,
+                false
+            ), $value);
+        }
     }
 
     /**

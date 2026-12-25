@@ -1,10 +1,10 @@
 <?php
 /**
- * Fixture (docs/20 §5, #18): a fully-invoiced, paid order whose item totals are
- * INTERNALLY CONSISTENT with its grand total, so a single offline "refund all
- * refundable items" credit memo fully refunds the order and canCreditmemo()
- * flips to false — letting order.create_creditmemo demonstrate the
- * refund-then-skip idempotency guard.
+ * Fixture: a fully-invoiced, paid order whose item totals are INTERNALLY
+ * CONSISTENT with its grand total, so a single offline "refund all refundable
+ * items" credit memo fully refunds the order and canCreditmemo() flips to false
+ * — letting order.create_creditmemo demonstrate the refund-then-skip
+ * idempotency guard.
  *
  * The core Magento/Sales/_files/invoice.php order forces grand_total 100 onto a
  * single item whose row_total is only the product price, so one offline refund

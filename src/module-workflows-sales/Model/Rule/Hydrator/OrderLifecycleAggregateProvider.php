@@ -14,46 +14,15 @@ use Magento\Sales\Model\Order;
 use MageOS\Workflows\Model\Rule\AggregateProviderInterface;
 
 /**
- * Order lifecycle-flag aggregates (ORD-C1): the guard booleans and document
- * counts a merchant reasons about but that never ride the trigger snapshot —
- * can_invoice / can_ship / can_creditmemo (straight from the order model's own
- * guards, the same predicates the create_invoice / create_shipment /
- * create_creditmemo actions honor), is_virtual, and invoice_count /
- * shipment_count.
+ * What can still be done with an order, as Magento itself decides it: can_invoice,
+ * can_ship, can_creditmemo. Also is_paid, is_virtual and the number of invoices
+ * and shipments.
  *
- * These make the document-creation actions safe to author: "if can_ship →
- * create shipment", "if can_creditmemo and total_refunded = 0 → notify".
+ * hours_in_current_status counts from the last comment that set this status, or
+ * from the start of the order. updated_at would be wrong, every comment changes
+ * it.
  *
- * ORD-C3 adds `hours_in_current_status` (numeric): the elapsed hours since the
- * order LAST entered its current status. The source is the status-history rows,
- * NOT the order's flat updated_at — updated_at moves on every save (a comment, a
- * grid re-index, an unrelated attribute write), so it would answer "hours since
- * the order was last touched", not "hours in this status". The honest source is
- * the latest history row whose `status` equals the order's current status; its
- * `created_at` is the moment the order entered the status. Fallback when NO
- * history row matches the current status (e.g. the initial status set at
- * creation left no explicit history row, or histories are unavailable on the
- * hydrated model): the order's `created_at`. Rounding: elapsed seconds / 3600,
- * rounded HALF-UP to 2 decimals (round()), clamped at 0 so a clock skew that
- * puts the reference instant slightly in the future reads as 0, never negative.
- * When neither the matching history row NOR created_at yields a parseable
- * timestamp the attribute is ABSENT (indeterminable → fail-toward-false), the
- * same contract as a non-loadable order. This is the SLA-schedule enabler:
- * "escalate orders in 'processing' for more than 48 hours".
- *
- * Computed from the HYDRATED order model. The provider re-reads the order
- * through OrderRepositoryInterface::get — the same repository OrderHydrator
- * uses, which registry-caches the loaded entity, so this is not a second DB
- * load in practice — because the guards (canInvoice() etc.) live on the
- * concrete Magento\Sales\Model\Order and are not exposed on the flat DTO the
- * hydrator emits. Contributed to the sales_order condition root via
- * AggregateProviderPool under entity type 'sales_order' (E2); merged into the
- * hydrated order by OrderHydrator, so these attributes classify as
- * needs_hydration and resolve in phase 2.
- *
- * When the order cannot be loaded, ALL aggregates are absent (not null-set):
- * absent attributes only match the negative operators
- * (AbstractWorkflowCondition::validateAttribute(), fail-toward-false).
+ * Without a value a field only matches "is not".
  */
 class OrderLifecycleAggregateProvider implements AggregateProviderInterface
 {
@@ -62,9 +31,10 @@ class OrderLifecycleAggregateProvider implements AggregateProviderInterface
      * ( __()-wrapped by the consuming condition root).
      */
     private const ATTRIBUTE_METADATA = [
-        'can_invoice' => ['label' => 'Can Invoice', 'input_type' => 'boolean'],
-        'can_ship' => ['label' => 'Can Ship', 'input_type' => 'boolean'],
-        'can_creditmemo' => ['label' => 'Can Credit Memo', 'input_type' => 'boolean'],
+        'is_paid' => ['label' => 'Fully Paid', 'input_type' => 'boolean'],
+        'can_invoice' => ['label' => 'Can Be Invoiced', 'input_type' => 'boolean'],
+        'can_ship' => ['label' => 'Can Be Shipped', 'input_type' => 'boolean'],
+        'can_creditmemo' => ['label' => 'Can Be Refunded', 'input_type' => 'boolean'],
         'is_virtual' => ['label' => 'Is Virtual Order', 'input_type' => 'boolean'],
         'invoice_count' => ['label' => 'Invoice Count', 'input_type' => 'numeric'],
         'shipment_count' => ['label' => 'Shipment Count', 'input_type' => 'numeric'],
@@ -85,7 +55,7 @@ class OrderLifecycleAggregateProvider implements AggregateProviderInterface
     }
 
     /**
-     * @return array{can_invoice: int, can_ship: int, can_creditmemo: int,
+     * @return array{is_paid: int, can_invoice: int, can_ship: int, can_creditmemo: int,
      *               is_virtual: int, invoice_count: int, shipment_count: int,
      *               hours_in_current_status?: float}
      */
@@ -101,6 +71,7 @@ class OrderLifecycleAggregateProvider implements AggregateProviderInterface
         }
 
         $aggregates = [
+            'is_paid' => (int)((float)$order->getBaseTotalDue() < 0.0001),
             'can_invoice' => (int)$order->canInvoice(),
             'can_ship' => (int)$order->canShip(),
             'can_creditmemo' => (int)$order->canCreditmemo(),
@@ -118,7 +89,7 @@ class OrderLifecycleAggregateProvider implements AggregateProviderInterface
     }
 
     /**
-     * Elapsed hours since the order last entered its current status (ORD-C3),
+     * Elapsed hours since the order last entered its current status,
      * or null when indeterminable. Reference instant: the latest status-history
      * row whose status equals the order's current status; failing that, the
      * order's created_at. See the class docblock for the source rationale and

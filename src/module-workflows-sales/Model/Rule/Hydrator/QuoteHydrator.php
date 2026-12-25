@@ -15,12 +15,15 @@ use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Api\Data\CartInterface;
 use Magento\Quote\Api\Data\CartItemInterface;
 use Magento\Quote\Model\Quote;
+use Magento\Quote\Model\Quote\Item;
+use MageOS\Workflows\Model\Product\Pictures;
 use MageOS\Workflows\Model\Rule\Hydrator\EntityDataConverter;
 use MageOS\Workflows\Model\Rule\Hydrator\EntityHydratorInterface;
+use MageOS\WorkflowsSales\Model\Cart\CartLink;
 
 /**
  * quote hydrator: flat quote data enriched with `items` (full flat item
- * data — sku, name, qty, price, product_id, ...) and minimal flat address
+ * data — sku, name, qty, price, product_id, ...), a link to the cart and minimal flat address
  * basics (billing_country, billing_postcode, shipping_country,
  * shipping_postcode) — mirroring the trigger snapshot shape.
  */
@@ -29,7 +32,9 @@ class QuoteHydrator implements EntityHydratorInterface
     public function __construct(
         private readonly CartRepositoryInterface $cartRepository,
         private readonly EntityDataConverter $dataConverter,
-        private readonly DataObjectFactory $dataObjectFactory
+        private readonly DataObjectFactory $dataObjectFactory,
+        private readonly CartLink $cartLink,
+        private readonly Pictures $pictures
     ) {
     }
 
@@ -43,10 +48,19 @@ class QuoteHydrator implements EntityHydratorInterface
 
         $data = $this->dataConverter->toFlatArray($quote, CartInterface::class);
         $items = [];
-        foreach ($quote->getItems() ?: [] as $item) {
+        // Magento leaves the items out once the cart was ordered
+        foreach ($quote->getItems() ?: ($quote instanceof Quote ? $quote->getAllItems() : []) as $item) {
             $items[] = $this->dataConverter->toFlatArray($item, CartItemInterface::class);
         }
-        $data['items'] = $items;
+        $data['items'] = $this->pictures->addToItems(
+            $items,
+            (int) $quote->getStoreId(),
+            $quote instanceof Quote ? array_map(
+                static fn (Item $item): array => $item->toArray(['item_id', 'parent_item_id', 'product_id']),
+                $quote->getAllItems()
+            ) : null
+        );
+        $data['cart_url'] = $this->cartLink->getUrl((int) $quote->getStoreId(), $entityId);
 
         $billing = $quote->getBillingAddress();
         if ($billing !== null) {

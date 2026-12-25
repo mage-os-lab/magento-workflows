@@ -7,110 +7,131 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsSales\Action\Order;
 
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Api\ShipmentRepositoryInterface;
+use Magento\Sales\Model\Order;
+use Magento\Sales\Model\Order\Shipment;
 use Magento\Sales\Model\Order\Shipment\TrackFactory;
 use Magento\Shipping\Model\Config as ShippingConfig;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Action\ActionResult;
+use MageOS\Workflows\Model\DryRun\SimulatedChanges;
 
 /**
- * order.add_tracking — attaches a carrier tracking number to the order's
- * LATEST shipment.
+ * order.add_tracking: adds a tracking number to the shipment that started the
+ * workflow, otherwise to the order's latest one.
  *
- * Config: carrier_code (required), track_number (required — variable
- * interpolation supplies its value, e.g. {{ trigger.tracking_number }}, since
- * config values arrive already interpolated), title (optional, defaults to the
- * carrier code).
- *
- * No-shipment handling: an order with no shipment yet cannot carry a track, and
- * that will not fix itself on redelivery — so it is a NON-retryable step
- * FAILURE with a clear message, not a skip and not a retry. Author it after a
- * create_shipment step (or gate it on the can_ship = No lifecycle condition,
- * ORD-C1) so a shipment is guaranteed present.
+ * An order without a shipment is a final failure: a retry can't change that.
  */
-class AddTracking extends AbstractOrderAction implements SimulateableActionInterface
+class AddTracking extends AbstractOrderAction implements SimulateableActionInterface, DescribesOutputInterface
 {
+    private const OTHER_CARRIER = 'custom';
+
+    /**
+     * @param OrderRepositoryInterface $orderRepository
+     * @param TrackFactory $trackFactory
+     * @param ShipmentRepositoryInterface $shipmentRepository
+     * @param ShippingConfig $shippingConfig
+     * @param SimulatedChanges|null $simulatedChanges
+     */
     public function __construct(
         OrderRepositoryInterface $orderRepository,
         private readonly TrackFactory $trackFactory,
         private readonly ShipmentRepositoryInterface $shipmentRepository,
-        private readonly ShippingConfig $shippingConfig
+        private readonly ShippingConfig $shippingConfig,
+        ?SimulatedChanges $simulatedChanges = null
     ) {
-        parent::__construct($orderRepository);
+        parent::__construct($orderRepository, $simulatedChanges);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function getCode(): string
     {
         return 'order.add_tracking';
     }
 
+    /**
+     * @inheritDoc
+     */
     public function getLabel(): string
     {
-        return (string)__('Add Shipment Tracking');
+        return (string)__('Add Tracking Number');
     }
 
+    /**
+     * @inheritDoc
+     */
+    public function getDescription(): string
+    {
+        return (string)__(
+            'Adds a tracking number to the order\'s shipment, so the customer can follow '
+            . 'the parcel.'
+        );
+    }
+
+    /**
+     * @inheritDoc
+     */
     public function getConfigForm(): array
     {
-        // Bounded option source (F6): inline the ACTIVE carriers, mirroring
-        // order.change_status. The carrier list is store config, so a broken /
-        // unavailable shipping config degrades to the free-text field rather
-        // than rendering an empty select.
-        $carrier = [
-            'name' => 'carrier_code',
-            'label' => 'Carrier Code',
-            'type' => 'select',
-            'required' => true,
-        ];
-        try {
-            $options = [];
-            foreach ($this->shippingConfig->getActiveCarriers() as $code => $model) {
-                $title = trim((string)$model->getConfigData('title'));
-                $options[] = [
-                    'value' => (string)$code,
-                    'label' => $title !== '' ? $title : (string)$code,
-                ];
-            }
-            if ($options !== []) {
-                $carrier['options'] = $options;
-            }
-        } catch (\Throwable $e) {
-            $carrier['type'] = 'text';
+        $options = [];
+        foreach ($this->carrierNames() as $code => $name) {
+            $options[] = ['value' => $code, 'label' => $name];
         }
-
         return [
-            $carrier,
-            ['name' => 'track_number', 'label' => 'Tracking Number', 'type' => 'text', 'required' => true],
-            ['name' => 'title', 'label' => 'Title (defaults to carrier)', 'type' => 'text', 'required' => false],
+            [
+                'name' => 'carrier_code',
+                'label' => (string)__('Carrier'),
+                'type' => 'select',
+                'required' => true,
+                'options' => $options,
+            ],
+            [
+                'name' => 'track_number',
+                'label' => (string)__('Tracking number'),
+                'type' => 'text',
+                'required' => true,
+            ],
+            [
+                'name' => 'title',
+                'label' => (string)__('Carrier name for the customer'),
+                'type' => 'text',
+                'required' => false,
+                'help' => (string)__('Leave empty to use the name of the carrier.'),
+            ],
         ];
     }
 
+    /**
+     * @inheritDoc
+     */
+    public function getOutputFields(): array
+    {
+        return [
+            'track_number' => (string)__('Tracking number'),
+            'title' => (string)__('Carrier name'),
+            'shipment_id' => (string)__('Shipment ID'),
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        $carrierCode = $this->stringConfig($config, 'carrier_code');
-        if ($carrierCode === null) {
-            return $this->missingConfig('carrier_code');
+        $prepared = $this->prepare($ctx, $config);
+        if ($prepared instanceof ActionResult) {
+            return $prepared;
         }
-        $trackNumber = $this->stringConfig($config, 'track_number');
-        if ($trackNumber === null) {
-            return $this->missingConfig('track_number');
-        }
-        $title = $this->stringConfig($config, 'title', $carrierCode);
-
-        $order = $this->loadOrder($ctx);
-        if ($order instanceof ActionResult) {
-            return $order;
-        }
-
-        $shipment = $this->latestShipment($order);
-        if ($shipment === null) {
-            // No shipment to attach to, and no redelivery can create one here.
-            return ActionResult::failure(
-                (string)__('Order %1 has no shipment to add tracking to', $order->getIncrementId())
-            );
-        }
+        [$order, $shipment, $carrierCode, $trackNumber] = $prepared;
+        $names = $this->carrierNames();
+        $title = $this->stringConfig($config, 'title', $names[$carrierCode] ?? $carrierCode);
 
         try {
             $track = $this->trackFactory->create();
@@ -120,8 +141,14 @@ class AddTracking extends AbstractOrderAction implements SimulateableActionInter
             $shipment->addTrack($track);
             $this->shipmentRepository->save($shipment);
         } catch (\Exception $e) {
-            // Infrastructure flakiness (locks, connection drops) may succeed on retry
-            return ActionResult::failure('Could not add tracking: ' . $e->getMessage(), true);
+            return ActionResult::failure(
+                (string)__(
+                    'Couldn\'t add the tracking number to order %1: %2',
+                    $order->getIncrementId(),
+                    $this->reason($e)
+                ),
+                !$e instanceof LocalizedException
+            );
         }
 
         return ActionResult::success([
@@ -132,7 +159,32 @@ class AddTracking extends AbstractOrderAction implements SimulateableActionInter
         ]);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
+    {
+        $prepared = $this->prepare($ctx, $config);
+        if ($prepared instanceof ActionResult) {
+            return $prepared;
+        }
+        [$order, , , $trackNumber] = $prepared;
+        $this->rememberNoChange($ctx);
+        return $this->simulated((string)__(
+            'Add the tracking number "%1" to the shipment of order %2',
+            $trackNumber,
+            $order->getIncrementId()
+        ));
+    }
+
+    /**
+     * What to add to which shipment, or why there is nothing to do
+     *
+     * @param ExecutionContextInterface $ctx
+     * @param array $config
+     * @return array{Order, Shipment, string, string}|ActionResult
+     */
+    private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult
     {
         $carrierCode = $this->stringConfig($config, 'carrier_code');
         if ($carrierCode === null) {
@@ -142,36 +194,51 @@ class AddTracking extends AbstractOrderAction implements SimulateableActionInter
         if ($trackNumber === null) {
             return $this->missingConfig('track_number');
         }
-
         $order = $this->loadOrder($ctx);
-        if ($order instanceof ActionResult) {
-            return $order;
+        /** @var Shipment[] $shipments */
+        $shipments = $order->getShipmentsCollection()->getItems();
+        $shipment = $this->currentDocument($ctx, 'shipment', $shipments);
+        if ($shipment === null && $this->wouldHaveDocument($ctx, $order, 'shipment')) {
+            return [$order, null, $carrierCode, $trackNumber];
         }
-        if ($this->latestShipment($order) === null) {
-            return ActionResult::failure(
-                (string)__('Order %1 has no shipment to add tracking to', $order->getIncrementId())
-            );
+        if ($shipment === null) {
+            return ActionResult::failure((string)__(
+                'Order %1 has no shipment yet. Add the step "Create Shipment" before this one.',
+                $order->getIncrementId()
+            ));
         }
-        return $this->simulated(sprintf(
-            'Add %s tracking "%s" to the latest shipment of order %s',
-            $carrierCode,
-            $trackNumber,
-            $order->getIncrementId()
-        ));
+        foreach ($shipments as $existing) {
+            foreach ($existing->getAllTracks() as $track) {
+                if ((string)$track->getTrackNumber() === $trackNumber) {
+                    return ActionResult::skipped((string)__(
+                        'Order %1 already has the tracking number "%2"',
+                        $order->getIncrementId(),
+                        $trackNumber
+                    ));
+                }
+            }
+        }
+        return [$order, $shipment, $carrierCode, $trackNumber];
     }
 
     /**
-     * The order's most recently created shipment, or null when it has none.
+     * Carriers with tracking, as on the shipment page in the admin
      *
-     * @param \Magento\Sales\Model\Order $order
-     * @return mixed shipment model, or null
+     * @return array<string, string>
      */
-    private function latestShipment($order)
+    private function carrierNames(): array
     {
-        $items = $order->getShipmentsCollection()->getItems();
-        if (!is_array($items) || $items === []) {
-            return null;
+        $names = [self::OTHER_CARRIER => (string)__('Other carrier')];
+        try {
+            foreach ($this->shippingConfig->getAllCarriers() as $code => $carrier) {
+                if ($carrier->isTrackingAvailable()) {
+                    $names[(string)$code] = trim((string)$carrier->getConfigData('title')) ?: (string)$code;
+                }
+            }
+        } catch (\Throwable $e) {
+            // A broken carrier module must not take down the workflow editor
+            return $names;
         }
-        return end($items);
+        return $names;
     }
 }

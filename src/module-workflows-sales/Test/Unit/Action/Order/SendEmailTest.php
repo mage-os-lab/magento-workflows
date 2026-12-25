@@ -7,288 +7,119 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsSales\Test\Unit\Action\Order;
 
-use Magento\Framework\Exception\LocalizedException;
-use Magento\Framework\Phrase;
-use Magento\Sales\Api\OrderManagementInterface;
-use Magento\Sales\Api\OrderRepositoryInterface;
-use Magento\Sales\Model\Order;
-use Magento\Sales\Model\Order\Email\Sender\OrderCommentSender;
+use Magento\Framework\DataObject;
+use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Test\Unit\Stub\FakeOnceGuard;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsSales\Action\Order\SendEmail;
+use MageOS\WorkflowsSales\Test\Unit\Stub\FakeOrder;
+use MageOS\WorkflowsSales\Test\Unit\Stub\FakeOrderMailer;
+use MageOS\WorkflowsSales\Test\Unit\Stub\FakeOrderRepository;
 use PHPUnit\Framework\TestCase;
 
-/**
- * ORD-A2: order.send_email. order_confirmation resends via
- * OrderManagementInterface::notify; comment emails the latest customer-visible
- * comment via OrderCommentSender (composing with order.add_comment, not
- * duplicating it). A canceled order is a terminal failure in both modes.
- */
 class SendEmailTest extends TestCase
 {
-    public function testOrderConfirmationNotifiesViaOrderManagement(): void
+    private FakeOrderMailer $mailer;
+
+    public function setUp(): void
     {
-        $mgmt = $this->orderManagement(returns: true);
-        $sender = $this->recordingCommentSender();
-        $action = new SendEmail($this->repositoryReturning($this->order()), $mgmt, $sender);
-
-        $result = $action->execute($this->context(), ['email_type' => 'order_confirmation']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertTrue($result->getOutput()['notified']);
-        $this->assertSame([42], $mgmt->notifiedOrderIds);
-        $this->assertSame(0, $sender->calls, 'confirmation mode must not touch the comment sender');
+        $this->mailer = new FakeOrderMailer();
     }
 
-    public function testOrderConfirmationDefaultsWhenNoTypeGiven(): void
+    public function testSendsTheConfirmationOnce(): void
     {
-        $mgmt = $this->orderManagement(returns: true);
-        $action = new SendEmail($this->repositoryReturning($this->order()), $mgmt, $this->recordingCommentSender());
+        $action = $this->action(new FakeOrder());
 
-        $result = $action->execute($this->context(), []);
+        $first = $action->execute($this->ctx(), []);
+        $again = $action->execute($this->ctx(), []);
 
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame([42], $mgmt->notifiedOrderIds);
+        $this->assertSame(['email_type' => 'order_confirmation', 'to' => 'jane@example.com'], $first->getOutput());
+        $this->assertSame(ActionResultInterface::STATUS_SKIPPED, $again->getStatus());
+        $this->assertSame(['confirmation'], $this->mailer->sent);
     }
 
-    public function testOrderConfirmationNotifyFalseIsRetryableFailure(): void
+    public function testSendsTheDocumentThatStartedTheWorkflowOrTheLatestOne(): void
     {
-        $action = new SendEmail(
-            $this->repositoryReturning($this->order()),
-            $this->orderManagement(returns: false),
-            $this->recordingCommentSender()
+        $order = new FakeOrder();
+        $order->invoices = [9 => new DataObject(['id' => 9]), 7 => new DataObject(['id' => 7])];
+
+        $this->action($order)->execute($this->ctx(), ['email_type' => 'invoice']);
+        $this->action($order)->execute(
+            $this->ctx(['invoice' => ['entity_id' => '7']]),
+            ['email_type' => 'invoice']
         );
 
-        $result = $action->execute($this->context(), ['email_type' => 'order_confirmation']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertTrue($result->isRetryable());
+        $this->assertSame([$order->invoices[9], $order->invoices[7]], $this->mailer->sent);
     }
 
-    public function testOrderConfirmationLocalizedExceptionIsTerminal(): void
+    public function testSendsTheLatestVisibleCommentWithoutMarkers(): void
     {
-        $action = new SendEmail(
-            $this->repositoryReturning($this->order()),
-            $this->orderManagement(throws: new LocalizedException(new Phrase('template missing'))),
-            $this->recordingCommentSender()
-        );
+        $order = new FakeOrder();
+        $order->addCommentToStatusHistory('Old', false, true);
+        $order->addCommentToStatusHistory('Packed <!-- mageos-workflows:abc -->', false, true);
+        $order->addCommentToStatusHistory('Internal');
 
-        $result = $action->execute($this->context(), ['email_type' => 'order_confirmation']);
+        $this->action($order)->execute($this->ctx(), ['email_type' => 'comment']);
+
+        $this->assertSame(['Packed'], $this->mailer->sent);
+    }
+
+    public function testWithoutAnythingToSendTheStepIsSkipped(): void
+    {
+        foreach (['invoice', 'shipment', 'creditmemo', 'comment'] as $type) {
+            foreach (['execute', 'simulate'] as $method) {
+                $result = $this->action(new FakeOrder())->$method($this->ctx(), ['email_type' => $type]);
+                $this->assertSame(ActionResultInterface::STATUS_SKIPPED, $result->getStatus(), $type);
+            }
+        }
+    }
+
+    public function testNobodyGetsAConfirmationForACanceledOrder(): void
+    {
+        $canceled = $this->action(new FakeOrder(['state' => 'canceled', 'status' => 'canceled']));
+
+        $this->assertStringContainsString('is canceled', (string)$canceled->execute($this->ctx(), [])->getError());
+        $this->assertSame([], $this->mailer->sent);
+    }
+
+    public function testASwitchedOffEmailIsNotRetried(): void
+    {
+        $this->mailer->switchedOff = ['order'];
+
+        $result = $this->action(new FakeOrder())->execute($this->ctx(), []);
 
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('template missing', (string)$result->getError());
+        $this->assertStringContainsString('switched off', (string)$result->getError());
     }
 
-    public function testOrderConfirmationGenericExceptionIsRetryable(): void
+    public function testAMailServerProblemIsRetried(): void
     {
-        $action = new SendEmail(
-            $this->repositoryReturning($this->order()),
-            $this->orderManagement(throws: new \RuntimeException('smtp timeout')),
-            $this->recordingCommentSender()
-        );
+        $action = $this->action(new FakeOrder());
+        $this->mailer->works = false;
+        $this->assertTrue($action->execute($this->ctx(), [])->isRetryable());
 
-        $result = $action->execute($this->context(), ['email_type' => 'order_confirmation']);
+        $this->mailer->works = true;
+        $this->assertTrue($action->execute($this->ctx(), [])->isSuccess());
+        $this->assertCount(1, $this->mailer->sent);
+    }
+
+    public function testAnUnknownEmailFails(): void
+    {
+        $result = $this->action(new FakeOrder())->execute($this->ctx(), ['email_type' => 'nope']);
 
         $this->assertTrue($result->isFailure());
-        $this->assertTrue($result->isRetryable());
+        $this->assertFalse($result->isRetryable());
     }
 
-    public function testCommentModeSendsLatestVisibleCommentWithMarkerStripped(): void
+    private function ctx(array $trigger = []): ExecutionContext
     {
-        $order = $this->order(histories: [
-            $this->history('Internal note', visible: false, createdAt: '2026-01-01 12:00:00'),
-            $this->history('Older visible note', visible: true, createdAt: '2026-01-01 10:00:00'),
-            $this->history('Your parcel shipped <!-- mageos-workflows:abc123 -->', visible: true, createdAt: '2026-01-01 11:00:00'),
-        ]);
-        $sender = $this->recordingCommentSender();
-        $action = new SendEmail($this->repositoryReturning($order), $this->orderManagement(returns: true), $sender);
-
-        $result = $action->execute($this->context(), ['email_type' => 'comment']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertTrue($result->getOutput()['comment_sent']);
-        $this->assertSame(1, $sender->calls);
-        $this->assertSame('Your parcel shipped', $sender->lastComment, 'latest visible comment, marker stripped');
-        $this->assertTrue($sender->lastNotify);
+        return new ExecutionContext(new WorkflowExecutionStub(entityId: 42), $trigger);
     }
 
-    public function testCommentModeSkipsWhenNoVisibleComment(): void
+    private function action(FakeOrder $order): SendEmail
     {
-        $order = $this->order(histories: [
-            $this->history('Internal only', visible: false, createdAt: '2026-01-01 12:00:00'),
-        ]);
-        $sender = $this->recordingCommentSender();
-        $action = new SendEmail($this->repositoryReturning($order), $this->orderManagement(returns: true), $sender);
-
-        $result = $action->execute($this->context(), ['email_type' => 'comment']);
-
-        $this->assertSame('skipped', $result->getStatus());
-        $this->assertSame(0, $sender->calls);
-    }
-
-    public function testCanceledOrderIsTerminalFailure(): void
-    {
-        $mgmt = $this->orderManagement(returns: true);
-        $action = new SendEmail(
-            $this->repositoryReturning($this->order(state: Order::STATE_CANCELED)),
-            $mgmt,
-            $this->recordingCommentSender()
-        );
-
-        $result = $action->execute($this->context(), ['email_type' => 'order_confirmation']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertSame([], $mgmt->notifiedOrderIds, 'canceled order must not be notified');
-        $this->assertStringContainsString('canceled', (string)$result->getError());
-    }
-
-    public function testInvalidEmailTypeIsTerminalFailure(): void
-    {
-        $mgmt = $this->orderManagement(returns: true);
-        $action = new SendEmail($this->repositoryReturning($this->order()), $mgmt, $this->recordingCommentSender());
-
-        $result = $action->execute($this->context(), ['email_type' => 'invoice']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertSame([], $mgmt->notifiedOrderIds);
-        $this->assertStringContainsString('Invalid email_type', (string)$result->getError());
-    }
-
-    public function testSimulateNeverSends(): void
-    {
-        $mgmt = $this->orderManagement(returns: true);
-        $sender = $this->recordingCommentSender();
-        $action = new SendEmail($this->repositoryReturning($this->order()), $mgmt, $sender);
-
-        $result = $action->simulate($this->context(), ['email_type' => 'order_confirmation']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertTrue($result->getOutput()['simulated']);
-        $this->assertSame([], $mgmt->notifiedOrderIds);
-        $this->assertSame(0, $sender->calls);
-    }
-
-    private function context(): ExecutionContext
-    {
-        return new ExecutionContext(new WorkflowExecutionStub(entityId: 42));
-    }
-
-    /**
-     * @param array<int, object> $histories
-     */
-    private function order(string $state = Order::STATE_PROCESSING, array $histories = []): Order
-    {
-        return new class($state, $histories) extends Order {
-            /**
-             * @param array<int, object> $histories
-             */
-            public function __construct(private readonly string $stateV, private readonly array $historiesV)
-            {
-            }
-            public function getEntityId(): int
-            {
-                return 42;
-            }
-            public function getIncrementId(): string
-            {
-                return '100000042';
-            }
-            public function getState(): string
-            {
-                return $this->stateV;
-            }
-            public function getStatusHistories(): array
-            {
-                return $this->historiesV;
-            }
-        };
-    }
-
-    private function history(string $comment, bool $visible, string $createdAt): object
-    {
-        return new class($comment, $visible, $createdAt) {
-            public function __construct(
-                private readonly string $comment,
-                private readonly bool $visible,
-                private readonly string $createdAt
-            ) {
-            }
-            public function getComment(): string
-            {
-                return $this->comment;
-            }
-            public function getIsVisibleOnFront(): bool
-            {
-                return $this->visible;
-            }
-            public function getCreatedAt(): string
-            {
-                return $this->createdAt;
-            }
-        };
-    }
-
-    private function repositoryReturning(Order $order): OrderRepositoryInterface
-    {
-        return new class($order) implements OrderRepositoryInterface {
-            public function __construct(private readonly Order $order)
-            {
-            }
-            public function get($id)
-            {
-                return $this->order;
-            }
-            public function getList($searchCriteria) { throw new \BadMethodCallException(__METHOD__); }
-            public function delete($entity) { throw new \BadMethodCallException(__METHOD__); }
-            public function save($entity) { throw new \BadMethodCallException(__METHOD__); }
-            public function deleteById($id) { throw new \BadMethodCallException(__METHOD__); }
-        };
-    }
-
-    private function orderManagement(?bool $returns = null, ?\Throwable $throws = null): OrderManagementInterface
-    {
-        return new class($returns, $throws) implements OrderManagementInterface {
-            /** @var int[] */
-            public array $notifiedOrderIds = [];
-            public function __construct(private readonly ?bool $returns, private readonly ?\Throwable $throws)
-            {
-            }
-            public function notify($id)
-            {
-                if ($this->throws !== null) {
-                    throw $this->throws;
-                }
-                $this->notifiedOrderIds[] = (int)$id;
-                return (bool)$this->returns;
-            }
-            // Full OrderManagementInterface surface (only notify() is exercised).
-            public function cancel($id) { throw new \BadMethodCallException(__METHOD__); }
-            public function getCommentsList($id) { throw new \BadMethodCallException(__METHOD__); }
-            public function addComment($id, $statusHistory) { throw new \BadMethodCallException(__METHOD__); }
-            public function getStatus($id) { throw new \BadMethodCallException(__METHOD__); }
-            public function hold($id) { throw new \BadMethodCallException(__METHOD__); }
-            public function unHold($id) { throw new \BadMethodCallException(__METHOD__); }
-            public function place($order) { throw new \BadMethodCallException(__METHOD__); }
-        };
-    }
-
-    private function recordingCommentSender(): OrderCommentSender
-    {
-        return new class extends OrderCommentSender {
-            public int $calls = 0;
-            public ?string $lastComment = null;
-            public ?bool $lastNotify = null;
-            public function __construct()
-            {
-            }
-            public function send(Order $order, $notify = false, $comment = '')
-            {
-                $this->calls++;
-                $this->lastComment = (string)$comment;
-                $this->lastNotify = (bool)$notify;
-                return true;
-            }
-        };
+        return new SendEmail(new FakeOrderRepository($order), $this->mailer, new FakeOnceGuard());
     }
 }

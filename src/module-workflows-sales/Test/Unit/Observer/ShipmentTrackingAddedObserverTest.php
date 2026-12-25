@@ -11,17 +11,10 @@ use Magento\Framework\Event;
 use Magento\Framework\Event\Observer;
 use Magento\Sales\Model\Order\Shipment\Track;
 use MageOS\WorkflowsSales\Observer\ShipmentTrackingAddedObserver;
+use MageOS\WorkflowsTriggersCore\Service\FirstSave;
 use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingEventPublisher;
-use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingLogger;
 use PHPUnit\Framework\TestCase;
 
-/**
- * Pins the tracking-added contract (DOC-T2): 'sales.shipment.tracking_added' is
- * published hydrating the parent order (entity=sales_order, mirroring
- * sales.invoice.paid) with carrier_code, title, track_number and the shipment
- * increment_id as payload extras. No order id -> no publish; a publish failure
- * is logged and never breaks the save.
- */
 class ShipmentTrackingAddedObserverTest extends TestCase
 {
     private function track(
@@ -70,6 +63,10 @@ class ShipmentTrackingAddedObserverTest extends TestCase
             {
                 return $this->shipment;
             }
+            public function getStoreId()
+            {
+                return 3;
+            }
         };
     }
 
@@ -81,7 +78,7 @@ class ShipmentTrackingAddedObserverTest extends TestCase
     public function testPublishesTrackingAddedHydratingTheParentOrder(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ShipmentTrackingAddedObserver($publisher, new RecordingLogger());
+        $observer = new ShipmentTrackingAddedObserver($publisher, new FirstSave());
 
         $observer->execute($this->event($this->track(
             orderId: 88,
@@ -106,7 +103,7 @@ class ShipmentTrackingAddedObserverTest extends TestCase
     public function testShipmentIncrementIsNullWhenTrackHasNoShipment(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ShipmentTrackingAddedObserver($publisher, new RecordingLogger());
+        $observer = new ShipmentTrackingAddedObserver($publisher, new FirstSave());
 
         $observer->execute($this->event($this->track(orderId: 88, shipmentIncrement: null)));
 
@@ -117,7 +114,7 @@ class ShipmentTrackingAddedObserverTest extends TestCase
     public function testDoesNotFireWithoutOrderId(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ShipmentTrackingAddedObserver($publisher, new RecordingLogger());
+        $observer = new ShipmentTrackingAddedObserver($publisher, new FirstSave());
 
         $observer->execute($this->event($this->track(orderId: 0)));
 
@@ -127,24 +124,10 @@ class ShipmentTrackingAddedObserverTest extends TestCase
     public function testDoesNotFireWithoutTrackInEvent(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ShipmentTrackingAddedObserver($publisher, new RecordingLogger());
+        $observer = new ShipmentTrackingAddedObserver($publisher, new FirstSave());
 
         $observer->execute($this->event(null));
 
         $this->assertCount(0, $publisher->published);
-    }
-
-    public function testPublishFailureIsLoggedAndDoesNotBreakSave(): void
-    {
-        $publisher = new RecordingEventPublisher(new \RuntimeException('amqp connection refused'));
-        $logger = new RecordingLogger();
-        $observer = new ShipmentTrackingAddedObserver($publisher, $logger);
-
-        // Must not throw.
-        $observer->execute($this->event($this->track(orderId: 88)));
-
-        $this->assertStringContainsString('error:', $logger->allMessages());
-        $this->assertStringContainsString('sales.shipment.tracking_added', $logger->allMessages());
-        $this->assertStringContainsString('amqp connection refused', $logger->allMessages());
     }
 }

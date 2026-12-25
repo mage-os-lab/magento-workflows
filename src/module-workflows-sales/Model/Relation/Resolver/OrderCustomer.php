@@ -12,11 +12,7 @@ use MageOS\Workflows\Api\RelationInterface;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 
 /**
- * `order.customer` — an order's registered customer via the `customer_id`
- * foreign key (docs/discovery/entity-cross-referencing.md §4). Formalizes the
- * relation the hardcoded Customer\Combine subtree already traverses; needs no
- * query (the id is a column on the source) and never matches guest orders
- * (`customer_id <= 0`).
+ * The customer of an order. Orders of guests have none.
  */
 class OrderCustomer implements RelationInterface
 {
