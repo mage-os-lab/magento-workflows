@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Test\Integration\Engine;
 
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
-use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DispatcherInterface;
 use MageOS\Workflows\Model\Engine\Dispatcher;
@@ -19,15 +18,15 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #9 (docs/20 §4): Dispatcher::resumeWaiting (docs/08). A matching
- * (workflow, event, entity) claims waiting -> pending exactly once and writes
- * the event payload into the wait step's result BEFORE the resume publish;
- * poisoning the publisher proves that ordering — the payload is present while
- * the status is rolled back to waiting. Non-matching entity/event resumes
- * nothing. The ResumeConsumer routes on_event and exposes the payload as the
- * wait step's output.
+ * Dispatcher::resumeWaiting (docs/08). A matching (workflow, event, entity)
+ * claims waiting -> pending exactly once and writes the event payload into the
+ * wait step's result BEFORE the resume publish; poisoning the publisher proves
+ * that ordering — the payload is present while the status is rolled back to
+ * waiting. Non-matching entity/event resumes nothing. The ResumeConsumer routes
+ * on_event and exposes the payload as the wait step's output.
  *
  * @magentoDbIsolation enabled
+ * @magentoDataFixture Magento/Sales/_files/order.php
  * @magentoAppIsolation enabled
  */
 class WaitEventResumeTest extends TestCase
@@ -35,7 +34,6 @@ class WaitEventResumeTest extends TestCase
     use WorkflowEngineTestTrait;
 
     private const EVENT = 'sales.order.created';
-    private const ENTITY_ID = 55;
 
     /**
      * @return array{0: int, 1: int} [workflowId, executionId] parked on the wait event
@@ -61,7 +59,7 @@ class WaitEventResumeTest extends TestCase
             'definition' => $definition,
             'status' => WorkflowInterface::STATUS_SHADOW,
         ]);
-        $execution = $this->seedExecution((int) $workflow->getWorkflowId(), $workflow->getDefinition(), self::ENTITY_ID, 1);
+        $execution = $this->seedExecution((int) $workflow->getWorkflowId(), $workflow->getDefinition(), (int) $this->seededOrder()->getId(), 1);
         $this->om()->get(ExecuteConsumer::class)->process((string) $execution->getExecutionId());
 
         return [(int) $workflow->getWorkflowId(), (int) $execution->getExecutionId()];
@@ -73,7 +71,7 @@ class WaitEventResumeTest extends TestCase
 
         $this->assertSame(WorkflowExecutionInterface::STATUS_WAITING, $this->reloadExecution($executionId)->getStatus());
 
-        $payload = ['entity_id' => self::ENTITY_ID, 'increment_id' => '100000001', 'note' => 'fired'];
+        $payload = ['entity_id' => (int) $this->seededOrder()->getId(), 'increment_id' => '100000001', 'note' => 'fired'];
         $dispatcher = $this->om()->get(DispatcherInterface::class);
         $resumed = $dispatcher->resumeWaiting($workflowId, self::EVENT, $payload);
         $this->assertSame(1, $resumed, 'Exactly one waiting execution claimed');
@@ -98,7 +96,7 @@ class WaitEventResumeTest extends TestCase
         /** @var Dispatcher $poisoned */
         $poisoned = $this->om()->create(Dispatcher::class, ['publisher' => $throwing]);
 
-        $payload = ['entity_id' => self::ENTITY_ID, 'note' => 'poisoned'];
+        $payload = ['entity_id' => (int) $this->seededOrder()->getId(), 'note' => 'poisoned'];
         $resumed = $poisoned->resumeWaiting($workflowId, self::EVENT, $payload);
 
         $this->assertSame(0, $resumed, 'A failed publish is not counted as a resume');
@@ -120,7 +118,7 @@ class WaitEventResumeTest extends TestCase
         $dispatcher = $this->om()->get(DispatcherInterface::class);
 
         $this->assertSame(0, $dispatcher->resumeWaiting($workflowId, self::EVENT, ['entity_id' => 999999]));
-        $this->assertSame(0, $dispatcher->resumeWaiting($workflowId, 'some.other.event', ['entity_id' => self::ENTITY_ID]));
+        $this->assertSame(0, $dispatcher->resumeWaiting($workflowId, 'some.other.event', ['entity_id' => (int) $this->seededOrder()->getId()]));
         $this->assertSame(
             WorkflowExecutionInterface::STATUS_WAITING,
             $this->reloadExecution($executionId)->getStatus(),
@@ -132,7 +130,7 @@ class WaitEventResumeTest extends TestCase
     {
         [$workflowId, $executionId] = $this->parkWaitExecution();
 
-        $payload = ['entity_id' => self::ENTITY_ID, 'increment_id' => '100000001'];
+        $payload = ['entity_id' => (int) $this->seededOrder()->getId(), 'increment_id' => '100000001'];
         $this->om()->get(DispatcherInterface::class)->resumeWaiting($workflowId, self::EVENT, $payload);
 
         $this->om()->get(ResumeConsumer::class)->process((string) $executionId);

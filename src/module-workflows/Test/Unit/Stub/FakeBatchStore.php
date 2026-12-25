@@ -26,6 +26,9 @@ class FakeBatchStore implements BatchStoreInterface
 
     private int $nextBatchId = 1;
 
+    /** Another process starts to send the batch just before the next record is added */
+    public bool $claimBeforeNextItem = false;
+
     public function openBatch(int $workflowId, string $windowKey, string $flushDueAt, int $storeId): int
     {
         foreach ($this->batches as $id => $batch) {
@@ -56,7 +59,7 @@ class FakeBatchStore implements BatchStoreInterface
         $found = null;
         foreach ($this->batches as $batch) {
             if ($batch['workflow_id'] === $workflowId && $batch['status'] === 'open') {
-                $found = $batch;
+                $found ??= $batch;
             }
         }
         return $found;
@@ -64,9 +67,15 @@ class FakeBatchStore implements BatchStoreInterface
 
     public function upsertItem(int $batchId, int $entityId, string $snapshotJson): bool
     {
-        $isNew = !isset($this->items[$batchId][$entityId]);
+        if ($this->claimBeforeNextItem) {
+            $this->claimBeforeNextItem = false;
+            $this->batches[$batchId]['status'] = 'flushing';
+        }
+        if ($this->batches[$batchId]['status'] !== 'open') {
+            return false;
+        }
         $this->items[$batchId][$entityId] = $snapshotJson;
-        return $isNew;
+        return true;
     }
 
     public function syncItemCount(int $batchId): int

@@ -19,14 +19,15 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #12 (docs/20 §4): the queue topology (communication.xml / queue_*.xml)
- * parses and merges under the real framework. Both consumers resolve through
- * ConsumerFactory; the communication, consumer, and publisher config readers
- * agree on the two topics and bind the module's handlers. One best-effort smoke
- * drives a message over the real db transport (skipped if the in-process
- * transaction hides the publish from the consumer connection).
+ * The queue topology (communication.xml / queue_*.xml) parses and merges under
+ * the real framework. Both consumers resolve through ConsumerFactory; the
+ * communication, consumer, and publisher config readers agree on the two topics
+ * and bind the module's handlers. One best-effort smoke drives a message over
+ * the real db transport (skipped if the in-process transaction hides the
+ * publish from the consumer connection).
  *
  * @magentoDbIsolation enabled
+ * @magentoDataFixture Magento/Sales/_files/order.php
  */
 class TopologyTest extends TestCase
 {
@@ -103,7 +104,7 @@ class TopologyTest extends TestCase
                 'steps' => ['s1' => ['type' => 'action', 'action' => 'order.add_comment', 'config' => ['comment' => 's'], 'next' => null]],
             ],
         ]);
-        $execution = $this->seedExecution((int) $workflow->getWorkflowId(), $workflow->getDefinition(), 77, 1);
+        $execution = $this->seedExecution((int) $workflow->getWorkflowId(), $workflow->getDefinition(), (int) $this->seededOrder()->getId(), 1);
         $id = (int) $execution->getExecutionId();
 
         $this->om()->get(PublisherInterface::class)->publish(Dispatcher::TOPIC_EXECUTE, (string) $id);

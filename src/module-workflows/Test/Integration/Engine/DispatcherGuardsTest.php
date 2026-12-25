@@ -16,12 +16,12 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #5 (docs/20 §4): Dispatcher guard gates against the real DB and the
- * real merged store/website config (docs/08). Disabled/suspended workflows
- * never dispatch; the loop-guard chain-depth cap holds; a shadow-status
- * workflow dispatches and walks but performs NO live side effect (the
- * order.add_comment step writes no status-history row); the website-scope gate
- * refuses an entity on a website the workflow is not scoped to.
+ * Dispatcher guard gates against the real DB and the real merged store/website
+ * config (docs/08). Disabled/suspended workflows never dispatch; the loop-guard
+ * chain-depth cap holds; a shadow-status workflow dispatches and walks but
+ * performs NO live side effect (the order.add_comment step writes no
+ * status-history row); the website-scope gate refuses an entity on a website
+ * the workflow is not scoped to.
  *
  * @magentoDbIsolation enabled
  */
@@ -87,7 +87,7 @@ class DispatcherGuardsTest extends TestCase
     public function testShadowDispatchesButProducesNoLiveSideEffect(): void
     {
         $order = $this->seededOrder();
-        $before = $this->markerCommentCount($order);
+        $before = $this->probeCommentCount($order);
 
         $workflow = $this->createWorkflow([
             'name' => 'shadow no side effect',
@@ -110,7 +110,7 @@ class DispatcherGuardsTest extends TestCase
         $freshOrder = $this->om()->create(Order::class)->loadByIncrementId('100000001');
         $this->assertSame(
             $before,
-            $this->markerCommentCount($freshOrder),
+            $this->probeCommentCount($freshOrder),
             'A shadow order.add_comment must not write a real status-history row'
         );
     }
@@ -163,12 +163,12 @@ class DispatcherGuardsTest extends TestCase
         );
     }
 
-    private function markerCommentCount(Order $order): int
+    private function probeCommentCount(Order $order): int
     {
         $count = 0;
         foreach ($order->getStatusHistories() ?: [] as $history) {
             $comment = $history->getComment();
-            if (is_string($comment) && str_contains($comment, '<!-- mageos-workflows:')) {
+            if (is_string($comment) && str_contains($comment, 'guard probe')) {
                 $count++;
             }
         }

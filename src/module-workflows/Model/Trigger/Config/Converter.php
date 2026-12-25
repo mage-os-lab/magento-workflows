@@ -17,7 +17,7 @@ use Magento\Framework\Config\ConverterInterface;
  *       'sales.order.status_changed' => [
  *           'event' => ..., 'entity' => 'sales_order', 'label' => ..., 'description' => ...,
  *           'group' => ..., 'resolver' => ..., 'document' => ..., 'id_field' => ..., // null when omitted
- *           'fields' => [['name' => 'from_status', 'label' => 'Previous status', 'sample' => 'pending'], ...],
+ *           'fields' => [['name' => 'from_status', 'label' => 'Previous status', 'sample' => 'pending', 'common' => true], ...],
  *       ],
  *   ],
  *   'entities' => [
@@ -49,6 +49,7 @@ class Converter implements ConverterInterface
                 'resolver' => $this->optionalAttribute($node, 'resolver'),
                 'document' => $this->optionalAttribute($node, 'document'),
                 'id_field' => $this->optionalAttribute($node, 'id_field'),
+                'setting' => $this->setting($node),
                 'fields' => $this->fields($node),
             ];
         }
@@ -67,7 +68,28 @@ class Converter implements ConverterInterface
     }
 
     /**
-     * @return array<int, array{name: string, label: string, sample: ?string}>
+     * @return array<string, string|int|null>|null
+     */
+    private function setting(\DOMElement $parent): ?array
+    {
+        foreach ($parent->getElementsByTagName('setting') as $node) {
+            /** @var \DOMElement $node */
+            return [
+                'path' => $node->getAttribute('path'),
+                'note' => $this->optionalAttribute($node, 'note'),
+                'field' => $this->optionalAttribute($node, 'field'),
+                'label' => $this->optionalAttribute($node, 'label'),
+                'summary' => $this->optionalAttribute($node, 'summary'),
+                'summary_one' => $this->optionalAttribute($node, 'summary_one'),
+                'max' => (int) $node->getAttribute('max'),
+                'fallback' => (int) $node->getAttribute('fallback'),
+            ];
+        }
+        return null;
+    }
+
+    /**
+     * @return array<int, array{name: string, label: string, sample: ?string, common: bool}>
      */
     private function fields(\DOMElement $parent): array
     {
@@ -78,6 +100,7 @@ class Converter implements ConverterInterface
                 'name' => $node->getAttribute('name'),
                 'label' => $node->getAttribute('label'),
                 'sample' => $this->optionalAttribute($node, 'sample'),
+                'common' => !in_array($node->getAttribute('common'), ['false', '0'], true),
             ];
         }
         return $fields;

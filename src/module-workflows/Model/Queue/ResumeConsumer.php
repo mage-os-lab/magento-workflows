@@ -18,24 +18,14 @@ use MageOS\Workflows\Model\Engine\Executor;
 use Psr\Log\LoggerInterface;
 
 /**
- * Consumer for the mageos.workflow.resume topic: wakes an execution parked by
- * a delay, wait, or approval step. The waiting step is marked complete, the
- * execution goes running (so the root-condition gate does NOT re-fire — that
- * is first-run only), and the walk continues from current_step.
+ * Continues a run after a delay, a wait or an approval. The conditions of the workflow aren't
+ * checked again.
  *
- * Routing keys off the PARKED STEP'S TYPE read from the definition snapshot,
- * not the presence of a waiting_event:
- *  - Delay steps: current_step already points AFTER the delay (Executor set
- *    it); nothing to route.
- *  - Wait steps (schema v2): current_step is the wait step; route to on_event
- *    / on_timeout from the step row's result written by
- *    Dispatcher::resumeWaiting ('event' + payload) or left absent by the
- *    timeout sweeper; exposes {resolution, event} as the step's output.
- *  - Approval steps (schema v4): current_step is the gate; route
- *    approved → on_approved, rejected → on_rejected, anything else/absent →
- *    on_timeout (and expire the task through the seam). The addon's decision
- *    service writes {resolution, note, payload, decided_by} into the step
- *    result before publishing; that shape becomes the step's output.
+ * - After a delay, current_step is the next step already.
+ * - After a wait, the result of the step has the event, or nothing if the time was up.
+ * - After an approval, it has the decision, or nothing if the time was up.
+ *
+ * What was decided or happened becomes the result of the step and says which way the run takes.
  */
 class ResumeConsumer
 {
@@ -47,17 +37,23 @@ class ResumeConsumer
         private readonly ResourceConnection $resourceConnection,
         private readonly LoggerInterface $logger,
         private readonly EntityCacheCleaner $entityCacheCleaner,
+        private readonly RetryLater $retryLater,
+        private readonly RunLock $runLock,
         private readonly ?ApprovalTaskManagerInterface $approvalTaskManager = null
     ) {
     }
 
     /**
-     * @throws \Throwable retryable failures rethrow for queue redelivery
+     * A failure that may go away is tried again later, see RetryLater
      */
     public function process(string $executionId): void
     {
+        $this->runLock->with((int) $executionId, fn () => $this->resume((int) $executionId));
+    }
+
+    private function resume(int $id): void
+    {
         $this->entityCacheCleaner->clean();
-        $id = (int) $executionId;
         try {
             $execution = $this->executionRepository->getById($id);
         } catch (NoSuchEntityException $e) {
@@ -65,12 +61,11 @@ class ResumeConsumer
             return;
         }
 
-        $status = $execution->getStatus();
-        if (in_array($status, [
-            WorkflowExecutionInterface::STATUS_COMPLETE,
-            WorkflowExecutionInterface::STATUS_CANCELLED,
-            WorkflowExecutionInterface::STATUS_FAILED,
-            WorkflowExecutionInterface::STATUS_SKIPPED,
+        // Whoever ends a waiting step makes the run pending first. A run that is still
+        // waiting has reached its next waiting step, and this is a second copy of the message.
+        if (!in_array($execution->getStatus(), [
+            WorkflowExecutionInterface::STATUS_PENDING,
+            WorkflowExecutionInterface::STATUS_RUNNING,
         ], true)) {
             return;
         }
@@ -82,31 +77,41 @@ class ResumeConsumer
         // key and the resolution the resume path recorded.
         $parked = $connection->fetchRow(
             $connection->select()
-                ->from($stepTable, ['step_key', 'result'])
+                ->from($stepTable, ['step_key', 'result', 'error'])
                 ->where('execution_id = ?', $id)
                 ->where('status = ?', WorkflowExecutionStepInterface::STATUS_WAITING)
                 ->limit(1)
         );
 
-        // Close out the delay/wait step that parked this execution
-        $connection->update(
-            $stepTable,
-            [
-                'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
-                'finished_at' => gmdate('Y-m-d H:i:s'),
-            ],
-            [
-                'execution_id = ?' => $id,
-                'status = ?' => WorkflowExecutionStepInterface::STATUS_WAITING,
-            ]
-        );
+        // With an error, the step only waited to run again (RetryLater) and is still to do
+        $runsAgain = is_array($parked) && ($parked['error'] ?? null) !== null;
+        // All or nothing, or a crash in between would forget how the wait ended
+        $connection->beginTransaction();
+        try {
+            // Close out the delay/wait step that parked this execution
+            $connection->update(
+                $stepTable,
+                $runsAgain ? ['status' => WorkflowExecutionStepInterface::STATUS_PENDING] : [
+                    'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
+                    'finished_at' => gmdate('Y-m-d H:i:s'),
+                ],
+                [
+                    'execution_id = ?' => $id,
+                    'status = ?' => WorkflowExecutionStepInterface::STATUS_WAITING,
+                ]
+            );
 
-        if (is_array($parked)) {
-            $this->routeParkedStep($execution, (string) $parked['step_key'], $parked['result'] ?? null);
+            if (is_array($parked) && !$runsAgain) {
+                $this->routeParkedStep($execution, (string) $parked['step_key'], $parked['result'] ?? null);
+            }
+
+            $execution->setStatus(WorkflowExecutionInterface::STATUS_RUNNING);
+            $this->executionRepository->save($execution);
+            $connection->commit();
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+            throw $e;
         }
-
-        $execution->setStatus(WorkflowExecutionInterface::STATUS_RUNNING);
-        $this->executionRepository->save($execution);
 
         try {
             $this->executor->execute($id);
@@ -115,7 +120,7 @@ class ResumeConsumer
                 sprintf('Workflow resume of execution %d hit a retryable failure: %s', $id, $e->getMessage()),
                 ['exception' => $e]
             );
-            throw $e;
+            $this->retryLater->handle($id, $e);
         }
     }
 

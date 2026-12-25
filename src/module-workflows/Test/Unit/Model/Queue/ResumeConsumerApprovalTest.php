@@ -14,8 +14,11 @@ use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Model\Engine\Executor;
 use MageOS\Workflows\Model\Queue\ResumeConsumer;
+use MageOS\Workflows\Model\Queue\RunLock;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use Psr\Log\NullLogger;
+use MageOS\Workflows\Test\Unit\Stub\RecordingRetryLater;
+use MageOS\Workflows\Test\Unit\Stub\StubLockManager;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -65,7 +68,7 @@ class ResumeConsumerApprovalTest extends TestCase
         $this->execution = new WorkflowExecutionStub('exec-uuid', 7, 1);
         $this->execution->setExecutionId(202);
         $this->execution->setDefinitionSnapshot($this->definition());
-        $this->execution->setStatus(WorkflowExecutionInterface::STATUS_WAITING);
+        $this->execution->setStatus(WorkflowExecutionInterface::STATUS_PENDING);
         $this->execution->setCurrentStep($parkedStepKey);
         $this->execution->setContext((string) json_encode(['trigger' => [], 'steps' => [], 'workflow' => []]));
 
@@ -114,6 +117,8 @@ class ResumeConsumerApprovalTest extends TestCase
             $this->resource($parkedStepKey, $parkedResult),
             new NullLogger(),
             new EntityCacheCleaner(),
+            new RecordingRetryLater(),
+            new RunLock(new StubLockManager(), new NullLogger()),
             $this->tasks
         );
     }
@@ -167,6 +172,14 @@ class ResumeConsumerApprovalTest extends TestCase
                     {
                         return 1;
                     }
+
+                    public function beginTransaction(): void
+                    {
+                    }
+
+                    public function commit(): void
+                    {
+                    }
                 };
             }
 
@@ -189,7 +202,7 @@ class ResumeConsumerApprovalTest extends TestCase
             'resolution' => 'approved',
             'note' => 'Looks good',
             'payload' => ['approved_amount' => 100],
-            'decided_by' => 'admin:5',
+            'decided_by' => 'Demo Admin',
         ]);
         $this->consumer('gate', $result)->process('202');
 
@@ -199,18 +212,18 @@ class ResumeConsumerApprovalTest extends TestCase
             'resolution' => 'approved',
             'note' => 'Looks good',
             'payload' => ['approved_amount' => 100],
-            'decided_by' => 'admin:5',
+            'decided_by' => 'Demo Admin',
         ], $this->stepOutput());
         $this->assertSame([], $this->tasks->expired);
     }
 
     public function testRejectedRoutesToOnRejected(): void
     {
-        $result = (string) json_encode(['resolution' => 'rejected', 'decided_by' => 'admin:5']);
+        $result = (string) json_encode(['resolution' => 'rejected', 'decided_by' => 'Demo Admin']);
         $this->consumer('gate', $result)->process('202');
 
         $this->assertSame('policy_email', $this->execution->getCurrentStep());
-        $this->assertSame(['resolution' => 'rejected', 'decided_by' => 'admin:5'], $this->stepOutput());
+        $this->assertSame(['resolution' => 'rejected', 'decided_by' => 'Demo Admin'], $this->stepOutput());
         $this->assertSame([], $this->tasks->expired);
     }
 

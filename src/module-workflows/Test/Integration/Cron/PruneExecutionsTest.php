@@ -13,11 +13,11 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #11 (docs/20 §4): retention pruning (docs/08, docs/15). Live and dry-run
- * retention clocks apply independently (a dry-run row older than the short
- * dry-run clock is pruned while a same-age live row survives the longer live
- * clock); in-flight and waiting executions are NEVER pruned regardless of age
- * (completed_at is null); step rows go with their execution.
+ * Retention pruning (docs/08, docs/15). Live and dry-run retention clocks apply
+ * independently (a dry-run row older than the short dry-run clock is pruned
+ * while a same-age live row survives the longer live clock); in-flight and
+ * waiting executions are NEVER pruned regardless of age (completed_at is null);
+ * step rows go with their execution.
  *
  * @magentoDbIsolation enabled
  */

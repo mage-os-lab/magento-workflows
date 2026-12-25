@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Test\Unit\Cron;
 
 use Magento\Framework\App\ResourceConnection;
 use MageOS\Workflows\Cron\PruneExecutions;
+use MageOS\Workflows\Model\ResourceModel\DeletedWorkflows;
 use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
 use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
@@ -35,7 +36,16 @@ class PruneExecutionsTest extends TestCase
         return new PruneExecutions(
             new PruneFakeResourceConnection($this->connection),
             new StubScopeConfig($config),
-            new NullLogger()
+            new NullLogger(),
+            new class () extends DeletedWorkflows {
+                public function __construct()
+                {
+                }
+
+                public function prune(): void
+                {
+                }
+            }
         );
     }
 
@@ -48,6 +58,7 @@ class PruneExecutionsTest extends TestCase
     {
         $this->connection->executions[$id] = [
             'execution_id' => $id,
+            'status' => $completedAt === null ? 'running' : 'complete',
             'completed_at' => $completedAt,
             'mode' => $mode,
         ];
@@ -130,6 +141,18 @@ class PruneExecutionsTest extends TestCase
         $this->assertFalse(isset($this->connection->executions[9]));
     }
 
+    public function testRepeatMarkersOfOldEventsAreDeleted(): void
+    {
+        $this->connection->debounce = [
+            1 => ['debounce_id' => 1, 'created_at' => $this->daysAgo(8)],
+            2 => ['debounce_id' => 2, 'created_at' => $this->daysAgo(6)],
+        ];
+
+        $this->cron()->execute();
+
+        $this->assertSame([2], array_keys($this->connection->debounce));
+    }
+
     public function testFlushedBatchesOlderThanRetentionArePrunedAndOpenOnesKept(): void
     {
         $this->connection->batches[100] = [
@@ -187,14 +210,18 @@ class PruneFakeSelect
 
 /**
  * In-memory execution/batch tables plus a step-delete recorder, evaluating
- * the prune cron's WHERE shapes ("completed_at IS NOT NULL",
- * "completed_at < ?", "mode = ?", "status = ?", "flushed_at < ?").
+ * the prune cron's WHERE shapes ("flushed_at IS NOT NULL", "completed_at < ?",
+ * "mode = ?", "status = ?", "status IN (?)", "flushed_at < ?").
  */
 class PruneFakeConnection
 {
     private const EXECUTION_TABLE = 'mageos_workflow_execution';
     private const STEP_TABLE = 'mageos_workflow_execution_step';
     private const BATCH_TABLE = 'mageos_workflow_batch';
+    private const DEBOUNCE_TABLE = 'mageos_workflow_debounce';
+
+    /** @var array<int, array<string, mixed>> debounce_id => row */
+    public array $debounce = [];
 
     /** @var array<int, array<string, mixed>> execution_id => row */
     public array $executions = [];
@@ -218,6 +245,7 @@ class PruneFakeConnection
         $source = match ($select->table) {
             self::EXECUTION_TABLE => array_values($this->executions),
             self::BATCH_TABLE => array_values($this->batches),
+            self::DEBOUNCE_TABLE => array_values($this->debounce),
             default => [],
         };
         $matched = array_values(array_filter(
@@ -238,6 +266,10 @@ class PruneFakeConnection
     {
         $ids = $this->idsFromWhere(is_array($where) ? $where : []);
 
+        if ((string) $table === self::DEBOUNCE_TABLE) {
+            $this->debounce = array_diff_key($this->debounce, array_flip($ids));
+            return count($ids);
+        }
         if ((string) $table === self::STEP_TABLE) {
             $this->stepDeletes[] = $ids;
             return count($ids);
@@ -304,6 +336,7 @@ class PruneFakeConnection
         $actual = $row[$column] ?? null;
         return match ($operator) {
             '=' => (string) $actual === (string) $value,
+            'IN' => in_array((string) $actual, $value, true),
             '<' => $actual !== null && strcmp((string) $actual, (string) $value) < 0,
             '<=' => $actual !== null && strcmp((string) $actual, (string) $value) <= 0,
             default => false,

@@ -12,15 +12,14 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\AlreadyExistsException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\MessageQueue\PublisherInterface;
-use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
-use MageOS\Workflows\Api\Data\WorkflowExecutionInterfaceFactory;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DispatcherInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Aggregation\AggregationConfig;
 use MageOS\Workflows\Model\Aggregation\BatchAccumulator;
+use MageOS\Workflows\Model\Execution\ExecutionBuilder;
 use MageOS\Workflows\Model\Suppression\WorkflowSuppression;
 use Psr\Log\LoggerInterface;
 
@@ -28,7 +27,7 @@ use Psr\Log\LoggerInterface;
  * Single entry point for all trigger types (docs/08-execution-model.md).
  *
  * Guards, in order: workflow status, loop depth, bulk suppression, website
- * scope, atomic debounce. Survivors get an execution row (pending, definition
+ * scope, one run per chain and record, atomic debounce. Survivors get an execution row (pending, definition
  * snapshot pinned, trigger type recorded) published to the mageos.workflow.execute queue.
  */
 class Dispatcher implements DispatcherInterface
@@ -52,14 +51,16 @@ class Dispatcher implements DispatcherInterface
     public function __construct(
         private readonly WorkflowRepositoryInterface $workflowRepository,
         private readonly WorkflowExecutionRepositoryInterface $executionRepository,
-        private readonly WorkflowExecutionInterfaceFactory $executionFactory,
+        private readonly ExecutionBuilder $executionBuilder,
         private readonly WorkflowSuppression $suppression,
-        private readonly StoreManagerInterface $storeManager,
+        private readonly WebsiteScope $websiteScope,
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly ResourceConnection $resourceConnection,
         private readonly PublisherInterface $publisher,
         private readonly LoggerInterface $logger,
-        private readonly ?BatchAccumulator $batchAccumulator = null
+        private readonly WorkflowChain $workflowChain,
+        private readonly BatchAccumulator $batchAccumulator,
+        private readonly ChainGuard $chainGuard
     ) {
     }
 
@@ -81,16 +82,20 @@ class Dispatcher implements DispatcherInterface
             return null;
         }
 
-        if ($chainDepth > $workflow->getLoopGuardDepth()) {
+        // A chain of different workflows is fine, a workflow starting itself again is a loop
+        $chain = $this->workflowChain->get();
+        $ownRuns = count(array_keys($chain, $workflowId, true));
+        if ($chainDepth > $workflow->getLoopGuardDepth() || $ownRuns >= max(1, $workflow->getLoopGuardDepth())) {
             $this->logger->info('loop_suppressed', [
                 'workflow_id' => $workflowId,
+                'chain' => $chain,
                 'chain_depth' => $chainDepth,
                 'loop_guard_depth' => $workflow->getLoopGuardDepth(),
             ]);
             return null;
         }
 
-        // Batch accumulation branch (05 B2), guarded on the aggregation column
+        // Batch accumulation branch, guarded on the aggregation column
         // being non-null so per-entity workflows are entirely unaffected. It
         // sits AT the suppression guard: an aggregated workflow with
         // aggregate_suppressed_events set keeps accumulating while suppression
@@ -98,7 +103,7 @@ class Dispatcher implements DispatcherInterface
         // is appended to a batch instead of creating an execution — the flush
         // sweep releases one execution per window.
         $aggregation = $this->aggregationConfig($workflow);
-        if ($aggregation !== null && $aggregation->isWindow() && $this->batchAccumulator !== null) {
+        if ($aggregation !== null && $aggregation->isWindow()) {
             if (!$aggregation->shouldAccumulateUnderSuppression($this->suppression->isSuppressed())) {
                 $this->logger->debug('Workflow batch accumulation suppressed (not opted in)', [
                     'workflow_id' => $workflowId,
@@ -124,21 +129,100 @@ class Dispatcher implements DispatcherInterface
         }
 
         $entityId = $this->extractEntityId($triggerPayload);
+        $change = $this->identifyChange($triggerPayload);
+        $root = $this->workflowChain->getRoot();
+        if ($root !== null && $this->chainGuard->hasRun($workflowId, $entityId, $root, $triggerPayload)) {
+            $this->logger->info('loop_suppressed', [
+                'workflow_id' => $workflowId,
+                'entity_id' => $entityId,
+                'chain' => $chain,
+            ]);
+            return null;
+        }
 
-        if (!$this->passesDebounce($workflowId, $entityId)) {
+        // Both or none: if a consumer is killed in between, the event comes again
+        $connection = $this->resourceConnection->getConnection();
+        $connection->beginTransaction();
+        try {
+            $execution = $this->passesDebounce($workflowId, $entityId, $change)
+                ? $this->save($workflow, $triggerPayload, $triggerType, $chainDepth, $root ?? $change)
+                : null;
+            $connection->commit();
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+            throw $e;
+        }
+        if ($execution === null) {
             $this->logger->debug('Workflow dispatch debounced', [
                 'workflow_id' => $workflowId,
                 'entity_id' => $entityId,
             ]);
             return null;
         }
-
-        $execution = $this->createExecution($workflow, $triggerPayload, $triggerType, $entityId, $chainDepth);
-        $execution = $this->executionRepository->save($execution);
-
-        $this->publisher->publish(self::TOPIC_EXECUTE, (string) $execution->getExecutionId());
+        $this->publish(self::TOPIC_EXECUTE, (int) $execution->getExecutionId());
 
         return $execution;
+    }
+
+    /**
+     * Start a run without any of the guards above, for runs that someone starts on purpose.
+     *
+     * @param array<string, mixed> $triggerPayload
+     */
+    public function start(
+        WorkflowInterface $workflow,
+        array $triggerPayload,
+        string $triggerType,
+        int $chainDepth = 0
+    ): WorkflowExecutionInterface {
+        $execution = $this->save($workflow, $triggerPayload, $triggerType, $chainDepth);
+        $this->publish(self::TOPIC_EXECUTE, (int) $execution->getExecutionId());
+
+        return $execution;
+    }
+
+    /**
+     * @param array<string, mixed> $triggerPayload
+     */
+    private function save(
+        WorkflowInterface $workflow,
+        array $triggerPayload,
+        string $triggerType,
+        int $chainDepth,
+        ?string $root = null
+    ): WorkflowExecutionInterface {
+        return $this->executionRepository->save($this->createExecution(
+            $workflow,
+            $triggerPayload,
+            $triggerType,
+            $this->extractEntityId($triggerPayload),
+            $chainDepth,
+            $root
+        ));
+    }
+
+    /**
+     * Go on with a run at its current step
+     */
+    public function resume(int $executionId): void
+    {
+        $this->publish(self::TOPIC_RESUME, $executionId);
+    }
+
+    /**
+     * The run is stored already, so a broken queue only delays it: LostRuns sends the
+     * message again. Async Events couldn't do that, its own retries need the queue, too.
+     */
+    private function publish(string $topic, int $executionId): void
+    {
+        try {
+            $this->publisher->publish($topic, (string) $executionId);
+        } catch (\Throwable $e) {
+            $this->logger->error(
+                sprintf('Workflow execution %d starts later, the queue is down: %s', $executionId, $e->getMessage()),
+                ['exception' => $e]
+            );
+        }
     }
 
     /**
@@ -174,7 +258,7 @@ class Dispatcher implements DispatcherInterface
         foreach (array_map('intval', $connection->fetchCol($select)) as $executionId) {
             $claimed = $connection->update(
                 $executionTable,
-                ['status' => WorkflowExecutionInterface::STATUS_PENDING],
+                ['status' => WorkflowExecutionInterface::STATUS_PENDING, 'queued_at' => gmdate('Y-m-d H:i:s')],
                 [
                     'execution_id = ?' => $executionId,
                     'status = ?' => WorkflowExecutionInterface::STATUS_WAITING,
@@ -232,40 +316,45 @@ class Dispatcher implements DispatcherInterface
     }
 
     /**
-     * Website scope check: resolve store from payload store_id, map store to
-     * website; a workflow with non-empty website IDs must include it.
-     * No store_id in the payload = the check is skipped.
+     * Website scope check with the store of the payload
      */
-    private function matchesScope(WorkflowInterface $workflow, array $payload): bool
+    public function matchesScope(WorkflowInterface $workflow, array $payload): bool
     {
-        $websiteIds = $workflow->getWebsiteIds();
-        if ($websiteIds === []) {
-            return true;
-        }
-        if (!isset($payload['store_id'])) {
-            return true;
-        }
-        try {
-            $store = $this->storeManager->getStore((int) $payload['store_id']);
-            $websiteId = (int) $store->getWebsiteId();
-        } catch (NoSuchEntityException $e) {
-            return true;
-        }
-        return in_array($websiteId, array_map('intval', $websiteIds), true);
+        return $this->websiteScope->contains($workflow->getWebsiteIds(), (int) ($payload['store_id'] ?? 0));
     }
 
     /**
-     * Atomic debounce: unique key on (workflow_id, entity_id, time_bucket)
-     * makes concurrent consumers race-safe — duplicate key = debounced.
-     * A SELECT-then-INSERT check would be racy; this is not.
+     * What makes an event the same one again. Our own events have an ID, and
+     * keep it however late the queue delivers them a second time. Of the others,
+     * the same data within the debounce window counts as a repeat.
+     *
+     * For the children of a fan-out it's the event behind them, without the
+     * trace ID, which is new with every delivery.
+     *
+     * @param array<string, mixed> $payload
      */
-    private function passesDebounce(int $workflowId, int $entityId): bool
+    private function identifyChange(array $payload): string
     {
+        $event = is_array($payload['origin'] ?? null) ? $payload['origin'] : $payload;
+        unset($event['trace_uuid'], $event['related'], $event['limit']);
+        if (is_string($event['event_id'] ?? null) && $event['event_id'] !== '') {
+            return 'event:' . hash('md5', $event['event_id']);
+        }
         $window = (int) $this->scopeConfig->getValue(self::CONFIG_DEBOUNCE_WINDOW);
         if ($window <= 0) {
             $window = self::DEFAULT_DEBOUNCE_WINDOW;
         }
+        return intdiv(time(), $window) . ':'
+            . hash('md5', (string) json_encode($event, JSON_PARTIAL_OUTPUT_ON_ERROR));
+    }
 
+    /**
+     * Atomic debounce: unique key on (workflow_id, entity_id, time_bucket)
+     * makes concurrent consumers race-safe, duplicate key = debounced.
+     * A SELECT-then-INSERT check would be racy; this is not.
+     */
+    private function passesDebounce(int $workflowId, int $entityId, string $change): bool
+    {
         $connection = $this->resourceConnection->getConnection();
         $table = $this->resourceConnection->getTableName(self::DEBOUNCE_TABLE);
 
@@ -273,7 +362,7 @@ class Dispatcher implements DispatcherInterface
             $connection->insert($table, [
                 'workflow_id' => $workflowId,
                 'entity_id' => $entityId,
-                'time_bucket' => intdiv(time(), $window),
+                'time_bucket' => $change,
                 'created_at' => gmdate('Y-m-d H:i:s'),
             ]);
         } catch (AlreadyExistsException $e) {
@@ -308,38 +397,21 @@ class Dispatcher implements DispatcherInterface
         array $triggerPayload,
         string $triggerType,
         int $entityId,
-        int $chainDepth
+        int $chainDepth,
+        ?string $root
     ): WorkflowExecutionInterface {
-        $context = [
-            'trigger' => $triggerPayload,
-            'steps' => new \stdClass(),
-            'workflow' => [
-                'id' => (int) $workflow->getWorkflowId(),
-                'name' => $workflow->getName(),
-                'version' => $workflow->getVersion(),
-                'entity_type' => $workflow->getEntityType(),
-            ],
-        ];
-
-        /** @var WorkflowExecutionInterface $execution */
-        $execution = $this->executionFactory->create();
-        $execution->setUuid($this->generateUuidV4());
-        $execution->setWorkflowId((int) $workflow->getWorkflowId());
-        $execution->setWorkflowVersion($workflow->getVersion());
-        $execution->setDefinitionSnapshot($workflow->getDefinition());
-        $execution->setEntityId($entityId);
-        $execution->setStoreId((int) ($triggerPayload['store_id'] ?? 0));
-        $execution->setStatus(WorkflowExecutionInterface::STATUS_PENDING);
+        $execution = $this->executionBuilder->build(
+            $workflow,
+            $triggerPayload,
+            $entityId,
+            (int) ($triggerPayload['store_id'] ?? 0),
+            $this->workflowChain->get(),
+            $root
+        );
         $execution->setTriggerType($triggerType);
-        $execution->setContext(json_encode($context, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-        $execution->setChainDepth($chainDepth);
-        $execution->setCurrentStep(null);
+        $execution->setChainDepth(max($chainDepth, $execution->getChainDepth()));
 
-        // Fan-out origin stamp (F1): a fanned-out child carries the causing
-        // event's async-events trace UUID in its trigger payload's `origin`
-        // (the origin context key itself needs no handling here — it already
-        // rides into context.trigger verbatim above). Indexed for the grid's
-        // "caused by" filter; null for ordinary executions.
+        // The event that started this run and others for related records, for the list of runs
         $originUuid = $triggerPayload['origin']['trace_uuid'] ?? null;
         if (is_string($originUuid) && $originUuid !== '') {
             $execution->setOriginUuid($originUuid);
@@ -370,16 +442,5 @@ class Dispatcher implements DispatcherInterface
             ));
             return null;
         }
-    }
-
-    /**
-     * RFC 4122 v4 UUID from random bytes
-     */
-    private function generateUuidV4(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 }

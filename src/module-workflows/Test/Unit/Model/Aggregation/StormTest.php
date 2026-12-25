@@ -19,12 +19,12 @@ use MageOS\Workflows\Model\Aggregation\BatchExecutionFactoryInterface;
 use MageOS\Workflows\Model\Aggregation\BatchFlusher;
 use MageOS\Workflows\Model\Aggregation\CronSchedule;
 use MageOS\Workflows\Model\Aggregation\ItemProjector;
-use MageOS\Workflows\Model\Aggregation\MembershipEvaluatorInterface;
 use MageOS\Workflows\Model\Aggregation\WindowKeyCalculator;
 use MageOS\Workflows\Test\Unit\Stub\FakeBatchStore;
+use MageOS\Workflows\Test\Unit\Stub\StubMembership;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
-use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 /**
  * The storm keystone: 10k events accumulate into one batch, and the flush
@@ -64,16 +64,9 @@ class StormTest extends TestCase
         $workflow = $this->workflow();
         $config = AggregationConfig::fromJson($workflow->getAggregation());
 
-        $membership = new class implements MembershipEvaluatorInterface {
-            public function matches(WorkflowInterface $workflow, array $flatItem): bool
-            {
-                return true;
-            }
-        };
-
         $accumulator = new BatchAccumulator(
             $store,
-            $membership,
+            new StubMembership(),
             new ItemProjector(),
             new WindowKeyCalculator(new CronSchedule()),
             new NullLogger()
@@ -86,7 +79,7 @@ class StormTest extends TestCase
         // One batch accrued all 10k (schedule window_key is deterministic).
         $this->assertSame(1, $store->openBatchCount());
         $open = $store->findOpenBatch(1);
-        $this->assertSame(10000, (int) $open['item_count']);
+        $this->assertSame(10000, $store->itemCount((int) $open['batch_id']));
 
         // Close the window and flush.
         $store->makeDue((int) $open['batch_id']);

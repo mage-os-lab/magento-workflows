@@ -9,7 +9,7 @@ namespace MageOS\Workflows\Test\Unit\Model\Aggregation;
 
 use MageOS\Workflows\Model\Aggregation\AggregationConfig;
 use MageOS\Workflows\Model\Suppression\WorkflowSuppression;
-use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
+use MageOS\Workflows\Test\Unit\Stub\StubPauseSwitch;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -26,7 +26,7 @@ class SuppressionBypassTest extends TestCase
 
     public function setUp(): void
     {
-        $this->suppression = new WorkflowSuppression(new StubScopeConfig());
+        $this->suppression = new WorkflowSuppression(new StubPauseSwitch());
     }
 
     public function tearDown(): void

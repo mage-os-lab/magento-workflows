@@ -21,14 +21,21 @@ class ExecuteConsumer
     public function __construct(
         private readonly Executor $executor,
         private readonly LoggerInterface $logger,
-        private readonly EntityCacheCleaner $entityCacheCleaner
+        private readonly EntityCacheCleaner $entityCacheCleaner,
+        private readonly RetryLater $retryLater,
+        private readonly RunLock $runLock
     ) {
     }
 
     /**
-     * @throws \Throwable retryable failures rethrow for queue redelivery
+     * A failure that may go away is tried again later, see RetryLater
      */
     public function process(string $executionId): void
+    {
+        $this->runLock->with((int) $executionId, fn () => $this->execute($executionId));
+    }
+
+    private function execute(string $executionId): void
     {
         $this->entityCacheCleaner->clean();
         try {
@@ -38,7 +45,7 @@ class ExecuteConsumer
                 sprintf('Workflow execution %s hit a retryable failure: %s', $executionId, $e->getMessage()),
                 ['exception' => $e]
             );
-            throw $e;
+            $this->retryLater->handle((int) $executionId, $e);
         }
     }
 }
