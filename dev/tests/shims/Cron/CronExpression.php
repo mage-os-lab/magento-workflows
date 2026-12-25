@@ -25,10 +25,15 @@ namespace Cron;
  *   against the given \DateTimeInterface IN THAT DATETIME'S OWN TIMEZONE
  *   (which is exactly the store-timezone contract under test). Supports
  *   "*", numbers, comma lists, ranges (a-b) and steps (/n); 0 and 7 both
- *   mean Sunday; standard cron day-of-month/day-of-week union semantics.
+ *   mean Sunday; standard cron day-of-month/day-of-week union semantics;
+ * - getExpression() returns the expression or one part of it;
+ * - getNextRunDate() walks minute by minute, so it knows nothing about the
+ *   library's handling of hours that are skipped in spring.
  */
 class CronExpression
 {
+    public const HOUR = 1;
+
     /** @var array<int, array{0:int, 1:int}> per-field [min, max] */
     private const BOUNDS = [
         [0, 59], // minute
@@ -43,8 +48,11 @@ class CronExpression
      */
     private array $fields = [];
 
+    private string $expression;
+
     public function __construct(string $expression)
     {
+        $this->expression = trim($expression);
         $parts = preg_split('/\s+/', trim($expression)) ?: [];
         if (count($parts) !== 5) {
             throw new \InvalidArgumentException(
@@ -54,6 +62,32 @@ class CronExpression
         foreach (array_values($parts) as $position => $part) {
             $this->fields[$position] = $this->parseField($part, $position, $expression);
         }
+    }
+
+    /**
+     * @param int|string|null $part
+     */
+    public function getExpression($part = null): ?string
+    {
+        return $part === null ? $this->expression : (preg_split('/\s+/', $this->expression)[$part] ?? null);
+    }
+
+    /**
+     * @param string|\DateTimeInterface $currentTime
+     * @param string|null $timeZone
+     */
+    public function getNextRunDate($currentTime = 'now', int $nth = 0, bool $allowCurrentDate = false, $timeZone = null): \DateTime
+    {
+        $timestamp = $currentTime->getTimestamp();
+        $timestamp -= $timestamp % 60;
+        for ($minutes = 0; $minutes < 366 * 24 * 60; $minutes++) {
+            $timestamp += 60;
+            $time = (new \DateTime('@' . $timestamp))->setTimezone(new \DateTimeZone((string) $timeZone));
+            if ($this->isDue($time)) {
+                return $time;
+            }
+        }
+        throw new \RuntimeException('Impossible CRON expression');
     }
 
     /**

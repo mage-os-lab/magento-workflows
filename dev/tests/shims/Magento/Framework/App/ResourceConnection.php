@@ -18,7 +18,7 @@ class ResourceConnection
 {
     public const DEFAULT_CONNECTION = 'default';
 
-    public function getConnection(string $resourceName = self::DEFAULT_CONNECTION)
+    public function getConnection($resourceName = self::DEFAULT_CONNECTION)
     {
         throw new \RuntimeException(
             'ResourceConnection::getConnection() is not available in the standalone runner; override it in a test double.'
