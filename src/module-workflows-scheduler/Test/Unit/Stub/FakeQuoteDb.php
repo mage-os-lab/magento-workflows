@@ -120,6 +120,9 @@ class FakeQuoteDb implements AdapterInterface
 
     public function fetchCol($sql, $bind = [])
     {
+        if ($sql instanceof FakeSelect && $sql->mainTable === 'store') {
+            return array_values(array_unique(array_column($this->quotes, 'store_id')));
+        }
         throw new \BadMethodCallException(__METHOD__ . ' not expected in these tests');
     }
 

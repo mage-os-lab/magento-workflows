@@ -8,17 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Rule;
 
 /**
- * DI-registered pool of aggregate providers keyed by target entity type (E2 /
- * domain-packs). Mirrors RelationPool / ConditionCombinePool — the extension
- * surface is one class implementing AggregateProviderInterface plus one di.xml
- * entry under the entity type it contributes to.
- *
- * A condition root reads its aggregate attribute metadata from here instead of
- * a hardcoded const; the hydration path merges the computed aggregates from
- * every provider registered for the entity type. This lets sales contribute
- * order-history aggregates to the customer root, and later packs add
- * reviews_count / wishlist_items_count, without touching the customer root
- * (core-coverage CUS-C3).
+ * The aggregate providers by record type
  */
 class AggregateProviderPool
 {
@@ -79,6 +69,22 @@ class AggregateProviderPool
         $aggregates = [];
         foreach ($this->getProviders($entityType) as $provider) {
             $aggregates = array_merge($aggregates, $provider->getAggregates($entityId));
+        }
+        return $aggregates;
+    }
+
+    /**
+     * What is known about somebody without an account
+     *
+     * @return array<string, mixed> aggregate code => value
+     */
+    public function getGuestAggregates(string $entityType, string $email, int $storeId): array
+    {
+        $aggregates = [];
+        foreach ($email === '' ? [] : $this->getProviders($entityType) as $provider) {
+            if ($provider instanceof GuestAggregateProviderInterface) {
+                $aggregates = array_merge($aggregates, $provider->getGuestAggregates($email, $storeId));
+            }
         }
         return $aggregates;
     }

@@ -17,15 +17,9 @@ use MageOS\WorkflowsAdminExtension\Model\WorkflowCountProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #33 (docs/20-integration-test-plan.md §7). DIVERGENCE from the plan's
- * literal "Plugin\GridVisibilityTest ... against real grid collections":
- * module-workflows-admin-extension does not modify any native grid
- * collection. It renders a small strip ABOVE existing entity grids via a
- * ViewModel (GridStrip) backed by this count provider, invalidated by a
- * repository plugin (InvalidateCountCache) — there is no grid-visibility
- * plugin to test. This suite pins the real seam that exists: counts computed
- * from the real WorkflowRepositoryInterface::getList and cached via the real
- * CacheInterface.
+ * The strip above the lists of orders, customers and products (GridStrip) shows these counts. This
+ * suite pins that they are computed from the real WorkflowRepositoryInterface::getList and cached
+ * via the real CacheInterface.
  *
  * @magentoDbIsolation enabled
  */
@@ -71,8 +65,8 @@ class WorkflowCountProviderTest extends TestCase
 
     public function testResultIsCachedUntilTheTagIsInvalidated(): void
     {
-        $this->saveWorkflow('count cache fixture', 'review', WorkflowInterface::STATUS_ENABLED);
-        $first = $this->countProvider->getCounts('review');
+        $this->saveWorkflow('count cache fixture', 'newsletter_subscriber', WorkflowInterface::STATUS_ENABLED);
+        $first = $this->countProvider->getCounts('newsletter_subscriber');
         $this->assertSame(['enabled' => 1, 'total' => 1], $first);
 
         // Delete the row directly via SQL, bypassing the repository (and
@@ -80,13 +74,13 @@ class WorkflowCountProviderTest extends TestCase
         // NOT invalidated by this write.
         $connection = $this->resourceConnection->getConnection();
         $table = $this->resourceConnection->getTableName('mageos_workflow');
-        $connection->delete($table, ['entity_type = ?' => 'review']);
+        $connection->delete($table, ['entity_type = ?' => 'newsletter_subscriber']);
 
-        $stillCached = $this->countProvider->getCounts('review');
+        $stillCached = $this->countProvider->getCounts('newsletter_subscriber');
         $this->assertSame($first, $stillCached, 'Uncached invalidation path must not change the served counts');
 
         $this->cache->clean([WorkflowCountProvider::CACHE_TAG]);
-        $fresh = $this->countProvider->getCounts('review');
+        $fresh = $this->countProvider->getCounts('newsletter_subscriber');
         $this->assertSame(['enabled' => 0, 'total' => 0], $fresh, 'After explicit cache invalidation, counts must reflect the real DB state');
     }
 
@@ -95,14 +89,9 @@ class WorkflowCountProviderTest extends TestCase
         $workflow = $this->workflowFactory->create();
         $workflow->setName($name);
         $workflow->setStatus($status);
-        $workflow->setTriggerType(WorkflowInterface::TRIGGER_TYPE_EVENT);
-        $workflow->setTriggerRef('sales.order.created');
+        $workflow->setTriggerType(WorkflowInterface::TRIGGER_TYPE_MANUAL);
         $workflow->setEntityType($entityType);
-        $workflow->setDefinition(json_encode([
-            'schema' => 1,
-            'entry' => 's1',
-            'steps' => ['s1' => ['type' => 'action', 'action' => 'order.add_comment', 'config' => ['comment' => 'x'], 'next' => null]],
-        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $workflow->setDefinition('{"schema":1,"entry":"end","steps":{"end":{"type":"stop"}}}');
         $this->workflowRepository->save($workflow);
     }
 }

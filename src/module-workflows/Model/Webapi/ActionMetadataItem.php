@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Webapi;
 use MageOS\Workflows\Api\Data\ActionMetadataItemInterface;
 
 /**
- * Immutable webapi DTO for a GET /V1/workflows/meta/actions entry (F6).
+ * Immutable webapi DTO for a GET /V1/workflows/meta/actions entry.
  */
 class ActionMetadataItem implements ActionMetadataItemInterface
 {
@@ -24,7 +24,8 @@ class ActionMetadataItem implements ActionMetadataItemInterface
         private readonly array $applicableEntities,
         private readonly string $configForm,
         private readonly ?string $aclResource,
-        private readonly string $outputFields = '{}'
+        private readonly string $outputFields = '{}',
+        private readonly string $description = ''
     ) {
     }
 
@@ -36,6 +37,14 @@ class ActionMetadataItem implements ActionMetadataItemInterface
     public function getLabel(): string
     {
         return $this->label;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getDescription(): string
+    {
+        return $this->description;
     }
 
     public function getGroup(): string

@@ -9,11 +9,12 @@ namespace MageOS\Workflows\Model\Webapi;
 
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Api\WorkflowExecutionStepsProviderInterface;
+use MageOS\Workflows\Model\Execution\RunAccess;
 use MageOS\Workflows\Model\ResourceModel\WorkflowExecutionStep\CollectionFactory;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 
 /**
- * GET /V1/workflow-executions/:executionId/steps (07): reads the step-execution
+ * GET /V1/workflow-executions/:executionId/steps: reads the step-execution
  * rows for one execution and projects them to SAFE ExecutionStepState DTOs.
  *
  * The raw step `result` blob (written by the live executor, potentially
@@ -29,7 +30,8 @@ class WorkflowExecutionStepsProvider implements WorkflowExecutionStepsProviderIn
         private readonly WorkflowExecutionRepositoryInterface $executionRepository,
         private readonly CollectionFactory $stepCollectionFactory,
         private readonly SecretsProviderInterface $secretsProvider,
-        private readonly StepDetailRedactor $redactor
+        private readonly StepDetailRedactor $redactor,
+        private readonly RunAccess $runAccess
     ) {
     }
 
@@ -38,7 +40,7 @@ class WorkflowExecutionStepsProvider implements WorkflowExecutionStepsProviderIn
      */
     public function getSteps(int $executionId): array
     {
-        $this->requireExecution($executionId);
+        $mayRead = $this->mayReadRecords($executionId);
 
         $secretValues = $this->secretValues();
         $redactor = $this->getRedactor();
@@ -51,7 +53,9 @@ class WorkflowExecutionStepsProvider implements WorkflowExecutionStepsProviderIn
                 $step->getStartedAt(),
                 $step->getFinishedAt(),
                 self::deriveEdgeTaken($step->getResult()),
-                self::summarizeError($step->getError(), $redactor, $secretValues)
+                // It can name a customer or an order
+                $mayRead ? self::summarizeError($step->getError(), $redactor, $secretValues) : null,
+                $step->getIteration()
             );
         }
         return $steps;
@@ -85,11 +89,13 @@ class WorkflowExecutionStepsProvider implements WorkflowExecutionStepsProviderIn
             // case keys are definition-authored and charset-validated; re-check.
             return preg_match('/^[a-zA-Z0-9_\-]{1,64}$/', $matched) ? 'case:' . $matched : null;
         }
-        // wait: {"resolution": "event"|"timeout", ...}
+        // wait: {"resolution": "event"|"timeout", ...}, approval: "approved"|"rejected"|"timeout"
         if (array_key_exists('resolution', $decoded)) {
             return match ($decoded['resolution']) {
                 'event' => 'on_event',
                 'timeout' => 'on_timeout',
+                'approved' => 'on_approved',
+                'rejected' => 'on_rejected',
                 default => null,
             };
         }
@@ -144,12 +150,11 @@ class WorkflowExecutionStepsProvider implements WorkflowExecutionStepsProviderIn
     }
 
     /**
-     * Existence check: NoSuchEntityException -> 404 for an unknown execution.
-     * (Test seam.)
+     * NoSuchEntityException -> 404 for an unknown execution. (Test seam.)
      */
-    protected function requireExecution(int $executionId): void
+    protected function mayReadRecords(int $executionId): bool
     {
-        $this->executionRepository->getById($executionId);
+        return $this->runAccess->isAllowed($this->executionRepository->getById($executionId));
     }
 
     /**

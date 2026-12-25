@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Webapi;
 use MageOS\Workflows\Api\Data\OptionItemInterface;
 
 /**
- * Immutable webapi DTO for a GET /V1/workflows/meta/options entry (F6).
+ * Immutable webapi DTO for a GET /V1/workflows/meta/options entry.
  */
 class OptionItem implements OptionItemInterface
 {

@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Api;
 
 /**
- * Dry-run entry point for REST + admin (03): a synchronous, side-effect-free
+ * Dry-run entry point for REST + admin: a synchronous, side-effect-free
  * preview of a definition against a specific entity (or a synthetic trigger
  * payload for CI, snapshot-only fidelity). Runs the validation subset and, on a
  * sound graph, walks it — no queue, no execution row, no real secrets resolved.
@@ -28,7 +28,9 @@ interface WorkflowDryRunInterface
      * @param string $entityType workflow entity type (sales_order, customer, …)
      * @param string|null $conditionsSerialized root condition tree JSON
      * @param int|null $entityId subject entity id (omit when $triggerPayload is given)
-     * @param mixed[]|null $triggerPayload synthetic payload (CI); bypasses hydration
+     * @param string|null $triggerPayload values of an event as JSON, such as {"entity_id": 12, "status": "new"}.
+     *     They stand for those of the record, what they don't say comes from the record. PHP code can also pass an
+     *     array. It has no native type, because REST only knows the one above
      * @return \MageOS\Workflows\Api\Data\DryRunResultInterface
      */
     public function runOnDefinition(
@@ -36,7 +38,7 @@ interface WorkflowDryRunInterface
         string $entityType,
         ?string $conditionsSerialized = null,
         ?int $entityId = null,
-        ?array $triggerPayload = null
+        $triggerPayload = null
     ): \MageOS\Workflows\Api\Data\DryRunResultInterface;
 
     /**
@@ -44,12 +46,14 @@ interface WorkflowDryRunInterface
      *
      * @param int $workflowId
      * @param int|null $entityId subject entity id (omit when $triggerPayload is given)
-     * @param mixed[]|null $triggerPayload synthetic payload (CI); bypasses hydration
+     * @param string|null $triggerPayload values of an event as JSON, such as {"entity_id": 12, "status": "new"}.
+     *     They stand for those of the record, what they don't say comes from the record. PHP code can also pass an
+     *     array. It has no native type, because REST only knows the one above
      * @return \MageOS\Workflows\Api\Data\DryRunResultInterface
      */
     public function runOnSaved(
         int $workflowId,
         ?int $entityId = null,
-        ?array $triggerPayload = null
+        $triggerPayload = null
     ): \MageOS\Workflows\Api\Data\DryRunResultInterface;
 }

@@ -11,6 +11,7 @@ use MageOS\Workflows\Api\RecentEntityProviderInterface;
 use MageOS\Workflows\Model\DryRun\RecentEntityProviderPool;
 use MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\RunNowModal;
 use MageOS\WorkflowsAdminUi\Test\Unit\Stub\WorkflowStub;
+use MageOS\Workflows\Test\Unit\Stub\StubRecordAccess;
 use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Registry;
 use PHPUnit\Framework\TestCase;
@@ -18,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Pins the "Run Now" modal block: the two gates it shares with RunNowButton
  * (a saved workflow + the manual-run ACL), the recent-entity projection, and
- * the run URL shape the JS appends 'entity_id/<n>/' to.
+ * the URL the JS posts the entity_id to.
  *
  * RunNowModal extends Backend\Block\Template, whose real constructor is
  * layout-heavy and unavailable here, so the block is built as an anonymous
@@ -70,17 +71,12 @@ class RunNowModalTest extends TestCase
         $this->assertSame('sales_order', $block->getEntityType());
     }
 
-    /**
-     * The URL carries the workflow id and the secret key and STOPS there: the
-     * JS appends 'entity_id/<n>/' as a further path segment.
-     */
-    public function testTheRunUrlOmitsTheEntityIdAndEndsInASlash(): void
+    public function testTheRunUrlNamesTheWorkflow(): void
     {
-        $url = $this->block($this->savedWorkflow())->getRunUrl();
-
-        $this->assertSame('http://example.com/admin/mageos_workflows/workflow/run/workflow_id/7/key/abc/', $url);
-        $this->assertStringNotContainsString('entity_id', $url);
-        $this->assertSame('/', substr($url, -1), 'The JS concatenates path segments straight onto this.');
+        $this->assertSame(
+            'http://example.com/admin/mageos_workflows/workflow/run/workflow_id/7/key/abc/',
+            $this->block($this->savedWorkflow())->getRunUrl()
+        );
     }
 
     public function testRecentEntitiesAreProjectedFromTheSharedPool(): void
@@ -175,7 +171,7 @@ class RunNowModalTest extends TestCase
                 return $resource === RunNowModal::ACL_MANUAL_RUN && $this->allowed;
             }
         });
-        $this->inject($block, 'recentEntityProviderPool', new RecentEntityProviderPool([
+        $this->inject($block, 'recentEntityProviderPool', new RecentEntityProviderPool(new StubRecordAccess(), [
             new class ($recent) implements RecentEntityProviderInterface {
                 /**
                  * @param array<int, array<string, mixed>> $rows

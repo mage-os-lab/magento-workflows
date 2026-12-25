@@ -12,51 +12,23 @@ use Magento\Rule\Model\Condition\AbstractCondition;
 use Magento\Rule\Model\Condition\Combine;
 use MageOS\Workflows\Api\RelationInterface;
 use MageOS\Workflows\Model\Relation\RelationPool;
+use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCondition;
+use MageOS\Workflows\Model\Rule\Condition\CompareValue;
 use MageOS\Workflows\Model\Rule\Condition\RelatedEntity\Combine as RelatedEntityCombine;
 use MageOS\Workflows\Model\Rule\Condition\TriggerData;
+use MageOS\Workflows\Model\Variable\ReadableValue;
 use Psr\Log\LoggerInterface;
 
 /**
- * Condition-tree metadata for authoring UIs (docs/06-conditions.md,
- * docs/11-admin-ui.md "Condition slide-out"). The condition CLASSES remain the
- * single authority: this provider only interrogates them through the native
- * `Magento\Rule` contract they already implement — the same calls the stock
- * rule widget makes when it renders a row — and projects the answers as JSON.
- * A third-party condition class registered in the DI pools therefore appears in
- * the UI with zero client changes.
+ * What an editor needs to know about conditions: which ones can be added, their
+ * fields, operators and values.
  *
- * Interrogated per node type:
- *  - `getNewChildSelectOptions()` — the "Add condition" menu. Option VALUES keep
- *    their native format: a bare `FQCN`, or the `FQCN|attribute` composite the
- *    core widget uses for attribute leaves (see Order\Combine). The format is
- *    passed through untouched; the client splits on `|`.
- *  - `loadAttributeOptions()` + `getAttributeOption()` — attribute code => label.
- *  - per attribute (set on the instance first, exactly like the widget does):
- *    `getInputType()`, `getValueElementType()`, `getValueSelectOptions()`, and
- *    the operator list, which is the core composition of
- *    `getDefaultOperatorInputByType()` over `getDefaultOperatorOptions()`
- *    published as `AbstractCondition::getOperatorSelectOptions()` — going
- *    through that method rather than re-deriving the two maps here means a
- *    condition class that narrows its operators keeps doing so in the UI.
- *  - combines additionally: `loadAggregatorOptions()` (ALL/ANY) and
- *    `loadValueOptions()` (the node's own TRUE/FALSE — or FOUND/NOT FOUND,
- *    EXISTS/NOT EXISTS for the subtree combines that override it).
+ * It asks the condition classes the way Magento's own rule editor does, so the
+ * conditions of other modules show up without further work. Editors ask for one
+ * type at a time, nothing is walked through here.
  *
- * Lazy BY NODE TYPE: the client asks for one node type at a time
- * (getMetaForNode()), so a tree is never walked recursively and the cost of a
- * root request stays bounded to the root's own children.
- *
- * SECURITY — the node type arrives from a request. Two gates, in this order,
- * before anything is instantiated:
- *  1. the FQCN must be REACHABLE from the entity root, i.e. transitively
- *     discoverable through new-child options starting at
- *     ConditionCombinePool::getCombineClass() (an array-key lookup that never
- *     touches the class loader with request input);
- *  2. it must be a subclass of Magento\Rule\Model\Condition\AbstractCondition.
- * Anything else throws \InvalidArgumentException (the endpoint answers 400).
- * The reachable set is computed per entity type, cycle-guarded (the order root
- * offers the customer subtree, whose subtree may offer its way back), and
- * memoized for the life of the instance — i.e. per request.
+ * The type comes from the request. Before anything is created it has to be
+ * reachable from the root of the entity type, and to be a condition class.
  */
 class ConditionMetaProvider
 {
@@ -146,9 +118,9 @@ class ConditionMetaProvider
             'label' => $this->labelFor($entityType, $nodeType),
             'new_children' => $isCombine ? $this->newChildren($node) : [],
             'attributes' => $isCombine ? [] : $this->attributes($node),
-            'relations' => $kind === self::KIND_RELATED ? $this->relations($entityType) : [],
+            'relations' => $node instanceof RelatedEntityCombine ? $this->relations($entityType, $node) : [],
             'aggregators' => $isCombine ? $this->aggregators($node) : [],
-            // The node's own value select: TRUE/FALSE for a plain combine,
+            // The node's own value select: nothing for a plain combine,
             // FOUND/NOT FOUND for an items subtree, EXISTS/NOT EXISTS for a
             // relation node — always read from the node's own loadValueOptions().
             'value_options' => $isCombine ? $this->combineValueOptions($node) : [],
@@ -156,6 +128,100 @@ class ConditionMetaProvider
             'input_type' => $defaults['input_type'],
             'value_element' => $defaults['value_element'],
             'operators' => $defaults['operators'],
+            // "Compare a value": the attribute is the path of a variable
+            'compares_variable' => $node instanceof CompareValue,
+            // What such a variable is only shows in the list of variables, see their "kind"
+            'operators_by_kind' => $node instanceof TriggerData ? $this->operatorsByKind() : (object) [],
+            'operators_without_value' => $isLeaf ? [Operators::IS_EMPTY, Operators::NOT_EMPTY] : [],
+        ];
+    }
+
+    /**
+     * Conditions of a tree that the menus don't offer in that place, such as a
+     * field of another kind of record or an attribute that was deleted.
+     *
+     * Values from the event have no list of fields and are left out.
+     *
+     * @param array<string, mixed> $tree
+     * @return array<int, array{type: string, attribute: string}>
+     */
+    public function findMisfits(string $entityType, array $tree): array
+    {
+        $root = $this->combinePool->getCombineClass($entityType);
+        if (isset($tree['attribute'])) {
+            $tree = ['conditions' => [$tree]]; // a single condition without a group
+        }
+        // The root is always the one of the record type, whatever the tree says
+        return $root === null ? [] : $this->findMisfitsBelow(['type' => $root] + $tree);
+    }
+
+    /**
+     * @param array<string, mixed> $node
+     * @return array<int, array{type: string, attribute: string}>
+     */
+    private function findMisfitsBelow(array $node): array
+    {
+        $children = array_filter((array) ($node['conditions'] ?? []), 'is_array');
+        $combine = $children === [] ? null : $this->createForWalk((string) $node['type']);
+        if ($combine === null) {
+            return [];
+        }
+        // What a related record offers depends on the relation
+        $combine->addData(array_diff_key($node, ['conditions' => true]));
+        $offered = [];
+        foreach ($this->childOptionGroups($combine) as $group) {
+            $offered += array_flip(array_column($group['options'], 'value'));
+        }
+
+        $misfits = [];
+        foreach ($children as $child) {
+            // An import or the REST API can bring anything
+            [$type, $attribute] = array_map(
+                static fn (string $field): string => is_string($child[$field] ?? null) ? $child[$field] : '',
+                ['type', 'attribute']
+            );
+            $type = ltrim($type, '\\');
+            if (!is_a($type, AbstractCondition::class, true) || is_a($type, TriggerData::class, true)) {
+                continue;
+            }
+            if (!isset($offered[$type]) && !isset($offered[$type . '|' . $attribute])) {
+                $misfits[] = ['type' => $type, 'attribute' => $attribute];
+            } elseif (is_a($type, Combine::class, true)) {
+                array_push($misfits, ...$this->findMisfitsBelow(['type' => $type] + $child));
+            }
+        }
+        return $misfits;
+    }
+
+    /**
+     * A stored condition in words: "Order Total is more than"
+     *
+     * @param array<string, mixed> $node
+     * @return array{label: string, input_type: string, choices: string[], choice_labels: string[]}|null null when
+     *     this record type has no such condition. No choices means that any value is fine.
+     */
+    public function describe(string $entityType, array $node): ?array
+    {
+        $type = is_string($node['type'] ?? null) ? ltrim($node['type'], '\\') : '';
+        if (!isset($this->getReachable($entityType)[$type]) || is_a($type, Combine::class, true)) {
+            return null;
+        }
+        $condition = $this->createNode($entityType, $type);
+        $condition->setAttribute((string) $node['attribute']);
+        $condition->setOperator((string) ($node['operator'] ?? ''));
+        // The path of a value: steps.find_orders.count
+        $name = $condition instanceof TriggerData
+            ? ucfirst(str_replace('_', ' ', substr((string) strrchr('.' . $node['attribute'], '.'), 1)))
+            : (string) (((array) $condition->loadAttributeOptions()->getAttributeOption())[$node['attribute']] ?? '');
+
+        $inputType = (string) $condition->getInputType();
+        $choices = in_array($inputType, ['select', 'multiselect'], true) ? self::getChoices($condition) : [];
+
+        return [
+            'label' => trim(($name ?: $node['attribute']) . ' ' . $condition->getOperatorName()),
+            'input_type' => $inputType,
+            'choices' => array_map('strval', array_column($choices, 'value')),
+            'choice_labels' => array_map('strval', array_column($choices, 'label')),
         ];
     }
 
@@ -227,7 +293,11 @@ class ConditionMetaProvider
         }
 
         $root = $this->getRootType($entityType);
-        $labels = [$root => (string) __('Conditions')];
+        $labels = [
+            $root => (string) __('Conditions'),
+            // No longer in the menu, but existing workflows use it
+            TriggerData::class => (string) __('Value from the event'),
+        ];
         $visited = [];
         $queue = [$root];
 
@@ -300,16 +370,8 @@ class ConditionMetaProvider
     }
 
     /**
-     * Normalize the native new-child option list into groups.
-     *
-     * The native shape mixes two entry forms (see Order\Combine): a plain
-     * option `['value' => FQCN, 'label' => …]` and an optgroup
-     * `['label' => …, 'value' => [option, …]]` whose options carry the
-     * `FQCN|attribute` composites. The plain options are collected into one
-     * leading group so every entry the client receives has the same shape;
-     * empty optgroups (a domain pack whose attribute list came back empty) and
-     * the core "please choose a condition" placeholder (empty value) are
-     * dropped.
+     * Sorts the choices of a "new condition" list into groups. Those without a group come last, together.
+     * Empty groups and "Please choose" are left out.
      *
      * @return array<int, array{label: string, grouped: bool, options: array<int, array{value: string, label: string}>}>
      */
@@ -337,11 +399,10 @@ class ConditionMetaProvider
             }
         }
 
-        $normalized = [];
         if ($ungrouped !== []) {
-            $normalized[] = ['label' => (string) __('Condition Types'), 'grouped' => false, 'options' => $ungrouped];
+            $groups[] = ['label' => (string) __('More conditions'), 'grouped' => false, 'options' => $ungrouped];
         }
-        return array_merge($normalized, $groups);
+        return $groups;
     }
 
     /**
@@ -404,29 +465,46 @@ class ConditionMetaProvider
                 // source (search-typed pickers) legitimately returns nothing.
                 'value_options' => $this->valueOptions($leaf, $valueElement),
             ];
+            if ($leaf instanceof AbstractWorkflowCondition && $leaf->isMoney()) {
+                $attributes[$code]['kind'] = ReadableValue::MONEY;
+            }
+            $help = $leaf instanceof AbstractWorkflowCondition ? $leaf->getFieldHelp() : '';
+            if ($help !== '') {
+                $attributes[$code]['help'] = $help;
+            }
         }
         return $attributes;
     }
 
     /**
-     * Inline value options for one attribute — but only for the value elements
-     * that actually render a choice list.
-     *
-     * Resolving them is the one genuinely expensive call on this path: the
-     * catalog leaf offers every promo-rule-usable / searchable product
-     * attribute, and each SELECT among them loads its EAV source. A text or
-     * date element has no list to render, so asking for one would buy a query
-     * per attribute and throw the answer away (the stock widget likewise only
-     * resolves options for the row it is rendering).
+     * The values to choose from, only for fields that have such a list: each one is a query. Text
+     * fields with suggestions have one, too, such as the regions of a country.
      *
      * @return array<int, array{value: string, label: string}>
      */
     private function valueOptions(AbstractCondition $leaf, string $valueElement): array
     {
-        if ($valueElement === 'text' || $valueElement === 'date') {
-            return [];
-        }
-        return $this->options($leaf->getValueSelectOptions());
+        $hasList = $valueElement !== 'date'
+            && ($valueElement !== 'text' || $leaf instanceof SuggestsValuesInterface);
+
+        return $hasList ? self::getChoices($leaf) : [];
+    }
+
+    /**
+     * What a condition can be compared with. "Is empty" is a comparison of its own, so there is no empty choice.
+     *
+     * @return array<int, array{value: string, label: string, group?: string}>
+     */
+    public static function getChoices(AbstractCondition $condition): array
+    {
+        $options = array_values(array_filter(
+            self::flattenOptions($condition->getValueSelectOptions()),
+            static fn (array $option): bool => $option['value'] !== '' && $option['label'] !== ''
+        ));
+        return $options !== [] || $condition->getInputType() !== 'boolean' ? $options : [
+            ['value' => '1', 'label' => (string) __('Yes')],
+            ['value' => '0', 'label' => (string) __('No')],
+        ];
     }
 
     /**
@@ -434,7 +512,17 @@ class ConditionMetaProvider
      */
     private function operators(AbstractCondition $condition): array
     {
-        return $this->options($condition->getOperatorSelectOptions());
+        return self::flattenOptions($condition->getOperatorSelectOptions());
+    }
+
+    /**
+     * The comparisons that make sense for each kind of variable
+     *
+     * @return array<string, array<int, array{value: string, label: string}>>
+     */
+    private function operatorsByKind(): array
+    {
+        return array_map(self::flattenOptions(...), Operators::getByKind());
     }
 
     /**
@@ -442,15 +530,20 @@ class ConditionMetaProvider
      */
     private function aggregators(Combine $combine): array
     {
-        return $this->options($combine->loadAggregatorOptions()->getAggregatorSelectOptions());
+        return self::flattenOptions($combine->loadAggregatorOptions()->getAggregatorSelectOptions());
     }
 
     /**
+     * Nothing for a group that only knows TRUE and FALSE: whoever shows it has better words for that,
+     * and couldn't tell it from the others in the language of the admin.
+     *
      * @return array<int, array{value: string, label: string}>
      */
     private function combineValueOptions(Combine $combine): array
     {
-        return $this->options($combine->loadValueOptions()->getValueSelectOptions());
+        $options = self::flattenOptions($combine->loadValueOptions()->getValueSelectOptions());
+        $plain = ['1' => (string) __('TRUE'), '0' => (string) __('FALSE')];
+        return array_column($options, 'label', 'value') == $plain ? [] : $options;
     }
 
     /**
@@ -460,17 +553,21 @@ class ConditionMetaProvider
      *
      * @return array<int, array{value: string, label: string, cardinality: string}>
      */
-    private function relations(string $entityType): array
+    private function relations(string $entityType, RelatedEntityCombine $node): array
     {
         $rows = [];
+        $chosen = $node->getData('relation');
         foreach ($this->relationPool->getBySourceEntityType($entityType) as $code => $relation) {
             /** @var RelationInterface $relation */
             $rows[] = [
                 'value' => (string) $code,
                 'label' => (string) $relation->getLabel(),
                 'cardinality' => $relation->getCardinality(),
+                // Only what this kind of record has
+                'new_children' => $this->newChildren($node->setData('relation', (string) $code)),
             ];
         }
+        $node->setData('relation', $chosen);
         return $rows;
     }
 
@@ -483,9 +580,9 @@ class ConditionMetaProvider
     private function matchModes(): array
     {
         return [
-            ['value' => RelatedEntityCombine::MATCH_ANY, 'label' => (string) __('ANY')],
-            ['value' => RelatedEntityCombine::MATCH_ALL, 'label' => (string) __('ALL')],
-            ['value' => RelatedEntityCombine::MATCH_NONE, 'label' => (string) __('NONE')],
+            ['value' => RelatedEntityCombine::MATCH_ANY, 'label' => (string) __('At least one of them')],
+            ['value' => RelatedEntityCombine::MATCH_ALL, 'label' => (string) __('All of them')],
+            ['value' => RelatedEntityCombine::MATCH_NONE, 'label' => (string) __('None of them')],
         ];
     }
 
@@ -500,21 +597,14 @@ class ConditionMetaProvider
     }
 
     /**
-     * Flatten a native option list to `[{value, label, group?}]`. Nested
-     * optgroups (payment/shipping Allmethods group by provider/carrier,
-     * Store::getStoreValuesForForm() nests website / group / store) keep their
-     * OUTERMOST heading as a `group` key on each selectable leaf: dropping the
-     * heading loses no selectable value, but it loses meaning — "Ground" is
-     * ambiguous without "UPS", and a store view means little without its
-     * website. Labels are trimmed: the leading-space indentation some core
-     * sources emit is a flat-<select> visual hack that HTML collapses anyway;
-     * grouping replaces it.
+     * A list without nesting. Each choice keeps the outermost group it was in: "Ground" says little
+     * without "UPS".
      *
      * @param mixed $raw
-     * @param string|null $group heading inherited from an enclosing optgroup
+     * @param string|null $group heading of the group around it
      * @return array<int, array{value: string, label: string, group?: string}>
      */
-    private function options(mixed $raw, ?string $group = null): array
+    public static function flattenOptions(mixed $raw, ?string $group = null): array
     {
         if (!is_array($raw)) {
             return [];
@@ -523,7 +613,7 @@ class ConditionMetaProvider
         foreach ($raw as $key => $option) {
             if (!is_array($option)) {
                 // A plain code => label hash is a legal option source too.
-                $rows[] = $this->optionRow((string) $key, (string) $option, $group);
+                $rows[] = self::optionRow((string) $key, (string) $option, $group);
                 continue;
             }
             $value = $option['value'] ?? null;
@@ -533,14 +623,14 @@ class ConditionMetaProvider
                 $heading = trim((string) ($option['label'] ?? ''));
                 $rows = array_merge(
                     $rows,
-                    $this->options($value, $group ?? ($heading !== '' ? $heading : null))
+                    self::flattenOptions($value, $group ?? ($heading !== '' ? $heading : null))
                 );
                 continue;
             }
             if ($value === null || is_object($value)) {
                 continue;
             }
-            $rows[] = $this->optionRow(
+            $rows[] = self::optionRow(
                 is_bool($value) ? (string) (int) $value : (string) $value,
                 (string) ($option['label'] ?? ''),
                 $group
@@ -552,9 +642,11 @@ class ConditionMetaProvider
     /**
      * @return array{value: string, label: string, group?: string}
      */
-    private function optionRow(string $value, string $label, ?string $group): array
+    private static function optionRow(string $value, string $label, ?string $group): array
     {
-        $row = ['value' => $value, 'label' => trim($label)];
+        // Core indents store views with non-breaking spaces and keeps some names of attributes as HTML
+        $label = html_entity_decode($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $row = ['value' => $value, 'label' => (string) preg_replace('/^[\s\x{A0}]+|[\s\x{A0}]+$/u', '', $label)];
         if ($group !== null && $group !== '') {
             $row['group'] = $group;
         }

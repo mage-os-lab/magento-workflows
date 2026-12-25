@@ -10,25 +10,13 @@ namespace MageOS\Workflows\Model\Rule;
 use Magento\Framework\DataObject;
 
 /**
- * Phase-2 hydration entry point of the two-phase condition evaluation
- * (docs/06-conditions.md).
+ * Loads the record behind an event, when a condition needs a field the event doesn't have
+ * (docs/06-conditions.md). Each record is loaded once. With $fresh it is loaded again, for
+ * conditions after a delay.
  *
- * Phase 1 evaluates against the trigger payload snapshot with zero queries.
- * Only when a condition references an attribute missing from the snapshot is
- * this provider asked to hydrate the real entity through its repository.
- *
- * Implementations keep a per-(entityType, entityId) identity map so a
- * condition tree referencing five out-of-snapshot attributes of the same
- * order costs one repository load, not five. Passing $fresh = true bypasses
- * the identity map and re-reads through the repository — used by post-delay
- * re-validation (`revalidate_entity: true`), where the world may have moved.
- *
- * Convention keys (the KEY_* constants below): the ConditionEvaluator places
- * the provider and the execution's entity coordinates onto the DataObject
- * being validated, so any condition deep in the tree can reach the hydration
- * machinery without bespoke wiring. Combines that traverse to related
- * entities (order → customer, order → items → product) propagate these keys
- * onto the derived models with adjusted type/id.
+ * The KEY_* constants name what ConditionEvaluator adds to the data that is checked, so that each
+ * condition finds this provider. Conditions that go on to another record, such as the customer of
+ * an order, pass them on with its type and ID.
  */
 interface HydrationProviderInterface
 {
@@ -39,6 +27,11 @@ interface HydrationProviderInterface
     public const KEY_ENTITY_TYPE = '__entity_type';
     public const KEY_ENTITY_ID = '__entity_id';
     public const KEY_FRESH = '__hydration_fresh';
+
+    /**
+     * The run itself, for conditions on any of its values
+     */
+    public const KEY_CONTEXT = '__execution_context';
 
     /**
      * Canonical workflow entity type codes
@@ -55,4 +48,10 @@ interface HydrationProviderInterface
      * @param bool $fresh bypass the identity map and force a repository re-read
      */
     public function getEntity(string $entityType, int $entityId, bool $fresh = false): ?DataObject;
+
+    /**
+     * Whether records of this type can be loaded at all. If so, null from
+     * getEntity() means that the record is gone.
+     */
+    public function canLoad(string $entityType): bool;
 }

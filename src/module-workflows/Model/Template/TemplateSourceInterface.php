@@ -8,13 +8,8 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Template;
 
 /**
- * A source of gallery templates (06 — Template Gallery, discovery §3 G3).
- *
- * BundledTemplateSource ships now, reading pack directories off disk. A future
- * RemoteTemplateSource implements the same contract plus signature verification
- * behind a default-off config toggle — the gallery UI and install pipeline do
- * not change (discovery §3). The remote source is a future *implementor*, not
- * scaffolding built now.
+ * Where the gallery gets its templates from. BundledTemplateSource reads them from
+ * modules.
  *
  * @api
  */

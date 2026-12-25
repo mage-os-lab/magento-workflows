@@ -1,9 +1,9 @@
 <?php
 /**
- * Fixture (docs/20 §2.4): a user-defined customer EAV attribute so the
- * Customer condition's loadAttributeOptions() auto-discovery
- * (CustomerMetadataInterface::getAllAttributesMetadata) can be pinned against
- * a real attribute. Referenced as:
+ * Fixture: a user-defined customer EAV attribute so the Customer condition's
+ * loadAttributeOptions() auto-discovery
+ * (CustomerMetadataInterface::getAllAttributesMetadata) can be pinned against a
+ * real attribute. Referenced as:
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.

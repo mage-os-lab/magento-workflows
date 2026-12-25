@@ -97,14 +97,18 @@
                     "description": "Authored help text shown under the field; replaces the widget-derived note"
                 },
                 "type": {
-                    "description": "Closed type set driving the install form widget and the server-side value validation. `string` = free text; `number` = numeric, range-checked against `min`/`max`; `url` = absolute http/https URL; `duration` = ISO-8601 interval (e.g. PT4H, P3D), rendered as a composite with an ISO escape hatch; `select` = pick from the declared `options`; `secret` = names a secret, the value is supplied at install time and never stored in the template. An `entity:<alias>` type resolves through the server-side entity option-source registry (MageOS\\Workflows\\Model\\Option\\EntityOptionSourceRegistry), which maps the alias to a registered option source (e.g. entity:salesrule -> cart_price_rules) and decides whether the widget is a bounded select or a searchable picker; the submitted value is existence-checked against that source when it is registered.",
+                    "description": "Closed type set driving the install form widget and the server-side value validation. `string` = free text; `number` = numeric, range-checked against `min`/`max`; `url` = absolute http/https URL; `email` = one or more email addresses separated by commas, prefilled with the address of the signed-in admin user; `duration` = ISO-8601 interval (e.g. PT4H, P3D), rendered as a composite with an ISO escape hatch; `select` = pick from the declared `options`; `secret` = names a secret, the value is supplied at install time and never stored in the template. An `entity:<alias>` type resolves through the server-side entity option-source registry (MageOS\\Workflows\\Model\\Option\\EntityOptionSourceRegistry), which maps the alias to a registered option source (e.g. entity:salesrule -> cart_price_rules) and decides whether the widget is a bounded select or a searchable picker; the submitted value is existence-checked against that source when it is registered.",
                     "oneOf": [
-                        {"enum": ["string", "number", "url", "duration", "select", "secret"]},
+                        {"enum": ["string", "number", "url", "email", "duration", "select", "secret"]},
                         {"type": "string", "pattern": "^entity:[a-z0-9_]+$"}
                     ]
                 },
                 "default": {},
                 "required": {"type": "boolean", "default": false},
+                "kind": {
+                    "enum": ["money"],
+                    "description": "What a `number` parameter stands for: the form shows the currency next to an amount of `money`"
+                },
                 "min": {
                     "type": "number",
                     "description": "Lower bound for a `number` parameter; enforced server-side on every install path (admin, REST, CLI)"

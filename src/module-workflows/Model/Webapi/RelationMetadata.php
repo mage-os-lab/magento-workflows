@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Webapi;
 use MageOS\Workflows\Api\Data\RelationMetadataInterface;
 
 /**
- * Immutable webapi DTO for a GET /V1/workflows/meta/relations entry (F6).
+ * Immutable webapi DTO for a GET /V1/workflows/meta/relations entry.
  */
 class RelationMetadata implements RelationMetadataInterface
 {

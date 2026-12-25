@@ -39,16 +39,22 @@ namespace MageOS\Workflows\Test\Unit\Rule {
     use Magento\Framework\DataObject;
     use Magento\Framework\DataObjectFactory;
     use Magento\Rule\Model\Condition\Combine;
+    use MageOS\Workflows\Model\DryRun\SimulatedChanges;
     use MageOS\Workflows\Model\Execution\ExecutionContext;
     use MageOS\Workflows\Model\Relation\RelationContext;
     use MageOS\Workflows\Model\Relation\RelationPool;
+    use MageOS\Workflows\Model\Rule\Condition\CompareValue;
     use MageOS\Workflows\Model\Rule\ConditionEvaluator;
     use MageOS\Workflows\Model\Rule\ConditionTypeResolver;
     use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
     use MageOS\Workflows\Model\Rule\WorkflowRuleFactory;
+    use MageOS\Workflows\Model\Variable\ValueNames;
+    use MageOS\Workflows\Test\Unit\Stub\SecretsProviderStub;
     use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
     use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
     use MageOS\Workflows\Test\Unit\Stub\StubStoreManager;
+    use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
+    use MageOS\Workflows\Test\Unit\Stub\StubVariableResolver;
     use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
     use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
     use Psr\Log\NullLogger;
@@ -68,6 +74,8 @@ namespace MageOS\Workflows\Test\Unit\Rule {
             . '"aggregator":"all","value":1,"conditions":[]}';
 
         private FakeWorkflowRuleFactory $ruleFactory;
+
+        private ?SimulatedChanges $simulatedChanges = null;
 
         public function setUp(): void
         {
@@ -181,6 +189,75 @@ namespace MageOS\Workflows\Test\Unit\Rule {
             );
         }
 
+        /**
+         * Magento's root group ignores it, and a group without conditions matches everything
+         */
+        public function testASingleConditionIsPutIntoAGroup(): void
+        {
+            $condition = ['type' => CompareValue::class, 'attribute' => 'trigger.rating', 'value' => '5'];
+
+            $this->evaluator()->evaluateSerialized(
+                (string) json_encode($condition),
+                'sales_order',
+                $this->context(),
+                false
+            );
+
+            $loaded = $this->ruleFactory->created[0]->conditions->loaded[0];
+            $this->assertSame([$condition + ['name_of_field' => 'Rating']], $loaded['conditions']);
+            $this->assertSame('all', $loaded['aggregator']);
+        }
+
+        /**
+         * "Amount paid is at least the order total". Keys never get into the report.
+         */
+        public function testAFieldCanBeComparedWithAnotherValue(): void
+        {
+            $leaf = ['type' => Combine::class, 'attribute' => 'total_paid', 'operator' => '>='];
+            $this->evaluator()->evaluateSerialized(
+                (string) json_encode(['type' => Combine::class, 'conditions' => [
+                    $leaf + ['value' => '{{ trigger.grand_total }}'],
+                    $leaf + ['value' => '{{ secrets.key }}'],
+                    $leaf + ['value' => '5'],
+                ]]),
+                'sales_order',
+                $this->context(),
+                false
+            );
+
+            $this->assertSame([
+                $leaf + ['value' => '49.99', 'name_of_value' => 'Order total'],
+                $leaf + ['value' => '', 'name_of_value' => 'Key'],
+                $leaf + ['value' => '5'],
+            ], $this->ruleFactory->created[0]->conditions->loaded[0]['conditions']);
+        }
+
+        /**
+         * The condition itself says no. "None of these applies" must not make a yes out of that.
+         */
+        public function testAConditionWithoutAValueCannotCountAsFulfilled(): void
+        {
+            $leaf = ['type' => Combine::class, 'attribute' => 'customer_email', 'operator' => '{}', 'value' => ''];
+            $typed = static function (array $node) use (&$typed): array {
+                $children = isset($node['conditions']) ? ['conditions' => array_map($typed, $node['conditions'])] : [];
+                return ['type' => Combine::class] + $children + $node;
+            };
+            $evaluate = fn (array $group): bool => $this->evaluator()->evaluateSerialized(
+                (string) json_encode($typed($group)),
+                'sales_order',
+                $this->context(),
+                false
+            );
+
+            $this->assertFalse($evaluate(['value' => '0', 'conditions' => [$leaf]]));
+            $this->assertFalse($evaluate(['value' => 0, 'conditions' => [['value' => '1', 'conditions' => [$leaf]]]]));
+            $this->assertFalse($evaluate(['conditions' => [
+                ['value' => '1', 'match_mode' => 'none', 'conditions' => [$leaf]],
+            ]]));
+            $this->assertTrue($evaluate(['value' => '0', 'conditions' => [['operator' => 'empty'] + $leaf]]));
+            $this->assertTrue($evaluate(['value' => '1', 'conditions' => [$leaf]]), 'The group decides');
+        }
+
         public function testRevalidateTrueHydratesTheEntityFresh(): void
         {
             $this->ruleFactory->validateResult = false;
@@ -198,6 +275,22 @@ namespace MageOS\Workflows\Test\Unit\Rule {
             $this->assertTrue($model->getData(HydrationProviderInterface::KEY_FRESH));
         }
 
+        public function testATestSeesWhatTheStepsBeforeWouldHaveChanged(): void
+        {
+            $entity = new DataObject(['status' => 'pending', 'grand_total' => '5']);
+            $evaluator = $this->evaluator(new StubHydrationProvider(['sales_order:7' => $entity]));
+            $ctx = $this->context();
+            $this->simulatedChanges->enter($ctx, 'hold', []);
+            $this->simulatedChanges->setFields($ctx, 'sales_order', 7, ['status' => 'holded']);
+            $this->simulatedChanges->enter($ctx, 'check', ['hold']);
+
+            $evaluator->evaluateSerialized(self::TREE, 'sales_order', $ctx, true);
+
+            $model = $this->ruleFactory->created[0]->conditions->validated[0];
+            $this->assertSame(['holded', '5'], [$model->getData('status'), $model->getData('grand_total')]);
+            $this->assertSame('pending', $entity->getData('status'), 'The record itself stays as it is');
+        }
+
         public function testRevalidateTrueWithVanishedEntityFailsClosed(): void
         {
             $this->ruleFactory->validateResult = true; // would fire if consulted
@@ -210,6 +303,32 @@ namespace MageOS\Workflows\Test\Unit\Rule {
             // against a phantom model.
             $this->assertFalse($result);
             $this->assertSame([], $this->ruleFactory->created[0]->conditions->validated);
+        }
+
+        public function testDeletedRecordIsCheckedWithTheDataItHad(): void
+        {
+            $this->ruleFactory->validateResult = true;
+
+            $result = $this->evaluator()->evaluateSerialized(
+                self::TREE,
+                'catalog_product',
+                $this->context(['is_deleted' => true, 'sku' => 'BAG']),
+                true
+            );
+
+            $this->assertTrue($result);
+            $this->assertSame('BAG', $this->ruleFactory->created[0]->conditions->validated[0]->getData('sku'));
+        }
+
+        public function testWithoutARecordTheTriggerDataIsUsedAgainAfterAWait(): void
+        {
+            $this->ruleFactory->validateResult = true;
+
+            $result = $this->evaluator()->evaluateSerialized(self::TREE, 'none', $this->context(), true);
+
+            $this->assertTrue($result);
+            $model = $this->ruleFactory->created[0]->conditions->validated[0];
+            $this->assertFalse($model->getData(HydrationProviderInterface::KEY_FRESH));
         }
 
         // --------------------------------------------------------------
@@ -265,16 +384,19 @@ namespace MageOS\Workflows\Test\Unit\Rule {
                     new StubScopeConfig(),
                     new NullLogger()
                 ),
-                new ConditionTypeResolver(['Old\\Combine' => Combine::class])
+                new ConditionTypeResolver(['Old\\Combine' => Combine::class]),
+                new StubVariableResolver(new SecretsProviderStub(['key' => 's3cret'])),
+                new ValueNames(new StubTriggerRegistry([], ['sales_order' => ['fields' => [
+                    ['name' => 'grand_total', 'label' => 'Order total'],
+                ]]])),
+                $this->simulatedChanges ??= new SimulatedChanges()
             );
         }
 
-        private function context(): ExecutionContext
-        {
-            return new ExecutionContext(
-                new WorkflowExecutionStub('exec-uuid', 7, 1),
-                ['status' => 'processing', 'grand_total' => '49.99']
-            );
+        private function context(
+            array $trigger = ['status' => 'processing', 'grand_total' => '49.99']
+        ): ExecutionContext {
+            return new ExecutionContext(new WorkflowExecutionStub('exec-uuid', 7, 1), $trigger);
         }
 
         /**

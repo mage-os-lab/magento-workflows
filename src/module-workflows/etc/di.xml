@@ -23,25 +23,34 @@
     <preference for="MageOS\Workflows\Api\DispatcherInterface"
                 type="MageOS\Workflows\Model\Engine\Dispatcher"/>
 
-    <!-- Batch aggregation (05): snapshot-only membership evaluator shared by
-         B1 (collected mode) and B2 (accumulator). -->
+    <!-- Digests -->
     <preference for="MageOS\Workflows\Model\Aggregation\MembershipEvaluatorInterface"
                 type="MageOS\Workflows\Model\Aggregation\MembershipEvaluator"/>
-    <!-- B2 accumulator/flush persistence port. -->
     <preference for="MageOS\Workflows\Model\Aggregation\BatchStoreInterface"
                 type="MageOS\Workflows\Model\Aggregation\BatchStore"/>
-    <!-- B2 flush execution creation (write-before-publish). -->
     <preference for="MageOS\Workflows\Model\Aggregation\BatchExecutionFactoryInterface"
                 type="MageOS\Workflows\Model\Aggregation\BatchExecutionFactory"/>
+    <!-- Optional arguments stay empty unless they are named here -->
+    <type name="MageOS\Workflows\Model\Engine\Dispatcher">
+        <arguments>
+            <argument name="batchAccumulator" xsi:type="object">MageOS\Workflows\Model\Aggregation\BatchAccumulator</argument>
+        </arguments>
+    </type>
 
-    <!-- Template gallery (06): the bundled source ships now; a future signed
+    <!-- Template gallery: the bundled source ships now; a future signed
          remote source registers as a second implementor behind a config toggle,
          with no gallery/installer changes. Pack modules add their name to
          BundledTemplateSource::packDirectories (see the templates module). -->
     <preference for="MageOS\Workflows\Model\Template\TemplateSourceInterface"
                 type="MageOS\Workflows\Model\Template\BundledTemplateSource"/>
 
-    <!-- Validate endpoint (F6) -->
+    <!-- Typed lists for REST -->
+    <preference for="MageOS\Workflows\Api\Data\WorkflowSearchResultsInterface"
+                type="MageOS\Workflows\Model\WorkflowSearchResults"/>
+    <preference for="MageOS\Workflows\Api\Data\WorkflowExecutionSearchResultsInterface"
+                type="MageOS\Workflows\Model\WorkflowExecutionSearchResults"/>
+
+    <!-- Validate endpoint -->
     <preference for="MageOS\Workflows\Api\DefinitionValidationInterface"
                 type="MageOS\Workflows\Model\Webapi\DefinitionValidation"/>
     <preference for="MageOS\Workflows\Api\Data\DefinitionValidationResultInterface"
@@ -49,13 +58,13 @@
     <preference for="MageOS\Workflows\Api\Data\ValidationMessageInterface"
                 type="MageOS\Workflows\Model\Validation\ValidationMessage"/>
 
-    <!-- Relation metadata endpoint (F6 / entity cross-referencing stage 4) -->
+    <!-- Relation metadata endpoint -->
     <preference for="MageOS\Workflows\Api\RelationMetadataProviderInterface"
                 type="MageOS\Workflows\Model\Webapi\RelationMetadataProvider"/>
     <preference for="MageOS\Workflows\Api\Data\RelationMetadataInterface"
                 type="MageOS\Workflows\Model\Webapi\RelationMetadata"/>
 
-    <!-- Remaining F6 metadata endpoints (canvas stage 1): actions, triggers,
+    <!-- Metadata endpoints: actions, triggers,
          entity-types, secrets (names), and the option-source union. -->
     <preference for="MageOS\Workflows\Api\ActionMetadataProviderInterface"
                 type="MageOS\Workflows\Model\Webapi\ActionMetadataProvider"/>
@@ -76,6 +85,9 @@
     <preference for="MageOS\Workflows\Api\Data\OptionItemInterface"
                 type="MageOS\Workflows\Model\Webapi\OptionItem"/>
 
+    <!-- Runs over REST, without records the user may not see. -->
+    <preference for="MageOS\Workflows\Api\WorkflowExecutionReaderInterface"
+                type="MageOS\Workflows\Model\Webapi\WorkflowExecutionReader"/>
     <!-- Execution step timeline endpoint (07 / canvas execution overlay). -->
     <preference for="MageOS\Workflows\Api\WorkflowExecutionStepsProviderInterface"
                 type="MageOS\Workflows\Model\Webapi\WorkflowExecutionStepsProvider"/>
@@ -87,19 +99,16 @@
     <type name="MageOS\Workflows\Model\Webapi\EntityTypeMetadataProvider">
         <arguments>
             <argument name="entityTypes" xsi:type="array">
+                <item name="none" xsi:type="string">No record</item>
                 <item name="sales_order" xsi:type="string">Order</item>
                 <item name="customer" xsi:type="string">Customer</item>
                 <item name="catalog_product" xsi:type="string">Product</item>
                 <item name="quote" xsi:type="string">Cart</item>
-                <item name="invoice" xsi:type="string">Invoice</item>
-                <item name="creditmemo" xsi:type="string">Credit Memo</item>
-                <item name="shipment" xsi:type="string">Shipment</item>
-                <item name="review" xsi:type="string">Review</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Option-source pool (F6): DI array is the extension surface, mirroring
+    <!-- Option-source pool: DI array is the extension surface, mirroring
          ActionPool / RelationPool. Seed sources: bounded (order statuses,
          customer groups) + search-typed (cart price rules, email templates). -->
     <type name="MageOS\Workflows\Model\Option\OptionSourcePool">
@@ -127,14 +136,8 @@
     <!-- Typed template-parameter validation needs the option sources. Both
          constructor arguments default to null (the unit-test path), and Magento
          DI does not auto-inject defaulted arguments, so they are wired here. -->
-    <type name="MageOS\Workflows\Model\Template\ParameterEngine">
-        <arguments>
-            <argument name="optionSourcePool" xsi:type="object">MageOS\Workflows\Model\Option\OptionSourcePool</argument>
-            <argument name="entityRegistry" xsi:type="object">MageOS\Workflows\Model\Option\EntityOptionSourceRegistry</argument>
-        </arguments>
-    </type>
 
-    <!-- Dry-run endpoints (03) -->
+    <!-- Dry-run endpoints -->
     <preference for="MageOS\Workflows\Api\WorkflowDryRunInterface"
                 type="MageOS\Workflows\Model\Webapi\WorkflowDryRun"/>
     <preference for="MageOS\Workflows\Api\Data\DryRunResultInterface"
@@ -145,10 +148,25 @@
     <!-- Secrets -->
     <preference for="MageOS\Workflows\Model\Variable\SecretsProviderInterface"
                 type="MageOS\Workflows\Model\Secrets\ConfigSecretsProvider"/>
+    <!-- Also cleans what other code logs while a step runs, like the mail or HTTP client -->
+    <type name="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <argument name="processors" xsi:type="array">
+                <item name="mageos_workflows_secrets" xsi:type="object">MageOS\Workflows\Model\Secrets\LogProcessor</item>
+            </argument>
+        </arguments>
+    </type>
 
-    <!-- Simulation substrate (F7): a variable resolver whose secrets resolve
+    <!-- Some actions use the resolver themselves, so the pool of actions has to come later -->
+    <type name="MageOS\Workflows\Model\Variable\ReadableValue">
+        <arguments>
+            <argument name="actionPool" xsi:type="object">MageOS\Workflows\Model\Action\ActionPool\Proxy</argument>
+        </arguments>
+    </type>
+
+    <!-- Simulation substrate: a variable resolver whose secrets resolve
          to ***name***. Bound as a named virtualType — never a preference
-         swap of the shared production resolver. Consumers: dry-run (03),
+         swap of the shared production resolver. Consumers: dry-run,
          shadow mode behind mageos_workflows/simulation/redact_shadow_secrets. -->
     <virtualType name="MageOS\Workflows\Model\Variable\VariableResolverForDryRun"
                  type="MageOS\Workflows\Model\Variable\VariableResolver">
@@ -159,10 +177,11 @@
     <type name="MageOS\Workflows\Model\Engine\Executor">
         <arguments>
             <argument name="redactingVariableResolver" xsi:type="object">MageOS\Workflows\Model\Variable\VariableResolverForDryRun</argument>
+            <argument name="sentEmails" xsi:type="object">MageOS\Workflows\Model\Email\SentEmails</argument>
         </arguments>
     </type>
 
-    <!-- Dry-run (03): the synchronous, side-effect-free walker. The Walker's
+    <!-- Dry-run: the synchronous, side-effect-free walker. The Walker's
          resolver is the redacting virtualType — config interpolation runs
          ahead of the simulation branch, so a shared production resolver would
          materialize real secret values into trace content (guardrail). -->
@@ -171,13 +190,13 @@
             <argument name="variableResolver" xsi:type="object">MageOS\Workflows\Model\Variable\VariableResolverForDryRun</argument>
         </arguments>
     </type>
-    <!-- The dry-run validation subset: Structural + Graph + ActionCodes +
-         ConditionsShape + RelationConditions. ActionAuthorizationCheck is
-         deliberately absent (dry-run is not an authoring path); ProfileCheck
-         is out of scope for the preview. RelationConditions must stay in:
-         a NOT-EXISTS relation node with children evaluates silently wrong
-         rather than throwing, so without the check a dry-run would render a
-         confident trace for a definition Save would reject. -->
+    <type name="MageOS\Workflows\Model\DryRun\EmailPreview">
+        <arguments>
+            <argument name="variableResolver" xsi:type="object">MageOS\Workflows\Model\Variable\VariableResolverForDryRun</argument>
+        </arguments>
+    </type>
+    <!-- What is checked before a test. Permissions don't matter there. RelationConditionsCheck does: such
+         a workflow would test fine, but couldn't be saved. -->
     <virtualType name="MageOS\Workflows\Model\Validation\WorkflowValidatorForDryRun"
                  type="MageOS\Workflows\Model\Validation\WorkflowValidator">
         <arguments>
@@ -188,6 +207,9 @@
                 <item name="conditions_shape" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionsShapeCheck</item>
                 <item name="condition_types" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionTypesCheck</item>
                 <item name="relation_conditions" xsi:type="object">MageOS\Workflows\Model\Validation\Check\RelationConditionsCheck</item>
+                <item name="loop" xsi:type="object">MageOS\Workflows\Model\Validation\Check\LoopCheck</item>
+                <item name="text" xsi:type="object">MageOS\Workflows\Model\Validation\Check\TextCheck</item>
+                <item name="search" xsi:type="object">MageOS\Workflows\Model\Validation\Check\SearchCheck</item>
             </argument>
         </arguments>
     </virtualType>
@@ -197,38 +219,58 @@
         </arguments>
     </type>
 
-    <!-- Save-time validation pipeline (F2): the ordered check pool. The
-         before-plugin on the repository is the single chokepoint every
-         authoring path funnels through (admin Save, REST, CLI import,
-         gallery); the executor parses definition_snapshot directly and
-         never re-enters it. -->
+    <!-- What is checked when a workflow is saved, whether in the admin, by REST or from a file -->
     <type name="MageOS\Workflows\Model\Validation\WorkflowValidator">
         <arguments>
             <argument name="checks" xsi:type="array">
-                <item name="structural" xsi:type="object">MageOS\Workflows\Model\Validation\Check\StructuralCheck</item>
+                <!-- These two also work on an unfinished definition, so they come before "structural" -->
+                <item name="completeness" xsi:type="object">MageOS\Workflows\Model\Validation\Check\CompletenessCheck</item>
                 <item name="trigger_ref" xsi:type="object">MageOS\Workflows\Model\Validation\Check\TriggerRefCheck</item>
+                <item name="trigger_config" xsi:type="object">MageOS\Workflows\Model\Validation\Check\TriggerConfigCheck</item>
+                <item name="structural" xsi:type="object">MageOS\Workflows\Model\Validation\Check\StructuralCheck</item>
+                <item name="no_record" xsi:type="object">MageOS\Workflows\Model\Validation\Check\NoRecordCheck</item>
+                <item name="record_type" xsi:type="object">MageOS\Workflows\Model\Validation\Check\RecordTypeCheck</item>
                 <item name="graph" xsi:type="object">MageOS\Workflows\Model\Validation\Check\GraphCheck</item>
                 <item name="profile" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ProfileCheck</item>
                 <item name="action_codes" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ActionCodesCheck</item>
                 <item name="action_authorization" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ActionAuthorizationCheck</item>
                 <item name="conditions_shape" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionsShapeCheck</item>
                 <item name="condition_types" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionTypesCheck</item>
+                <item name="condition_fields" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionFieldsCheck</item>
+                <item name="condition_values" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionValuesCheck</item>
                 <item name="relation_conditions" xsi:type="object">MageOS\Workflows\Model\Validation\Check\RelationConditionsCheck</item>
                 <item name="fan_out_alignment" xsi:type="object">MageOS\Workflows\Model\Validation\Check\FanOutAlignmentCheck</item>
                 <item name="approval" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ApprovalCheck</item>
+                <item name="wait_limit" xsi:type="object">MageOS\Workflows\Model\Validation\Check\WaitLimitCheck</item>
+                <item name="step_config" xsi:type="object">MageOS\Workflows\Model\Validation\Check\StepConfigCheck</item>
+                <item name="empty_value" xsi:type="object">MageOS\Workflows\Model\Validation\Check\EmptyValueCheck</item>
+                <item name="connection" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConnectionCheck</item>
+                <item name="choice_exists" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ChoiceExistsCheck</item>
+                <item name="loop" xsi:type="object">MageOS\Workflows\Model\Validation\Check\LoopCheck</item>
+                <item name="text" xsi:type="object">MageOS\Workflows\Model\Validation\Check\TextCheck</item>
+                <item name="search" xsi:type="object">MageOS\Workflows\Model\Validation\Check\SearchCheck</item>
             </argument>
         </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="wait_limit" xsi:type="object">MageOS\Workflows\Model\Validation\WaitLimit</item>
+                <item name="paused" xsi:type="object">MageOS\Workflows\Model\Suppression\PauseSwitch</item>
+            </argument>
+        </arguments>
+    </type>
+    <!-- Before (and so after) all others: see RememberSentEmail -->
+    <type name="Magento\Framework\Mail\TransportInterface">
+        <plugin name="mageos_workflows_remember_sent_email" type="MageOS\Workflows\Plugin\RememberSentEmail"
+                sortOrder="-1000"/>
     </type>
     <type name="MageOS\Workflows\Api\WorkflowRepositoryInterface">
         <plugin name="mageos_workflows_validate_on_save"
                 type="MageOS\Workflows\Plugin\ValidateWorkflowOnSave"/>
     </type>
 
-    <!-- Batch aggregation (05): the restricted 'aggregated' definition profile.
-         Non-null mageos_workflow.aggregation makes a workflow this kind (see
-         ValidateWorkflowOnSave). No wait steps; batch-capable actions only
-         (BatchCapableActionInterface marker); no revalidate_entity; root and
-         branch/switch conditions must classify fully in-snapshot (F4). -->
+    <!-- What a digest can't do, see ProfileCheck -->
     <type name="MageOS\Workflows\Model\Validation\Check\ProfileCheck">
         <arguments>
             <argument name="profiles" xsi:type="array">
@@ -239,23 +281,15 @@
                         <item name="branch" xsi:type="string">branch</item>
                         <item name="switch" xsi:type="string">switch</item>
                         <item name="stop" xsi:type="string">stop</item>
+                        <item name="foreach" xsi:type="string">foreach</item>
                     </item>
                     <item name="require_batch_capable_actions" xsi:type="boolean">true</item>
-                    <item name="forbid_revalidate" xsi:type="boolean">true</item>
                     <item name="require_in_snapshot_conditions" xsi:type="boolean">true</item>
                 </item>
             </argument>
-            <argument name="actionPool" xsi:type="object">MageOS\Workflows\Model\Action\ActionPool</argument>
-            <argument name="attributeClassifier" xsi:type="object">MageOS\Workflows\Model\Rule\AttributeClassifier</argument>
-            <argument name="snapshotShapeProvider" xsi:type="object">MageOS\Workflows\Model\Trigger\SnapshotShapeProvider</argument>
         </arguments>
     </type>
-    <!-- Per-entity-type trigger snapshot attribute lists (F4 input to the
-         classifier). Empty by default: an unlisted entity type reports its
-         shape as unknown, so the batch ProfileCheck enforces only the
-         hydration-forcing node-type constraint (cross-entity/relation) and
-         does not second-guess plain attributes it cannot verify. Populate per
-         entity type to also reject out-of-snapshot attribute filters. -->
+    <!-- Which fields the events for a record type have, see SnapshotShapeProvider -->
     <type name="MageOS\Workflows\Model\Trigger\SnapshotShapeProvider">
         <arguments>
             <argument name="attributesByEntityType" xsi:type="array"/>
@@ -265,21 +299,8 @@
     <!-- Condition engine -->
     <preference for="MageOS\Workflows\Model\Rule\HydrationProviderInterface"
                 type="MageOS\Workflows\Model\Rule\HydrationProvider"/>
-    <!-- Phase-2 hydrator map: entity_type => EntityHydratorInterface. No type
-         is hardcoded in the provider — each entity's hydrator is a di.xml
-         contribution so a domain pack owning the Magento module owns the
-         registration (E1 / domain-packs S1–S3 relocate these four entries to
-         the sales/customer/catalog packs). Extensions append their own. -->
-    <type name="MageOS\Workflows\Model\Rule\HydrationProvider">
-        <arguments>
-            <argument name="hydrators" xsi:type="array">
-                <!-- customer relocated to mage-os/workflows-customer (domain-packs S2);
-                     catalog_product to mage-os/workflows-catalog (domain-packs S3). -->
-            </argument>
-        </arguments>
-    </type>
     <!-- Condition-node types that force hydration regardless of referenced
-         attributes (F4). First entry arrives with the RelatedEntity combine
+         attributes. First entry arrives with the RelatedEntity combine
          (entity cross-referencing); extensions append their own. -->
     <type name="MageOS\Workflows\Model\Rule\AttributeClassifier">
         <arguments>
@@ -289,37 +310,10 @@
         </arguments>
     </type>
 
-    <!-- Aggregate-provider pool (E2 / domain-packs): per-target-entity map of
-         providers supplying hydration-time aggregate attributes (metadata +
-         computation) to a condition root. The first provider, order-history
-         aggregates on the customer root, ships with mage-os/workflows-sales
-         (the pack owning the queried sales_order data) and registers there via
-         di.xml (domain-packs S1); later packs append reviews_count /
-         wishlist_items_count without touching the customer root. -->
-
-    <!-- Relation registry (F5) — the extension surface for entity
-         cross-referencing. Seed relations (docs/discovery/entity-cross-
-         referencing.md §4); third-party packs append one resolver + one line
-         here (docs/07 SDK note). The seed relations relocated to their source
-         entity's domain pack: order.* / quote.* to mage-os/workflows-sales
-         (domain-packs S1); customer.open_orders to mage-os/workflows-customer
-         (domain-packs S2). Each registers back into this pool via its own
-         di.xml. -->
-
-
-    <!-- Child-condition options offered by the RelatedEntity combine, keyed by
-         the relation's target entity type (the leaf classes reused from the
-         target's own condition subtree). Third-party targets append here. The
-         seed targets relocated with their entity's domain pack: sales_order to
-         mage-os/workflows-sales (domain-packs S1); customer to
-         mage-os/workflows-customer (domain-packs S2). Each registers back into
-         this map via its own di.xml. -->
-
     <type name="MageOS\Workflows\Model\Rule\ConditionCombinePool">
         <arguments>
             <argument name="combines" xsi:type="array">
-                <!-- customer relocated to mage-os/workflows-customer (domain-packs S2);
-                     catalog_product to mage-os/workflows-catalog (domain-packs S3). -->
+                <item name="none" xsi:type="string">MageOS\Workflows\Model\Rule\Condition\NoRecord\Combine</item>
             </argument>
         </arguments>
     </type>
@@ -342,18 +336,12 @@
         </arguments>
     </type>
 
-    <!-- Console commands are constructed EAGERLY on every bin/magento
-         invocation, including setup:install/setup:upgrade against an empty
-         database (Setup\Model\ObjectManagerProvider::createCliCommands).
-         Every heavyweight command dependency must therefore be a Proxy so
-         no constructor in the graph touches the DB at CLI bootstrap: the
-         customer resource model deep in the dispatcher/dry-run graph loads
-         EAV config on construction, which queries eav_entity_type and
-         aborts setup:install on a fresh database (surfaced by the
-         integration-test lane's test-framework install). -->
+    <!-- bin/magento builds all commands with every call, even for the installation, when there are no
+         tables yet. So whatever may ask the database has to be a proxy. -->
     <type name="MageOS\Workflows\Console\Command\ExportCommand">
         <arguments>
             <argument name="workflowRepository" xsi:type="object">MageOS\Workflows\Api\WorkflowRepositoryInterface\Proxy</argument>
+            <argument name="exporter" xsi:type="object">MageOS\Workflows\Model\Import\WorkflowExporter\Proxy</argument>
         </arguments>
     </type>
     <type name="MageOS\Workflows\Console\Command\ImportCommand">
@@ -366,6 +354,7 @@
             <argument name="dispatcher" xsi:type="object">MageOS\Workflows\Api\DispatcherInterface\Proxy</argument>
             <argument name="dryRunService" xsi:type="object">MageOS\Workflows\Model\DryRun\DryRunService\Proxy</argument>
             <argument name="workflowRepository" xsi:type="object">MageOS\Workflows\Api\WorkflowRepositoryInterface\Proxy</argument>
+            <argument name="hydrationProvider" xsi:type="object">MageOS\Workflows\Model\Rule\HydrationProviderInterface\Proxy</argument>
         </arguments>
     </type>
     <type name="MageOS\Workflows\Console\Command\HealthCommand">
@@ -405,6 +394,133 @@
         <arguments>
             <argument name="caches" xsi:type="array">
                 <item name="hydration" xsi:type="object">MageOS\Workflows\Model\Rule\HydrationProviderInterface</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with. Other packages add words for their own triggers and actions. -->
+    <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="search_words" xsi:type="object">MageOS\Workflows\Model\Editor\SearchWords</item>
+                <item name="numbers" xsi:type="object">MageOS\Workflows\Model\Editor\AdminNumbers</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="fields" xsi:type="array">
+                <item name="items" xsi:type="string" translate="true">products, articles, goods, positions, what was bought, basket, bag, cart contents, list, table</item>
+                <item name="totals" xsi:type="string" translate="true">sum, subtotal, shipping, tax, discount, how much, amounts</item>
+                <item name="products" xsi:type="string" translate="true">items, articles, goods, what was bought</item>
+                <item name="record_url" xsi:type="string" translate="true">address, web address, URL, open the order, admin, backend</item>
+                <item name="increment_id" xsi:type="string" translate="true">number, reference</item>
+                <item name="grand_total" xsi:type="string" translate="true">amount, sum, value, price, how much, turnover</item>
+                <item name="base_grand_total" xsi:type="string" translate="true">amount, sum, value, price, how much, turnover</item>
+                <item name="subtotal" xsi:type="string" translate="true">amount without shipping, value of the products, sum</item>
+                <item name="total_due" xsi:type="string" translate="true">open amount, unpaid, due, owed, outstanding, still to pay</item>
+                <item name="total_paid" xsi:type="string" translate="true">paid, payment received, money</item>
+                <item name="is_paid" xsi:type="string" translate="true">paid, unpaid, open amount, payment received, due</item>
+                <item name="total_refunded" xsi:type="string" translate="true">money back, refund</item>
+                <item name="discount_amount" xsi:type="string" translate="true">reduction, saved</item>
+                <item name="coupon_code" xsi:type="string" translate="true">discount, voucher, promo code, coupon</item>
+                <item name="code" xsi:type="string" translate="true">coupon, voucher, discount, promo code</item>
+                <item name="payment_method" xsi:type="string" translate="true">how it is paid, PayPal, credit card, bank transfer, purchase on account</item>
+                <item name="shipping_method" xsi:type="string" translate="true">delivery, carrier, parcel service, pickup</item>
+                <item name="shipping_description" xsi:type="string" translate="true">delivery, carrier, parcel service, pickup</item>
+                <item name="shipping_amount" xsi:type="string" translate="true">delivery fee, postage, freight</item>
+                <item name="shipping_address" xsi:type="string" translate="true">delivery address, where it goes, street</item>
+                <item name="billing_address" xsi:type="string" translate="true">invoice address, street</item>
+                <item name="country_id" xsi:type="string" translate="true">land, abroad, where to</item>
+                <item name="postcode" xsi:type="string" translate="true">zip code, area</item>
+                <item name="region" xsi:type="string" translate="true">state, county, province</item>
+                <item name="city" xsi:type="string" translate="true">town, place</item>
+                <item name="telephone" xsi:type="string" translate="true">phone, mobile, call</item>
+                <item name="shipping_country" xsi:type="string" translate="true">delivery country, abroad, land, where to</item>
+                <item name="billing_country" xsi:type="string" translate="true">land, abroad, where from</item>
+                <item name="default_shipping_country" xsi:type="string" translate="true">delivery country, land, abroad</item>
+                <item name="default_billing_country" xsi:type="string" translate="true">land, abroad, where from</item>
+                <item name="shipping_postcode" xsi:type="string" translate="true">zip code, delivery area</item>
+                <item name="billing_postcode" xsi:type="string" translate="true">zip code</item>
+                <item name="shipping_region" xsi:type="string" translate="true">state, county, delivery area</item>
+                <item name="billing_region" xsi:type="string" translate="true">state, county</item>
+                <item name="total_qty_ordered" xsi:type="string" translate="true">how many products, pieces, quantity, number of articles</item>
+                <item name="items_qty" xsi:type="string" translate="true">how many products, pieces, quantity</item>
+                <item name="items_count" xsi:type="string" translate="true">how many products, positions</item>
+                <item name="qty" xsi:type="string" translate="true">stock, inventory, how many, left, low stock, sold out, pieces</item>
+                <item name="salable_qty" xsi:type="string" translate="true">stock, inventory, available, how many are left, low stock</item>
+                <item name="is_in_stock" xsi:type="string" translate="true">available, sold out, inventory</item>
+                <item name="customer_email" xsi:type="string" translate="true">mail address, buyer, client, shopper, recipient</item>
+                <item name="email" xsi:type="string" translate="true">mail address, contact</item>
+                <item name="subscriber_email" xsi:type="string" translate="true">mail address, newsletter</item>
+                <item name="customer_firstname" xsi:type="string" translate="true">name, given name, buyer, client</item>
+                <item name="customer_lastname" xsi:type="string" translate="true">name, surname, family name, buyer, client</item>
+                <item name="firstname" xsi:type="string" translate="true">given name</item>
+                <item name="lastname" xsi:type="string" translate="true">surname, family name</item>
+                <item name="customer_group_id" xsi:type="string" translate="true">wholesale, retail, VIP, business customers, B2B</item>
+                <item name="customer_group" xsi:type="string" translate="true">wholesale, retail, VIP, business customers, B2B</item>
+                <item name="group_id" xsi:type="string" translate="true">wholesale, retail, VIP, business customers, B2B</item>
+                <item name="customer_is_guest" xsi:type="string" translate="true">without an account, guest, registered</item>
+                <item name="is_customer" xsi:type="string" translate="true">has an account, guest, registered</item>
+                <item name="orders_count" xsi:type="string" translate="true">first order, new customer, regular customer, returning, how often, loyal</item>
+                <item name="lifetime_sales" xsi:type="string" translate="true">turnover, best customers, revenue, loyal, how much spent, value</item>
+                <item name="avg_order_value" xsi:type="string" translate="true">average basket, how much per order</item>
+                <item name="days_since_last_order" xsi:type="string" translate="true">inactive, has not ordered for a while, win back, last purchase</item>
+                <item name="last_order_at" xsi:type="string" translate="true">last purchase, inactive</item>
+                <item name="dob" xsi:type="string" translate="true">birthday, age</item>
+                <item name="birthday_month" xsi:type="string" translate="true">born</item>
+                <item name="days_until_birthday" xsi:type="string" translate="true">born, soon</item>
+                <item name="taxvat" xsi:type="string" translate="true">VAT ID, tax ID, business</item>
+                <item name="loyalty_points" xsi:type="string" translate="true">bonus, rewards</item>
+                <item name="is_newsletter_subscribed" xsi:type="string" translate="true">mailing list, marketing emails, opt-in</item>
+                <item name="newsletter_status" xsi:type="string" translate="true">mailing list, marketing emails, opt-in</item>
+                <item name="sku" xsi:type="string" translate="true">article number, item number, product code</item>
+                <item name="name" xsi:type="string" translate="true">title, called</item>
+                <item name="price" xsi:type="string" translate="true">cost, how much, amount</item>
+                <item name="special_price" xsi:type="string" translate="true">sale price, offer, reduced, discount</item>
+                <item name="cost" xsi:type="string" translate="true">purchase price, margin, buying price</item>
+                <item name="type_id" xsi:type="string" translate="true">simple, configurable, with variants, bundle, virtual, download</item>
+                <item name="category_ids" xsi:type="string" translate="true">department, collection, range</item>
+                <item name="visibility" xsi:type="string" translate="true">hidden, shown in the shop, search</item>
+                <item name="manufacturer" xsi:type="string" translate="true">brand, supplier, maker</item>
+                <item name="rating" xsi:type="string" translate="true">rating, stars, review, good, bad, opinion</item>
+                <item name="rating_percent" xsi:type="string" translate="true">average of the stars, average review</item>
+                <item name="reviews_count" xsi:type="string" translate="true">how many reviews, opinions, number of stars</item>
+                <item name="review_text" xsi:type="string" translate="true">opinion, feedback, comment</item>
+                <item name="review_title" xsi:type="string" translate="true">headline, opinion, feedback</item>
+                <item name="review_nickname" xsi:type="string" translate="true">who wrote it, author, name</item>
+                <item name="image_url" xsi:type="string" translate="true">image, photo, thumbnail, media gallery</item>
+                <item name="unsubscribe_url" xsi:type="string" translate="true">opt-out, sign out, leave the newsletter</item>
+                <item name="cart_url" xsi:type="string" translate="true">back to the cart, checkout, address, web address, URL</item>
+                <item name="product_url" xsi:type="string" translate="true">address, web address, URL, product page</item>
+                <item name="run_url" xsi:type="string" translate="true">address, web address, URL, details of the run</item>
+                <item name="url" xsi:type="string" translate="true">address, web address, page</item>
+                <item name="track_number" xsi:type="string" translate="true">parcel, package, delivery, where is it, shipping number</item>
+                <item name="comment" xsi:type="string" translate="true">message, note, text</item>
+                <item name="created_at" xsi:type="string" translate="true">date, when, day, new, age</item>
+                <item name="updated_at" xsi:type="string" translate="true">date, when, changed</item>
+                <item name="store_id" xsi:type="string" translate="true">shop, language, website</item>
+                <item name="website_id" xsi:type="string" translate="true">shop, store</item>
+                <item name="website_ids" xsi:type="string" translate="true">shop, store</item>
+                <item name="order_currency_code" xsi:type="string" translate="true">money, euro, dollar</item>
+                <item name="currency" xsi:type="string" translate="true">money, euro, dollar</item>
+                <item name="hours_in_current_status" xsi:type="string" translate="true">waiting, stuck, how long, late, delayed</item>
+                <item name="change_status_at" xsi:type="string" translate="true">waiting, how long, late, since when</item>
+                <item name="weight" xsi:type="string" translate="true">heavy, kilo, pounds</item>
+                <item name="status" xsi:type="string" translate="true">state, stage, progress, open, done, active</item>
+                <item name="state" xsi:type="string" translate="true">stage, progress, open, done</item>
+                <item name="can_ship" xsi:type="string" translate="true">not shipped yet, open, delivery</item>
+                <item name="shipment_count" xsi:type="string" translate="true">shipped, sent, delivered</item>
+                <item name="can_invoice" xsi:type="string" translate="true">not invoiced yet, open, bill</item>
+                <item name="invoice_count" xsi:type="string" translate="true">invoiced, billed</item>
+                <item name="can_creditmemo" xsi:type="string" translate="true">refund, money back</item>
+                <item name="is_virtual" xsi:type="string" translate="true">download, without delivery, digital</item>
+                <item name="balance" xsi:type="string" translate="true">money left, credit, remaining</item>
+                <item name="tags" xsi:type="string" translate="true">label, marker, keyword</item>
+                <item name="staff_note" xsi:type="string" translate="true">comment, remark</item>
+                <item name="expires_at" xsi:type="string" translate="true">ends, valid, runs out</item>
+                <item name="expiration_date" xsi:type="string" translate="true">ends, valid, runs out, expires</item>
+                <item name="wishlist_items_count" xsi:type="string" translate="true">favorites, saved products</item>
             </argument>
         </arguments>
     </type>

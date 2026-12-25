@@ -493,15 +493,9 @@ jobs:
           ## annotation in the suite.
           sed -i '/<bootstrap class="Qameta/,/<\/bootstrap>/d' dev/tests/integration/phpunit.xml.dist
 
-      # First run installs the test-framework database (the dominant cost);
-      # the tests themselves follow in the same process. `known-divergence`
-      # is the quarantine group for executable pins of OPEN findings-registry
-      # entries (docs/20 §2.4): they encode documented behavior the code does
-      # not implement yet, so they are excluded from the blocking gate and
-      # reported by the (planned) nightly full-matrix run instead.
+      # Install the test database and run the complete suite in one process.
       - name: Run extension integration tests
         working-directory: ${{ steps.setup-magento.outputs.path }}/dev/tests/integration
         run: |
           ../../../vendor/bin/phpunit -c phpunit.xml.dist \
-            --testsuite MageOS_Workflows_Integration \
-            --exclude-group known-divergence
+            --testsuite MageOS_Workflows_Integration

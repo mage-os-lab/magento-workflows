@@ -59,6 +59,36 @@ class GraphCheckTest extends TestCase
         $this->assertSame('next', $messages[0]->getEdge());
     }
 
+    public function testALongWorkflowIsChecked(): void
+    {
+        $steps = [];
+        for ($i = 1; $i <= 5000; $i++) {
+            $steps['s' . $i] = ['type' => 'action', 'action' => 'a.b', 'next' => 's' . ($i + 1)];
+        }
+        $steps['s5001'] = ['type' => 'action', 'action' => 'a.b', 'next' => 's1'];
+        $before = memory_get_peak_usage();
+        $messages = $this->check(['schema' => 1, 'entry' => 's1', 'steps' => $steps]);
+
+        $this->assertSame([GraphCheck::CODE_CYCLE], $this->codes($messages));
+        $this->assertTrue(memory_get_peak_usage() - $before < 100 * 1024 * 1024);
+    }
+
+    public function testTwoPathsToTheSameStepAreNoCycle(): void
+    {
+        $messages = $this->check([
+            'schema' => 1,
+            'entry' => 's1',
+            'steps' => [
+                's1' => ['type' => 'branch', 'on_true' => 's2', 'on_false' => 's3'],
+                's2' => ['type' => 'action', 'action' => 'a.b', 'next' => 's4'],
+                's3' => ['type' => 'action', 'action' => 'a.b', 'next' => 's4'],
+                's4' => ['type' => 'action', 'action' => 'a.b', 'next' => null],
+            ],
+        ]);
+
+        $this->assertFalse(in_array(GraphCheck::CODE_CYCLE, $this->codes($messages), true));
+    }
+
     public function testSelfLoopIsCycleError(): void
     {
         $messages = $this->check([
@@ -120,82 +150,6 @@ class GraphCheckTest extends TestCase
         ]);
 
         $this->assertSame([GraphCheck::CODE_DEAD_EDGE], $this->codes($messages));
-    }
-
-    public function testPostDelayBranchWithoutRevalidationIsWarning(): void
-    {
-        $messages = $this->check([
-            'schema' => 1,
-            'entry' => 'd1',
-            'steps' => [
-                'd1' => ['type' => 'delay', 'config' => ['duration' => 'PT1H'], 'next' => 'b1'],
-                'b1' => ['type' => 'branch', 'revalidate_entity' => false, 'on_true' => 's1', 'on_false' => null],
-                's1' => ['type' => 'stop'],
-            ],
-        ]);
-
-        $this->assertSame([GraphCheck::CODE_POST_DELAY_STALE], $this->codes($messages));
-        $this->assertSame('b1', $messages[0]->getStepKey());
-    }
-
-    public function testPostDelayBranchWithRevalidationIsClean(): void
-    {
-        $messages = $this->check([
-            'schema' => 1,
-            'entry' => 'd1',
-            'steps' => [
-                'd1' => ['type' => 'delay', 'config' => ['duration' => 'PT1H'], 'next' => 'b1'],
-                'b1' => ['type' => 'branch', 'revalidate_entity' => true, 'on_true' => 's1', 'on_false' => null],
-                's1' => ['type' => 'stop'],
-            ],
-        ]);
-
-        $this->assertSame([], $messages);
-    }
-
-    public function testPostApprovalBranchWithoutRevalidationIsWarning(): void
-    {
-        // A gate can park for days; a branch after it evaluating the frozen
-        // trigger snapshot has the same staleness hazard as post-delay.
-        $messages = $this->check([
-            'schema' => 4,
-            'entry' => 'gate',
-            'steps' => [
-                'gate' => [
-                    'type' => 'approval',
-                    'config' => ['title' => 'Approve', 'timeout' => 'P3D'],
-                    'on_approved' => 'b1',
-                    'on_rejected' => null,
-                    'on_timeout' => null,
-                ],
-                'b1' => ['type' => 'branch', 'revalidate_entity' => false, 'on_true' => 's1', 'on_false' => null],
-                's1' => ['type' => 'stop'],
-            ],
-        ]);
-
-        $this->assertSame([GraphCheck::CODE_POST_DELAY_STALE], $this->codes($messages));
-        $this->assertSame('b1', $messages[0]->getStepKey());
-    }
-
-    public function testPostApprovalBranchWithRevalidationIsClean(): void
-    {
-        $messages = $this->check([
-            'schema' => 4,
-            'entry' => 'gate',
-            'steps' => [
-                'gate' => [
-                    'type' => 'approval',
-                    'config' => ['title' => 'Approve', 'timeout' => 'P3D'],
-                    'on_approved' => 'b1',
-                    'on_rejected' => null,
-                    'on_timeout' => null,
-                ],
-                'b1' => ['type' => 'branch', 'revalidate_entity' => true, 'on_true' => 's1', 'on_false' => null],
-                's1' => ['type' => 'stop'],
-            ],
-        ]);
-
-        $this->assertSame([], $messages);
     }
 
     public function testEmptyDefinitionYieldsNoMessages(): void

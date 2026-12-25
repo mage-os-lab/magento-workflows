@@ -17,7 +17,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Lists the available workflow templates (06). Shows each template's code,
+ * Lists the available workflow templates. Shows each template's code,
  * category, version, and compatibility with this install (the same
  * CompatibilityChecker the gallery greys cards out with).
  */

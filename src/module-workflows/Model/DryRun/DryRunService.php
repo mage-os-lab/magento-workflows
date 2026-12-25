@@ -7,8 +7,14 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\DryRun;
 
+use Magento\Framework\Exception\AuthorizationException;
+use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Engine\WebsiteScope;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
+use MageOS\Workflows\Model\Lookup\RecordAccess;
+use MageOS\Workflows\Model\Lookup\TriggerRecordsPool;
 use MageOS\Workflows\Model\Rule\ConditionEvaluator;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 use MageOS\Workflows\Model\Validation\ValidationContext;
@@ -18,25 +24,19 @@ use MageOS\Workflows\Model\Validation\WorkflowValidator;
 use MageOS\Workflows\Model\Variable\VariableCatalog;
 
 /**
- * Entry point for a synchronous, side-effect-free dry-run (Approach B,
- * discovery §3): "what would this definition do to entity X right now".
+ * Tests a workflow with a real record: what would it do right now? Nothing is
+ * changed, sent or stored, and secrets are only shown by name.
  *
- * It runs the F2 pipeline first — but only the dry-run check subset: Structural,
- * Graph, ActionCodes, ConditionsShape. ActionAuthorizationCheck is deliberately
- * excluded (dry-run is not an authoring path — a ::dry_run holder who lacks one
- * action-authoring resource must still preview it). A definition with blocking
- * findings returns those findings and no trace: dry-run never fabricates a walk
- * over a broken graph. A sound definition is walked by the {@see Walker} over a
- * simulation {@see ExecutionContext}, and the flat {@see Trace} is returned.
- *
- * Zero side effects: no execution row, no queue, no real secret resolved into
- * anything observable (the walker's resolver is the redacting virtualType).
- * Persistence of admin dry-runs is a separate, opt-out concern handled by the
- * admin surface — this service is pure.
+ * The definition is checked first, a broken one is not tested. The person's
+ * permissions for single actions are not part of that check: whoever may test may
+ * also see what a step would do that they couldn't add.
  */
 class DryRunService
 {
     public const MAX_DISTINCT_STEPS = PathExplorer::DEFAULT_MAX_DISTINCT_STEPS;
+
+    /** Seconds until a test opens without a record that fits */
+    private const PATIENCE = 1.0;
 
     public function __construct(
         private readonly WorkflowValidator $validator,
@@ -45,15 +45,31 @@ class DryRunService
         private readonly Walker $walker,
         private readonly SimulationContextFactory $contextFactory,
         private readonly FanOutTracePreview $fanOutTracePreview,
-        private readonly VariableCatalog $variableCatalog
+        private readonly VariableCatalog $variableCatalog,
+        private readonly RecordAccess $recordAccess,
+        private readonly WebsiteScope $websiteScope,
+        private readonly WorkflowLifecycle $lifecycle,
+        private readonly TriggerRecordsPool $triggerRecords,
+        private readonly SimulatedChanges $simulatedChanges
     ) {
     }
 
+    /**
+     * @throws AuthorizationException when the user may not see records of this type
+     */
     public function run(DryRunRequest $request): Trace
     {
+        $this->recordAccess->assertAllowed($request->getEntityType());
         $header = $this->header($request);
+        try {
+            $this->assertMayTest($request);
+        } catch (AuthorizationException $e) {
+            return new Trace($header['workflow'], $header['entity'], [
+                ValidationMessage::error('DRY_RUN_STORED_KEY', $e->getMessage()),
+            ]);
+        }
 
-        // 1. F2 pipeline, dry-run subset. A broken graph short-circuits with the
+        // 1. validation pipeline, dry-run subset. A broken graph short-circuits with the
         //    findings and no trace.
         $result = $this->validator->validate(
             new ValidationSubject($request->getDefinitionJson(), $request->getConditionsSerialized()),
@@ -65,7 +81,7 @@ class DryRunService
 
         $definition = Definition::fromJson($request->getDefinitionJson());
 
-        // Fan-out preview (04): resolve the relation live against the subject
+        // Fan-out preview: resolve the relation live against the subject
         // (as the fan-out source) and report "would dispatch N (first 3: …)".
         // Purely additive — null for non-fan-out workflows.
         $fanOutNode = $this->fanOutTracePreview->build($request->getFanOut(), $request->getEntityId());
@@ -82,29 +98,31 @@ class DryRunService
             return new Trace($header['workflow'], $header['entity'], [
                 ValidationMessage::error(
                     'DRY_RUN_ENTITY_NOT_FOUND',
-                    (string) __(
-                        'No %1 with ID %2 was found to run against.',
-                        $request->getEntityType(),
-                        (int) $request->getEntityId()
-                    )
+                    (string) __('There is no record with the ID %1.', (int) $request->getEntityId())
                 ),
             ]);
         }
 
         $ctx = $this->buildContext($request);
+        if (!$this->websiteScope->contains($request->getWebsiteIds(), $ctx->getStoreId())) {
+            return new Trace($header['workflow'], $header['entity'], [
+                ValidationMessage::error(
+                    'DRY_RUN_OTHER_WEBSITE',
+                    (string) __('This workflow doesn\'t run for the website of this record.')
+                ),
+            ]);
+        }
+
+        $obstacle = $request->isSynthetic() || $request->getTriggerType() !== WorkflowInterface::TRIGGER_TYPE_EVENT
+            ? null
+            : $this->triggerRecords->getObstacle($request->getTriggerRef(), (int) $request->getEntityId());
 
         // 3. Root condition gate: an entity the workflow would not fire on
         //    yields an empty, flagged trace — honest about the skip.
-        if (!$this->rootConditionsMatch($request, $ctx)) {
-            return new Trace($header['workflow'], $header['entity'], [], [], true, false, $fanOutNode);
-        }
-
-        $entryKey = $definition->getEntryKey();
-        if ($entryKey === null) {
-            return new Trace($header['workflow'], $header['entity'], [], [], false, false, $fanOutNode);
-        }
-
-        $walk = $this->walker->walk(
+        $matches = $this->rootConditionsMatch($request, $ctx);
+        $checks = $this->conditionEvaluator->getChecks();
+        $entryKey = $matches ? $definition->getEntryKey() : null;
+        $walk = $entryKey === null ? ['steps' => [], 'truncated' => false] : $this->walker->walk(
             $definition,
             $ctx,
             $request->getEntityType(),
@@ -117,10 +135,83 @@ class DryRunService
             $header['entity'],
             [],
             $walk['steps'],
-            false,
+            !$matches,
             $walk['truncated'],
-            $fanOutNode
+            $fanOutNode,
+            $checks,
+            $obstacle
         );
+    }
+
+    /**
+     * The newest records for a test. The first of them that the workflow runs for comes first, so the test shows
+     * something.
+     *
+     * @return array<int, array{id: int, label: string, hint: string|null, payload: array<string, mixed>|null}>
+     * @throws AuthorizationException when the user may not see records of this type
+     */
+    public function getRecords(DryRunRequest $request): array
+    {
+        $this->recordAccess->assertAllowed($request->getEntityType());
+        $isEvent = $request->getTriggerType() === WorkflowInterface::TRIGGER_TYPE_EVENT;
+        $event = $isEvent ? $request->getTriggerRef() : '';
+        $records = $this->triggerRecords->search($request->getEntityType(), $event, '');
+        try {
+            $this->assertMayTest($request);
+        } catch (AuthorizationException) {
+            return $records;
+        }
+        $end = microtime(true) + self::PATIENCE;
+        foreach ($records as $i => $record) {
+            if ($this->isFor($request->withEntity($record['id'], $record['payload'] ?? []))) {
+                unset($records[$i]);
+                return [$record, ...$records];
+            }
+            if (microtime(true) > $end) {
+                break;
+            }
+        }
+        return $records;
+    }
+
+    private function isFor(DryRunRequest $request): bool
+    {
+        $ctx = $this->buildContext($request);
+
+        return $this->websiteScope->contains($request->getWebsiteIds(), $ctx->getStoreId())
+            && $this->rootConditionsMatch($request, $ctx);
+    }
+
+    /**
+     * @throws AuthorizationException when the workflow uses stored keys the user may not use
+     */
+    private function assertMayTest(DryRunRequest $request): void
+    {
+        $this->lifecycle->assertMayTest([
+            'trigger_type' => $request->getTriggerType(),
+            'trigger_ref' => $request->getTriggerRef(),
+            'entity_type' => $request->getEntityType(),
+            'conditions_serialized' => $request->getConditionsSerialized(),
+            'definition' => $request->getDefinitionJson(),
+        ], (int) $request->getWorkflowId());
+    }
+
+    /**
+     * What a step knows when a run gets there. Whether it would get there with this record doesn't matter.
+     *
+     * @throws AuthorizationException when the user may not see records of this type
+     */
+    public function getContextAt(DryRunRequest $request, string $stepKey): ExecutionContext
+    {
+        $this->recordAccess->assertAllowed($request->getEntityType());
+        $ctx = $this->buildContext($request);
+        $this->walker->walkTo(
+            $stepKey,
+            Definition::fromJson($request->getDefinitionJson()),
+            $ctx,
+            $request->getEntityType()
+        );
+        return $ctx;
     }
 
     private function rootConditionsMatch(DryRunRequest $request, ExecutionContext $ctx): bool
@@ -145,19 +236,25 @@ class DryRunService
 
     private function buildContext(DryRunRequest $request): ExecutionContext
     {
+        $overrides = $request->getOverrides();
+        if (!$this->recordAccess->isAllowed('customer')) {
+            unset($overrides['customer_id']); // steps would show who that is
+        }
         $trigger = $request->isSynthetic()
             ? (array) $request->getTriggerPayload()
             : $this->variableCatalog->getSamplePayload(
                 $request->getTriggerType(),
                 $request->getTriggerRef(),
                 $request->getEntityType(),
-                (int) ($request->getEntityId() ?? 0)
+                (int) ($request->getEntityId() ?? 0),
+                array_intersect_key($overrides, ['customer_id' => true])
             );
+        $trigger = $this->override($trigger, $overrides);
 
         $entityId = (int) ($trigger['entity_id'] ?? $request->getEntityId() ?? 0);
         $storeId = (int) ($trigger['store_id'] ?? 0);
 
-        return $this->contextFactory->create(
+        $ctx = $this->contextFactory->create(
             (int) ($request->getWorkflowId() ?? 0),
             $request->getEntityType(),
             $entityId,
@@ -165,6 +262,31 @@ class DryRunService
             $trigger,
             $request->getWorkflowName()
         );
+        // Steps load the record again. A total of 500 to test with stays 500 for them.
+        $this->simulatedChanges->startWith(
+            $ctx,
+            $request->getEntityType(),
+            $entityId,
+            array_filter($request->isSynthetic() ? $trigger : $overrides, 'is_scalar')
+        );
+        return $ctx;
+    }
+
+    /**
+     * Lists are replaced as a whole. Otherwise an order couldn't be tested with fewer items.
+     *
+     * @param array<string|int, mixed> $values
+     * @param array<string|int, mixed> $overrides
+     * @return array<string|int, mixed>
+     */
+    private function override(array $values, array $overrides): array
+    {
+        foreach ($overrides as $key => $value) {
+            $values[$key] = is_array($value) && !array_is_list($value) && is_array($values[$key] ?? null)
+                ? $this->override($values[$key], $value)
+                : $value;
+        }
+        return $values;
     }
 
     /**

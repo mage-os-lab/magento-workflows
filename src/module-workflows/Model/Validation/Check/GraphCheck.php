@@ -13,37 +13,20 @@ use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 
 /**
- * Topological validation over Definition::getStepEdges (F2 / branching §2):
+ * Finds ways through the steps that can't work:
  *
- *  - cycle reachable from entry            => error   GRAPH_CYCLE
- *  - step unreachable from entry           => warning GRAPH_UNREACHABLE_STEP
- *  - branch/switch with ALL edges null     => warning GRAPH_DEAD_EDGE
- *    (deliberately a warning, not an error: the shipped form assembler can
- *    emit exactly this as a last-row branch, and re-save compatibility wins)
- *  - branch/switch directly after a delay
- *    or approval gate (both park for an
- *    unbounded stretch) with
- *    revalidate_entity: false              => warning GRAPH_POST_DELAY_STALE
- *
- * Compatibility bar (docs/discovery/implementation/01-branching.md): this
- * check never turns a currently-savable definition into an unsavable one —
- * a genuine cycle is the only new error on previously-valid input.
+ *  - GRAPH_CYCLE (error): the steps go round in circles
+ *  - GRAPH_UNREACHABLE_STEP: nothing leads to a step
+ *  - GRAPH_DEAD_EDGE: a condition with nothing after it. Only a warning, because the
+ *    form can create it.
  */
 class GraphCheck implements CheckInterface
 {
     public const CODE_CYCLE = 'GRAPH_CYCLE';
     public const CODE_UNREACHABLE_STEP = 'GRAPH_UNREACHABLE_STEP';
     public const CODE_DEAD_EDGE = 'GRAPH_DEAD_EDGE';
-    public const CODE_POST_DELAY_STALE = 'GRAPH_POST_DELAY_STALE';
 
     private const BRANCHING_TYPES = [Definition::STEP_BRANCH, Definition::STEP_SWITCH];
-
-    /**
-     * Steps that park for an unbounded stretch, after which the frozen trigger
-     * snapshot is stale: a plain delay, and an approval gate that can sleep to
-     * its timeout (docs/discovery/approval-gate.md §4).
-     */
-    private const POST_PARK_STALE_SOURCES = [Definition::STEP_DELAY, Definition::STEP_APPROVAL];
 
     /**
      * @inheritDoc
@@ -60,13 +43,14 @@ class GraphCheck implements CheckInterface
         }
 
         $messages = [];
+        $path = [];
         $visited = [];
-        $this->walk($definition, $entry, [], $visited, $messages);
+        $this->walk($definition, $entry, $path, $visited, $messages);
 
         foreach (array_diff_key($definition->getSteps(), $visited) as $stepKey => $step) {
             $messages[] = ValidationMessage::warning(
                 self::CODE_UNREACHABLE_STEP,
-                (string) __('Step "%1" is not reachable from the entry step.', $stepKey),
+                (string) __('This step isn\'t connected, so it never runs.'),
                 (string) $stepKey
             );
         }
@@ -79,36 +63,11 @@ class GraphCheck implements CheckInterface
             ) {
                 $messages[] = ValidationMessage::warning(
                     self::CODE_DEAD_EDGE,
-                    (string) __('Step "%1" has no outgoing edges; every path through it ends the workflow.', $stepKey),
+                    (string) ($type === Definition::STEP_BRANCH
+                        ? __('Nothing happens after this check yet. Add a step under Yes or No.')
+                        : __('Nothing happens after this check yet. Add a step below one of its paths.')),
                     $stepKey
                 );
-            }
-            if (in_array($type, self::POST_PARK_STALE_SOURCES, true)) {
-                // Every edge leaving the parking step; an approval gate has
-                // three (on_approved/on_rejected/on_timeout), a delay one.
-                // Report each stale branch/switch target once.
-                $reported = [];
-                foreach ($definition->getStepEdges($stepKey) as $next) {
-                    if ($next === null || isset($reported[$next]) || !$definition->hasStep($next)) {
-                        continue;
-                    }
-                    $target = $definition->getStep($next);
-                    if (in_array($target['type'] ?? null, self::BRANCHING_TYPES, true)
-                        && ($target['revalidate_entity'] ?? true) === false
-                    ) {
-                        $reported[$next] = true;
-                        $messages[] = ValidationMessage::warning(
-                            self::CODE_POST_DELAY_STALE,
-                            (string) __(
-                                'Step "%1" evaluates conditions against the stale trigger snapshot directly '
-                                . 'after a delay or approval gate (revalidate_entity is false). '
-                                . 'This is usually a mistake.',
-                                $next
-                            ),
-                            $next
-                        );
-                    }
-                }
             }
         }
 
@@ -116,7 +75,7 @@ class GraphCheck implements CheckInterface
     }
 
     /**
-     * Iterative DFS over the declared edges; each back edge into the current
+     * DFS over the declared edges; each back edge into the current
      * path is one GRAPH_CYCLE error.
      *
      * @param array<string, true> $path steps on the current DFS path
@@ -126,7 +85,7 @@ class GraphCheck implements CheckInterface
     private function walk(
         Definition $definition,
         string $stepKey,
-        array $path,
+        array &$path,
         array &$visited,
         array &$messages
     ): void {
@@ -142,11 +101,8 @@ class GraphCheck implements CheckInterface
                 $messages[] = ValidationMessage::error(
                     self::CODE_CYCLE,
                     (string) __(
-                        'Step "%1" edge "%2" creates a cycle back to step "%3". '
-                        . 'Workflow graphs must not loop.',
-                        $stepKey,
-                        $edge,
-                        $target
+                        'This step leads back to an earlier one, so the workflow would never end. '
+                        . 'Connect it with a later step.'
                     ),
                     $stepKey,
                     (string) $edge
@@ -155,6 +111,7 @@ class GraphCheck implements CheckInterface
             }
             $this->walk($definition, $target, $path, $visited, $messages);
         }
+        unset($path[$stepKey]);
         $visited[$stepKey] = true;
     }
 }

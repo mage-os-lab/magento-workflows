@@ -8,8 +8,13 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Test\Unit\Model\Variable;
 
 use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Model\Text\ShopFormats;
 use MageOS\Workflows\Model\Variable\VariableResolver;
 use MageOS\Workflows\Test\Unit\Stub\SecretsProviderStub;
+use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
+use MageOS\Workflows\Test\Unit\Stub\StubStores;
+use MageOS\Workflows\Test\Unit\Stub\StubTimezone;
+use MageOS\Workflows\Test\Unit\Stub\StubVariableResolver;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use PHPUnit\Framework\TestCase;
 
@@ -19,7 +24,7 @@ class VariableResolverFormattersTest extends TestCase
 
     public function setUp(): void
     {
-        $this->resolver = new VariableResolver(new SecretsProviderStub());
+        $this->resolver = new StubVariableResolver();
     }
 
     private function makeContext(
@@ -28,6 +33,49 @@ class VariableResolverFormattersTest extends TestCase
         array $workflow = []
     ): ExecutionContext {
         return new ExecutionContext(new WorkflowExecutionStub(), $trigger, $steps, $workflow);
+    }
+
+    public function testDatesAndPricesAreWrittenLikeInTheStore(): void
+    {
+        $germanStore = new ShopFormats(
+            new StubTimezone('Europe/Berlin'),
+            new StubScopeConfig(['general/locale/code' => 'de_DE', 'currency/options/base' => 'EUR']),
+            new StubStores()
+        );
+        $resolver = new StubVariableResolver(new SecretsProviderStub(), $germanStore);
+        $ctx = $this->makeContext([
+            'created_at' => '2026-12-24 23:30:00',
+            'dob' => '1990-05-01',
+            'grand_total' => '1234.5000',
+            'base_grand_total' => '1100',
+            'order_currency_code' => 'CHF',
+            'items' => [['price' => '9.0000']],
+        ]);
+
+        foreach ([
+            '{{ trigger.created_at | date: "d.m.Y H:i" }}' => '25.12.2026 00:30',
+            '{{ trigger.created_at | date: "medium" }}' => '25.12.2026',
+            '{{ trigger.created_at | date: "long" }}' => '25. Dezember 2026',
+            '{{ trigger.created_at | date: "date and time" }}' => '25.12.2026, 00:30',
+            '{{ trigger.created_at | date: "time" }}' => '00:30',
+            '{{ trigger.created_at | date: "l, j. F" }}' => 'Freitag, 25. Dezember',
+            '{{ trigger.created_at | date: "%d. %B um %H Uhr" }}' => '25. Dezember um 00 Uhr',
+            '{{ trigger.dob | date: "d.m.Y" }}' => '01.05.1990',
+            '{{ "2026-07-01T10:00:00+00:00" | date: "H:i" }}' => '12:00',
+            '{{ "today" | date: "Y-m-d" }}'
+                => (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Berlin')))->format('Y-m-d'),
+            '{{ trigger.created_at | plus_days: 1 | date: "d.m." }}' => '26.12.',
+            '{{ trigger.grand_total | money }}' => '1.234,50 CHF',
+            '{{ trigger.grand_total | plus: 1 | money }}' => '1.235,50 CHF',
+            '{{ trigger.base_grand_total | money }}' => '1.100,00 €',
+            '{{ trigger.grand_total | money: "USD" }}' => '1.234,50 $',
+            '{% for item in trigger.items %}{{ item.price | money }}{% endfor %}' => '9,00 CHF',
+            '{{ trigger.grand_total | money: trigger.order_currency_code }}' => '1.234,50 CHF',
+            '{{ trigger.grand_total | money: trigger.unknown }}' => '1.234,50 €',
+            '{{ trigger.dob | money }}' => '1990-05-01',
+        ] as $text => $expected) {
+            $this->assertSame($expected, str_replace("\u{a0}", ' ', $resolver->resolve($text, $ctx)), $text);
+        }
     }
 
     public function testUpperFilter(): void

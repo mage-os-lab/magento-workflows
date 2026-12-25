@@ -15,23 +15,11 @@ use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 
 /**
- * Save-time type alignment for a trigger-level fan-out clause (F2 extension,
- * discovery/fan-out.md §2 / implementation/04-fan-out.md stage 1). No-ops for
- * the vast majority of workflows — those without a `fan_out` clause.
+ * Checks a workflow that runs for related records ("fan_out"). The relation has to
+ * start at the record of the trigger and lead to the record of the workflow. Schedules
+ * can't have one: they start one run per record already.
  *
- * The two alignment invariants that let the root conditions and actions be
- * authored naturally against the *target* entity:
- *
- *   trigger's source entity type  ==  relation's source entity type
- *   relation's target entity type ==  workflow's entity_type
- *
- * Plus one v1 restriction: schedule-type workflows may not fan out. The
- * scheduler already fans out over its match query; stacking a relation fan-out
- * on top is cap-multiplication nobody asked for (revisit on demand).
- *
- * Fail-closed: an unregistered relation or a malformed clause is a hard error —
- * a fan-out workflow that cannot resolve its relation would silently dispatch
- * nothing, which is worse than refusing to save.
+ * A relation that doesn't exist is an error, such a workflow would never run.
  */
 class FanOutAlignmentCheck implements CheckInterface
 {
@@ -67,8 +55,7 @@ class FanOutAlignmentCheck implements CheckInterface
             return [ValidationMessage::error(
                 self::CODE_AGGREGATED_UNSUPPORTED,
                 (string) __(
-                    'Aggregated (batch) workflows cannot use fan-out. Remove the fan-out clause '
-                    . 'or the aggregation configuration.'
+                    'A workflow that collects events can\'t also run for related records. Turn one of the two off.'
                 )
             )];
         }
@@ -78,9 +65,7 @@ class FanOutAlignmentCheck implements CheckInterface
         if (!is_string($relationCode) || $relationCode === '') {
             return [ValidationMessage::error(
                 self::CODE_MALFORMED,
-                (string) __(
-                    'The fan-out configuration is not readable: it must be a JSON object naming a "relation".'
-                )
+                (string) __('The setting for related records can\'t be read. Choose them again.')
             )];
         }
 
@@ -90,8 +75,8 @@ class FanOutAlignmentCheck implements CheckInterface
             return [ValidationMessage::error(
                 self::CODE_SCHEDULE_UNSUPPORTED,
                 (string) __(
-                    'Schedule-type workflows cannot use fan-out: a scheduled workflow already runs '
-                    . 'once per matched entity. Remove the fan-out clause or change the trigger type.'
+                    'A workflow that runs at set times already starts once for each record it finds, so it can\'t run'
+                    . ' for related records. Remove them, or choose another trigger.'
                 )
             )];
         }
@@ -99,7 +84,11 @@ class FanOutAlignmentCheck implements CheckInterface
         if (!$this->relationPool->has($relationCode)) {
             return [ValidationMessage::error(
                 self::CODE_UNKNOWN_RELATION,
-                (string) __('The fan-out relation "%1" is not registered.', $relationCode)
+                (string) __(
+                    'The related records "%1" are not available in this shop. Choose others, or install the extension'
+                    . ' they belong to.',
+                    $relationCode
+                )
             )];
         }
 
@@ -111,11 +100,11 @@ class FanOutAlignmentCheck implements CheckInterface
             $messages[] = ValidationMessage::error(
                 self::CODE_SOURCE_MISMATCH,
                 (string) __(
-                    'Fan-out mismatch: this workflow triggers on "%1", but the relation "%2" fans out '
-                    . 'from "%3". The trigger entity and the relation source must be the same type.',
-                    $triggerEntity,
-                    $relationCode,
-                    $relation->getSourceEntityType()
+                    'The related records don\'t fit the trigger: it is about "%1", but "%2" needs "%3". Choose other'
+                    . ' related records or another trigger.',
+                    $this->getLabel($triggerEntity),
+                    __($relation->getLabel()),
+                    $this->getLabel($relation->getSourceEntityType())
                 )
             );
         }
@@ -125,17 +114,21 @@ class FanOutAlignmentCheck implements CheckInterface
             $messages[] = ValidationMessage::error(
                 self::CODE_TARGET_MISMATCH,
                 (string) __(
-                    'Fan-out mismatch: the relation "%1" produces "%2" entities, but this workflow acts '
-                    . 'on "%3". The workflow entity type must match the relation target so conditions and '
-                    . 'actions run against each fanned-out entity.',
-                    $relationCode,
-                    $relation->getTargetEntityType(),
-                    $entityType
+                    'The related records don\'t fit the workflow: "%1" gives "%2", but the workflow is about "%3".'
+                    . ' Choose other related records or another record type.',
+                    __($relation->getLabel()),
+                    $this->getLabel($relation->getTargetEntityType()),
+                    $this->getLabel($entityType)
                 )
             );
         }
 
         return $messages;
+    }
+
+    private function getLabel(string $entityType): string
+    {
+        return (string) __((string) ($this->triggerRegistry->getEntity($entityType)['label'] ?? $entityType));
     }
 
     /**

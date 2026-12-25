@@ -1,9 +1,9 @@
 <?php
 /**
- * Shared fixture (docs/20-integration-test-plan.md §2.4): one enabled,
- * event-triggered sales_order workflow with a single linear action step,
- * created through the REAL repository save path — so it also transits
- * ValidateWorkflowOnSave on every use. Reference from tests as:
+ * Shared fixture: one enabled, event-triggered sales_order workflow with a
+ * single linear action step, created through the REAL repository save path — so
+ * it also transits ValidateWorkflowOnSave on every use. Reference from tests
+ * as:
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.

@@ -60,8 +60,7 @@ The renderer also caps at 25 steps. A long graph is summarized, not fully descri
    read the envelope the human handed you.
 2. **Render** — get `plainLanguage` from the validate endpoint and quote it.
 3. **Validate** — report every `messages[]` finding (code, severity, message, `stepKey`,
-   `edge`) verbatim. Warnings matter: `GRAPH_POST_DELAY_STALE`, `GRAPH_UNREACHABLE_STEP`,
-   and `GRAPH_DEAD_EDGE` are the usual "this doesn't do what you think" tells.
+   `edge`) verbatim. Warnings matter: `GRAPH_UNREACHABLE_STEP` and `GRAPH_DEAD_EDGE` are the usual "this doesn't do what you think" tells.
 4. **Dry-run** (ask for a real entity id):
 
    ```
@@ -88,21 +87,25 @@ The renderer also caps at 25 steps. A long graph is summarized, not fully descri
   (suspended) means the circuit breaker tripped or the author lost scope.
 - **Irreversible actions**: `order.cancel`, `order.create_creditmemo`,
   `order.create_invoice`, `order.create_shipment`, `customer.anonymize` (GDPR scrambling —
-  requires `confirm: true`), `product.set_status`, `product.set_stock`,
+  requires `confirm: true`), `customer.delete`, `product.delete`, `product.set_status`,
+  `product.set_stock`, `redirect.delete`,
   `marketing.generate_coupon`. Say out loud that these mutate production data.
-- **Outbound calls**: `notify.webhook` — where does it POST, does it `capture_as`, is the
-  captured response used in a later branch? Captured responses are attacker-influenceable
+- **Outbound calls**: `notify.webhook` — where does it send data, is the answer
+  (`{{ steps.<key>.response }}`) used in a later branch? Captured responses are attacker-influenceable
   data; they are legal in conditions and interpolated values but must never appear as an
   action code or attribute code.
-- **Stale-snapshot branches**: `revalidate_entity: false` on a `branch`/`switch` after a
-  `delay` or `approval` — after a park the world has moved.
+- **Calls to the shop's API**: `api.call` — which `route`, and what may the integration in
+  `integration_id` do? `allow_full_access: true` means a superuser.
+- **When it starts**: `trigger_config` has the settings of the start (`{"hours": 3}`). Without
+  one, the setting of the shop counts, so a change there also changes this workflow.
 - **Long parks**: `delay` durations and `wait`/`approval` timeouts. Durations are clamped
   at runtime to `mageos_workflows/guards/max_delay_days` (default 365).
-- **Approval gates**: who can decide (`assignee_role`), what happens on `on_timeout` (the
-  timeout consequence is the most-missed detail in a review), and `allow_bulk`.
+- **Approval gates**: who can decide (`assignee_role`, `assignee_user`, otherwise everybody with the
+  permission), whether somebody is reminded (`remind_every`), where the note goes, what happens on
+  `on_timeout` (the timeout consequence is the most-missed detail in a review), and `allow_bulk`.
 - **Fan-out / aggregation blast radius**: `fan_out.cap` and the global
-  `mageos_workflows/guards/fan_out_cap` (default 100) bound how many executions one event
-  spawns; `relation_cap` (default 100) bounds relation resolution, and an `ALL` match over a
+  `mageos_workflows/guards/fan_out_cap` (default 5000) bound how many executions one event
+  spawns; `relation_cap` (default 100) bounds conditions about related records, and an `ALL` match over a
   truncated set fails toward false.
 - **Loop pressure**: `loop_guard_depth`, and actions that mutate the same entity type the
   workflow triggers on.

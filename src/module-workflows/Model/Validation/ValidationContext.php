@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Validation;
 
 /**
- * Carries the authoring circumstances a check may need (F2): the
+ * Carries the authoring circumstances a check may need: the
  * authorization mode, the workflow kind, and whether this is a dry-run
  * (validate-endpoint) pass rather than an authoring save.
  */
@@ -26,8 +26,7 @@ class ValidationContext
     public const MODE_SYSTEM = 'system';
 
     /**
-     * Per-entity workflow. The 'aggregated' kind arrives with batch
-     * aggregation (docs/discovery/implementation/05-batch-aggregation.md).
+     * One run for each record
      */
     public const KIND_STANDARD = 'standard';
 

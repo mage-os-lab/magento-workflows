@@ -25,9 +25,57 @@ use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
  */
 abstract class AbstractWorkflowCombine extends Combine
 {
+    private ?DataObject $checkedModel = null;
+
+    private ?bool $checkResult = null;
+
+    /**
+     * The record the conditions of this group were checked against
+     */
+    public function getCheckedModel(): ?DataObject
+    {
+        return $this->checkedModel;
+    }
+
+    /**
+     * How to call this group in a report, or null when it only groups conditions
+     */
+    public function getCheckLabel(): ?string
+    {
+        return null;
+    }
+
+    public function wasChecked(): bool
+    {
+        return $this->checkedModel !== null || $this->checkResult !== null;
+    }
+
+    public function getCheckResult(): ?bool
+    {
+        return $this->checkResult;
+    }
+
+    protected function setCheckResult(bool $result): bool
+    {
+        return $this->checkResult = $result;
+    }
+
+    /**
+     * "Compare a value" works for every record type, so it is offered everywhere
+     *
+     * @return array
+     */
+    public function getNewChildSelectOptions()
+    {
+        return array_merge(
+            parent::getNewChildSelectOptions(),
+            [['value' => CompareValue::class, 'label' => __('Any other value')]]
+        );
+    }
+
     public function validate(DataObject $model): bool
     {
-        return $this->validateModel($model);
+        return $this->setCheckResult($this->validateModel($model));
     }
 
     /**
@@ -36,8 +84,9 @@ abstract class AbstractWorkflowCombine extends Combine
      */
     protected function validateModel(DataObject $model): bool
     {
-        $conditions = $this->getConditions();
-        if (!is_array($conditions) || $conditions === []) {
+        $this->checkedModel = $model;
+        $conditions = $this->getFilledConditions();
+        if ($conditions === []) {
             return true;
         }
         $all = $this->getAggregator() === 'all';
@@ -52,6 +101,22 @@ abstract class AbstractWorkflowCombine extends Combine
             }
         }
         return $all;
+    }
+
+    /**
+     * The conditions of this group. A group nobody has put anything into doesn't count:
+     * it would match everything.
+     *
+     * @return \Magento\Rule\Model\Condition\AbstractCondition[]
+     */
+    protected function getFilledConditions(): array
+    {
+        return array_values(array_filter(
+            (array) $this->getConditions(),
+            static fn (mixed $condition): bool => !$condition instanceof self
+                || $condition->getCheckLabel() !== null
+                || $condition->getFilledConditions() !== []
+        ));
     }
 
     /**
@@ -77,11 +142,7 @@ abstract class AbstractWorkflowCombine extends Combine
     }
 
     /**
-     * The "Related Entity" child option, offered by a root combine ONLY when
-     * the RelationPool actually holds a relation sourced from that entity type
-     * (docs/discovery/implementation/02: "wire only where relations exist —
-     * Order/Quote/Customer, not Product"). Data-driven so a third-party
-     * relation pack lights up its source entity's picker automatically.
+     * The entry "Related Entity", if there is a relation from this kind of record
      *
      * @return array<int, array{value: string, label: \Magento\Framework\Phrase}>
      */
@@ -91,7 +152,7 @@ abstract class AbstractWorkflowCombine extends Combine
             return [];
         }
         return [
-            ['value' => RelatedEntityCombine::class, 'label' => __('Related record (exists / does not exist)')],
+            ['value' => RelatedEntityCombine::class, 'label' => __('Related record')],
         ];
     }
 
@@ -138,5 +199,6 @@ abstract class AbstractWorkflowCombine extends Combine
         $to->setData(HydrationProviderInterface::KEY_ENTITY_TYPE, $entityType);
         $to->setData(HydrationProviderInterface::KEY_ENTITY_ID, $entityId);
         $to->setData(HydrationProviderInterface::KEY_FRESH, (bool)$from->getData(HydrationProviderInterface::KEY_FRESH));
+        $to->setData(HydrationProviderInterface::KEY_CONTEXT, $from->getData(HydrationProviderInterface::KEY_CONTEXT));
     }
 }

@@ -9,42 +9,47 @@ namespace MageOS\Workflows\Model\Rule;
 
 use Magento\Framework\DataObject;
 use Magento\Framework\DataObjectFactory;
+use Magento\Rule\Model\Condition\Combine;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
+use MageOS\Workflows\Model\DryRun\SimulatedChanges;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Relation\RelationContext;
+use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCondition;
+use MageOS\Workflows\Model\Rule\Condition\CompareValue;
+use MageOS\Workflows\Model\Rule\Condition\TriggerData;
+use MageOS\Workflows\Model\Text\Parser;
+use MageOS\Workflows\Model\Text\TextException;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
+use MageOS\Workflows\Model\Variable\ValueNames;
+use MageOS\Workflows\Model\Variable\ValueReader;
+use MageOS\Workflows\Model\Variable\VariableResolver;
 
 /**
- * Orchestrates two-phase condition evaluation (docs/06-conditions.md).
+ * Checks conditions (docs/06-conditions.md): first with the data of the event, and only loads the
+ * record when that lacks a field.
  *
- * The condition tree (salesrule-style serialized JSON) is loaded into a
- * WorkflowRule whose root combine is resolved per entity type. The validated
- * model is a DataObject that carries, besides the entity data, the hydration
- * convention keys defined on HydrationProviderInterface:
+ * The conditions find what they need for loading in the data that is checked, in the keys of
+ * HydrationProviderInterface. Conditions about another record pass them on with its type and ID.
  *
- *   __hydration_provider  HydrationProviderInterface instance
- *   __entity_type         execution entity type (e.g. sales_order)
- *   __entity_id           execution entity id ($ctx->getEntityId())
- *   __hydration_fresh     bool — bypass identity map on hydration
- *
- * Every condition/combine in the tree reaches phase-2 hydration through
- * these keys; cross-entity combines propagate them with adjusted
- * coordinates. This convention is the single wiring point between the
- * evaluator and the condition classes — keep them in sync.
- *
- * Phase 1 (evaluate / revalidate=false): the model wraps the frozen trigger
- * snapshot; hydration only happens lazily on attribute miss.
- * Post-delay revalidation (evaluateSerialized with $revalidateEntity=true):
- * the entity is re-hydrated FRESH and validated instead of the snapshot; a
- * vanished entity fails closed (false).
+ * With $revalidateEntity the record is always loaded. If it is gone, the conditions don't match.
  */
 class ConditionEvaluator
 {
+    /**
+     * Conditions of the last evaluation, with what they found
+     */
+    private ?object $lastConditions = null;
+    private ?ValueReader $lastReader = null;
+
     public function __construct(
         private readonly WorkflowRuleFactory $workflowRuleFactory,
         private readonly HydrationProviderInterface $hydrationProvider,
         private readonly DataObjectFactory $dataObjectFactory,
         private readonly RelationContext $relationContext,
-        private readonly ConditionTypeResolver $typeResolver
+        private readonly ConditionTypeResolver $typeResolver,
+        private readonly VariableResolver $variableResolver,
+        private readonly ValueNames $valueNames,
+        private readonly SimulatedChanges $simulatedChanges
     ) {
     }
 
@@ -56,7 +61,7 @@ class ConditionEvaluator
      */
     public function evaluate(WorkflowInterface $workflow, ExecutionContext $ctx): bool
     {
-        return $this->doEvaluate(
+        return $this->evaluateSerialized(
             (string)($workflow->getConditionsSerialized() ?? ''),
             $workflow->getEntityType(),
             $ctx,
@@ -75,12 +80,8 @@ class ConditionEvaluator
         ExecutionContext $ctx,
         bool $revalidateEntity
     ): bool {
-        return $this->doEvaluate($conditionsSerialized, $entityType, $ctx, $revalidateEntity);
-    }
-
-    private function doEvaluate(string $serialized, string $entityType, ExecutionContext $ctx, bool $fresh): bool
-    {
-        $tree = $this->decode($serialized);
+        $this->lastConditions = null;
+        $tree = $this->decode($conditionsSerialized);
         if ($tree === []) {
             return true;
         }
@@ -96,6 +97,8 @@ class ConditionEvaluator
             ));
         }
 
+        $tree = $this->fillValues($tree, $entityType, $ctx);
+
         // Fresh per-tree relation resolution: clears any memo carried over from
         // a prior evaluation in the same (long-lived consumer) process. The
         // RelatedEntity combines thread the fresh flag onto the context
@@ -105,23 +108,128 @@ class ConditionEvaluator
 
         $rule = $this->workflowRuleFactory->create();
         $rule->setEntityType($entityType);
-        $rule->getConditions()->loadArray($tree);
+        $conditions = $rule->getConditions();
+        // The root is always a group: Magento ignores a single condition in its place, so everything would match
+        $isGroup = array_key_exists('conditions', $tree) || is_subclass_of((string) ($tree['type'] ?? ''), Combine::class);
+        $conditions->loadArray($isGroup ? $tree : [
+            'aggregator' => 'all',
+            'value' => '1',
+            'conditions' => [$tree],
+        ]);
 
-        $model = $this->buildModel($entityType, $ctx, $fresh);
+        $model = $this->buildModel($entityType, $ctx, $revalidateEntity && !$this->comparesOnlyValues($tree));
         if ($model === null) {
             // revalidate_entity=true and the entity no longer exists: fail closed
             return false;
         }
 
-        return (bool)$rule->getConditions()->validate($model);
+        $this->lastConditions = $rule->getConditions();
+        $this->lastReader = $this->variableResolver->createReader($ctx);
+
+        return (bool)$this->lastConditions->validate($model)
+            && !Operators::isUnfinishedExclusion($tree)
+            && !($this->lastConditions instanceof Combine && $this->hasWrongValue($this->lastConditions));
+    }
+
+    /**
+     * "None of these applies" would turn a condition that can't match into one that always does
+     */
+    private function hasWrongValue(Combine $conditions): bool
+    {
+        foreach ((array) $conditions->getConditions() as $condition) {
+            if ($condition instanceof Combine ? $this->hasWrongValue($condition)
+                : $condition instanceof AbstractWorkflowCondition && $condition->hasWrongValue()
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * What the conditions of the last evaluation found, see ConditionReport
+     *
+     * @param bool $checkAll also check the conditions that no longer mattered, because an earlier one decided
+     * @return array<int, array{path: string, label: string, operator: string, expected: string, actual: ?string,
+     *     matched: bool, checked: bool}>
+     */
+    public function getChecks(bool $checkAll = true): array
+    {
+        return $this->lastConditions instanceof Combine
+            ? ConditionReport::fromTree($this->lastConditions, '', $checkAll, $this->lastReader)
+            : [];
+    }
+
+    /**
+     * Conditions on a field of the record can compare it with another value:
+     * "Amount paid is at least {{ trigger.grand_total }}". "Compare a value" does it itself.
+     *
+     * @throws TextException when a value can't be read
+     */
+    private function fillValues(array $node, string $entityType, ExecutionContext $ctx): array
+    {
+        if (isset($node['conditions'])) {
+            foreach ((array) $node['conditions'] as $index => $child) {
+                $node['conditions'][$index] = is_array($child) ? $this->fillValues($child, $entityType, $ctx) : $child;
+            }
+            return $node;
+        }
+        $isPath = is_a((string) ($node['type'] ?? ''), TriggerData::class, true);
+        if ($isPath && is_string($node['attribute'] ?? null)) {
+            $isVariable = ltrim((string) $node['type'], '\\') !== TriggerData::class;
+            $node[AbstractWorkflowCondition::KEY_FIELD_NAME] = $this->valueNames->get(
+                ($isVariable ? '' : 'trigger.') . $node['attribute'],
+                $entityType
+            );
+        }
+        $value = $node['value'] ?? null;
+        if (!is_string($value) || !str_contains($value, '{{')) {
+            return $node;
+        }
+        if (($node['type'] ?? null) !== CompareValue::class) {
+            // The report shows what a condition was compared with
+            $node['value'] = Parser::usesSecrets($value) ? '' : $this->variableResolver->resolve($value, $ctx);
+        }
+        if (preg_match('/^\s*\{\{\s*([\w.\-]+)\s*(\|[^{}]*)?\}\}\s*$/', $value, $match)) {
+            $node[AbstractWorkflowCondition::KEY_VALUE_NAME] = $this->valueNames->get($match[1], $entityType);
+        }
+        return $node;
+    }
+
+    /**
+     * Such a tree never looks at the entity. Loading it again for every item
+     * of a loop would be wasted.
+     */
+    public function comparesOnlyValues(array $node): bool
+    {
+        if (!array_key_exists('conditions', $node)) {
+            return ($node['type'] ?? null) === CompareValue::class;
+        }
+        $children = (array) $node['conditions'];
+        foreach ($children as $child) {
+            if (!is_array($child) || !$this->comparesOnlyValues($child)) {
+                return false;
+            }
+        }
+        return $children !== [];
     }
 
     private function buildModel(string $entityType, ExecutionContext $ctx, bool $fresh): ?DataObject
     {
+        // Without a record there is nothing to load again: a schedule or a digest has none
+        $fresh = $fresh
+            && $ctx->getEntityId() > 0
+            && $entityType !== WorkflowInterface::ENTITY_TYPE_NONE
+            && empty($ctx->getTrigger()[TriggerPayload::KEY_DELETED]);
         if ($fresh) {
             $model = $this->hydrationProvider->getEntity($entityType, $ctx->getEntityId(), true);
             if ($model === null) {
                 return null;
+            }
+            // In a test, what the steps before would have changed
+            $changed = $this->simulatedChanges->getFields($ctx, $entityType, $ctx->getEntityId());
+            if ($changed !== []) {
+                $model = (clone $model)->addData($changed);
             }
         } else {
             $model = $this->dataObjectFactory->create(['data' => $ctx->getTrigger()]);
@@ -130,6 +238,7 @@ class ConditionEvaluator
         $model->setData(HydrationProviderInterface::KEY_ENTITY_TYPE, $entityType);
         $model->setData(HydrationProviderInterface::KEY_ENTITY_ID, $ctx->getEntityId());
         $model->setData(HydrationProviderInterface::KEY_FRESH, $fresh);
+        $model->setData(HydrationProviderInterface::KEY_CONTEXT, $ctx);
         return $model;
     }
 

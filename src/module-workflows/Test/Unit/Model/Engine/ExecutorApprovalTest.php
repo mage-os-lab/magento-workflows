@@ -7,14 +7,10 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Model\Engine;
 
-use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
-use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
-use MageOS\Workflows\Model\Trigger\TriggerPayload;
-use Magento\Framework\App\CacheInterface;
+use MageOS\Workflows\Test\Unit\Stub\ExecutorFactory;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\Framework\Notification\NotifierInterface;
 use MageOS\Workflows\Api\ApprovalTaskManagerInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
@@ -22,15 +18,9 @@ use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
-use MageOS\Workflows\Model\Engine\CircuitBreaker;
-use MageOS\Workflows\Model\Engine\DelayCalculator;
 use MageOS\Workflows\Model\Engine\Executor;
-use MageOS\Workflows\Model\Variable\VariableResolver;
-use MageOS\Workflows\Test\Unit\Stub\SecretsProviderStub;
 use MageOS\Workflows\Test\Unit\Stub\StubConditionEvaluator;
-use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
-use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -139,89 +129,20 @@ class ExecutorApprovalTest extends TestCase
             }
         };
 
-        return new Executor(
+        return ExecutorFactory::create(
             $repository,
             $workflowRepository,
             new StubConditionEvaluator([]),
             new ActionPool([]),
-            new VariableResolver(new SecretsProviderStub()),
-            $this->circuitBreaker($workflowRepository),
             $this->connection->asResource(),
             $this->eventManager(),
-            new NullLogger(),
-            new DelayCalculator(),
-            new StubScopeConfig(['general/locale/timezone' => 'UTC']),
-            new TriggerPayload(new StubTriggerRegistry(), new StubHydrationProvider()),
-            null,
-            $tasks
+            approvals: $tasks
         );
     }
 
     public function currentExecution(): WorkflowExecutionStub
     {
         return $this->execution;
-    }
-
-    private function circuitBreaker(WorkflowRepositoryInterface $workflowRepository): CircuitBreaker
-    {
-        // Never tripped by the approval paths under test; construct with inert doubles.
-        $cache = new class implements CacheInterface {
-            public function load($identifier)
-            {
-                return false;
-            }
-
-            public function save($data, $identifier, $tags = [], $lifeTime = null)
-            {
-                return true;
-            }
-
-            public function remove($identifier)
-            {
-                return true;
-            }
-
-            public function getFrontend()
-            {
-                throw new \BadMethodCallException(__METHOD__);
-            }
-
-            public function clean($tags = [])
-            {
-                throw new \BadMethodCallException(__METHOD__);
-            }
-        };
-        $notifier = new class implements NotifierInterface {
-            public function add($severity, $title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function addCritical($title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function addMajor($title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function addMinor($title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function addNotice($title, $description, $url = '', $isInternal = true)
-            {
-            }
-
-            public function remove($notificationId)
-            {
-            }
-
-            public function markAsRead($notificationId)
-            {
-            }
-        };
-
-        return new CircuitBreaker($cache, new StubScopeConfig(), $workflowRepository, $notifier, new NullLogger());
     }
 
     private function eventManager(): EventManagerInterface
@@ -255,6 +176,7 @@ class ExecutorApprovalTest extends TestCase
 
         // Execution parked ON the gate, not past it, and with no waiting_event.
         $this->assertSame(WorkflowExecutionInterface::STATUS_WAITING, $this->execution->getStatus());
+        $this->assertSame('approval', $this->execution->getWaitingFor());
         $this->assertSame('gate', $this->execution->getCurrentStep());
         $this->assertNull($this->execution->getWaitingEvent());
 
@@ -268,7 +190,7 @@ class ExecutorApprovalTest extends TestCase
         $this->assertCount(1, $this->tasks->created);
         $task = $this->tasks->created[0];
         $this->assertSame('Approve goodwill credit for order 000000123', $task['title']);
-        $this->assertSame('Total is 49.99.', $task['instructions']);
+        $this->assertSame('Total is $49.99.', $task['instructions']);
         $this->assertSame('sales_managers', $task['assigneeRole']);
         $this->assertSame($stepRow['resume_at'], $task['dueAt']);
     }

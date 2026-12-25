@@ -19,11 +19,10 @@ use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine as OrderCombine;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #2 (docs/20-integration-test-plan.md §4): WorkflowRepositoryInterface
- * round-trips against the real DB. Definition fidelity is asserted as decoded
- * JSON equality — the column is a MySQL `json` type, which normalizes key
- * order/whitespace, so byte identity is not the contract; semantic identity
- * (including multibyte/emoji content) is.
+ * WorkflowRepositoryInterface round-trips against the real DB. Definition
+ * fidelity is asserted as decoded JSON equality — the column is a MySQL `json`
+ * type, which normalizes key order/whitespace, so byte identity is not the
+ * contract; semantic identity (including multibyte/emoji content) is.
  *
  * Every save here also transits ValidateWorkflowOnSave through the real
  * merged DI (SYSTEM auth mode outside admin areas), so a fixture that stops
@@ -99,6 +98,28 @@ class WorkflowRepositoryTest extends TestCase
             json_decode($loaded->getDefinition(), true),
             'Definition JSON must round-trip semantically, multibyte content intact'
         );
+    }
+
+    public function testOnlyChangesOfTheContentCountAsLastChange(): void
+    {
+        $id = (int) $this->repository->save($this->newWorkflow('dates', $this->linearDefinition()))->getWorkflowId();
+        $lastYear = '2025-01-01 10:00:00';
+        $resource = Bootstrap::getObjectManager()->get(\MageOS\Workflows\Model\ResourceModel\Workflow::class);
+        $resource->setChangedAt($id, $lastYear);
+
+        $workflow = $this->repository->getById($id);
+        $workflow->setStatus(WorkflowInterface::STATUS_DISABLED);
+        $this->repository->save($workflow);
+        $this->assertSame($lastYear, $this->repository->getById($id)->getData('updated_at'));
+
+        $lifecycle = Bootstrap::getObjectManager()->get(\MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle::class);
+        $fields = $lifecycle->getEditableFields($workflow);
+        $lifecycle->saveDraft($id, ['name' => 'Another name'] + $fields);
+        $this->assertGreaterThan($lastYear, $this->repository->getById($id)->getData('updated_at'));
+
+        // Taken back: no draft any more
+        $lifecycle->saveDraft($id, $fields);
+        $this->assertFalse($lifecycle->hasDraft($id));
     }
 
     public function testWebsiteIdsPersistThroughTheLinkTable(): void

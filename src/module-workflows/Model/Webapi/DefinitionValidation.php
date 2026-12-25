@@ -15,7 +15,7 @@ use MageOS\Workflows\Model\Validation\ValidationSubject;
 use MageOS\Workflows\Model\Validation\WorkflowValidator;
 
 /**
- * POST /V1/workflows/validate (F6): the F2 pipeline in dry-run mode — the
+ * POST /V1/workflows/validate: the validation pipeline in dry-run mode — the
  * server remains the sole authority for validation; clients (form preview,
  * canvas, CI) never re-implement the rules. Never persists, never throws on
  * findings: errors come back as messages with getValid() = false.
@@ -45,7 +45,7 @@ class DefinitionValidation implements DefinitionValidationInterface
             // with what the same pipeline says at save time.
             new ValidationSubject($definition, $conditionsSerialized, $triggerType, $triggerRef, $entityType),
             // Dry-run: per-action ACL re-authorization is an authoring-time
-            // gate and deliberately does not run here (F2).
+            // gate and deliberately does not run here.
             new ValidationContext(
                 ValidationContext::MODE_ADMIN_CONTEXT,
                 ValidationContext::KIND_STANDARD,

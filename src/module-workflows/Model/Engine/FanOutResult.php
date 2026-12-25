@@ -8,18 +8,12 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Engine;
 
 /**
- * Outcome of a trigger-level fan-out expansion (F1, docs/discovery/
- * implementation/04-fan-out.md). The single NotifierResult the notifier
- * reports records these counts as response data:
+ * How many related records got a run of their own:
  *
- *  - dispatched: children for which an execution row was created
- *  - skipped:    children that threw, whose target no longer exists, or that a
- *                per-child guard (debounce, suppression, scope) collapsed — a
- *                redelivered storm re-expands into all-skipped, which is how
- *                the crash story stays idempotent (discovery §3)
- *  - truncated:  true when the relation resolved more targets than the
- *                effective cap allowed, so the tail was dropped (never silent —
- *                logged and surfaced here)
+ *  - dispatched: runs that were created
+ *  - skipped: records without a run, because of an error or because they have one
+ *    already. An event that is delivered twice ends up here.
+ *  - truncated: there were more records than allowed
  */
 class FanOutResult
 {

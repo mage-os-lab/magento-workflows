@@ -17,6 +17,14 @@ use MageOS\Workflows\Api\ExecutionContextInterface;
  */
 class ExecutionContext implements ExecutionContextInterface
 {
+    /** Position of the current item inside a loop, counted from 0; null outside of one */
+    private ?int $iteration = null;
+
+    private mixed $item = null;
+
+    /** The record the current item stands for, while a step works on it */
+    private ?int $itemEntityId = null;
+
     /**
      * @param array $trigger Pre-hydrated trigger payload snapshot
      * @param array $steps step_key => action output
@@ -36,9 +44,12 @@ class ExecutionContext implements ExecutionContextInterface
         return $this->execution;
     }
 
+    /**
+     * The record a step works on: the workflow's own, or inside a loop the item's
+     */
     public function getEntityId(): int
     {
-        return $this->execution->getEntityId();
+        return $this->itemEntityId ?? $this->execution->getEntityId();
     }
 
     public function getStoreId(): int
@@ -67,6 +78,26 @@ class ExecutionContext implements ExecutionContextInterface
         $this->trigger = $trigger;
     }
 
+    /**
+     * The fields that only the event knows. They stay when the record is loaded again.
+     *
+     * @param string[] $fields
+     */
+    public function setEventFields(array $fields): void
+    {
+        $this->workflow['event_fields'] = $fields;
+    }
+
+    /**
+     * @return string[]|null null for runs from before anybody noted them
+     */
+    public function getEventFields(): ?array
+    {
+        $fields = $this->workflow['event_fields'] ?? null;
+
+        return is_array($fields) ? $fields : null;
+    }
+
     public function getSteps(): array
     {
         return $this->steps;
@@ -82,6 +113,38 @@ class ExecutionContext implements ExecutionContextInterface
         $this->steps[$stepKey] = $output;
     }
 
+    public function enterItem(int $iteration, mixed $item): void
+    {
+        $this->iteration = $iteration;
+        $this->item = $item;
+    }
+
+    /**
+     * @param string[] $loopSteps steps whose output belonged to the item
+     */
+    public function leaveItem(array $loopSteps): void
+    {
+        $this->iteration = null;
+        $this->item = null;
+        $this->itemEntityId = null;
+        $this->steps = array_diff_key($this->steps, array_flip($loopSteps));
+    }
+
+    public function getIteration(): ?int
+    {
+        return $this->iteration;
+    }
+
+    public function getItem(): mixed
+    {
+        return $this->item;
+    }
+
+    public function setItemEntityId(?int $entityId): void
+    {
+        $this->itemEntityId = $entityId;
+    }
+
     /**
      * Dot-path lookup across the bag: "trigger.grand_total", "steps.fraud.response.score"
      */
@@ -89,10 +152,18 @@ class ExecutionContext implements ExecutionContextInterface
     {
         $segments = explode('.', $path);
         $root = array_shift($segments);
+        // steps.find.first.email: the first record that "Get Customers" found
+        if ($root === 'steps' && ($segments[1] ?? '') === 'first'
+            && is_array($this->steps[$segments[0]]['items'] ?? null)
+        ) {
+            array_splice($segments, 1, 1, ['items', '0']);
+        }
         $value = match ($root) {
             'trigger' => $this->trigger,
             'steps' => $this->steps,
             'workflow' => $this->workflow,
+            'item' => $this->item,
+            'loop' => $this->iteration === null ? null : ['index' => $this->iteration + 1],
             default => null,
         };
         foreach ($segments as $segment) {
@@ -109,7 +180,8 @@ class ExecutionContext implements ExecutionContextInterface
      */
     public function getDedupeKey(string $stepKey): string
     {
-        return $this->execution->getUuid() . ':' . $stepKey;
+        return $this->execution->getUuid() . ':' . $stepKey
+            . ($this->iteration === null ? '' : ':' . $this->iteration);
     }
 
     /**

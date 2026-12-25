@@ -9,17 +9,21 @@ namespace MageOS\WorkflowsActionsCore\Action\Flow;
 
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Api\BatchCapableActionInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Action\AbstractAction;
 use MageOS\Workflows\Model\Action\ActionResult;
 
 /**
- * flow.set_variable — stores a value in the step output so later steps can
- * reference {{ steps.<key>.<name> }}. Pure context write, no side effects.
+ * flow.set_variable: keeps a value for later steps, as {{ steps.<key>.value }}
+ * and {{ steps.<key>.<name> }}. Changes nothing outside the run.
  * (delay and stop are step TYPES handled by the executor, not actions.)
  */
-class SetVariable extends AbstractAction implements SimulateableActionInterface, BatchCapableActionInterface
+class SetVariable extends AbstractAction implements
+    SimulateableActionInterface,
+    BatchCapableActionInterface,
+    DescribesOutputInterface
 {
     private const NAME_PATTERN = '/^[a-zA-Z0-9_]+$/';
 
@@ -28,14 +32,14 @@ class SetVariable extends AbstractAction implements SimulateableActionInterface,
         return 'flow.set_variable';
     }
 
-    public function supportsBatch(): bool
-    {
-        return true;
-    }
-
     public function getLabel(): string
     {
-        return (string)__('Set Context Variable');
+        return (string)__('Save a Value for Later Steps');
+    }
+
+    public function getDescription(): string
+    {
+        return (string)__('Keeps a text or number so the next steps can use it. Nothing in your shop changes.');
     }
 
     public function getGroup(): string
@@ -46,13 +50,43 @@ class SetVariable extends AbstractAction implements SimulateableActionInterface,
     public function getConfigForm(): array
     {
         return [
-            ['name' => 'name', 'label' => 'Variable Name', 'type' => 'text', 'required' => true,
-                'notice' => 'Letters, digits, and underscores only.'],
-            ['name' => 'value', 'label' => 'Value', 'type' => 'text', 'required' => true],
+            [
+                'name' => 'name',
+                'label' => (string)__('Name'),
+                'type' => 'text',
+                'required' => true,
+                'placeholder' => 'discount_text',
+                'help' => (string)__('Letters without accents, digits and underscores, no spaces.'),
+            ],
+            [
+                'name' => 'value',
+                'label' => (string)__('Value'),
+                'type' => 'text',
+                'required' => true,
+                'help' => (string)__('Text, variables or both.'),
+            ],
         ];
     }
 
+    public function getOutputFields(): array
+    {
+        return ['value' => (string)__('Saved value')];
+    }
+
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
+    {
+        return $this->run($config, false);
+    }
+
+    public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
+    {
+        return $this->run($config, true);
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function run(array $config, bool $simulate): ActionResultInterface
     {
         $name = $this->stringConfig($config, 'name');
         if ($name === null) {
@@ -60,28 +94,14 @@ class SetVariable extends AbstractAction implements SimulateableActionInterface,
         }
         if (!preg_match(self::NAME_PATTERN, $name)) {
             return ActionResult::failure((string)__(
-                'Invalid variable name "%1" (letters, digits, underscores only)',
+                '"%1" can\'t be used as a name. Use letters without accents, digits and underscores only.',
                 $name
             ));
         }
-
-        return ActionResult::success([$name => $config['value'] ?? null]);
-    }
-
-    public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
-    {
-        $name = $this->stringConfig($config, 'name');
-        if ($name === null) {
-            return $this->missingConfig('name');
-        }
-        if (!preg_match(self::NAME_PATTERN, $name)) {
-            return ActionResult::failure((string)__('Invalid variable name "%1"', $name));
-        }
-        // No side effects to begin with: simulate returns the real output too,
-        // so downstream shadow steps can interpolate it.
-        return $this->simulated(
-            sprintf('Set context variable "%s"', $name),
-            [$name => $config['value'] ?? null]
-        );
+        $value = $config['value'] ?? null;
+        $output = ['value' => $value, $name => $value];
+        return $simulate
+            ? $this->simulated((string)__('Save "%1" as "%2"', is_scalar($value) ? $value : '', $name), $output)
+            : ActionResult::success($output);
     }
 }

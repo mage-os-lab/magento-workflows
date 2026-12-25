@@ -22,10 +22,10 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Plan #29 (docs/20-integration-test-plan.md §7): `workflow:run` dispatches a
- * real execution for a real entity (trigger_type=manual per docs/05), and
- * `workflow:stats` reads seeded executions/steps directly out of the real DB.
- * Both via CommandTester with commands built from the object manager.
+ * `workflow:run` dispatches a real execution for a real entity
+ * (trigger_type=manual per docs/05), and `workflow:stats` reads seeded
+ * executions/steps directly out of the real DB. Both via CommandTester with
+ * commands built from the object manager.
  *
  * @magentoDbIsolation enabled
  */
@@ -70,6 +70,7 @@ class RunStatsCommandsTest extends TestCase
         $execution = $this->executionRepository->getByUuid($uuid);
         $this->assertSame($workflowId, $execution->getWorkflowId());
         $this->assertSame((int) $order->getId(), $execution->getEntityId());
+        $this->assertSame((int) $order->getStoreId(), $execution->getStoreId());
         $this->assertSame(WorkflowInterface::TRIGGER_TYPE_MANUAL, $execution->getTriggerType());
     }
 
@@ -90,17 +91,19 @@ class RunStatsCommandsTest extends TestCase
     public function testWorkflowRunDryRunPreviewsWithoutCreatingAnExecution(): void
     {
         $order = $this->fixtureOrder();
-        $workflowId = $this->saveEnabledLinearWorkflow('workflow:run dry-run fixture');
+        $workflowId = $this->saveEnabledLinearWorkflow('workflow:run dry-run fixture', 'Say {{ trigger.note }}');
         $before = $this->countExecutionsFor($workflowId);
 
         $tester = new CommandTester(Bootstrap::getObjectManager()->get(RunCommand::class));
         $exitCode = $tester->execute([
             'workflow_id' => (string) $workflowId,
             '--entity-id' => (string) $order->getId(),
+            '--payload' => '{"note": "from the command line"}',
             '--dry-run' => true,
         ]);
 
         $this->assertSame(0, $exitCode, $tester->getDisplay());
+        $this->assertStringContainsString('Say from the command line', $tester->getDisplay());
         $this->assertSame($before, $this->countExecutionsFor($workflowId), '--dry-run must not persist an execution');
     }
 
@@ -137,8 +140,10 @@ class RunStatsCommandsTest extends TestCase
         $this->assertStringContainsString('Waiting steps', $display);
     }
 
-    private function saveEnabledLinearWorkflow(string $name): int
-    {
+    private function saveEnabledLinearWorkflow(
+        string $name,
+        string $comment = 'workflow:run / workflow:stats fixture'
+    ): int {
         $workflow = $this->workflowFactory->create();
         $workflow->setName($name);
         $workflow->setStatus(WorkflowInterface::STATUS_ENABLED);
@@ -152,7 +157,7 @@ class RunStatsCommandsTest extends TestCase
                 's1' => [
                     'type' => 'action',
                     'action' => 'order.add_comment',
-                    'config' => ['comment' => 'workflow:run / workflow:stats fixture'],
+                    'config' => ['comment' => $comment],
                     'next' => null,
                 ],
             ],

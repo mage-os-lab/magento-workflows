@@ -8,14 +8,12 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Aggregation;
 
 /**
- * Builds the batch trigger context shape shared by B1 (collected mode) and B2
- * (accumulator flush), documented in docs/04:
+ * What the run of a digest knows about its records (docs/04-definition-format.md):
  *
- *   trigger = {batch:true, count, window:{from,to}, overflow, items:[…]}
+ *   trigger = {batch:true, count, window:{from,to}, overflow, items:[...]}
  *
- * `count` is always the true match count; `overflow` is true when it exceeds
- * the item cap so `items` is elided rather than silently truncated — every cap
- * surfaces.
+ * `count` is the number of all matches. `items` never has more than the cap, and
+ * `overflow` says that some are missing.
  */
 class BatchContextBuilder
 {

@@ -7,20 +7,8 @@
 -->
 <schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
-    <!--
-        JSON payload columns are declared `mediumtext`, never `xsi:type="json"`.
-
-        MariaDB implements JSON as an alias for LONGTEXT plus an automatic
-        CHECK (json_valid(col)) constraint, so `information_schema.COLUMNS.DATA_TYPE`
-        reads back `longtext`. Magento's declarative-schema differ instantiates the
-        declared column through Dto\Factories\Json (-> Dto\Columns\Blob) and the
-        introspected one through Dto\Factories\LongText (-> Dto\Columns\Text), and
-        Comparator::compare() starts with get_class($first) === get_class($second).
-        Blob !== Text, so a `json` column can never compare equal on MariaDB: every
-        `setup:db:status` reports a modify_column that `setup:upgrade` cannot clear.
-        `mediumtext` maps to Dto\Columns\Text on both sides and round-trips cleanly.
-        See issue #25.
-    -->
+    <!-- JSON is kept in "mediumtext": MariaDB turns a "json" column into "longtext", so setup:db:status
+         would report a change that setup:upgrade can never make (issue #25). -->
     <table name="mageos_workflow" resource="default" engine="innodb" comment="Mage-OS Workflow Definitions">
         <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" identity="true"
                 comment="Workflow ID"/>
@@ -29,8 +17,8 @@
                 comment="Status (0 disabled, 1 enabled, 2 shadow, 3 suspended)"/>
         <column xsi:type="varchar" name="trigger_type" length="32" nullable="false"
                 comment="Trigger Type (event|schedule|manual)"/>
-        <column xsi:type="varchar" name="trigger_ref" length="255" nullable="false"
-                comment="Trigger Reference (async event name or cron expression)"/>
+        <column xsi:type="text" name="trigger_ref" nullable="false"
+                comment="Trigger Reference (async event name, cron expression or schedule rules JSON)"/>
         <column xsi:type="varchar" name="entity_type" length="64" nullable="false"
                 comment="Entity Type (sales_order, customer, catalog_product, ...)"/>
         <column xsi:type="mediumtext" name="conditions_serialized" nullable="true"
@@ -44,16 +32,86 @@
                 comment="Loop Guard Depth"/>
         <column xsi:type="mediumtext" name="fan_out" nullable="true"
                 comment="Trigger-Level Fan-Out Config JSON {relation, cap}; null = no fan-out (F1)"/>
+        <column xsi:type="timestamp" name="applied_at" on_update="false" nullable="true"
+                comment="When The Current Version Went Live; null on rows older than this column"/>
+        <column xsi:type="varchar" name="applied_by" length="128" nullable="true"
+                comment="Who Put The Current Version Live (admin username, 'api' or 'system')"/>
+        <column xsi:type="varchar" name="enabled_by" length="128" nullable="true"
+                comment="Who Last Turned It On (admin username, 'api' or 'system'); null on rows older than this column"/>
+        <column xsi:type="int" name="enabled_by_id" unsigned="true" nullable="true"
+                comment="Admin User ID Of That Person; no foreign key, so the health check notices when they leave"/>
+        <column xsi:type="timestamp" name="error_notified_at" on_update="false" nullable="true"
+                comment="Last Error Email; empty again after a change of the workflow"/>
+        <column xsi:type="timestamp" name="error_told_at" on_update="false" nullable="true"
+                comment="Last Message About Errors In The Admin; empty again after a change of the workflow"/>
+        <column xsi:type="timestamp" name="retry_told_at" on_update="false" nullable="true"
+                comment="Last Message About A Step That Is Tried Again; empty again after a change of the workflow"/>
         <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
                 comment="Created At"/>
-        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP"
-                comment="Updated At"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Last Change Of The Content, also in the draft; turning it on or off doesn't count"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="workflow_id"/>
         </constraint>
         <index referenceId="MAGEOS_WORKFLOW_STATUS_TRIGGER_TYPE" indexType="btree">
             <column name="status"/>
             <column name="trigger_type"/>
+        </index>
+    </table>
+
+    <!-- Unapplied changes, one row per workflow. A table of its own, so that no
+         code that loads a workflow can run them by accident. -->
+    <table name="mageos_workflow_draft" resource="default" engine="innodb"
+           comment="Mage-OS Workflow Drafts (changes that are not live yet)">
+        <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" comment="Workflow ID"/>
+        <column xsi:type="mediumtext" name="settings" nullable="false" comment="Workflow Fields JSON"/>
+        <column xsi:type="int" name="base_version" unsigned="true" nullable="false" default="0"
+                comment="Live Version This Draft Started From"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Updated At"/>
+        <column xsi:type="varchar" name="updated_by" length="128" nullable="true" comment="Updated By"/>
+        <column xsi:type="varchar" name="session" length="64" nullable="true" comment="Open Editor That Saved Last"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="workflow_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_DRAFT_WORKFLOW_ID"
+                    table="mageos_workflow_draft" column="workflow_id"
+                    referenceTable="mageos_workflow" referenceColumn="workflow_id" onDelete="CASCADE"/>
+    </table>
+
+    <!-- The last drafts of each workflow, one per editing session -->
+    <table name="mageos_workflow_draft_history" resource="default" engine="innodb"
+           comment="Earlier drafts of workflows, to go back to">
+        <column xsi:type="int" name="draft_id" unsigned="true" nullable="false" identity="true" comment="Draft ID"/>
+        <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" comment="Workflow ID"/>
+        <column xsi:type="mediumtext" name="settings" nullable="false" comment="Workflow Fields JSON"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="When It Was Last Saved"/>
+        <column xsi:type="varchar" name="updated_by" length="128" nullable="true" comment="Updated By"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="draft_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_DRAFT_HISTORY_WORKFLOW_ID"
+                    table="mageos_workflow_draft_history" column="workflow_id"
+                    referenceTable="mageos_workflow" referenceColumn="workflow_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_WORKFLOW_DRAFT_HISTORY_WORKFLOW_ID" indexType="btree">
+            <column name="workflow_id"/>
+        </index>
+    </table>
+
+    <table name="mageos_workflow_tag" resource="default" engine="innodb"
+           comment="Mage-OS Workflow Tags">
+        <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" comment="Workflow ID"/>
+        <column xsi:type="varchar" name="tag" length="64" nullable="false" comment="Tag"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="workflow_id"/>
+            <column name="tag"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_TAG_WORKFLOW_ID"
+                    table="mageos_workflow_tag" column="workflow_id"
+                    referenceTable="mageos_workflow" referenceColumn="workflow_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_WORKFLOW_TAG_TAG" indexType="btree">
+            <column name="tag"/>
         </index>
     </table>
 
@@ -85,6 +143,12 @@
         <column xsi:type="mediumtext" name="definition" nullable="false" comment="Archived Step Graph Definition JSON"/>
         <column xsi:type="mediumtext" name="conditions_serialized" nullable="true"
                 comment="Archived Serialized Rule Condition Tree"/>
+        <column xsi:type="mediumtext" name="settings" nullable="true"
+                comment="All Archived Workflow Fields JSON; null on rows older than this column"/>
+        <column xsi:type="timestamp" name="applied_at" on_update="false" nullable="true"
+                comment="When This Version Went Live"/>
+        <column xsi:type="varchar" name="applied_by" length="128" nullable="true"
+                comment="Who Put This Version Live"/>
         <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
                 comment="Archived At"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
@@ -105,6 +169,7 @@
                 comment="Execution ID"/>
         <column xsi:type="varchar" name="uuid" length="36" nullable="false"
                 comment="Execution UUID (correlates with async-events trace UUID)"/>
+        <!-- No foreign key: runs outlive their workflow, see mageos_workflow_deleted -->
         <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" comment="Workflow ID"/>
         <column xsi:type="int" name="workflow_version" unsigned="true" nullable="false"
                 comment="Workflow Definition Version Pinned At Trigger Time"/>
@@ -125,35 +190,73 @@
         <column xsi:type="varchar" name="current_step" length="64" nullable="true" comment="Current Step Key"/>
         <column xsi:type="varchar" name="waiting_event" length="128" nullable="true"
                 comment="Event Name A Wait Step Parked This Execution On"/>
+        <column xsi:type="varchar" name="waiting_for" length="16" nullable="true"
+                comment="What A Waiting Run Waits For (time|event|approval|retry)"/>
         <column xsi:type="varchar" name="origin_uuid" length="36" nullable="true"
                 comment="Async-Events Trace UUID Of The Causing Event (fan-out children); null otherwise (F1)"/>
+        <column xsi:type="varchar" name="entity_type" length="64" nullable="true"
+                comment="Entity Type When The Run Started"/>
+        <column xsi:type="bigint" name="retry_of" unsigned="true" nullable="true"
+                comment="Execution This Run Repeats"/>
+        <column xsi:type="varchar" name="started_by" length="128" nullable="true"
+                comment="User Who Started Or Retried This Run By Hand"/>
+        <column xsi:type="mediumtext" name="condition_checks" nullable="true"
+                comment="What The Workflow Conditions Found, JSON"/>
         <column xsi:type="timestamp" name="triggered_at" on_update="false" nullable="false"
                 default="CURRENT_TIMESTAMP" comment="Triggered At"/>
+        <column xsi:type="timestamp" name="queued_at" on_update="false" nullable="true"
+                comment="When The Run Last Went To The Queue To Start Or Continue; null on rows older than this column"/>
+        <column xsi:type="timestamp" name="redelivered_at" on_update="false" nullable="true"
+                comment="When Its Queue Message Was Last Sent Again Because Nobody Picked It Up"/>
         <column xsi:type="timestamp" name="completed_at" on_update="false" nullable="true" comment="Completed At"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="execution_id"/>
         </constraint>
-        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_EXECUTION_WORKFLOW_ID"
-                    table="mageos_workflow_execution" column="workflow_id"
-                    referenceTable="mageos_workflow" referenceColumn="workflow_id" onDelete="CASCADE"/>
-        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_WORKFLOW_ID_STATUS" indexType="btree">
+        <!-- Runs per workflow and status, also for the numbers in the workflow list -->
+        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_WORKFLOW_ID_STATUS_MODE_TRIGGERED_AT" indexType="btree">
             <column name="workflow_id"/>
             <column name="status"/>
+            <column name="mode"/>
+            <column name="triggered_at"/>
         </index>
         <index referenceId="MAGEOS_WORKFLOW_EXECUTION_UUID" indexType="btree">
             <column name="uuid"/>
         </index>
-        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_STATUS_TRIGGERED_AT" indexType="btree">
+        <!-- Runs of all workflows. The list of runs and the notices above it count by any mix of these without
+             reading a run. -->
+        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_LIST" indexType="btree">
             <column name="status"/>
+            <column name="mode"/>
             <column name="triggered_at"/>
+            <column name="waiting_for"/>
+            <column name="entity_type"/>
+            <column name="store_id"/>
+            <column name="queued_at"/>
+        </index>
+        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_COMPLETED_AT" indexType="btree">
+            <column name="completed_at"/>
+        </index>
+        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_STORE_ID" indexType="btree">
+            <column name="store_id"/>
         </index>
         <index referenceId="MAGEOS_WORKFLOW_EXECUTION_WAIT_MATCH" indexType="btree">
             <column name="status"/>
             <column name="waiting_event"/>
             <column name="entity_id"/>
         </index>
+        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_WAITING_FOR_WORKFLOW_ID" indexType="btree">
+            <column name="waiting_for"/>
+            <column name="workflow_id"/>
+        </index>
         <index referenceId="MAGEOS_WORKFLOW_EXECUTION_ORIGIN_UUID" indexType="btree">
             <column name="origin_uuid"/>
+        </index>
+        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_ENTITY_TYPE_ENTITY_ID" indexType="btree">
+            <column name="entity_type"/>
+            <column name="entity_id"/>
+        </index>
+        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_RETRY_OF" indexType="btree">
+            <column name="retry_of"/>
         </index>
     </table>
 
@@ -163,10 +266,16 @@
                 comment="Step Execution ID"/>
         <column xsi:type="bigint" name="execution_id" unsigned="true" nullable="false" comment="Execution ID"/>
         <column xsi:type="varchar" name="step_key" length="64" nullable="false" comment="Step Key"/>
+        <column xsi:type="int" name="iteration" unsigned="true" nullable="true"
+                comment="Item Of A Loop (from 0); null outside of one"/>
         <column xsi:type="varchar" name="status" length="16" nullable="false"
                 comment="Status (pending|running|waiting|complete|failed|skipped)"/>
+        <column xsi:type="mediumtext" name="input" nullable="true"
+                comment="Final Values The Action Got, JSON, Without Secrets"/>
         <column xsi:type="mediumtext" name="result" nullable="true" comment="Action Output JSON"/>
         <column xsi:type="text" name="error" nullable="true" comment="Error Message"/>
+        <column xsi:type="smallint" name="attempts" unsigned="true" nullable="false" default="0"
+                comment="Failed Attempts So Far"/>
         <column xsi:type="timestamp" name="resume_at" on_update="false" nullable="true"
                 comment="Resume At (delay steps)"/>
         <column xsi:type="timestamp" name="claimed_at" on_update="false" nullable="true"
@@ -179,13 +288,100 @@
         <constraint xsi:type="foreign" referenceId="MAGEOS_WF_EXECUTION_STEP_EXECUTION_ID"
                     table="mageos_workflow_execution_step" column="execution_id"
                     referenceTable="mageos_workflow_execution" referenceColumn="execution_id" onDelete="CASCADE"/>
-        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_STEP_EXECUTION_ID" indexType="btree">
+        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_STEP_EXECUTION_ID_STEP_KEY_ITERATION" indexType="btree">
             <column name="execution_id"/>
+            <column name="step_key"/>
+            <column name="iteration"/>
         </index>
         <index referenceId="MAGEOS_WORKFLOW_EXECUTION_STEP_STATUS_RESUME_AT" indexType="btree">
             <column name="status"/>
             <column name="resume_at"/>
         </index>
+    </table>
+
+    <!-- Filled by RunHistory -->
+    <table name="mageos_workflow_execution_event" resource="default" engine="innodb"
+           comment="Failed attempts of workflow runs, and who continued or cancelled them">
+        <column xsi:type="bigint" name="event_id" unsigned="true" nullable="false" identity="true" comment="Event ID"/>
+        <column xsi:type="bigint" name="execution_id" unsigned="true" nullable="false" comment="Execution ID"/>
+        <column xsi:type="varchar" name="type" length="16" nullable="false" comment="Type (failed|continued|cancelled)"/>
+        <column xsi:type="varchar" name="step_key" length="64" nullable="true" comment="Step Key"/>
+        <column xsi:type="text" name="message" nullable="true" comment="Error, Or Why A Run Was Cancelled"/>
+        <column xsi:type="varchar" name="author" length="128" nullable="true" comment="Who Did It; null for errors"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="When It Happened"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="event_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_EXECUTION_EVENT_EXECUTION_ID"
+                    table="mageos_workflow_execution_event" column="execution_id"
+                    referenceTable="mageos_workflow_execution" referenceColumn="execution_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_WORKFLOW_EXECUTION_EVENT_EXECUTION_ID" indexType="btree">
+            <column name="execution_id"/>
+        </index>
+    </table>
+
+    <!-- For "which emails did this customer get from us?". Recipients are personal data: rows go with their run
+         and with a deleted customer. -->
+    <table name="mageos_workflow_email" resource="default" engine="innodb" comment="Emails that workflows sent">
+        <column xsi:type="bigint" name="email_id" unsigned="true" nullable="false" identity="true" comment="Email ID"/>
+        <column xsi:type="bigint" name="execution_id" unsigned="true" nullable="false" comment="Execution ID"/>
+        <column xsi:type="varchar" name="step_key" length="64" nullable="false" default="" comment="Step Key"/>
+        <column xsi:type="varchar" name="recipient" length="255" nullable="false" comment="Email Address"/>
+        <column xsi:type="varchar" name="subject" length="255" nullable="false" default="" comment="Subject"/>
+        <column xsi:type="boolean" name="is_to_customer" nullable="false" default="false"
+                comment="Whether It Went To The Customer Of The Record"/>
+        <column xsi:type="timestamp" name="sent_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Sent At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="email_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_EMAIL_EXECUTION_ID"
+                    table="mageos_workflow_email" column="execution_id"
+                    referenceTable="mageos_workflow_execution" referenceColumn="execution_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_WORKFLOW_EMAIL_EXECUTION_ID" indexType="btree">
+            <column name="execution_id"/>
+        </index>
+        <index referenceId="MAGEOS_WORKFLOW_EMAIL_RECIPIENT" indexType="btree">
+            <column name="recipient"/>
+        </index>
+    </table>
+
+    <!-- Filled by WorkflowHistory. New versions are in mageos_workflow_revision. -->
+    <table name="mageos_workflow_event" resource="default" engine="innodb"
+           comment="Who turned workflows on and off">
+        <column xsi:type="int" name="event_id" unsigned="true" nullable="false" identity="true" comment="Event ID"/>
+        <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" comment="Workflow ID"/>
+        <column xsi:type="varchar" name="type" length="16" nullable="false"
+                comment="Type (enabled|disabled|paused|trial|imported|restored)"/>
+        <column xsi:type="varchar" name="author" length="128" nullable="true"
+                comment="Admin username, 'api' or 'system'"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="When It Happened"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="event_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_EVENT_WORKFLOW_ID"
+                    table="mageos_workflow_event" column="workflow_id"
+                    referenceTable="mageos_workflow" referenceColumn="workflow_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_WORKFLOW_EVENT_WORKFLOW_ID" indexType="btree">
+            <column name="workflow_id"/>
+        </index>
+    </table>
+
+    <!-- One row per deleted workflow that still has runs -->
+    <table name="mageos_workflow_deleted" resource="default" engine="innodb"
+           comment="Names of deleted workflows, for the runs they leave behind">
+        <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" identity="false"
+                comment="Workflow ID"/>
+        <column xsi:type="varchar" name="name" length="255" nullable="false" comment="Workflow Name"/>
+        <column xsi:type="varchar" name="deleted_by" length="128" nullable="true"
+                comment="Admin username, 'api' or 'system'"/>
+        <column xsi:type="timestamp" name="deleted_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Deleted At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="workflow_id"/>
+        </constraint>
     </table>
 
     <table name="mageos_workflow_debounce" resource="default" engine="innodb"
@@ -196,6 +392,8 @@
         <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" comment="Subject Entity ID"/>
         <column xsi:type="varchar" name="time_bucket" length="64" nullable="false"
                 comment="Debounce Time Bucket (e.g. floor(unixtime / window))"/>
+        <column xsi:type="bigint" name="execution_id" unsigned="true" nullable="true"
+                comment="Run That Took The Slot, see ChainGuard"/>
         <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
                 comment="Created At"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
@@ -210,9 +408,6 @@
                     table="mageos_workflow_debounce" column="workflow_id"
                     referenceTable="mageos_workflow" referenceColumn="workflow_id" onDelete="CASCADE"/>
     </table>
-
-    <!-- mageos_workflow_stock_flag moved to mage-os/workflows-inventory with the
-         StockThresholdDetector (domain-packs S4). -->
 
     <table name="mageos_workflow_batch" resource="default" engine="innodb"
            comment="Mage-OS Workflow Batches (event-window accumulation, 05 B2)">
@@ -281,6 +476,9 @@
                 comment="Secret ID"/>
         <column xsi:type="varchar" name="key" length="128" nullable="false" comment="Secret Key Name"/>
         <column xsi:type="text" name="value" nullable="false" comment="Secret Value (EncryptorInterface-encrypted)"/>
+        <column xsi:type="varchar" name="type" length="32" nullable="false" default=""
+                comment="Service the Account Belongs To, Empty for a Plain Password or Key"/>
+        <column xsi:type="text" name="details" nullable="true" comment="What Is Shown About the Account (JSON, no secrets)"/>
         <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
                 comment="Created At"/>
         <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP"
@@ -318,5 +516,35 @@
         <index referenceId="MAGEOS_WORKFLOW_TEMPLATE_INSTALL_WORKFLOW_ID" indexType="btree">
             <column name="workflow_id"/>
         </index>
+    </table>
+
+    <!-- Filled by OnceGuard. Without an execution_id only in tests that don't store their run. -->
+    <table name="mageos_workflow_once" resource="default" engine="innodb"
+           comment="Workflow steps that must not happen twice, such as emails and refunds">
+        <column xsi:type="varchar" name="dedupe_key" nullable="false" length="40"
+                comment="SHA-1 of run, step and item of a loop"/>
+        <column xsi:type="bigint" name="execution_id" unsigned="true" nullable="true" identity="false"
+                comment="Execution ID"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="dedupe_key"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WORKFLOW_ONCE_EXECUTION_ID"
+                    table="mageos_workflow_once" column="execution_id"
+                    referenceTable="mageos_workflow_execution" referenceColumn="execution_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_WORKFLOW_ONCE_EXECUTION_ID" indexType="btree">
+            <column name="execution_id"/>
+        </index>
+    </table>
+
+    <table name="mageos_workflow_daily_use" resource="default" engine="innodb"
+           comment="What all workflows used up per day, for DailyLimit">
+        <column xsi:type="varchar" name="code" nullable="false" length="32" comment="What was used"/>
+        <column xsi:type="date" name="day" nullable="false" comment="Day in the time zone of the shop"/>
+        <column xsi:type="decimal" name="used" nullable="false" precision="20" scale="4" default="0"
+                comment="Number or amount"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="code"/>
+            <column name="day"/>
+        </constraint>
     </table>
 </schema>

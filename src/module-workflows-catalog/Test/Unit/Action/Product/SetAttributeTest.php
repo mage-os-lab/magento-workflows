@@ -176,7 +176,7 @@ class SetAttributeTest extends TestCase
         $result = $action->execute($this->ctx(), ['value' => 'x']);
 
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('attribute_code', (string)$result->getError());
+        $this->assertStringContainsString('Attribute Code', (string)$result->getError());
         $this->assertCount(0, $productAction->calls);
     }
 

@@ -82,6 +82,31 @@ class BatchAccumulatorTest extends TestCase
         $this->assertSame(10000, $this->store->itemCount((int) $open['batch_id']));
     }
 
+    public function testAnEventThatArrivesWhileTheBatchIsSentGoesIntoTheNextOne(): void
+    {
+        [$workflow, $config] = $this->scheduleWorkflow();
+        $interval = AggregationConfig::fromJson((string) json_encode([
+            'mode' => 'window',
+            'window' => ['type' => 'interval', 'duration' => 'PT1H'],
+        ]));
+        foreach ([$config, $interval] as $kind) {
+            $this->store = new FakeBatchStore();
+            $accumulator = $this->accumulator($this->membership());
+            $accumulator->accumulate($workflow, $kind, ['entity_id' => 1]);
+            $first = (int) $this->store->findOpenBatch(5)['batch_id'];
+            $this->store->claimBeforeNextItem = true;
+
+            $this->assertTrue($accumulator->accumulate($workflow, $kind, ['entity_id' => 2]));
+
+            $second = $this->store->findOpenBatch(5);
+            $this->assertFalse($first === (int) $second['batch_id']);
+            $this->assertSame([1, 1], [
+                $this->store->itemCount($first),
+                $this->store->itemCount((int) $second['batch_id']),
+            ]);
+        }
+    }
+
     public function testDedupeWithinBatch(): void
     {
         [$workflow, $config] = $this->scheduleWorkflow();

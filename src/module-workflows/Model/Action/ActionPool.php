@@ -45,6 +45,18 @@ class ActionPool
     }
 
     /**
+     * What to tell a merchant about a step whose action isn't there any more
+     */
+    public static function describeMissing(string $code): string
+    {
+        return (string) __(
+            'The extension this step needs is switched off or was removed (%1). '
+            . 'Switch the extension on again, or delete this step from the workflow.',
+            $code
+        );
+    }
+
+    /**
      * @return ActionInterface[] code => instance
      */
     public function getAll(): array

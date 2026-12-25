@@ -161,7 +161,6 @@ class BatchFlusherTest extends TestCase
         for ($i = 1; $i <= $items; $i++) {
             $this->store->upsertItem($batchId, $i, json_encode(['entity_id' => $i]));
         }
-        $this->store->syncItemCount($batchId);
         return $batchId;
     }
 
@@ -241,6 +240,16 @@ class BatchFlusherTest extends TestCase
         $this->assertSame('flushed', $this->store->batch($batchId)['status']);
     }
 
+    public function testAWorkflowThatWasTurnedOffSendsNoDigest(): void
+    {
+        $workflow = $this->scheduleWorkflow()->setStatus(WorkflowInterface::STATUS_DISABLED);
+        $batchId = $this->dueBatch(3);
+
+        $this->assertSame(0, $this->flusher($workflow, $this->publisher(), $this->executionFactory())->flush());
+        $this->assertSame(0, $this->created);
+        $this->assertSame('flushed', $this->store->batch($batchId)['status']);
+    }
+
     public function testScheduleUnderMinItemsDropsWithoutExecution(): void
     {
         $workflow = $this->scheduleWorkflow(2);
@@ -269,7 +278,6 @@ class BatchFlusherTest extends TestCase
         ]);
         $batchId = $this->store->openBatch(5, '2026-07-04T13:00:00Z', '2000-01-01 00:00:00', 0);
         $this->store->upsertItem($batchId, 1, json_encode(['entity_id' => 1]));
-        $this->store->syncItemCount($batchId);
 
         $flushed = $this->flusher($workflow, $this->publisher(), $this->executionFactory())->flush();
 

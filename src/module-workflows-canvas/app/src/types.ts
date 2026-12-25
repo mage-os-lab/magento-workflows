@@ -10,6 +10,7 @@
 export type StepType =
   | 'action'
   | 'delay'
+  | 'foreach'
   | 'branch'
   | 'wait'
   | 'switch'
@@ -43,6 +44,8 @@ export interface ApprovalPayloadField {
  */
 export interface StepNode {
   type: StepType;
+  list?: string;
+  body?: string | null;
   action?: string;
   config?: Record<string, unknown>;
   conditions_serialized?: string | null;

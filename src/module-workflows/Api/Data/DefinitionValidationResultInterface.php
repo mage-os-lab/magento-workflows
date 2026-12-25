@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Api\Data;
 
 /**
- * Response shape of POST /V1/workflows/validate (F6): the F2 pipeline's
+ * Response shape of POST /V1/workflows/validate: the validation pipeline's
  * findings plus the plain-language rendering of the posted definition.
  *
  * @api
@@ -17,6 +17,8 @@ interface DefinitionValidationResultInterface
 {
     /**
      * True when no error-severity findings exist (warnings do not invalidate)
+     *
+     * @return bool
      */
     public function getValid(): bool;
 
@@ -27,6 +29,8 @@ interface DefinitionValidationResultInterface
 
     /**
      * Merchant-readable summary sentence of the posted definition
+     *
+     * @return string
      */
     public function getPlainLanguage(): string;
 }

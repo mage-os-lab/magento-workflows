@@ -136,6 +136,7 @@ class DecideControllerTest extends AbstractBackendController
      */
     private function parkFixtureExecution(): int
     {
+        $this->seedOrder(4242);
         $searchCriteria = $this->_objectManager->create(SearchCriteriaBuilder::class)
             ->addFilter('name', 'Approval gate integration fixture')
             ->create();

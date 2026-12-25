@@ -21,17 +21,14 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #13 (docs/20 §4) — layer-2 of the dual-engine conformance suite, now
- * IMPLEMENTED (the skip is removed). Each published spec fixture is imported in
- * shadow status, dispatched against a seeded order through the real DB-backed
- * {@see \MageOS\Workflows\Model\Engine\Executor}, and its executed step
- * sequence is diffed against the {@see DryRunService} path over the same
- * definition + entity.
+ * The trial run and the real run must take the same way. Each published spec fixture is imported in
+ * shadow status, dispatched against a seeded order through the real Executor, and its executed step
+ * sequence is diffed against the {@see DryRunService} path over the same definition + entity.
  *
- * Contract (per the original class docblock): the executor's ordered executed
- * step keys must be a subset of the dry-run trace's step keys — dry-run is a
- * superset at waits/branches it cannot resolve, and both engines must agree on
- * a root-condition skip. Any routing divergence between the two walkers fails.
+ * Contract: the executor's ordered executed step keys must be a subset of the
+ * dry-run trace's step keys — dry-run is a superset at waits/branches it cannot
+ * resolve, and both engines must agree on a root-condition skip. Any routing
+ * divergence between the two walkers fails.
  *
  * Both engines resolve condition attributes by hydrating the real order (the
  * trigger snapshot carries only ids), so their condition results are identical
@@ -219,10 +216,9 @@ class DualEngineConformanceTest extends TestCase
      *   dirname(__DIR__, 5) = .../<repo root or vendor>       (repo-root/spec in dev, <magento>/vendor/spec in CI)
      * So depth 5 covers both the local dev checkout (<repo>/spec) and a
      * composer-installed Magento where CI stages the monorepo spec/ dir to
-     * <magento>/vendor/spec (docs/20 §2.2, this file lives at
-     * <magento>/vendor/mage-os/workflows/Test/Integration/DryRun/...). A
-     * couple of neighboring depths are tried defensively since the exact
-     * vendor path depends on the installed package layout.
+     * <magento>/vendor/spec. A couple of neighboring depths are tried
+     * defensively since the exact vendor path depends on the installed package
+     * layout.
      */
     private function specPath(string $relative): string
     {

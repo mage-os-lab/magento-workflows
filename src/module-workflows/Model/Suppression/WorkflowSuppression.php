@@ -7,23 +7,18 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Suppression;
 
-use Magento\Framework\App\Config\ScopeConfigInterface;
 
 /**
- * Bulk-operation suppression API (docs/07-actions.md — loop prevention / guards).
+ * Keeps workflows silent during an import or another mass change:
  *
- * Imports and mass-actions firing 100k product.saved events must not detonate
- * the per-entity engine. Wrap the bulk path:
+ *   WorkflowSuppression::scope(function () use ($import) { $import->run(); });
  *
- *     WorkflowSuppression::scope(function () use ($import) { $import->run(); });
- *
- * The dispatcher consults isSuppressed() and silently drops dispatches while
- * the flag is raised. Suppression state is process-static (spans the whole
- * request/CLI run, nests safely); the config flag
- * mageos_workflows/general/suppress_all provides a global kill switch.
+ * Events of that time carry a mark through the queue, see QueuedEventPlugin. While all workflows
+ * are paused (PauseSwitch), none starts either.
  */
 class WorkflowSuppression
 {
+    /** For env.php and the command line. In the admin it is PauseSwitch */
     public const CONFIG_SUPPRESS_ALL = 'mageos_workflows/general/suppress_all';
 
     /**
@@ -32,7 +27,7 @@ class WorkflowSuppression
     private static int $suppressionDepth = 0;
 
     public function __construct(
-        private readonly ScopeConfigInterface $scopeConfig
+        private readonly PauseSwitch $pauseSwitch
     ) {
     }
 
@@ -68,14 +63,10 @@ class WorkflowSuppression
     }
 
     /**
-     * True while inside a suppression scope OR when the global config
-     * kill switch (mageos_workflows/general/suppress_all) is enabled.
+     * True while inside a suppression scope or while all workflows are paused
      */
     public function isSuppressed(): bool
     {
-        if (self::$suppressionDepth > 0) {
-            return true;
-        }
-        return $this->scopeConfig->isSetFlag(self::CONFIG_SUPPRESS_ALL);
+        return self::$suppressionDepth > 0 || $this->pauseSwitch->isPaused();
     }
 }

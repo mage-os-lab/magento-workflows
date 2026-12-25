@@ -31,7 +31,7 @@ class StructuralCheck implements CheckInterface
         return [
             ValidationMessage::error(
                 self::CODE_DEFINITION_INVALID,
-                (string) __('The workflow definition is invalid: %1', (string) $subject->getParseError())
+                (string) __('The steps of this workflow can\'t be read: %1', (string) $subject->getParseError())
             ),
         ];
     }

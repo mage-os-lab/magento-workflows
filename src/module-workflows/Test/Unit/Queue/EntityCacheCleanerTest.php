@@ -11,8 +11,11 @@ use Magento\Framework\DataObject;
 use MageOS\Workflows\Model\Engine\Executor;
 use MageOS\Workflows\Model\Queue\EntityCacheCleaner;
 use MageOS\Workflows\Model\Queue\ExecuteConsumer;
+use MageOS\Workflows\Model\Queue\RunLock;
 use MageOS\Workflows\Model\Rule\HydrationProvider;
 use MageOS\Workflows\Model\Rule\Hydrator\EntityHydratorInterface;
+use MageOS\Workflows\Test\Unit\Stub\RecordingRetryLater;
+use MageOS\Workflows\Test\Unit\Stub\StubLockManager;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -42,14 +45,38 @@ class EntityCacheCleanerTest extends TestCase
                 $this->seen[] = (string) $this->provider->getEntity('sales_order', 9)?->getData('status');
             }
         };
-        // Objects without Magento's reset hook (before 2.4.7) are skipped
-        $cleaner = new EntityCacheCleaner([$provider, new \stdClass()]);
-        $consumer = new ExecuteConsumer($executor, new NullLogger(), $cleaner);
+        $cleaner = new EntityCacheCleaner([$provider]);
+        $consumer = new ExecuteConsumer($executor, new NullLogger(), $cleaner, new RecordingRetryLater(), new RunLock(new StubLockManager(), new NullLogger()));
 
         $consumer->process('1');
         $order->status = 'complete';
         $consumer->process('2');
 
         $this->assertSame(['pending', 'complete'], $executor->seen);
+    }
+
+    public function testEntitiesThatPointAtEachOtherAreFreedAfterAFewRuns(): void
+    {
+        $cleaner = new EntityCacheCleaner();
+        $order = new \stdClass();
+        $order->item = new \stdClass();
+        $order->item->order = $order;
+        $left = \WeakReference::create($order);
+        unset($order);
+
+        for ($run = 0; $run < 10; $run++) {
+            $cleaner->clean();
+        }
+
+        $this->assertNull($left->get());
+    }
+
+    public function testEmptiesWhatHasNoResetHookBeforeMagento247(): void
+    {
+        $registry = new DataObject(['9' => 'pending']);
+
+        (new EntityCacheCleaner([$registry]))->clean();
+
+        $this->assertSame([], $registry->getData());
     }
 }

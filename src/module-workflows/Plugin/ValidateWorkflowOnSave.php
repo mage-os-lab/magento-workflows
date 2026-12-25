@@ -7,13 +7,17 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Plugin;
 
+use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Exception\AuthorizationException;
 use Magento\Framework\Exception\ValidatorException;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\ResourceModel\Workflow as WorkflowResource;
+use MageOS\Workflows\Model\ResourceModel\WorkflowDraft;
+use MageOS\Workflows\Model\Secrets\SecretReferences;
 use MageOS\Workflows\Model\Validation\Check\ActionAuthorizationCheck;
 use MageOS\Workflows\Model\Validation\ValidationContext;
+use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationContextResolver;
 use MageOS\Workflows\Model\Validation\ValidationResultRegistry;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
@@ -22,48 +26,60 @@ use MageOS\Workflows\Model\WorkflowFactory;
 use Psr\Log\LoggerInterface;
 
 /**
- * The single validation chokepoint (F2): every authoring path funnels
- * through WorkflowRepositoryInterface::save (admin Save, REST, CLI import,
- * gallery), and the executor never calls it — it parses definition_snapshot
- * directly — so save-time validation structurally cannot re-judge in-flight
- * executions (the retroactivity trap, docs/discovery/branching.md §2).
+ * Checks a workflow whenever it is saved, no matter if by the editor, the REST API,
+ * an import or a template. Runs that have started are never checked again.
  *
- * Required guard: validation runs ONLY when a validation-relevant field
- * changed (the repository's isDefinitionChanged idiom) — the definition, the
- * conditions, the fan-out clause, or the trigger fields (trigger type/ref,
- * entity type) the trigger and fan-out checks judge — or when a workflow is
- * switched on. Switching off must still skip, or disabling a workflow whose
- * action module was uninstalled becomes impossible.
+ * Only when something changed that the checks look at, or when the workflow is
+ * turned on. Turning off always works, even if the module of an action is gone.
  *
- * REST tightening (deliberate, documented): POST/PUT /V1/workflows
- * previously performed no validation and no per-action ACL. With this
- * plugin, invalid definitions are rejected (HTTP 400) and unauthorized
- * action codes fail authorization — a breaking change for API clients that
- * relied on saving invalid payloads.
+ * Turning a workflow on or off needs a permission of its own. A trial run is not
+ * "on".
  *
- * Warnings never block: they land in the ValidationResultRegistry for the
- * calling surface (admin form messages, CLI import output) and are logged.
+ * Warnings don't stop anything. They are in the ValidationResultRegistry for
+ * whoever wants to show them.
  */
 class ValidateWorkflowOnSave
 {
+    private const ACL_ENABLE = 'MageOS_Workflows::enable';
+
     public function __construct(
         private readonly WorkflowValidator $validator,
         private readonly ValidationContextResolver $contextResolver,
         private readonly WorkflowFactory $workflowFactory,
         private readonly WorkflowResource $workflowResource,
         private readonly ValidationResultRegistry $resultRegistry,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly AuthorizationInterface $authorization,
+        private readonly SecretReferences $secretReferences,
+        private readonly WorkflowDraft $draftResource
     ) {
     }
 
     /**
      * @return array{0: WorkflowInterface}
-     * @throws AuthorizationException when the author lacks a referenced action's ACL resource
+     * @throws AuthorizationException when the author may not turn it on or off, or not use one of its actions
      * @throws ValidatorException when the definition or conditions are invalid
      */
     public function beforeSave(WorkflowRepositoryInterface $subject, WorkflowInterface $workflow): array
     {
-        if (!$this->validationRelevantFieldsChanged($workflow)) {
+        $stored = $this->getStored($workflow);
+        $isEnabled = (int) $workflow->getStatus() === WorkflowInterface::STATUS_ENABLED;
+        $wasEnabled = (int) $stored?->getStatus() === WorkflowInterface::STATUS_ENABLED;
+        if ($isEnabled !== $wasEnabled
+            && $this->contextResolver->resolve()->getAuthMode() === ValidationContext::MODE_ADMIN_CONTEXT
+            && !$this->authorization->isAllowed(self::ACL_ENABLE)
+        ) {
+            throw new AuthorizationException(__('You don\'t have permission to turn workflows on or off.'));
+        }
+        $this->secretReferences->assertMayChange($this->getFields($workflow), ...($stored === null ? [] : [
+            $this->getFields($stored),
+            // Whoever applies a draft didn't make the changes in it
+            $this->draftResource->get((int) $stored->getWorkflowId())['settings'] ?? [],
+        ]));
+        if ($stored !== null
+            && !($isEnabled && !$wasEnabled) // it may be unable to run since it was stored
+            && !$this->validationRelevantFieldsChanged($stored, $workflow)
+        ) {
             return [$workflow];
         }
 
@@ -75,7 +91,7 @@ class ValidateWorkflowOnSave
                 $workflow->getTriggerRef(),
                 $workflow->getEntityType(),
                 $workflow->getFanOut(),
-                (int) $workflow->getStatus() === WorkflowInterface::STATUS_ENABLED
+                $isEnabled
             ),
             $this->resolveContext($workflow)
         );
@@ -98,7 +114,7 @@ class ValidateWorkflowOnSave
                 ));
             }
             throw new ValidatorException(__(
-                'The workflow cannot be saved: %1',
+                'The workflow can\'t be saved. %1',
                 implode(' ', $this->errorTexts($result->getErrors()))
             ));
         }
@@ -107,11 +123,7 @@ class ValidateWorkflowOnSave
     }
 
     /**
-     * The base ValidationContext (auth mode from area), refined with the
-     * workflow's kind and entity type: a non-null aggregation column makes
-     * this an 'aggregated' workflow, activating the restricted batch
-     * ProfileCheck (05). The entity type lets that check resolve the trigger
-     * snapshot shape for the in-snapshot condition constraint.
+     * A digest can do less than other workflows, see ProfileCheck
      */
     private function resolveContext(WorkflowInterface $workflow): ValidationContext
     {
@@ -129,38 +141,42 @@ class ValidateWorkflowOnSave
     }
 
     /**
-     * The isDefinitionChanged idiom: new workflows always validate; existing
-     * ones only when a field some check actually judges differs from the
-     * stored row, or when the workflow is switched on. Everything else (name,
-     * sort order, store scope, switching off) skips the pipeline, so a
-     * workflow whose definition no longer validates can still be disabled.
+     * @return array<string, string|null>
      */
-    private function validationRelevantFieldsChanged(WorkflowInterface $workflow): bool
+    private function getFields(WorkflowInterface $workflow): array
     {
-        $workflowId = $workflow->getWorkflowId();
-        if (!$workflowId) {
-            return true;
+        return [
+            'trigger_type' => $workflow->getTriggerType(),
+            'trigger_ref' => $workflow->getTriggerRef(),
+            'entity_type' => $workflow->getEntityType(),
+            'conditions_serialized' => $workflow->getConditionsSerialized(),
+            'definition' => $workflow->getDefinition(),
+        ];
+    }
+
+    private function getStored(WorkflowInterface $workflow): ?WorkflowInterface
+    {
+        if (!$workflow->getWorkflowId()) {
+            return null;
         }
-        $prior = $this->workflowFactory->create();
-        $this->workflowResource->load($prior, $workflowId);
-        if (!$prior->getWorkflowId()) {
-            return true;
-        }
+        $stored = $this->workflowFactory->create();
+        $this->workflowResource->load($stored, $workflow->getWorkflowId());
+
+        return $stored->getWorkflowId() ? $stored : null;
+    }
+
+    /**
+     * Everything that a check looks at. The name or the websites make no difference.
+     */
+    private function validationRelevantFieldsChanged(WorkflowInterface $prior, WorkflowInterface $workflow): bool
+    {
         return $prior->getDefinition() !== $workflow->getDefinition()
             || ($prior->getConditionsSerialized() ?? '') !== ($workflow->getConditionsSerialized() ?? '')
-            // A fan-out clause change (relation/cap) must re-run the alignment
-            // check even when the definition is untouched.
             || ($prior->getFanOut() ?? '') !== ($workflow->getFanOut() ?? '')
-            // Re-pointing the trigger (type, ref, or entity type) without
-            // touching the definition is exactly how a workflow acquires an
-            // unparseable cron expression or an event nobody dispatches: the
-            // trigger, fan-out and relation checks all read these fields.
+            || ($prior->getAggregation() ?? '') !== ($workflow->getAggregation() ?? '')
             || $prior->getTriggerType() !== $workflow->getTriggerType()
             || $prior->getTriggerRef() !== $workflow->getTriggerRef()
-            || $prior->getEntityType() !== $workflow->getEntityType()
-            // A workflow stored while disabled may be unable to run
-            || ((int) $workflow->getStatus() === WorkflowInterface::STATUS_ENABLED
-                && (int) $prior->getStatus() !== WorkflowInterface::STATUS_ENABLED);
+            || $prior->getEntityType() !== $workflow->getEntityType();
     }
 
     /**
@@ -169,9 +185,6 @@ class ValidateWorkflowOnSave
      */
     private function errorTexts(array $errors): array
     {
-        return array_map(
-            static fn ($error): string => rtrim($error->getMessage(), '.') . '.',
-            $errors
-        );
+        return array_map([ValidationMessage::class, 'toText'], $errors);
     }
 }

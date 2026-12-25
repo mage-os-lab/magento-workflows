@@ -9,27 +9,19 @@ namespace MageOS\Workflows\Model\Aggregation;
 
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\MessageQueue\PublisherInterface;
+use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * B2 flush sweep, riding the one-minute resume-sweeper cadence.
+ * Starts the run of every digest that is due.
  *
- * Idempotency is the batch row itself, following resumeWaiting's
- * write-before-publish discipline:
- *   1. claim due-and-open batches (status open→flushing, atomic conditional
- *      UPDATE — one sweeper wins each row);
- *   2. create the flush execution and record its id on the batch row BEFORE
- *      publishing;
- *   3. publish, then stamp `flushed`.
- * A crash between (2) and (3) leaves the batch in `flushing` with a recorded
- * execution id; the stale-flushing re-claim re-publishes THAT execution rather
- * than creating a second (the time-bucket debounce provably can't dedupe a
- * retry that lands in a different bucket).
+ * It claims a digest with an atomic update, creates the run, writes its ID to the digest and only
+ * then sends the message. After a crash in between, the next call finds the ID and sends the
+ * message again instead of creating a second run.
  *
- * min_items (provisional default): an interval batch under the minimum carries
- * its items into the next window (bumped flush_due_at, back to `open`); a
- * schedule batch drops with a debug log.
+ * A digest over a time span with too few entries stays open for another span. One with a schedule
+ * is dropped.
  */
 class BatchFlusher
 {
@@ -92,14 +84,27 @@ class BatchFlusher
         $executionId = (int) ($batch['execution_id'] ?? 0);
 
         if ($executionId <= 0) {
-            $count = (int) ($batch['item_count'] ?? 0);
-            $minItems = $config?->getMinItems() ?? AggregationConfig::DEFAULT_MIN_ITEMS;
-            if ($count < $minItems) {
-                $this->handleUnderMinimum($batch, $config);
+            $isOn = in_array(
+                $workflow->getStatus(),
+                [WorkflowInterface::STATUS_ENABLED, WorkflowInterface::STATUS_SHADOW],
+                true
+            );
+            if (!$isOn || $config === null) {
+                $this->store->markFlushed($batchId);
+                $this->logger->info('batch_dropped_workflow_off', [
+                    'workflow_id' => $workflowId,
+                    'batch_id' => $batchId,
+                ]);
                 return false;
             }
 
-            $itemCap = $config?->getItemCap() ?? AggregationConfig::DEFAULT_ITEM_CAP;
+            $count = $this->store->syncItemCount($batchId);
+            if ($count < $config->getMinItems()) {
+                $this->handleUnderMinimum($batch, $config, $count);
+                return false;
+            }
+
+            $itemCap = $config->getItemCap();
             $items = $this->store->loadItems($batchId, $itemCap);
             $context = $this->contextBuilder->build(
                 $count,
@@ -140,19 +145,17 @@ class BatchFlusher
     /**
      * @param array<string, mixed> $batch
      */
-    private function handleUnderMinimum(array $batch, ?AggregationConfig $config): void
+    private function handleUnderMinimum(array $batch, AggregationConfig $config, int $count): void
     {
         $batchId = (int) $batch['batch_id'];
-        $isInterval = $config !== null && $config->getWindowType() === AggregationConfig::WINDOW_INTERVAL;
-
-        if ($isInterval) {
+        if ($config->getWindowType() === AggregationConfig::WINDOW_INTERVAL) {
             // Carry items into the next window: re-open with a bumped due time.
             $window = $this->windowKeyCalculator->resolve($config, time());
             $this->store->carryOver($batchId, $window['flush_due_at']);
             $this->logger->debug('batch_carried_under_min', [
                 'workflow_id' => (int) $batch['workflow_id'],
                 'batch_id' => $batchId,
-                'items' => (int) ($batch['item_count'] ?? 0),
+                'items' => $count,
             ]);
             return;
         }
@@ -162,7 +165,7 @@ class BatchFlusher
         $this->logger->debug('batch_dropped_under_min', [
             'workflow_id' => (int) $batch['workflow_id'],
             'batch_id' => $batchId,
-            'items' => (int) ($batch['item_count'] ?? 0),
+            'items' => $count,
         ]);
     }
 }

@@ -108,7 +108,6 @@ class AttributeClassifierTest extends TestCase
         $this->assertEquals([], $result['in_snapshot']);
         $this->assertEquals([], $result['needs_hydration']);
         $this->assertEquals(['related_entity'], $result['forcing_node_types']);
-        $this->assertFalse($classifier->isZeroQuery($conditionTree, ['grand_total']));
     }
 
     public function testNoForcingTypesRegisteredKeepsZeroQueryClassification(): void
@@ -124,22 +123,6 @@ class AttributeClassifierTest extends TestCase
         $result = $classifier->classify($conditionTree, []);
 
         $this->assertEquals([], $result['forcing_node_types']);
-        $this->assertTrue($classifier->isZeroQuery($conditionTree, []));
-    }
-
-    public function testIsZeroQueryFalseWhenAttributeNeedsHydration(): void
-    {
-        $conditionTree = [
-            'type' => 'combine',
-            'conditions' => [
-                ['type' => 'order_attribute', 'attribute' => 'shipping_method', 'operator' => '==', 'value' => 'x'],
-            ],
-        ];
-
-        $classifier = new AttributeClassifier();
-
-        $this->assertFalse($classifier->isZeroQuery($conditionTree, ['grand_total']));
-        $this->assertTrue($classifier->isZeroQuery($conditionTree, ['shipping_method']));
     }
 
     public function testChildlessNotExistsRelatedEntityForcesHydration(): void
@@ -160,7 +143,6 @@ class AttributeClassifierTest extends TestCase
 
         $classifier = new AttributeClassifier([RelatedEntityCombine::class]);
 
-        $this->assertFalse($classifier->isZeroQuery($conditionTree, ['grand_total']));
         $this->assertEquals([RelatedEntityCombine::class], $classifier->classify($conditionTree, [])['forcing_node_types']);
     }
 

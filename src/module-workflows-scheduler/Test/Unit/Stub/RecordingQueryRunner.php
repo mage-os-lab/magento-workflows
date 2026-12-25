@@ -12,22 +12,22 @@ use MageOS\WorkflowsScheduler\Model\QueryRunner;
 
 /**
  * QueryRunner double that records every dispatch handed to it by the cron
- * (workflow id + the watermark it was resumed with) and returns a canned
+ * (workflow id, the watermark it was resumed with, the schedule data) and returns a canned
  * new watermark. Bypasses the real constructor: none of the query/dispatch
  * dependencies exist in the standalone runner and none are needed here.
  */
 class RecordingQueryRunner extends QueryRunner
 {
-    /** @var array<int, array{0:int, 1:?string}> [workflow id, previous watermark] */
+    /** @var array<int, array{0:int, 1:?string, 2:array<string, mixed>}> [workflow id, previous watermark, schedule] */
     public array $calls = [];
 
     public function __construct(private readonly ?string $returnWatermark = null)
     {
     }
 
-    public function run(WorkflowInterface $workflow, ?string $previousWatermark): ?string
+    public function run(WorkflowInterface $workflow, ?string $previousWatermark, array $schedule = []): ?string
     {
-        $this->calls[] = [(int) $workflow->getWorkflowId(), $previousWatermark];
+        $this->calls[] = [(int) $workflow->getWorkflowId(), $previousWatermark, $schedule];
         return $this->returnWatermark;
     }
 }

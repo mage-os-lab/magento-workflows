@@ -21,13 +21,13 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Plan #29 (docs/20-integration-test-plan.md §7): `workflow:export` of a saved
- * workflow re-imports (via `workflow:import`) to a deep-equal definition, and
- * every published `spec/fixtures/*.json` envelope imports cleanly. Both
- * commands are exercised via Symfony\Component\Console\Tester\CommandTester
- * with the command objects built from the real object manager, so the real
- * WorkflowImporter -> WorkflowValidator -> WorkflowRepositoryInterface::save
- * pipeline runs underneath (ValidateWorkflowOnSave applies to every import).
+ * `workflow:export` of a saved workflow re-imports (via `workflow:import`) to a
+ * deep-equal definition, and every published `spec/fixtures/*.json` envelope
+ * imports cleanly. Both commands are exercised via
+ * Symfony\Component\Console\Tester\CommandTester with the command objects built
+ * from the real object manager, so the real WorkflowImporter ->
+ * WorkflowValidator -> WorkflowRepositoryInterface::save pipeline runs
+ * underneath (ValidateWorkflowOnSave applies to every import).
  *
  * "Deep-equal" is decoded-JSON equality throughout (assertEquals over decoded
  * arrays), never byte/string equality — MySQL's `json` column type and
@@ -278,13 +278,12 @@ class ImportExportRoundTripTest extends TestCase
     }
 
     /**
-     * Resolves the monorepo's published spec/ directory from either layout:
-     * the local dev checkout (<repo>/spec) or a composer-installed Magento
-     * where CI stages it to <magento>/vendor/spec (docs/20 §2.2). Both
-     * layouts place this file 5 directories below the sibling that contains
-     * spec/, so a single relative walk covers both; a couple of neighboring
-     * depths are tried defensively since the exact vendor path depends on the
-     * installed package layout.
+     * Resolves the monorepo's published spec/ directory from either layout: the
+     * local dev checkout (<repo>/spec) or a composer-installed Magento where CI
+     * stages it to <magento>/vendor/spec. Both layouts place this file 5
+     * directories below the sibling that contains spec/, so a single relative
+     * walk covers both; a couple of neighboring depths are tried defensively
+     * since the exact vendor path depends on the installed package layout.
      */
     private function specPath(string $relative): string
     {

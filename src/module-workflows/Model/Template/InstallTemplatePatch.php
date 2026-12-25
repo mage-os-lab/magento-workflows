@@ -7,11 +7,13 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Template;
 
+use Magento\Framework\App\Area;
+use Magento\Framework\App\State;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\Validation\ValidationContext;
 
 /**
- * Agency-deployment helper (06 §5): install a template from a data patch.
+ * Installs a template from a data patch.
  *
  * Inject this into a Setup\Patch\Data\* patch and call forTemplate() in its
  * apply():
@@ -24,13 +26,14 @@ use MageOS\Workflows\Model\Validation\ValidationContext;
  *       ]);
  *   }
  *
- * Runs in SYSTEM mode (data patches run as system; agencies own that risk, like
- * CLI import) and installs disabled by default — never auto-enabled.
+ * Nobody's permissions are checked, like with an import on the command line. The
+ * workflow is switched off, somebody has to look at it first.
  */
 class InstallTemplatePatch
 {
     public function __construct(
-        private readonly TemplateInstaller $templateInstaller
+        private readonly TemplateInstaller $templateInstaller,
+        private readonly State $appState
     ) {
     }
 
@@ -42,12 +45,17 @@ class InstallTemplatePatch
         array $parameters = [],
         bool $shadow = false
     ): TemplateInstallResult {
-        return $this->templateInstaller->install(new TemplateInstallRequest(
+        $request = new TemplateInstallRequest(
             $code,
             $parameters,
             $shadow ? WorkflowInterface::STATUS_SHADOW : WorkflowInterface::STATUS_DISABLED,
             ValidationContext::MODE_SYSTEM,
             'data-patch'
-        ));
+        );
+        // The checks load records, and Magento can't load every record without an area
+        return $this->appState->emulateAreaCode(
+            Area::AREA_GLOBAL,
+            fn (): TemplateInstallResult => $this->templateInstaller->install($request)
+        );
     }
 }

@@ -14,22 +14,11 @@ use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 
 /**
- * Save-time rule for the RelatedEntity combine (F2, entity cross-referencing
- * §9 / open question 1): a `NOT EXISTS` related-entity node MUST NOT carry
- * child conditions.
+ * "There is no related record" can't have conditions of its own.
  *
- * Rationale — the two operators stop being complements once children exist.
- * `EXISTS` + children means "a related entity exists AND matches the
- * children"; the honest negation of that is "no related entity matches the
- * children", NOT "no related entity exists". If `NOT EXISTS` silently kept
- * children it would read as "no related entity exists at all", so
- * "NOT EXISTS a customer with orders_count ≥ 3" would never match the moment
- * ANY unqualified customer exists — a silent, dangerous mis-evaluation. Hence
- * a HARD error at save, not an advisory warning.
- *
- * Walks the root condition tree and every embedded tree (branch steps, switch
- * cases), mirroring ConditionsShapeCheck, so the target.step_key pins the
- * finding to the offending node for the form and canvas.
+ * "No customer with 3 orders" could mean that no customer has 3 orders or that there is
+ * no customer at all. The second is what would be checked, so it would never match as
+ * soon as there is any customer. That's an error and not a warning: nobody would notice.
  */
 class RelationConditionsCheck implements CheckInterface
 {
@@ -76,9 +65,8 @@ class RelationConditionsCheck implements CheckInterface
         return ValidationMessage::error(
             self::CODE_NOT_EXISTS_WITH_CHILDREN,
             (string) __(
-                'A "NOT EXISTS" related-entity condition cannot have child conditions: '
-                . '"exists" and "not exists" are not opposites once children are added, so the '
-                . 'condition would never match. Use "EXISTS" with the child conditions, or remove them.'
+                'A condition that asks if there are no related records can\'t have conditions of its own, because it '
+                . 'would never fit. Ask if there are some instead, or remove the conditions below it.'
             ),
             $stepKey,
             $edge

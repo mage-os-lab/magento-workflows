@@ -10,8 +10,8 @@ namespace MageOS\Workflows\Console\Command;
 
 use Magento\Framework\Console\Cli;
 use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\Framework\Serialize\SerializerInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Import\WorkflowExporter;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -32,16 +32,9 @@ class ExportCommand extends Command
     private const ARG_WORKFLOW_ID = 'workflow_id';
     private const OPT_FILE = 'file';
 
-    /**
-     * Export envelope format tag (docs/04-definition-format.md). Alias of
-     * the importer's constant — the single source of truth for the shared
-     * import/export path (F3).
-     */
-    public const FORMAT = \MageOS\Workflows\Model\Import\WorkflowImporter::FORMAT;
-
     public function __construct(
         private readonly WorkflowRepositoryInterface $workflowRepository,
-        private readonly SerializerInterface $serializer,
+        private readonly WorkflowExporter $exporter,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -81,8 +74,8 @@ class ExportCommand extends Command
         }
 
         try {
-            $definition = $this->serializer->unserialize($workflow->getDefinition());
-        } catch (\InvalidArgumentException $e) {
+            $json = $this->exporter->toJson($workflow);
+        } catch (\InvalidArgumentException | \JsonException $e) {
             $output->writeln(sprintf(
                 '<error>Stored definition for workflow %d is not valid JSON: %s</error>',
                 $workflowId,
@@ -91,22 +84,9 @@ class ExportCommand extends Command
             return Cli::RETURN_FAILURE;
         }
 
-        $envelope = [
-            'format' => self::FORMAT,
-            'name' => $workflow->getName(),
-            'entity_type' => $workflow->getEntityType(),
-            'trigger_type' => $workflow->getTriggerType(),
-            'trigger_ref' => $workflow->getTriggerRef(),
-            'conditions_serialized' => $workflow->getConditionsSerialized(),
-            'definition' => $definition,
-            'loop_guard_depth' => $workflow->getLoopGuardDepth(),
-        ];
-
-        $json = json_encode($envelope, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-
         $file = $input->getOption(self::OPT_FILE);
         if ($file !== null) {
-            if (@file_put_contents($file, $json . PHP_EOL) === false) { // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
+            if (@file_put_contents($file, $json) === false) { // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
                 $output->writeln(sprintf('<error>Could not write export to "%s"</error>', $file));
                 return Cli::RETURN_FAILURE;
             }
@@ -114,7 +94,7 @@ class ExportCommand extends Command
             return Cli::RETURN_SUCCESS;
         }
 
-        $output->writeln($json);
+        $output->write($json);
         return Cli::RETURN_SUCCESS;
     }
 }

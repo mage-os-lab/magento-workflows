@@ -35,4 +35,22 @@ class Config
     {
         throw new \RuntimeException('getStatuses() not implemented in shim');
     }
+
+    /**
+     * @param string $state
+     * @return string|null
+     */
+    public function getStateDefaultStatus($state)
+    {
+        return null;
+    }
+
+    /**
+     * @param string $code
+     * @return string
+     */
+    public function getStatusLabel($code)
+    {
+        return (string)$code;
+    }
 }

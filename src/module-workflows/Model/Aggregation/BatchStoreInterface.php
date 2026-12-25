@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Aggregation;
 
 /**
- * Persistence port for the B2 accumulator and flush sweep — the seam that
+ * Stores the batches of digests. The seam that
  * keeps the accumulation/flush *logic* (dedupe, atomic claim, write-before-
  * publish idempotency) testable without a database. The production adapter
  * (BatchStore) implements it over ResourceConnection with insertOnDuplicate
@@ -22,13 +22,13 @@ interface BatchStoreInterface
     /**
      * Ensure a batch row for (workflow_id, window_key) exists and return its
      * id. Idempotent via UNIQUE(workflow_id, window_key): concurrent openers
-     * converge on one row (insertOnDuplicate, mirroring StockThresholdDetector
+     * converge on one row (insertOnDuplicate, mirroring BirthdayDetector
      * — NOT the dispatcher's insert-and-catch debounce idiom).
      */
     public function openBatch(int $workflowId, string $windowKey, string $flushDueAt, int $storeId): int;
 
     /**
-     * The workflow's currently-open batch (status=open), if any — used by the
+     * The workflow's oldest open batch (status=open), if any — used by the
      * interval policy so events within a window append to the same batch
      * rather than minting a new window_key each time.
      *
@@ -37,14 +37,15 @@ interface BatchStoreInterface
     public function findOpenBatch(int $workflowId): ?array;
 
     /**
-     * Upsert one item, deduped on UNIQUE(batch_id, entity_id) via
-     * insertOnDuplicate — an entity appears once per batch. Returns true when a
-     * NEW item row was inserted (so the caller can maintain item_count).
+     * Add a record, or replace what is known about it: it's in a batch only once
+     *
+     * @return bool false when the batch is no longer open. Whoever sends it has read its records already
      */
     public function upsertItem(int $batchId, int $entityId, string $snapshotJson): bool;
 
     /**
-     * Recompute and persist item_count from the item rows (authoritative count).
+     * Count the records and remember the result. Not for every event: the count
+     * takes longer the more there are.
      */
     public function syncItemCount(int $batchId): int;
 

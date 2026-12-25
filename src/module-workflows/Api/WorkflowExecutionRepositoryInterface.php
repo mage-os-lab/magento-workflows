@@ -13,6 +13,9 @@ use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 
+/**
+ * @api
+ */
 interface WorkflowExecutionRepositoryInterface
 {
     /**
@@ -38,7 +41,7 @@ interface WorkflowExecutionRepositoryInterface
 
     /**
      * @param \Magento\Framework\Api\SearchCriteriaInterface $searchCriteria
-     * @return \Magento\Framework\Api\SearchResultsInterface
+     * @return \MageOS\Workflows\Api\Data\WorkflowExecutionSearchResultsInterface
      */
     public function getList(SearchCriteriaInterface $searchCriteria): SearchResultsInterface;
 }

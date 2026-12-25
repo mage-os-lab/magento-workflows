@@ -41,6 +41,9 @@ class DiScopeContractTest extends TestCase
     private const COLLECTION_FACTORY =
         'Magento\Framework\View\Element\UiComponent\DataProvider\CollectionFactory';
 
+    /** Magento itself registers these per area, so a global entry would be replaced by those */
+    private const REGISTERED_PER_AREA = ['Magento\Framework\View\Element\Message\MessageConfigurationsPool'];
+
     /**
      * Every etc/<area>/di.xml this suite ships.
      *
@@ -80,7 +83,9 @@ class DiScopeContractTest extends TestCase
 
             foreach ($xml->type as $type) {
                 foreach ($type->arguments->argument ?? [] as $argument) {
-                    if ((string) $argument->attributes('xsi', true)['type'] === 'array') {
+                    if ((string) $argument->attributes('xsi', true)['type'] === 'array'
+                        && !in_array((string) $type['name'], self::REGISTERED_PER_AREA, true)
+                    ) {
                         $offenders[] = sprintf(
                             '%s → <type name="%s"> argument "%s"',
                             $this->relative([$file])[0],

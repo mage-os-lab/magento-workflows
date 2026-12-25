@@ -9,9 +9,15 @@ namespace MageOS\Workflows\Test\Integration\Webapi;
 
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Authorization\RoleLocatorInterface;
+use Magento\Framework\AuthorizationInterface;
+use Magento\Framework\Exception\AuthorizationException;
+use Magento\Framework\Exception\InputException;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Webapi\ServiceInputProcessor;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Api\ActionMetadataProviderInterface;
+use MageOS\Workflows\Api\Data\DryRunResultInterface;
 use MageOS\Workflows\Api\Data\ValidationMessageInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
@@ -22,21 +28,25 @@ use MageOS\Workflows\Api\RelationMetadataProviderInterface;
 use MageOS\Workflows\Api\SecretMetadataProviderInterface;
 use MageOS\Workflows\Api\TriggerMetadataProviderInterface;
 use MageOS\Workflows\Api\WorkflowDryRunInterface;
+use MageOS\Workflows\Api\WorkflowExecutionReaderInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Api\WorkflowExecutionStepsProviderInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Execution\RunAccess;
+use MageOS\Workflows\Model\Lookup\RecordAccess;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
+use MageOS\Workflows\Model\Webapi\WorkflowExecutionReader;
 use MageOS\Workflows\Model\WorkflowFactory;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #32 (docs/20-integration-test-plan.md §7): every service class bound
- * in etc/webapi.xml, resolved from the real object manager (so the merged
- * production DI actually delivers the interface -> implementation binding,
- * not a hand-picked class) and exercised for its documented behavior: CRUD,
- * validate, dry-run, and the meta/execution read endpoints. Full HTTP+ACL
- * enforcement is the api-functional lane (§8) and explicitly out of scope
- * here — these are direct service-contract calls through the object manager.
+ * Every service class bound in etc/webapi.xml, resolved from the real object
+ * manager (so the merged production DI actually delivers the interface ->
+ * implementation binding, not a hand-picked class) and exercised for its
+ * documented behavior: CRUD, validate, dry-run, and the meta/execution read
+ * endpoints. Full HTTP+ACL enforcement is the api-functional lane (§8) and
+ * explicitly out of scope here — these are direct service-contract calls
+ * through the object manager.
  *
  * @magentoDbIsolation enabled
  */
@@ -116,6 +126,27 @@ class ServiceContractTest extends TestCase
             }
         }
         $this->assertTrue($hasError, 'An invalid entry step must produce at least one error-severity message');
+    }
+
+    public function testTheRestDryRunTakesAPayloadAsJsonText(): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $definition = (string) json_encode([
+            'schema' => 1, 'entry' => 's1', 'steps' => ['s1' => ['type' => 'stop']],
+        ]);
+        $run = function (string $payload) use ($objectManager, $definition): DryRunResultInterface {
+            // What the REST controller does with the body of a request
+            $arguments = $objectManager->get(ServiceInputProcessor::class)->process(
+                WorkflowDryRunInterface::class,
+                'runOnDefinition',
+                ['definition' => $definition, 'entityType' => 'sales_order', 'triggerPayload' => $payload]
+            );
+            return $objectManager->get(WorkflowDryRunInterface::class)->runOnDefinition(...$arguments);
+        };
+
+        $this->assertTrue($run('{"entity_id": 1, "store_id": 1}')->getValid());
+        $this->expectException(InputException::class);
+        $run('not JSON');
     }
 
     /**
@@ -276,7 +307,7 @@ class ServiceContractTest extends TestCase
         $searchCriteria = $objectManager->create(SearchCriteriaBuilder::class)
             ->addFilter(WorkflowExecutionInterface::WORKFLOW_ID, $workflowId)
             ->create();
-        $list = $executionRepository->getList($searchCriteria);
+        $list = $objectManager->get(WorkflowExecutionReaderInterface::class)->getList($searchCriteria);
         $this->assertGreaterThanOrEqual(1, $list->getTotalCount());
 
         $stepsProvider = $objectManager->get(WorkflowExecutionStepsProviderInterface::class);
@@ -289,6 +320,62 @@ class ServiceContractTest extends TestCase
 
         $this->expectException(NoSuchEntityException::class);
         $stepsProvider->getSteps(999999999);
+    }
+
+    /**
+     * Somebody who may see workflows but no orders gets the runs without their data.
+     */
+    public function testRunsOverRestHideRecordsFromPeopleWhoMayNotSeeThem(): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $workflowId = (int) $this->workflowRepository->save($this->newWorkflow('hidden records'))->getWorkflowId();
+        $connection = $this->resourceConnection->getConnection();
+        $executionTable = $this->resourceConnection->getTableName('mageos_workflow_execution');
+        $connection->insert($executionTable, [
+            'uuid' => $this->randomUuid(),
+            'workflow_id' => $workflowId,
+            'workflow_version' => 1,
+            'definition_snapshot' => '{"schema":1,"entry":"s1","steps":{}}',
+            'entity_id' => 12,
+            'store_id' => 1,
+            'status' => WorkflowExecutionInterface::STATUS_COMPLETE,
+            'context' => '{"trigger":{"customer_email":"a@example.com"},"workflow":{"entity_type":"sales_order"}}',
+        ]);
+        $executionId = (int) $connection->lastInsertId($executionTable);
+        $access = $objectManager->create(RecordAccess::class, [
+            'authorization' => new class implements AuthorizationInterface {
+                public function isAllowed($resource, $privilege = null)
+                {
+                    return !str_starts_with($resource, 'Magento_Sales::');
+                }
+            },
+            'roleLocator' => new class implements RoleLocatorInterface {
+                public function getAclRoleId()
+                {
+                    return '7';
+                }
+            },
+        ]);
+        $reader = $objectManager->create(WorkflowExecutionReader::class, [
+            'recordAccess' => $access,
+            'runAccess' => $objectManager->create(RunAccess::class, ['recordAccess' => $access]),
+        ]);
+        $searchBy = static fn (string $field, mixed $value, string $condition) => $reader->getList(
+            $objectManager->create(SearchCriteriaBuilder::class)->addFilter($field, $value, $condition)->create()
+        );
+
+        $this->assertNull($reader->getById($executionId)->getContext());
+        $this->assertSame(12, $reader->getById($executionId)->getEntityId());
+        $runs = $searchBy('workflow_id', $workflowId, 'eq')->getItems();
+        $this->assertCount(1, $runs);
+        $this->assertNull(reset($runs)->getContext());
+        $this->assertStringContainsString(
+            'a@example.com',
+            (string) $objectManager->get(WorkflowExecutionReaderInterface::class)->getById($executionId)->getContext()
+        );
+
+        $this->expectException(AuthorizationException::class);
+        $searchBy('main_table.context', '%a@example.com%', 'like');
     }
 
     private function newWorkflow(string $name, ?string $definitionJson = null): WorkflowInterface

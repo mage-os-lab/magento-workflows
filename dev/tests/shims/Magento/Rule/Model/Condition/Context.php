@@ -15,6 +15,7 @@ class Context
 {
     public function __construct() {}
 
+    public function getLocaleDate() { return new \MageOS\Workflows\Test\Unit\Stub\StubTimezone(); }
     public function getBuilderFactory() { throw new \RuntimeException('Not implemented in test shim'); }
     public function getRuleFactory() { throw new \RuntimeException('Not implemented in test shim'); }
     public function getCustomerFactory() { throw new \RuntimeException('Not implemented in test shim'); }

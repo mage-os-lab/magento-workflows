@@ -15,6 +15,8 @@ use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
  * Creates the execution row (debounced, chain-depth-guarded) and publishes it
  * to the workflow.execute queue. Returns null when dispatch was suppressed
  * (workflow disabled, scope mismatch, debounce, loop guard, bulk suppression).
+ *
+ * @api
  */
 interface DispatcherInterface
 {

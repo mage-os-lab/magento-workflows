@@ -14,24 +14,12 @@ use MageOS\WorkflowsTriggersCore\Model\OwnershipBypassRegistry;
 use MageOS\WorkflowsTriggersCore\Model\WorkflowNotifier;
 
 /**
- * Enforces subscription ownership (docs/10-security.md#subscription-ownership):
- * async-event subscriptions whose recipient_url starts with "workflow:" are
- * managed exclusively by SubscriptionManager. The admin UI, REST API, and
- * third-party code all mutate subscriptions through the repository, so an
- * around-plugin here refuses save/delete of owned rows — preventing an
- * out-of-band edit from redirecting a workflow's event stream — unless the
- * shared OwnershipBypassRegistry flag is set by SubscriptionManager while
- * it operates.
+ * Only SubscriptionManager may change the subscriptions of workflows ("workflow:12"). With this
+ * nobody can point the events of a workflow somewhere else in the admin or by REST, or point
+ * another subscription at a workflow. See docs/10-security.md#subscription-ownership.
  *
- * Both the incoming and (for updates) the persisted recipient are checked,
- * so an owned subscription can neither be edited in place nor re-pointed
- * away from its workflow, and a foreign subscription cannot be re-pointed
- * INTO the workflow namespace.
- *
- * Note: trailing repository arguments (e.g. save()'s $checkResources flag)
- * are forwarded via variadics so this plugin tolerates signature drift
- * across async-events versions. If the installed version's repository has
- * no delete() method, aroundDelete() is simply never wired in.
+ * The other arguments of the repository differ between versions of Async Events, so they are
+ * passed on as they come.
  */
 class SubscriptionOwnershipPlugin
 {

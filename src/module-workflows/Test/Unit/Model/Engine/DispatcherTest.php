@@ -50,8 +50,19 @@ namespace MageOS\Workflows\Test\Unit\Model\Engine {
     use MageOS\Workflows\Api\Data\WorkflowInterface;
     use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
     use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+    use MageOS\Workflows\Model\Aggregation\BatchAccumulator;
+    use MageOS\Workflows\Model\Aggregation\CronSchedule;
+    use MageOS\Workflows\Model\Aggregation\ItemProjector;
+    use MageOS\Workflows\Model\Aggregation\WindowKeyCalculator;
+    use MageOS\Workflows\Model\Engine\ChainGuard;
     use MageOS\Workflows\Model\Engine\Dispatcher;
+    use MageOS\Workflows\Model\Engine\WebsiteScope;
+    use MageOS\Workflows\Model\Engine\WorkflowChain;
+    use MageOS\Workflows\Model\Execution\ExecutionBuilder;
     use MageOS\Workflows\Model\Suppression\WorkflowSuppression;
+    use MageOS\Workflows\Test\Unit\Stub\FakeBatchStore;
+    use MageOS\Workflows\Test\Unit\Stub\StubMembership;
+    use MageOS\Workflows\Test\Unit\Stub\StubPauseSwitch;
     use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
     use MageOS\Workflows\Test\Unit\Stub\StubStoreManager;
     use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
@@ -74,7 +85,7 @@ namespace MageOS\Workflows\Test\Unit\Model\Engine {
 
         public function setUp(): void
         {
-            $this->suppression = new WorkflowSuppression(new StubScopeConfig());
+            $this->suppression = new WorkflowSuppression(new StubPauseSwitch());
         }
 
         public function tearDown(): void
@@ -181,6 +192,14 @@ namespace MageOS\Workflows\Test\Unit\Model\Engine {
                         /** @var array<int, array> */
                         public array $inserted = [];
 
+                        public function beginTransaction(): void
+                        {
+                        }
+
+                        public function commit(): void
+                        {
+                        }
+
                         public function insert($table, array $bind)
                         {
                             $this->inserted[] = $bind;
@@ -215,15 +234,24 @@ namespace MageOS\Workflows\Test\Unit\Model\Engine {
             return new Dispatcher(
                 $this->workflowRepository($workflow),
                 $this->executionRepository(),
-                new WorkflowExecutionInterfaceFactory(
+                new ExecutionBuilder(new WorkflowExecutionInterfaceFactory(
                     static fn (array $data = []): WorkflowExecutionInterface => new WorkflowExecutionStub()
-                ),
+                )),
                 $this->suppression,
-                new StubStoreManager(),
+                new WebsiteScope(new StubStoreManager()),
                 new StubScopeConfig(),
                 $this->resourceConnection(),
                 $this->publisher(),
-                new NullLogger()
+                new NullLogger(),
+                new WorkflowChain(),
+                new BatchAccumulator(
+                    new FakeBatchStore(),
+                    new StubMembership(),
+                    new ItemProjector(),
+                    new WindowKeyCalculator(new CronSchedule()),
+                    new NullLogger()
+                ),
+                new ChainGuard($this->resourceConnection())
             );
         }
 
@@ -272,15 +300,24 @@ namespace MageOS\Workflows\Test\Unit\Model\Engine {
             $dispatcher = new Dispatcher(
                 $this->workflowRepository($this->workflow()),
                 $repository,
-                new WorkflowExecutionInterfaceFactory(
+                new ExecutionBuilder(new WorkflowExecutionInterfaceFactory(
                     static fn (array $data = []): WorkflowExecutionInterface => new WorkflowExecutionStub()
-                ),
+                )),
                 $this->suppression,
-                new StubStoreManager(),
+                new WebsiteScope(new StubStoreManager()),
                 new StubScopeConfig(),
                 $this->resourceConnection(),
                 $this->publisher(),
-                new NullLogger()
+                new NullLogger(),
+                new WorkflowChain(),
+                new BatchAccumulator(
+                    new FakeBatchStore(),
+                    new StubMembership(),
+                    new ItemProjector(),
+                    new WindowKeyCalculator(new CronSchedule()),
+                    new NullLogger()
+                ),
+                new ChainGuard($this->resourceConnection())
             );
 
             $dispatcher->dispatch(42, ['entity_id' => 8], WorkflowInterface::TRIGGER_TYPE_MANUAL);

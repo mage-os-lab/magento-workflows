@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\Catalog\Model;
 
+use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\DataObject;
 
 /**
@@ -16,7 +17,7 @@ use Magento\Framework\DataObject;
  * (isObjectNew / hasDataChanges / getOrigData / get|setWebsiteIds), which the
  * real model provides through AbstractModel.
  */
-class Product extends DataObject
+class Product extends DataObject implements ProductInterface
 {
     public const ENTITY = 'catalog_product';
 }

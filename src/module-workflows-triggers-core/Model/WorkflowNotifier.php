@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsTriggersCore\Model;
 
 use CloudEvents\V1\CloudEventImmutable;
+use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\AsyncEvents\Api\Data\AsyncEventInterface;
 use MageOS\AsyncEvents\Helper\NotifierResult;
 use MageOS\AsyncEvents\Helper\NotifierResultFactory;
@@ -15,42 +16,20 @@ use MageOS\AsyncEvents\Service\AsyncEvent\NotifierInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DispatcherInterface;
+use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Engine\FanOutExpander;
 use MageOS\Workflows\Model\Engine\FanOutResult;
 use MageOS\Workflows\Model\Trigger\TriggerPayload;
+use MageOS\Workflows\Model\Trigger\TriggerSettings;
 use Psr\Log\LoggerInterface;
 
 /**
- * Async-events notifier delivering events to the workflow engine.
+ * Gets the events of Async Events for the subscriptions of SubscriptionManager and
+ * starts the workflow, or goes on with the runs that wait for the event.
  *
- * Registered in the async-events NotifierFactory pool under the name "workflow"
- * (see etc/di.xml, argument `notifierClasses`); hidden subscriptions created by
- * SubscriptionManager carry metadata = "workflow" so the delivery consumer
- * resolves this notifier. The trigger snapshot ($data) is the CloudEvent
- * payload (`$event->getData()`), and the async-events trace UUID is the
- * CloudEvent id (`$event->getId()`), stamped onto each fanned-out child's
- * origin (F1).
- *
- * A dispatch suppressed on purpose (workflow disabled meanwhile, debounce,
- * loop guard, bulk suppression) is reported as successful and NOT retryable:
- * it must not enter the async-events retry/dead-letter path. Only unexpected
- * exceptions are reported as unsuccessful + retryable and thereby redelivered
- * with backoff.
- *
- * Contract (verified against mage-os/mageos-async-events @ b249976):
- * - Service/AsyncEvent/NotifierInterface.php:20 declares
- *   notify(AsyncEventInterface $asyncEvent, CloudEventImmutable $event): ResultInterface;
- *   we narrow the return to NotifierResult (a legal covariant return, exactly
- *   as upstream's own HttpNotifier does at HttpNotifier.php:42).
- * - The subscription is Api/Data/AsyncEventInterface (NOT AsyncEventDisplayInterface):
- *   it exposes getRecipientUrl()/getSubscriptionId()/getEventName()/getMetadata()
- *   but no arbitrary key-value bag, so the workflow id travels in the recipient
- *   marker rather than a custom subscription field.
- * - The event payload is the CloudEvent's getData() (Service/AsyncEvent/
- *   EventDispatcher.php:69 wraps the resolved output) and the trace UUID is
- *   getId() (the identity-service uuid stamped at EventDispatcher.php:67,82).
- * - Helper/NotifierResult.php exposes setSubscriptionId(int), setIsSuccessful(bool),
- *   setIsRetryable(bool), setResponseData(string) — all consumed by buildResult().
+ * An event that starts nothing on purpose, for example because the workflow is
+ * turned off or the event is a repeat, counts as delivered. Async Events only
+ * tries again after an exception.
  */
 class WorkflowNotifier implements NotifierInterface
 {
@@ -79,7 +58,9 @@ class WorkflowNotifier implements NotifierInterface
         private readonly NotifierResultFactory $notifierResultFactory,
         private readonly FanOutExpander $fanOutExpander,
         private readonly TriggerPayload $triggerPayload,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly TriggerSettings $triggerSettings,
+        private readonly WorkflowRepositoryInterface $workflowRepository
     ) {
     }
 
@@ -88,6 +69,12 @@ class WorkflowNotifier implements NotifierInterface
      */
     public function notify(AsyncEventInterface $asyncEvent, CloudEventImmutable $event): NotifierResult
     {
+        if (!$this->isMeantFor($asyncEvent, $this->extractPayload($event))) {
+            return $this->buildResult($asyncEvent, true, [
+                'status' => 'skipped',
+                'reason' => 'The workflow asks for another number in its start',
+            ]);
+        }
         $data = $this->triggerPayload->identify(
             (string) $asyncEvent->getEventName(),
             $this->extractPayload($event)
@@ -110,7 +97,7 @@ class WorkflowNotifier implements NotifierInterface
             ]);
         }
 
-        // Trigger-level fan-out (F1): a workflow carrying a fan_out clause
+        // Trigger-level fan-out: a workflow carrying a fan_out clause
         // expands this one event into per-target executions. The expander
         // returns null for the overwhelming majority — workflows without a
         // fan_out clause — which fall through to the ordinary single dispatch
@@ -186,6 +173,31 @@ class WorkflowNotifier implements NotifierInterface
     }
 
     /**
+     * A cart that was left for 3 hours starts only the workflows that ask for 3 hours, see TriggerSettings.
+     * Steps that wait for the event go by the setting of the shop.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function isMeantFor(AsyncEventInterface $asyncEvent, array $data): bool
+    {
+        $event = (string) $asyncEvent->getEventName();
+        if ($this->triggerSettings->getField($event) === null) {
+            return true;
+        }
+        $config = [];
+        $workflowId = $this->extractWorkflowId($asyncEvent);
+        if ($workflowId !== null) {
+            try {
+                $definition = json_decode($this->workflowRepository->getById($workflowId)->getDefinition(), true);
+                $config = (array) ($definition['trigger_config'] ?? []);
+            } catch (NoSuchEntityException) {
+                return true; // The dispatcher says so
+            }
+        }
+        return $this->triggerSettings->isMeantFor($event, $data, $config);
+    }
+
+    /**
      * Delivery on a wait subscription: resume parked executions instead of
      * dispatching a new one. Zero matches is a normal outcome (nothing was
      * waiting) and must never enter the retry path.
@@ -258,7 +270,7 @@ class WorkflowNotifier implements NotifierInterface
 
     /**
      * The async-events trace UUID of this delivery is the CloudEvent id; it is
-     * stamped onto each fanned-out child's origin (F1). An empty id degrades to
+     * stamped onto each fanned-out child's origin. An empty id degrades to
      * null and origin_uuid is simply omitted — the rest of origin still travels.
      */
     private function extractTraceUuid(CloudEventImmutable $event): ?string

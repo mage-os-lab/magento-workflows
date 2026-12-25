@@ -10,16 +10,10 @@ namespace MageOS\Workflows\Model\Validation;
 use MageOS\Workflows\Model\Definition\Definition;
 
 /**
- * What is being validated (F2): the raw definition JSON plus the root
- * conditions tree. Parsing is memoized so the check pool shares one
- * Definition instance; a parse failure is surfaced by StructuralCheck as a
- * typed result, and getDefinition() stays null for downstream checks.
+ * What is checked: the definition, the conditions and, if known, what else belongs to the workflow.
+ * Checks that need the rest do nothing without it.
  *
- * The workflow-level attributes (trigger type/ref, entity type, fan-out
- * clause) are optional and default to null: checks that need them — e.g. the
- * fan-out type-alignment check — no-op when they are absent, so validate-only
- * and dry-run passes that construct a subject from definition + conditions
- * alone are unaffected.
+ * getDefinition() is null if the definition can't be parsed. StructuralCheck reports that.
  */
 class ValidationSubject
 {
@@ -67,7 +61,7 @@ class ValidationSubject
 
     /**
      * Raw fan-out clause JSON ({relation, cap}), or null when the workflow does
-     * not fan out (F1).
+     * not fan out.
      */
     public function getFanOut(): ?string
     {

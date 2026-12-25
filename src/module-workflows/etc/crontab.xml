@@ -14,7 +14,13 @@
              method="execute">
             <schedule>* * * * *</schedule>
         </job>
-        <!-- Batch flush sweep (05 B2): release due event-window batches as one
+        <!-- Remembers since when events wait in RabbitMQ without a consumer, for the health check -->
+        <job name="mageos_workflows_watch_events"
+             instance="MageOS\Workflows\Model\Health\EventQueue"
+             method="watch">
+            <schedule>* * * * *</schedule>
+        </job>
+        <!-- Batch flush sweep: release due event-window batches as one
              execution each. Rides the same 1-minute cadence as the resume
              sweeper; write-before-publish idempotency on the batch row. -->
         <job name="mageos_workflows_flush_batches"

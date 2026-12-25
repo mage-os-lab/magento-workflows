@@ -13,7 +13,7 @@ use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 
 /**
- * The shallow conditions_serialized JSON check (F2, relocated from the admin
+ * The shallow conditions_serialized JSON check (relocated from the admin
  * Save controller): the save-time contract is "empty, or a JSON structure".
  * Deeper semantic validation is intentionally out of scope. Applies to the
  * root condition tree and to every embedded tree (branch steps, switch
@@ -33,9 +33,7 @@ class ConditionsShapeCheck implements CheckInterface
         if (!$this->isValidTree($subject->getConditionsSerialized())) {
             $messages[] = ValidationMessage::error(
                 self::CODE_CONDITIONS_INVALID,
-                (string) __(
-                    'The Conditions field must be empty or contain a valid JSON condition tree (object or array).'
-                )
+                (string) __('The conditions of the start can\'t be read. Set them up again.')
             );
         }
 
@@ -51,7 +49,7 @@ class ConditionsShapeCheck implements CheckInterface
             ) {
                 $messages[] = ValidationMessage::error(
                     self::CODE_CONDITIONS_INVALID,
-                    (string) __('Step "%1" conditions must be empty or a valid JSON condition tree.', $stepKey),
+                    (string) __('The conditions of this step can\'t be read. Set them up again.'),
                     $stepKey
                 );
             }
@@ -62,9 +60,8 @@ class ConditionsShapeCheck implements CheckInterface
                         $messages[] = ValidationMessage::error(
                             self::CODE_CONDITIONS_INVALID,
                             (string) __(
-                                'Step "%1" case "%2" conditions must be empty or a valid JSON condition tree.',
-                                $stepKey,
-                                $caseKey
+                                'The conditions of the path "%1" can\'t be read. Set them up again.',
+                                str_replace('_', ' ', $caseKey)
                             ),
                             $stepKey,
                             'case:' . $caseKey

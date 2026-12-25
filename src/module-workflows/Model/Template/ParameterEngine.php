@@ -12,30 +12,17 @@ use MageOS\Workflows\Model\Option\EntityOptionSourceRegistry;
 use MageOS\Workflows\Model\Option\OptionSourcePool;
 
 /**
- * Install-time %param.<key>% token substitution over a template's workflow body
- * (discovery §2/§4). Deliberately distinct from the runtime {{ … }} syntax so
- * authoring can't be confused with — or smuggle values into — runtime
- * interpolation, and a leftover token is a hard error before any write rather
- * than a silently-empty runtime variable.
+ * Puts the values from the install form into a template, in place of %param.<key>%.
+ * These are other tokens than {{ ... }} on purpose: those are filled in when the
+ * workflow runs.
  *
- * Contract, all failing before the caller persists anything:
- *  - a provided value whose key is not a declared parameter → error;
- *  - a required parameter with neither a value nor a default → error;
- *  - a `select`/`options` value outside the declared option set → error;
- *  - a `number` value that is non-numeric or outside a declared min/max → error;
- *  - a `duration` value that is not an ISO-8601 interval → error;
- *  - a `url` value that is not a valid http(s) URL → error;
- *  - an `entity:*` value with no matching record in the mapped option source →
- *    error;
- *  - any %param.*% token still present after substitution → error.
+ * Everything is checked before anything is stored: unknown and missing parameters,
+ * options, numbers with their limits, durations, links, IDs of records that don't
+ * exist, and tokens that are left over. The default values of the template are
+ * checked as well.
  *
- * The typed checks cover authored defaults as well as supplied values, and are
- * skipped wholesale when a caller passes `$validateTypes: false` (admin preview,
- * which renders a body before the operator has finished the form). Entity
- * existence checks additionally no-op when no option-source pool / registry is
- * wired (bare construction in unit tests), when the alias is unregistered, or
- * when the mapped source is absent because its domain pack is not installed —
- * CompatibilityChecker reports a missing pack separately.
+ * With $validateTypes false, only the tokens are replaced. The preview needs that,
+ * because the form isn't complete yet.
  */
 class ParameterEngine
 {
@@ -45,13 +32,9 @@ class ParameterEngine
     /** Prefix marking a parameter type that names an entity alias. */
     private const ENTITY_TYPE_PREFIX = 'entity:';
 
-    /**
-     * Both dependencies default to null so the engine stays constructible
-     * without a container; null disables entity existence checks only.
-     */
     public function __construct(
-        private readonly ?OptionSourcePool $optionSourcePool = null,
-        private readonly ?EntityOptionSourceRegistry $entityRegistry = null
+        private readonly OptionSourcePool $optionSourcePool,
+        private readonly EntityOptionSourceRegistry $entityRegistry
     ) {
     }
 
@@ -105,20 +88,21 @@ class ParameterEngine
 
         $resolved = [];
         foreach ($defsByKey as $key => $def) {
+            $label = (string) __((string) ($def['label'] ?? $key));
             $hasValue = array_key_exists($key, $values) && $values[$key] !== null && $values[$key] !== '';
             $value = $hasValue ? $values[$key] : ($def['default'] ?? null);
 
             if ($value === null || $value === '') {
                 if ($this->isRequired($def)) {
-                    throw new LocalizedException(__('The template parameter "%1" is required.', $key));
+                    throw new LocalizedException(__('"%1" is missing.', $label));
                 }
                 $value = '';
             }
 
-            $value = $this->scalarString($key, $value);
-            $this->assertOption($key, $def, $value);
+            $value = $this->scalarString($label, $value);
+            $this->assertOption($label, $def, $value);
             if ($validateTypes && $value !== '') {
-                $this->assertTypedValue($key, $def, $value);
+                $this->assertTypedValue($label, $def, $value);
             }
             $resolved[$key] = $value;
         }
@@ -140,7 +124,7 @@ class ParameterEngine
      * @param array<string, mixed> $def
      * @throws LocalizedException
      */
-    private function assertOption(string $key, array $def, string $value): void
+    private function assertOption(string $label, array $def, string $value): void
     {
         $options = $def['options'] ?? null;
         if (!is_array($options) || $options === [] || $value === '') {
@@ -152,9 +136,9 @@ class ParameterEngine
         );
         if (!in_array($value, $allowed, true)) {
             throw new LocalizedException(__(
-                'The value "%1" is not a valid option for template parameter "%2".',
+                '"%1" is not a choice of "%2".',
                 $value,
-                $key
+                $label
             ));
         }
     }
@@ -167,27 +151,32 @@ class ParameterEngine
      * @param array<string, mixed> $def
      * @throws LocalizedException
      */
-    private function assertTypedValue(string $key, array $def, string $value): void
+    private function assertTypedValue(string $label, array $def, string $value): void
     {
         $type = (string) ($def['type'] ?? '');
 
         if ($type === 'number') {
-            $this->assertNumber($key, $def, $value);
+            $this->assertNumber($label, $def, $value);
             return;
         }
 
         if ($type === 'duration') {
-            $this->assertDuration($key, $value);
+            $this->assertDuration($label, $value);
             return;
         }
 
         if ($type === 'url') {
-            $this->assertUrl($key, $value);
+            $this->assertUrl($label, $value);
+            return;
+        }
+
+        if ($type === 'email') {
+            $this->assertEmail($label, $value);
             return;
         }
 
         if (str_starts_with($type, self::ENTITY_TYPE_PREFIX)) {
-            $this->assertEntityValue($key, $def, $value, substr($type, strlen(self::ENTITY_TYPE_PREFIX)));
+            $this->assertEntityValue($label, $def, $value, substr($type, strlen(self::ENTITY_TYPE_PREFIX)));
         }
     }
 
@@ -197,24 +186,24 @@ class ParameterEngine
      * @param array<string, mixed> $def
      * @throws LocalizedException
      */
-    private function assertNumber(string $key, array $def, string $value): void
+    private function assertNumber(string $label, array $def, string $value): void
     {
         if (!is_numeric($value)) {
-            throw new LocalizedException(__('The template parameter "%1" must be a number.', $key));
+            throw new LocalizedException(__('"%1" must be a number.', $label));
         }
 
         $number = (float) $value;
         if (isset($def['min']) && is_numeric($def['min']) && $number < (float) $def['min']) {
             throw new LocalizedException(__(
-                'The template parameter "%1" must be at least %2.',
-                $key,
+                '"%1" must be at least %2.',
+                $label,
                 $def['min']
             ));
         }
         if (isset($def['max']) && is_numeric($def['max']) && $number > (float) $def['max']) {
             throw new LocalizedException(__(
-                'The template parameter "%1" must be at most %2.',
-                $key,
+                '"%1" must be at most %2.',
+                $label,
                 $def['max']
             ));
         }
@@ -223,14 +212,14 @@ class ParameterEngine
     /**
      * @throws LocalizedException
      */
-    private function assertDuration(string $key, string $value): void
+    private function assertDuration(string $label, string $value): void
     {
         try {
             new \DateInterval($value);
         } catch (\Exception) {
             throw new LocalizedException(__(
-                'The template parameter "%1" must be an ISO-8601 duration such as "P1D" or "PT4H".',
-                $key
+                '"%1" must be an ISO-8601 duration such as "P1D" or "PT4H".',
+                $label
             ));
         }
     }
@@ -241,31 +230,43 @@ class ParameterEngine
      *
      * @throws LocalizedException
      */
-    private function assertUrl(string $key, string $value): void
+    private function assertUrl(string $label, string $value): void
     {
         $scheme = strtolower((string) parse_url($value, PHP_URL_SCHEME));
         if (filter_var($value, FILTER_VALIDATE_URL) === false || !in_array($scheme, ['http', 'https'], true)) {
-            throw new LocalizedException(__('The template parameter "%1" must be a valid http(s) URL.', $key));
+            throw new LocalizedException(__('"%1" must be an address that starts with https:// or http://.', $label));
+        }
+    }
+
+    /**
+     * @throws LocalizedException
+     */
+    private function assertEmail(string $label, string $value): void
+    {
+        foreach (array_map('trim', explode(',', $value)) as $address) {
+            if (filter_var($address, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
+                throw new LocalizedException(__(
+                    '"%1" must be an email address, or several separated by commas.',
+                    $label
+                ));
+            }
         }
     }
 
     /**
      * Existence check for an `entity:<alias>` value against the option source
      * the alias maps to. Silently skipped when inline `options` override the
-     * mapping (already enforced by assertOption), when no pool/registry is
-     * wired, when the alias is unregistered, or when the mapped source is not
-     * installed — a missing domain pack is CompatibilityChecker's report.
+     * mapping (already enforced by assertOption), when the alias is
+     * unregistered, or when the mapped source is not installed — a missing
+     * domain pack is CompatibilityChecker's report.
      *
      * @param array<string, mixed> $def
      * @throws LocalizedException
      */
-    private function assertEntityValue(string $key, array $def, string $value, string $alias): void
+    private function assertEntityValue(string $label, array $def, string $value, string $alias): void
     {
         $inlineOptions = $def['options'] ?? null;
         if (is_array($inlineOptions) && $inlineOptions !== []) {
-            return;
-        }
-        if ($this->optionSourcePool === null || $this->entityRegistry === null) {
             return;
         }
         if (!$this->entityRegistry->has($alias)) {
@@ -279,9 +280,9 @@ class ParameterEngine
 
         if (!$this->optionSourcePool->get($code)->hasValue($value)) {
             throw new LocalizedException(__(
-                'The value "%1" for template parameter "%2" does not match any existing record.',
-                $value,
-                $key
+                '"%1": what was chosen (%2) doesn\'t exist in this shop. Choose something else.',
+                $label,
+                $value
             ));
         }
     }
@@ -289,7 +290,7 @@ class ParameterEngine
     /**
      * @throws LocalizedException
      */
-    private function scalarString(string $key, mixed $value): string
+    private function scalarString(string $label, mixed $value): string
     {
         if (is_bool($value)) {
             return $value ? '1' : '0';
@@ -298,15 +299,16 @@ class ParameterEngine
             return (string) $value;
         }
         throw new LocalizedException(__(
-            'The template parameter "%1" must be a scalar value.',
-            $key
+            '"%1" must be a text or a number.',
+            $label
         ));
     }
 
     /**
      * Recursively replace %param.*% tokens in every string leaf. Whole-value
      * tokens and embedded tokens are both handled; unresolved keys are left in
-     * place so assertNoLeftoverTokens can report them.
+     * place so assertNoLeftoverTokens can report them. Conditions are JSON
+     * inside a string, so a quote in a value must not end theirs.
      *
      * @param array<string, string> $resolved
      */
@@ -320,9 +322,18 @@ class ParameterEngine
             return $out;
         }
         if (is_string($node)) {
+            $isConditions = str_starts_with($node, '{"type"');
             return preg_replace_callback(
                 self::TOKEN_PATTERN,
-                static fn (array $m): string => $resolved[$m[1]] ?? $m[0],
+                static fn (array $m): string => match (true) {
+                    !isset($resolved[$m[1]]) => $m[0],
+                    $isConditions => substr(
+                        (string) json_encode($resolved[$m[1]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                        1,
+                        -1
+                    ),
+                    default => $resolved[$m[1]],
+                },
                 $node
             );
         }

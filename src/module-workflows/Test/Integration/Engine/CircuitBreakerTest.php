@@ -16,11 +16,11 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #10 (docs/20 §4): the per-workflow circuit breaker (docs/07). Driving a
- * workflow to the consecutive-failure threshold suspends it (status 3) through
- * the real repository save (status-only, so validation is skipped), and a
- * subsequent dispatch refuses. The threshold is lowered via config fixture so
- * the walk-through is cheap.
+ * The per-workflow circuit breaker (docs/07). Driving a workflow to the
+ * consecutive-failure threshold suspends it (status 3) through the real
+ * repository save (status-only, so validation is skipped), and a subsequent
+ * dispatch refuses. The threshold is lowered via config fixture so the
+ * walk-through is cheap.
  *
  * @magentoDbIsolation enabled
  * @magentoAppIsolation enabled
@@ -28,6 +28,11 @@ use PHPUnit\Framework\TestCase;
 class CircuitBreakerTest extends TestCase
 {
     use WorkflowEngineTestTrait;
+
+    protected function setUp(): void
+    {
+        $this->seedOrder(42);
+    }
 
     /**
      * The threshold is lowered via config fixture. NOTE: the framework's
@@ -83,6 +88,55 @@ class CircuitBreakerTest extends TestCase
         $this->assertNull(
             $this->om()->get(DispatcherInterface::class)->dispatch($workflowId, ['entity_id' => 42, 'store_id' => 1]),
             'A suspended workflow no longer dispatches'
+        );
+    }
+
+    /**
+     * @magentoConfigFixture mageos_workflows/guards/circuit_breaker_threshold 10
+     */
+    public function testTheInboxHearsOnceAboutAProblemAndAgainAfterAChange(): void
+    {
+        $action = new ProgrammableAction($this->om()->get(ResourceConnection::class));
+        $executor = $this->om()->create(Executor::class, [
+            'actionPool' => $this->actionPoolWith(['order.add_comment' => $action]),
+        ]);
+        $workflow = $this->createWorkflow([
+            'name' => $name = 'inbox ' . uniqid('', true),
+            'status' => WorkflowInterface::STATUS_ENABLED,
+            'definition' => ['schema' => 1, 'entry' => 's1', 'steps' => ['s1' => [
+                'type' => 'action',
+                'action' => 'order.add_comment',
+                'config' => ['comment' => 'boom', '__outcome' => 'fail_terminal'],
+                'next' => null,
+            ]]],
+        ]);
+        $workflowId = (int) $workflow->getWorkflowId();
+
+        $this->runFailingExecution($executor, $workflow);
+        $this->runFailingExecution($executor, $workflow);
+        $this->assertSame(1, $this->countMessages($name), 'One message, not one per run');
+
+        // Turning it off and on is no new version
+        $workflow = $this->reloadWorkflow($workflowId);
+        $workflow->setStatus(WorkflowInterface::STATUS_DISABLED);
+        $this->om()->get(\MageOS\Workflows\Api\WorkflowRepositoryInterface::class)->save($workflow);
+        $this->runFailingExecution($executor, $workflow);
+        $this->assertSame(1, $this->countMessages($name));
+
+        $workflow = $this->reloadWorkflow($workflowId);
+        $workflow->setDefinition(str_replace('boom', 'bang', $workflow->getDefinition()));
+        $this->om()->get(\MageOS\Workflows\Api\WorkflowRepositoryInterface::class)->save($workflow);
+        $this->runFailingExecution($executor, $workflow);
+        $this->assertSame(2, $this->countMessages($name));
+    }
+
+    private function countMessages(string $workflowName): int
+    {
+        $resource = $this->om()->get(ResourceConnection::class);
+
+        return (int) $resource->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM ' . $resource->getTableName('adminnotification_inbox') . ' WHERE title = ?',
+            ['The workflow "' . $workflowName . '" has a problem']
         );
     }
 

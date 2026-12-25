@@ -1,11 +1,10 @@
 <?php
 /**
- * Test-only recording double for the trigger layer's EventPublisher
- * (docs/20-integration-test-plan.md §6, suite #24b/#24c). The scheduler's
- * detectors resolve the publisher by class name through the object manager
- * (soft dependency); wiring this preference in lets a test assert the exact
- * async-event payload a detector publishes without touching the real
- * async-events transport, and keeps the detector's flag/dedupe logic intact.
+ * Test-only recording double for the trigger layer's EventPublisher. The scheduler's
+ * detectors resolve the publisher by class name through the object manager (soft
+ * dependency); wiring this preference in lets a test assert the exact async-event
+ * payload a detector publishes without touching the real async-events transport, and
+ * keeps the detector's flag/dedupe logic intact.
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.
@@ -39,6 +38,16 @@ class RecordingEventPublisher extends EventPublisher
     }
 
     /**
+     * @param array<int, array<string, mixed>> $records
+     */
+    public function publishAll(string $eventName, array $records): void
+    {
+        foreach ($records as $data) {
+            $this->publish($eventName, $data);
+        }
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      */
     public function payloadsFor(string $eventName): array
@@ -55,5 +64,15 @@ class RecordingEventPublisher extends EventPublisher
     public function count(): int
     {
         return count($this->published);
+    }
+
+    public function isUsed(string $eventName): bool
+    {
+        return true;
+    }
+
+    public function getWantedNumbers(string $eventName): array
+    {
+        return [5];
     }
 }

@@ -13,17 +13,15 @@ use MageOS\Workflows\Model\Secrets\ConfigSecretsProvider;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 use MageOS\Workflows\Model\Variable\VariableResolver;
 use MageOS\Workflows\Model\WorkflowExecution;
-use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #16 (docs/20-integration-test-plan.md §5) — the restricted
- * mustache-style variable resolver (docs/07 §Variable resolution) exercised
- * end-to-end against a real execution context, and the secret redaction seam
- * (RedactingSecretsProvider via the VariableResolverForDryRun virtualType):
- * secrets resolve to their real value through the production resolver (the
- * outbound payload) but to ***key*** through the redacting resolver used for
- * persisted traces/logs — so a real secret value never lands in a step result.
+ * The placeholders of texts, resolved against a real execution context, and the
+ * hiding of stored keys (RedactingSecretsProvider via the
+ * VariableResolverForDryRun virtualType): secrets resolve to their real value
+ * through the production resolver (the outbound payload) but to ***key***
+ * through the redacting resolver used for persisted traces/logs — so a real
+ * secret value never lands in a step result.
  *
  * @magentoDbIsolation enabled
  */
@@ -60,24 +58,6 @@ class ResolverTest extends TestCase
         $this->assertSame('My Flow', $this->resolver->resolve('{{ workflow.name }}', $ctx));
     }
 
-    /**
-     * KNOWN DIVERGENCE (findings-registry style, docs/19): docs/07 §Variable
-     * resolution AND VariableResolver's own class docblock both document the
-     * unquoted numeric filter argument `{{ trigger.grand_total|number:2 }}`
-     * ("number[:decimals]"), but VariableResolver::PLACEHOLDER only accepts a
-     * QUOTED filter argument (`:'...'`), so `number:2` fails the placeholder
-     * match entirely and the token renders literally instead of "199.50".
-     *
-     * The applyFilter() 'number' case already parses an unquoted digit arg via
-     * ctype_digit(), so the divergence is purely the placeholder grammar. This
-     * is an executable pin of documented-but-unimplemented behavior: quarantined
-     * from the blocking gate; implementing the grammar fix un-gates it (rather
-     * than needing a new test). Excluded via the #[Group] attribute — PHPUnit 12
-     * no longer reads docblock @group.
-     *
-     * @group known-divergence
-     */
-    #[Group('known-divergence')]
     public function testNumberFilterFormatsUnquotedDecimalsArgument(): void
     {
         $ctx = $this->context(trigger: ['grand_total' => '199.5']);

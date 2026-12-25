@@ -1,8 +1,8 @@
 <?php
 /**
- * Fixture (docs/20 §5, #15): a user-defined product EAV attribute flagged
- * is_used_for_promo_rules so the Product condition's loadAttributeOptions()
- * (CatalogRule-style promo/searchable introspection) auto-discovers it.
+ * Fixture: a user-defined product EAV attribute flagged is_used_for_promo_rules
+ * so the Product condition's loadAttributeOptions() (CatalogRule-style
+ * promo/searchable introspection) auto-discovers it.
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.

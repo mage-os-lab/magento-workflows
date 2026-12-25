@@ -18,10 +18,9 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Plan #31 (docs/20-integration-test-plan.md §7): `bin/magento workflow:health`
- * renders HealthCheck::runChecks() as a table and its exit code is 1 iff any
- * check is 'fail' (HealthCommand.php class docblock), via CommandTester with
- * the command built from the object manager.
+ * `bin/magento workflow:health` renders HealthCheck::runChecks() as a table and
+ * its exit code is 1 iff any check is 'fail' (HealthCommand.php class
+ * docblock), via CommandTester with the command built from the object manager.
  *
  * @magentoDbIsolation enabled
  */

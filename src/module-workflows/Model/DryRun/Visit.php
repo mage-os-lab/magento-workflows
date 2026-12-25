@@ -17,8 +17,17 @@ class Visit
     public function __construct(
         private readonly string $stepKey,
         private readonly string $pathId,
-        private readonly bool $pastProductionStop
+        private readonly bool $pastProductionStop,
+        private readonly ?\DateTimeImmutable $time = null
     ) {
+    }
+
+    /**
+     * When a real run would get here at the latest, after the waits before
+     */
+    public function getTime(): \DateTimeImmutable
+    {
+        return $this->time ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
     public function getStepKey(): string

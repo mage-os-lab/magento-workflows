@@ -11,7 +11,6 @@ use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
-use MageOS\Workflows\Model\ResourceModel\Workflow as WorkflowResource;
 use MageOS\Workflows\Model\ResourceModel\WorkflowRevision as WorkflowRevisionResource;
 use MageOS\Workflows\Model\WorkflowRepository;
 use MageOS\Workflows\Test\Integration\_files\PoisonedWorkflowRevisionResource;
@@ -19,13 +18,12 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #3 (docs/20 §4): the repository's revision transaction (docs/03
- * versioning semantics). A definition-changing save archives the PRIOR
- * definition + conditions and bumps version by exactly 1, atomically; a
- * status-only save neither archives nor bumps; sequential definition saves
- * build a contiguous revision history. Lost-update behavior is pinned as
- * documented (version bump on save, no optimistic concurrency in docs/03 =>
- * last-write-wins).
+ * The repository's revision transaction (docs/03 versioning semantics). A
+ * definition-changing save archives the PRIOR definition + conditions and bumps
+ * version by exactly 1, atomically; a status-only save neither archives nor
+ * bumps; sequential definition saves build a contiguous revision history.
+ * Lost-update behavior is pinned as documented (version bump on save, no
+ * optimistic concurrency in docs/03 => last-write-wins).
  *
  * @magentoDbIsolation enabled
  */

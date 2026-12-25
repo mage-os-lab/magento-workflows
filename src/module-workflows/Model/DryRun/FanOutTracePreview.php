@@ -8,21 +8,14 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\DryRun;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
-use Magento\Framework\DataObjectFactory;
 use MageOS\Workflows\Model\Engine\FanOutExpander;
 use MageOS\Workflows\Model\Relation\RelationContext;
 use MageOS\Workflows\Model\Relation\RelationPool;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 
 /**
- * Dry-run fan-out preview (04 stage 4): resolves a workflow's fan_out relation
- * live against a source entity and reports "would dispatch N executions (first
- * 3: …)" as a trace node — the read-only counterpart of {@see FanOutExpander},
- * with no dispatch and no side effects.
- *
- * The subject entity id is interpreted as the relation SOURCE (the entity the
- * trigger fires on), which is what fan-out resolves from — distinct from the
- * per-target walk the rest of the trace shows.
+ * Counts the records a workflow with "fan_out" would run for, like FanOutExpander finds them. The
+ * record of the test is the one the trigger is about, not one of those.
  */
 class FanOutTracePreview
 {
@@ -32,7 +25,6 @@ class FanOutTracePreview
         private readonly RelationPool $relationPool,
         private readonly RelationContext $relationContext,
         private readonly HydrationProviderInterface $hydrationProvider,
-        private readonly DataObjectFactory $dataObjectFactory,
         private readonly ScopeConfigInterface $scopeConfig
     ) {
     }
@@ -82,7 +74,11 @@ class FanOutTracePreview
             $source->setData('entity_id', $sourceEntityId);
         }
 
-        $ids = $this->relationContext->resolve($relationCode, $source);
+        try {
+            $ids = $this->relationContext->resolveAll($relationCode, $source);
+        } catch (\Throwable) {
+            return $node + ['would_dispatch' => 0, 'note' => 'lookup_failed'];
+        }
 
         $cap = $this->effectiveCap(is_array($config) && is_numeric($config['cap'] ?? null) ? (int) $config['cap'] : null);
         $truncated = count($ids) > $cap;
