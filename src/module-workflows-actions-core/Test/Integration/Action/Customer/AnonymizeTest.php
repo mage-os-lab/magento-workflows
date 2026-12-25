@@ -8,14 +8,18 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsActionsCore\Test\Integration\Action\Customer;
 
 use Magento\Customer\Api\CustomerRepositoryInterface;
+use Magento\Newsletter\Model\Subscriber;
+use Magento\Newsletter\Model\SubscriberFactory;
+use Magento\Newsletter\Model\SubscriptionManagerInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\WorkflowsCustomer\Action\Customer\Anonymize;
+use MageOS\WorkflowsCustomer\Model\CustomerNote;
 use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 
 /**
- * Plan #20 (docs/20-integration-test-plan.md §5) — customer.anonymize scrubs
- * the documented field set on a real customer (docs/07 note 4), requires
- * confirm: true, and is idempotent (an already-anonymized customer skips).
+ * customer.anonymize scrubs the documented field set on a real customer
+ * (docs/07 note 4), requires confirm: true, and is idempotent (an
+ * already-anonymized customer skips).
  *
  * @magentoAppIsolation enabled
  * @magentoDbIsolation enabled
@@ -86,6 +90,27 @@ class AnonymizeTest extends ActionTestCase
         $this->assertFalse($result->isRetryable());
         // Untouched.
         $this->assertSame($original, $this->customerRepository->getById($customerId)->getEmail());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Customer/_files/customer_address.php
+     */
+    public function testRemovesAddressesNoteAndNewsletterEmail(): void
+    {
+        $customerId = $this->customerId();
+        $note = $this->resolve(CustomerNote::class);
+        $note->save($customerId, 'Called');
+        $this->resolve(SubscriptionManagerInterface::class)->subscribeCustomer($customerId, 1);
+
+        $result = $this->action->execute($this->buildContext($customerId, 1), ['confirm' => true]);
+
+        $this->assertTrue($result->isSuccess(), $result->getError() ?? '');
+        $this->assertSame([], $this->customerRepository->getById($customerId)->getAddresses());
+        $this->assertSame('', $note->get($customerId));
+        $subscriber = $this->resolve(SubscriberFactory::class)->create()->loadByCustomer($customerId, 1);
+        $this->assertSame($result->getOutput()['email'], $subscriber->getSubscriberEmail());
+        $this->assertSame(Subscriber::STATUS_UNSUBSCRIBED, (int)$subscriber->getSubscriberStatus());
     }
 
     private function customerId(): int
