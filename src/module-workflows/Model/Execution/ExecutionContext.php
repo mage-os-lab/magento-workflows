@@ -59,6 +59,14 @@ class ExecutionContext implements ExecutionContextInterface
         return $this->trigger;
     }
 
+    /**
+     * Replace the trigger data once the engine has added the entity's fields
+     */
+    public function setTrigger(array $trigger): void
+    {
+        $this->trigger = $trigger;
+    }
+
     public function getSteps(): array
     {
         return $this->steps;

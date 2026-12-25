@@ -38,10 +38,12 @@ namespace MageOS\Workflows\Test\Unit\Rule {
 
     use Magento\Framework\DataObject;
     use Magento\Framework\DataObjectFactory;
+    use Magento\Rule\Model\Condition\Combine;
     use MageOS\Workflows\Model\Execution\ExecutionContext;
     use MageOS\Workflows\Model\Relation\RelationContext;
     use MageOS\Workflows\Model\Relation\RelationPool;
     use MageOS\Workflows\Model\Rule\ConditionEvaluator;
+    use MageOS\Workflows\Model\Rule\ConditionTypeResolver;
     use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
     use MageOS\Workflows\Model\Rule\WorkflowRuleFactory;
     use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
@@ -62,7 +64,8 @@ namespace MageOS\Workflows\Test\Unit\Rule {
      */
     class ConditionEvaluatorTest extends TestCase
     {
-        private const TREE = '{"type":"combine","aggregator":"all","value":1,"conditions":[]}';
+        private const TREE = '{"type":"Magento\\\\Rule\\\\Model\\\\Condition\\\\Combine",'
+            . '"aggregator":"all","value":1,"conditions":[]}';
 
         private FakeWorkflowRuleFactory $ruleFactory;
 
@@ -210,6 +213,43 @@ namespace MageOS\Workflows\Test\Unit\Rule {
         }
 
         // --------------------------------------------------------------
+        // Conditions this shop can't load => throw, never match everything
+        // --------------------------------------------------------------
+
+        public function testUnknownConditionThrowsInsteadOfMatchingEverything(): void
+        {
+            $this->ruleFactory->validateResult = true; // what Magento reports for a tree it emptied
+
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage('Gone\\Condition');
+
+            $this->evaluator()->evaluateSerialized(
+                (string) json_encode([
+                    'type' => Combine::class,
+                    'aggregator' => 'all',
+                    'value' => 1,
+                    'conditions' => [['type' => 'Gone\\Condition', 'attribute' => 'grand_total', 'value' => '1000']],
+                ]),
+                'sales_order',
+                $this->context(),
+                false
+            );
+        }
+
+        public function testRenamedConditionIsEvaluatedUnderItsCurrentName(): void
+        {
+            $result = $this->evaluator()->evaluateSerialized(
+                '{"type":"Old\\\\Combine","aggregator":"all","value":1,"conditions":[]}',
+                'sales_order',
+                $this->context(),
+                false
+            );
+
+            $this->assertSame($this->ruleFactory->validateResult, $result);
+            $this->assertCount(1, $this->ruleFactory->created);
+        }
+
+        // --------------------------------------------------------------
         // Harness
         // --------------------------------------------------------------
 
@@ -224,7 +264,8 @@ namespace MageOS\Workflows\Test\Unit\Rule {
                     new StubStoreManager(),
                     new StubScopeConfig(),
                     new NullLogger()
-                )
+                ),
+                new ConditionTypeResolver(['Old\\Combine' => Combine::class])
             );
         }
 

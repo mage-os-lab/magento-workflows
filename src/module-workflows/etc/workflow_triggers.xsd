@@ -30,9 +30,10 @@
             </xs:documentation>
         </xs:annotation>
         <xs:complexType>
-            <xs:sequence>
-                <xs:element name="trigger" type="triggerType" minOccurs="0" maxOccurs="unbounded"/>
-            </xs:sequence>
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+                <xs:element name="trigger" type="triggerType"/>
+                <xs:element name="entity" type="entityType"/>
+            </xs:choice>
         </xs:complexType>
         <xs:unique name="uniqueTriggerEvent">
             <xs:annotation>
@@ -41,12 +42,47 @@
             <xs:selector xpath="trigger"/>
             <xs:field xpath="@event"/>
         </xs:unique>
+        <xs:unique name="uniqueEntityType">
+            <xs:selector xpath="entity"/>
+            <xs:field xpath="@type"/>
+        </xs:unique>
     </xs:element>
 
     <xs:complexType name="triggerType">
         <xs:annotation>
             <xs:documentation>A single trigger declaration bound to one async event.</xs:documentation>
         </xs:annotation>
+        <xs:sequence>
+            <xs:element name="field" type="fieldType" minOccurs="0" maxOccurs="unbounded">
+                <xs:annotation>
+                    <xs:documentation>
+                        Values this event adds to the entity's own fields, e.g. the previous
+                        status. For a document trigger, prefix them with the document name.
+                    </xs:documentation>
+                </xs:annotation>
+            </xs:element>
+        </xs:sequence>
+        <xs:attribute name="translate" type="xs:string"/>
+        <xs:attribute name="description" type="labelType">
+            <xs:annotation>
+                <xs:documentation>One plain sentence: when exactly does this trigger fire?</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="document" type="entityTypeType">
+            <xs:annotation>
+                <xs:documentation>
+                    Set when the event delivers a document that belongs to the entity instead
+                    of the entity itself (an invoice for an order). The document is available
+                    under this name: document="invoice" gives {{ trigger.invoice.increment_id }}.
+                    Requires id_field.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="id_field" type="fieldNameType">
+            <xs:annotation>
+                <xs:documentation>The document's field that holds the entity's ID, e.g. "order_id".</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
         <xs:attribute name="event" type="eventNameType" use="required">
             <xs:annotation>
                 <xs:documentation>
@@ -83,6 +119,41 @@
             </xs:annotation>
         </xs:attribute>
     </xs:complexType>
+
+    <xs:complexType name="entityType">
+        <xs:annotation>
+            <xs:documentation>
+                Describes the fields of an entity type a merchant is most likely to use in
+                texts and conditions. Everything else is still available, listed by its code.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:sequence>
+            <xs:element name="field" type="fieldType" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="type" type="entityTypeType" use="required"/>
+        <xs:attribute name="label" type="labelType" use="required"/>
+        <xs:attribute name="translate" type="xs:string"/>
+    </xs:complexType>
+
+    <xs:complexType name="fieldType">
+        <xs:attribute name="name" type="fieldNameType" use="required"/>
+        <xs:attribute name="label" type="labelType" use="required"/>
+        <xs:attribute name="sample" type="xs:string">
+            <xs:annotation>
+                <xs:documentation>Example value for previews and test runs.</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="translate" type="xs:string"/>
+    </xs:complexType>
+
+    <xs:simpleType name="fieldNameType">
+        <xs:annotation>
+            <xs:documentation>Dot path inside the trigger data, e.g. "customer_email" or "invoice.increment_id".</xs:documentation>
+        </xs:annotation>
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)*"/>
+        </xs:restriction>
+    </xs:simpleType>
 
     <xs:simpleType name="eventNameType">
         <xs:annotation>

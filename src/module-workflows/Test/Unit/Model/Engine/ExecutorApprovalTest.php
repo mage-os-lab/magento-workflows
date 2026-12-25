@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Model\Engine;
 
+use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
@@ -148,6 +151,7 @@ class ExecutorApprovalTest extends TestCase
             new NullLogger(),
             new DelayCalculator(),
             new StubScopeConfig(['general/locale/timezone' => 'UTC']),
+            new TriggerPayload(new StubTriggerRegistry(), new StubHydrationProvider()),
             null,
             $tasks
         );

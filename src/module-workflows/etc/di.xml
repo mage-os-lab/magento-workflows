@@ -186,6 +186,7 @@
                 <item name="graph" xsi:type="object">MageOS\Workflows\Model\Validation\Check\GraphCheck</item>
                 <item name="action_codes" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ActionCodesCheck</item>
                 <item name="conditions_shape" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionsShapeCheck</item>
+                <item name="condition_types" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionTypesCheck</item>
                 <item name="relation_conditions" xsi:type="object">MageOS\Workflows\Model\Validation\Check\RelationConditionsCheck</item>
             </argument>
         </arguments>
@@ -211,6 +212,7 @@
                 <item name="action_codes" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ActionCodesCheck</item>
                 <item name="action_authorization" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ActionAuthorizationCheck</item>
                 <item name="conditions_shape" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionsShapeCheck</item>
+                <item name="condition_types" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ConditionTypesCheck</item>
                 <item name="relation_conditions" xsi:type="object">MageOS\Workflows\Model\Validation\Check\RelationConditionsCheck</item>
                 <item name="fan_out_alignment" xsi:type="object">MageOS\Workflows\Model\Validation\Check\FanOutAlignmentCheck</item>
                 <item name="approval" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ApprovalCheck</item>
@@ -395,6 +397,15 @@
     <type name="MageOS\Workflows\Console\Command\SecretDeleteCommand">
         <arguments>
             <argument name="secretsProvider" xsi:type="object">MageOS\Workflows\Model\Variable\SecretsProviderInterface\Proxy</argument>
+        </arguments>
+    </type>
+
+    <!-- Queue consumers start every run with fresh entities -->
+    <type name="MageOS\Workflows\Model\Queue\EntityCacheCleaner">
+        <arguments>
+            <argument name="caches" xsi:type="array">
+                <item name="hydration" xsi:type="object">MageOS\Workflows\Model\Rule\HydrationProviderInterface</item>
+            </argument>
         </arguments>
     </type>
 </config>

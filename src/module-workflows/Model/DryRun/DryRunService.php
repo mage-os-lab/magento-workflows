@@ -15,6 +15,7 @@ use MageOS\Workflows\Model\Validation\ValidationContext;
 use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 use MageOS\Workflows\Model\Validation\WorkflowValidator;
+use MageOS\Workflows\Model\Variable\VariableCatalog;
 
 /**
  * Entry point for a synchronous, side-effect-free dry-run (Approach B,
@@ -43,7 +44,8 @@ class DryRunService
         private readonly HydrationProviderInterface $hydrationProvider,
         private readonly Walker $walker,
         private readonly SimulationContextFactory $contextFactory,
-        private readonly FanOutTracePreview $fanOutTracePreview
+        private readonly FanOutTracePreview $fanOutTracePreview,
+        private readonly VariableCatalog $variableCatalog
     ) {
     }
 
@@ -135,9 +137,9 @@ class DryRunService
                 false
             );
         } catch (\InvalidArgumentException $e) {
-            // Malformed root conditions are a ConditionsShapeCheck concern; if
-            // one slips through, do not claim a confident skip — walk anyway.
-            return true;
+            // The validator reports broken conditions before a run gets here.
+            // A real run would fail, so don't show steps it never reaches.
+            return false;
         }
     }
 
@@ -145,7 +147,12 @@ class DryRunService
     {
         $trigger = $request->isSynthetic()
             ? (array) $request->getTriggerPayload()
-            : ['entity_id' => (int) ($request->getEntityId() ?? 0)];
+            : $this->variableCatalog->getSamplePayload(
+                $request->getTriggerType(),
+                $request->getTriggerRef(),
+                $request->getEntityType(),
+                (int) ($request->getEntityId() ?? 0)
+            );
 
         $entityId = (int) ($trigger['entity_id'] ?? $request->getEntityId() ?? 0);
         $storeId = (int) ($trigger['store_id'] ?? 0);

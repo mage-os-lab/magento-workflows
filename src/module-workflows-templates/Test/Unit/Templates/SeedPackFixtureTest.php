@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsTemplates\Test\Unit\Templates;
 
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
+use MageOS\Workflows\Model\Variable\VariableCatalog;
 use Magento\Framework\App\ProductMetadataInterface;
 use Magento\Framework\DataObjectFactory;
 use Magento\Framework\Exception\LocalizedException;
@@ -24,6 +27,7 @@ use MageOS\Workflows\Model\Import\ImportResult;
 use MageOS\Workflows\Model\Import\WorkflowImporter;
 use MageOS\Workflows\Model\Relation\RelationContext;
 use MageOS\Workflows\Model\Relation\RelationPool;
+use MageOS\Workflows\Model\Rule\ConditionTypeResolver;
 use MageOS\Workflows\Model\Template\BundledTemplateSource;
 use MageOS\Workflows\Model\Template\CompatibilityChecker;
 use MageOS\Workflows\Model\Template\InstallProvenance;
@@ -33,6 +37,7 @@ use MageOS\Workflows\Model\Template\TemplateInstallRequest;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 use MageOS\Workflows\Model\Validation\Check\ActionAuthorizationCheck;
 use MageOS\Workflows\Model\Validation\Check\ActionCodesCheck;
+use MageOS\Workflows\Model\Validation\Check\ConditionTypesCheck;
 use MageOS\Workflows\Model\Validation\Check\ConditionsShapeCheck;
 use MageOS\Workflows\Model\Validation\Check\FanOutAlignmentCheck;
 use MageOS\Workflows\Model\Validation\Check\GraphCheck;
@@ -74,7 +79,7 @@ use Psr\Log\NullLogger;
  *     compatible in this environment.
  *  3. Runs the real TemplateInstaller (ParameterEngine + a fake importer that
  *     performs the exact structural-envelope-assert + WorkflowValidator pass
- *     the real WorkflowImporter runs, using the real 8-check validator pool
+ *     the real WorkflowImporter runs, using the real 9-check validator pool
  *     in di.xml order) with representative parameter values for every
  *     required parameter (declared defaults cover the rest): asserts the
  *     lifted envelope has no leftover %param.*% tokens and the real validator
@@ -536,7 +541,7 @@ class SeedPackFixtureTest extends TestCase
     }
 
     /**
-     * The real 8-check pool, in the exact order registered in
+     * The real 9-check pool, in the exact order registered in
      * src/module-workflows/etc/di.xml.
      */
     private function fullWorkflowValidator(): WorkflowValidator
@@ -567,6 +572,8 @@ class SeedPackFixtureTest extends TestCase
             'action_codes' => new ActionCodesCheck($pool),
             'action_authorization' => new ActionAuthorizationCheck($pool, $this->permissiveAuthorization()),
             'conditions_shape' => new ConditionsShapeCheck(),
+            // No rename map: shipped templates must use the current class names
+            'condition_types' => new ConditionTypesCheck(new ConditionTypeResolver()),
             'relation_conditions' => new RelationConditionsCheck(),
             'fan_out_alignment' => new FanOutAlignmentCheck(new RelationPool([]), $triggerRegistry),
         ]);
@@ -585,7 +592,7 @@ class SeedPackFixtureTest extends TestCase
     /**
      * A fake WorkflowImporter that performs the SAME structural-assert +
      * WorkflowValidator pass the real WorkflowImporter runs (Model/Import/
-     * WorkflowImporter.php import()), against the real 8-check validator
+     * WorkflowImporter.php import()), against the real 9-check validator
      * pool -- without needing the generated WorkflowFactory/repository this
      * standalone environment cannot construct.
      */
@@ -731,6 +738,10 @@ class SeedPackFixtureTest extends TestCase
                 $hydrationProvider,
                 new DataObjectFactory(),
                 new StubScopeConfig([])
+            ),
+            new VariableCatalog(
+                new StubTriggerRegistry(),
+                new TriggerPayload(new StubTriggerRegistry(), $hydrationProvider)
             )
         );
 

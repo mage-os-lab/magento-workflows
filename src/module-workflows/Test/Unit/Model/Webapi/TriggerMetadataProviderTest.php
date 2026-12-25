@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Model\Webapi;
 
+use MageOS\Workflows\Api\TriggerSourceInterface;
+use MageOS\Workflows\Model\Trigger\TriggerAvailability;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 use MageOS\Workflows\Model\Webapi\TriggerMetadataProvider;
 use PHPUnit\Framework\TestCase;
@@ -37,6 +39,18 @@ class TriggerMetadataProviderTest extends TestCase
         };
     }
 
+    private function availability(): TriggerAvailability
+    {
+        return new TriggerAvailability([
+            new class implements TriggerSourceInterface {
+                public function canFire(string $event): bool
+                {
+                    return $event === 'sales.order.created';
+                }
+            },
+        ]);
+    }
+
     public function testProjectsEveryTrigger(): void
     {
         $registry = $this->registry([
@@ -55,7 +69,7 @@ class TriggerMetadataProviderTest extends TestCase
             ],
         ]);
 
-        $triggers = (new TriggerMetadataProvider($registry))->getTriggers();
+        $triggers = (new TriggerMetadataProvider($registry, $this->availability()))->getTriggers();
 
         $this->assertCount(2, $triggers);
         $this->assertSame('sales.order.created', $triggers[0]->getEvent());
@@ -63,10 +77,12 @@ class TriggerMetadataProviderTest extends TestCase
         $this->assertSame('Order Created', $triggers[0]->getLabel());
         $this->assertSame('Sales', $triggers[0]->getGroup());
         $this->assertNull($triggers[1]->getGroup());
+        $this->assertTrue($triggers[0]->isAvailable());
+        $this->assertFalse($triggers[1]->isAvailable());
     }
 
     public function testEmptyRegistryYieldsEmptyList(): void
     {
-        $this->assertSame([], (new TriggerMetadataProvider($this->registry([])))->getTriggers());
+        $this->assertSame([], (new TriggerMetadataProvider($this->registry([]), $this->availability()))->getTriggers());
     }
 }

@@ -1,6 +1,6 @@
 # 01 — Overview & Positioning
 
-A merchant-facing, admin-native **trigger → condition → action** workflow engine, entirely on-prem, composed from existing Magento primitives. The target user is the merchant admin (not the ops engineer), the target deployment is any Magento Open Source / Mage-OS / Adobe Commerce ≥ 2.4.4 install, and the target authoring experience is the Magento admin itself.
+A merchant-facing, admin-native **trigger → condition → action** workflow engine, entirely on-prem, composed from existing Magento primitives. The target user is the merchant admin (not the ops engineer), the target deployment is any Magento Open Source / Mage-OS / Adobe Commerce ≥ 2.4.5 install, and the target authoring experience is the Magento admin itself.
 
 ## Locked decisions
 

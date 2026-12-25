@@ -20,7 +20,8 @@ class ExecuteConsumer
 {
     public function __construct(
         private readonly Executor $executor,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly EntityCacheCleaner $entityCacheCleaner
     ) {
     }
 
@@ -29,6 +30,7 @@ class ExecuteConsumer
      */
     public function process(string $executionId): void
     {
+        $this->entityCacheCleaner->clean();
         try {
             $this->executor->execute((int) $executionId);
         } catch (\Throwable $e) {

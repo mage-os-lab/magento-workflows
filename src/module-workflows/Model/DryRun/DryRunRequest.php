@@ -28,7 +28,9 @@ class DryRunRequest
         private readonly ?array $triggerPayload = null,
         private readonly ?int $workflowId = null,
         private readonly string $workflowName = '',
-        private readonly ?string $fanOut = null
+        private readonly ?string $fanOut = null,
+        private readonly string $triggerType = '',
+        private readonly string $triggerRef = ''
     ) {
     }
 
@@ -70,6 +72,20 @@ class DryRunRequest
     public function getWorkflowName(): string
     {
         return $this->workflowName;
+    }
+
+    /**
+     * What starts the workflow. Empty when unknown: the run then has the
+     * entity's data, without the values only an event can add.
+     */
+    public function getTriggerType(): string
+    {
+        return $this->triggerType;
+    }
+
+    public function getTriggerRef(): string
+    {
+        return $this->triggerRef;
     }
 
     /**

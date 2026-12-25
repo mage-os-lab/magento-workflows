@@ -24,6 +24,8 @@
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
     <!-- Marketing -->
-    <trigger event="wishlist.item_added" entity="catalog_product"
-             label="Added to Wishlist" group="Marketing"/>
+    <trigger event="wishlist.item_added" entity="catalog_product" label="Added to Wishlist" group="Marketing"
+             description="A customer adds a product to a wishlist." translate="label group description">
+        <field name="customer_id" label="Customer ID" sample="123" translate="label"/>
+    </trigger>
 </triggers>

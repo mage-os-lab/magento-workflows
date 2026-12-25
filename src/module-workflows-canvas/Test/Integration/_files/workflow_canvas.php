@@ -21,6 +21,8 @@ use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\WorkflowFactory;
+use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute as OrderAttribute;
+use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine as OrderCombine;
 
 $objectManager = Bootstrap::getObjectManager();
 $repository = $objectManager->get(WorkflowRepositoryInterface::class);
@@ -33,8 +35,14 @@ $workflow->setTriggerType(WorkflowInterface::TRIGGER_TYPE_EVENT);
 $workflow->setTriggerRef('sales.order.created');
 $workflow->setEntityType('sales_order');
 $workflow->setConditionsSerialized(
-    '{"type":"combine","aggregator":"all","value":"1","conditions":'
-    . '[{"type":"order_attribute","attribute":"grand_total","operator":">=","value":"100"}]}'
+    (string) json_encode([
+        'type' => OrderCombine::class,
+        'aggregator' => 'all',
+        'value' => '1',
+        'conditions' => [
+            ['type' => OrderAttribute::class, 'attribute' => 'grand_total', 'operator' => '>=', 'value' => '100'],
+        ],
+    ])
 );
 $workflow->setDefinition(json_encode([
     'schema' => 1,

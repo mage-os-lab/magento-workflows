@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Console\Command;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Console\Cli;
 use Magento\Framework\DB\Sql\Expression;
 use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
 use Symfony\Component\Console\Command\Command;
@@ -72,7 +73,7 @@ class StatsCommand extends Command
         $this->renderExecutionTable($output, $totals, $last24h);
         $this->renderWaitingTable($output, $waiting);
 
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 
     /**

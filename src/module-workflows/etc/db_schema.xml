@@ -232,7 +232,7 @@
         <column xsi:type="timestamp" name="opened_at" on_update="false" nullable="false"
                 default="CURRENT_TIMESTAMP" comment="Opened At"/>
         <column xsi:type="timestamp" name="flush_due_at" on_update="false" nullable="false"
-                comment="Flush Due At (window close instant)"/>
+                default="CURRENT_TIMESTAMP" comment="Flush Due At (window close instant)"/>
         <column xsi:type="timestamp" name="flushing_at" on_update="false" nullable="true"
                 comment="Claimed-For-Flush At (open->flushing; grace-period retry clock)"/>
         <column xsi:type="timestamp" name="flushed_at" on_update="false" nullable="true"

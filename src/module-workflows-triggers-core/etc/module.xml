@@ -11,6 +11,7 @@
         <sequence>
             <module name="MageOS_Workflows"/>
             <module name="MageOS_AsyncEvents"/>
+            <module name="MageOS_CommonAsyncEvents"/>
         </sequence>
     </module>
 </config>

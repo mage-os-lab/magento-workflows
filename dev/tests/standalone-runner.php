@@ -22,7 +22,11 @@
  * module autoloaders — so real Magento / psr-log / PHPUnit classes always
  * win when installed (see dev/tests/shims/README.md).
  *
- * Usage: php dev/tests/standalone-runner.php
+ * Usage: php dev/tests/standalone-runner.php [--shard=1/4] [path part ...]
+ *
+ * --shard runs one of n equal parts, so the parts can run at the same time.
+ * A path part ("module-workflows-sales", "VariableCatalog") limits the run to
+ * matching files.
  */
 
 declare(strict_types=1);
@@ -345,6 +349,21 @@ namespace {
         $testFiles = array_merge($testFiles, discoverTestFiles($baseDir . '/Test/Unit'));
     }
     sort($testFiles);
+
+    foreach (array_slice($argv, 1) as $argument) {
+        if (preg_match('#^--shard=(\d+)/(\d+)$#', $argument, $shard) && $shard[2] > 0) {
+            $testFiles = array_values(array_filter(
+                $testFiles,
+                static fn (int $index): bool => $index % (int) $shard[2] === (int) $shard[1] - 1,
+                ARRAY_FILTER_USE_KEY
+            ));
+            continue;
+        }
+        $testFiles = array_values(array_filter(
+            $testFiles,
+            static fn (string $file): bool => str_contains($file, $argument)
+        ));
+    }
 
     $totalTests = 0;
     $totalFailures = 0;

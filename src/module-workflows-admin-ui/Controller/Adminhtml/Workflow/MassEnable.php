@@ -11,6 +11,7 @@ use Magento\Backend\App\Action;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Controller\ResultFactory;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Ui\Component\MassAction\Filter;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
@@ -39,11 +40,19 @@ class MassEnable extends Action implements HttpPostActionInterface
         foreach ($collection->getItems() as $item) {
             $workflow = $this->workflowRepository->getById((int) $item->getId());
             $workflow->setStatus(WorkflowInterface::STATUS_ENABLED);
-            $this->workflowRepository->save($workflow);
-            $updated++;
+            try {
+                $this->workflowRepository->save($workflow);
+                $updated++;
+            } catch (LocalizedException $e) {
+                $this->messageManager->addErrorMessage(
+                    __('"%1" stays off. %2', $workflow->getName(), $e->getMessage())
+                );
+            }
         }
 
-        $this->messageManager->addSuccessMessage(__('A total of %1 workflow(s) have been enabled.', $updated));
+        if ($updated > 0) {
+            $this->messageManager->addSuccessMessage(__('A total of %1 workflow(s) have been enabled.', $updated));
+        }
         return $resultRedirect->setPath('mageos_workflows/workflow/index');
     }
 }

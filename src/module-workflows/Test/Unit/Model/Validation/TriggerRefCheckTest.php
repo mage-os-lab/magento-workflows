@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Test\Unit\Model\Validation;
 
 use MageOS\Workflows\Api\Data\WorkflowInterface;
+use MageOS\Workflows\Api\TriggerSourceInterface;
+use MageOS\Workflows\Model\Trigger\TriggerAvailability;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 use MageOS\Workflows\Model\Validation\Check\TriggerRefCheck;
 use MageOS\Workflows\Model\Validation\ValidationContext;
@@ -45,17 +47,26 @@ class TriggerRefCheckTest extends TestCase
 
     private function check(): TriggerRefCheck
     {
-        return new TriggerRefCheck($this->triggerRegistry());
+        return new TriggerRefCheck($this->triggerRegistry(), new TriggerAvailability([
+            new class implements TriggerSourceInterface {
+                public function canFire(string $event): bool
+                {
+                    return $event !== 'customer.never_sent';
+                }
+            },
+        ]));
     }
 
-    private function subject(string $triggerType, string $triggerRef): ValidationSubject
+    private function subject(string $triggerType, string $triggerRef, bool $enabled = false): ValidationSubject
     {
         return new ValidationSubject(
             '{"schema":3,"steps":[],"entry":null}',
             null,
             $triggerType,
             $triggerRef,
-            'customer'
+            'customer',
+            null,
+            $enabled
         );
     }
 
@@ -110,6 +121,28 @@ class TriggerRefCheckTest extends TestCase
         $this->assertSame(TriggerRefCheck::CODE_TRIGGER_REF_UNKNOWN_EVENT, $messages[0]->getCode());
         $this->assertSame(ValidationMessage::SEVERITY_WARNING, $messages[0]->getSeverity());
         $this->assertStringContainsString('thirdparty.thing_happened', $messages[0]->getMessage());
+    }
+
+    public function testEventNobodySendsWarnsWhileOffAndBlocksSwitchingOn(): void
+    {
+        foreach ([false, true] as $enabled) {
+            $messages = $this->check()->check(
+                $this->subject(WorkflowInterface::TRIGGER_TYPE_EVENT, 'customer.never_sent', $enabled),
+                new ValidationContext()
+            );
+
+            $this->assertCount(1, $messages);
+            $this->assertSame(TriggerRefCheck::CODE_TRIGGER_UNAVAILABLE, $messages[0]->getCode());
+            $this->assertSame(
+                $enabled ? ValidationMessage::SEVERITY_ERROR : ValidationMessage::SEVERITY_WARNING,
+                $messages[0]->getSeverity()
+            );
+        }
+    }
+
+    public function testNoEventCanFireWithoutASource(): void
+    {
+        $this->assertFalse((new TriggerAvailability())->isAvailable('sales.order.created'));
     }
 
     public function testScheduleRefIsNotMatchedAgainstTheEventRegistry(): void

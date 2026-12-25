@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\Console\Cli;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -46,13 +47,13 @@ class SecretListCommand extends Command
 
         if ($keys === []) {
             $output->writeln('<comment>No secrets configured.</comment>');
-            return Command::SUCCESS;
+            return Cli::RETURN_SUCCESS;
         }
 
         foreach ($keys as $key) {
             $output->writeln($key);
         }
 
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 }

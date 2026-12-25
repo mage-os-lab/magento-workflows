@@ -22,7 +22,7 @@
         "entity_type": "sales_order",
         "trigger_type": "event",
         "trigger_ref": "sales.order.created",
-        "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"customer_group_id\",\"operator\":\"==\",\"value\":\"%param.vip_group_id%\"}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"customer_group_id\",\"operator\":\"==\",\"value\":\"%param.vip_group_id%\"}",
         "definition": {
             "schema": 4,
             "entry": "tag_comment",

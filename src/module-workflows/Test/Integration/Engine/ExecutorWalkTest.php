@@ -87,25 +87,7 @@ class ExecutorWalkTest extends TestCase
             'entry' => 's1',
             'steps' => ['s1' => $this->actionStep('success', null)],
         ];
-        // Real serialized condition format: the `type` is the FQCN of the
-        // condition/combine class (see Order\Combine::getNewChildSelectOptions
-        // and the spec envelopes). A made-up short alias like "order_attribute"
-        // does not resolve; core Combine::loadArray catches the factory failure
-        // and drops the leaf, leaving an empty combine that always validates
-        // true — so a false root condition would never skip.
-        $conditions = json_encode([
-            'type' => \MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine::class,
-            'aggregator' => 'all',
-            'value' => '1',
-            'conditions' => [
-                [
-                    'type' => \MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute::class,
-                    'attribute' => 'grand_total',
-                    'operator' => '>=',
-                    'value' => '500',
-                ],
-            ],
-        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $conditions = $this->orderCondition('grand_total', '>=', '500');
         $workflow = $this->createWorkflow([
             'name' => 'root false',
             'definition' => $definition,
@@ -187,8 +169,7 @@ class ExecutorWalkTest extends TestCase
 
     public function testBranchRoutesByRealConditionEvaluationAgainstTheSnapshot(): void
     {
-        $trueTree = '{"type":"combine","aggregator":"all","value":"1","conditions":'
-            . '[{"type":"order_attribute","attribute":"grand_total","operator":">=","value":"500"}]}';
+        $trueTree = $this->orderCondition('grand_total', '>=', '500');
         $definition = [
             'schema' => 1,
             'entry' => 'b1',
@@ -221,8 +202,7 @@ class ExecutorWalkTest extends TestCase
 
     public function testSwitchRoutesFirstMatchAgainstTheSnapshot(): void
     {
-        $usTree = '{"type":"combine","aggregator":"all","value":"1","conditions":'
-            . '[{"type":"order_attribute","attribute":"shipping_country_id","operator":"==","value":"US"}]}';
+        $usTree = $this->orderCondition('shipping_country_id', '==', 'US');
         $definition = [
             'schema' => 3,
             'entry' => 'route',
@@ -263,8 +243,7 @@ class ExecutorWalkTest extends TestCase
     {
         $order = $this->seededOrder();
         $orderId = (int) $order->getId();
-        $idTree = '{"type":"combine","aggregator":"all","value":"1","conditions":'
-            . '[{"type":"order_attribute","attribute":"entity_id","operator":"==","value":"' . $orderId . '"}]}';
+        $idTree = $this->orderCondition('entity_id', '==', (string) $orderId);
         $definition = [
             'schema' => 1,
             'entry' => 'b1',

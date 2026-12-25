@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\Console\Cli;
 use MageOS\Workflows\Model\Health\HealthCheck;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\Table;
@@ -77,10 +78,10 @@ class HealthCommand extends Command
 
         if ($hasFailure) {
             $io->error('One or more workflow health checks failed. See docs/15-operations.md for remediation.');
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $io->success('No failing workflow health checks.');
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 }

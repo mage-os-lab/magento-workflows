@@ -109,6 +109,9 @@ class Mount extends Template
                 // admin-ui, whose install form uses the same feed — one route,
                 // not a per-surface copy of the same delegation.
                 'options' => $this->getUrl('mageos_workflows/data/options'),
+                // Every value a step can use, with labels and samples (::view;
+                // real sample data needs ::dry_run).
+                'variables' => $this->getUrl('mageos_workflows/data/variables'),
                 // Same-origin admin JSON condition-metadata feed (::view), also
                 // owned by admin-ui: the condition builder is metadata-driven,
                 // so the server's condition classes (and any third-party class
@@ -320,6 +323,7 @@ class Mount extends Template
                 'applicableEntities' => array_values($action->getApplicableEntities()),
                 'configForm' => $this->decodeConfigForm($action->getConfigForm()),
                 'aclResource' => $action->getAclResource(),
+                'outputFields' => (object) json_decode($action->getOutputFields(), true),
             ];
         }
         return $meta;
@@ -348,6 +352,8 @@ class Mount extends Template
                 'entity' => $trigger->getEntity(),
                 'label' => $trigger->getLabel(),
                 'group' => $trigger->getGroup(),
+                'available' => $trigger->isAvailable(),
+                'description' => $trigger->getDescription(),
             ];
         }
         return $triggers;

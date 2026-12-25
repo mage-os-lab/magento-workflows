@@ -15,7 +15,7 @@
         "magento/module-sales": "*",
         "magento/module-store": "*",
         "magento/module-ui": "*",
-        "magento/framework": ">=103.0.4"
+        "magento/framework": ">=103.0.5"
     },
     "autoload": {
         "files": ["registration.php"],

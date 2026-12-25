@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Model\Webapi;
 
 use Magento\Framework\AuthorizationInterface;
 use MageOS\Workflows\Api\ActionMetadataProviderInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\Data\ActionMetadataItemInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 
@@ -46,7 +47,11 @@ class ActionMetadataProvider implements ActionMetadataProviderInterface
                 $action->getGroup(),
                 array_values($action->getApplicableEntities()),
                 (string) json_encode($action->getConfigForm(), JSON_UNESCAPED_SLASHES),
-                $aclResource
+                $aclResource,
+                (string) json_encode(
+                    (object) ($action instanceof DescribesOutputInterface ? $action->getOutputFields() : []),
+                    JSON_UNESCAPED_SLASHES
+                )
             );
         }
         return $items;

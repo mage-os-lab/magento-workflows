@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\Console\Cli;
 use MageOS\Workflows\Model\Template\CompatibilityChecker;
 use MageOS\Workflows\Model\Template\LocalizedText;
 use MageOS\Workflows\Model\Template\TemplateSourceInterface;
@@ -42,7 +43,7 @@ class TemplateListCommand extends Command
         $summaries = $this->templateSource->list();
         if ($summaries === []) {
             $output->writeln('<comment>No workflow templates are available.</comment>');
-            return Command::SUCCESS;
+            return Cli::RETURN_SUCCESS;
         }
 
         usort(
@@ -70,6 +71,6 @@ class TemplateListCommand extends Command
             }
         }
 
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 }

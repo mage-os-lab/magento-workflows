@@ -24,22 +24,117 @@
 -->
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <entity type="sales_order" label="Order" translate="label">
+        <field name="increment_id" label="Order number" sample="000000123" translate="label"/>
+        <field name="grand_total" label="Order total" sample="129.00" translate="label"/>
+        <field name="order_currency_code" label="Currency" sample="EUR" translate="label"/>
+        <field name="status" label="Order status" sample="processing" translate="label"/>
+        <field name="created_at" label="Order date" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="customer_email" label="Customer email" sample="jane@example.com" translate="label"/>
+        <field name="customer_firstname" label="Customer first name" sample="Jane" translate="label"/>
+        <field name="customer_lastname" label="Customer last name" sample="Doe" translate="label"/>
+        <field name="customer_group_id" label="Customer group ID" sample="1" translate="label"/>
+        <field name="customer_is_guest" label="Is guest order (1 = yes)" sample="0" translate="label"/>
+        <field name="subtotal" label="Subtotal" sample="119.00" translate="label"/>
+        <field name="discount_amount" label="Discount" sample="-10.00" translate="label"/>
+        <field name="coupon_code" label="Coupon code" sample="WELCOME10" translate="label"/>
+        <field name="shipping_amount" label="Shipping cost" sample="5.00" translate="label"/>
+        <field name="shipping_description" label="Shipping method" sample="Flat Rate - Fixed" translate="label"/>
+        <field name="shipping_country" label="Shipping country" sample="DE" translate="label"/>
+        <field name="shipping_region" label="Shipping region" sample="Bavaria" translate="label"/>
+        <field name="shipping_postcode" label="Shipping postcode" sample="97070" translate="label"/>
+        <field name="shipping_city" label="Shipping city" sample="Würzburg" translate="label"/>
+        <field name="billing_country" label="Billing country" sample="DE" translate="label"/>
+        <field name="billing_region" label="Billing region" sample="Bavaria" translate="label"/>
+        <field name="billing_postcode" label="Billing postcode" sample="97070" translate="label"/>
+        <field name="billing_city" label="Billing city" sample="Würzburg" translate="label"/>
+        <field name="payment_method" label="Payment method" sample="checkmo" translate="label"/>
+        <field name="total_paid" label="Amount paid" sample="129.00" translate="label"/>
+        <field name="total_due" label="Amount due" sample="0.00" translate="label"/>
+        <field name="total_qty_ordered" label="Number of items" sample="2" translate="label"/>
+        <field name="items" label="Order items" translate="label"/>
+        <field name="entity_id" label="Order ID" sample="123" translate="label"/>
+    </entity>
+
     <!-- Sales -->
-    <trigger event="sales.order.created" entity="sales_order" label="Order Created" group="Sales"/>
-    <trigger event="sales.order.updated" entity="sales_order" label="Order Updated" group="Sales"/>
-    <trigger event="sales.order.status_changed" entity="sales_order" label="Order Status Changed" group="Sales"/>
-    <trigger event="sales.order.paid" entity="sales_order" label="Order Paid" group="Sales"/>
-    <trigger event="sales.order.shipped" entity="sales_order" label="Order Shipped" group="Sales"/>
-    <trigger event="sales.order.holded" entity="sales_order" label="Order Held" group="Sales"/>
-    <trigger event="sales.order.unholded" entity="sales_order" label="Order Unheld" group="Sales"/>
-    <trigger event="sales.order.cancelled" entity="sales_order" label="Order Canceled" group="Sales"/>
-    <trigger event="sales.invoice.created" entity="sales_order" label="Invoice Created" group="Sales"/>
-    <trigger event="sales.invoice.paid" entity="sales_order" label="Invoice Paid" group="Sales"/>
-    <trigger event="sales.order.comment_added" entity="sales_order" label="Order Comment Added" group="Sales"/>
-    <trigger event="sales.shipment.created" entity="sales_order" label="Shipment Created" group="Sales"/>
-    <trigger event="sales.shipment.tracking_added" entity="sales_order" label="Shipment Tracking Added" group="Sales"/>
-    <trigger event="sales.creditmemo.created" entity="sales_order" label="Credit Memo Created" group="Sales"/>
+    <trigger event="sales.order.created" entity="sales_order" label="Order Created" group="Sales"
+             description="A customer places an order, or staff create one in the admin." translate="label group description"/>
+    <trigger event="sales.order.updated" entity="sales_order" label="Order Updated" group="Sales"
+             description="An order moves on to another processing state." translate="label group description"/>
+    <trigger event="sales.order.status_changed" entity="sales_order" label="Order Status Changed" group="Sales"
+             description="The status of an order changes." translate="label group description">
+        <field name="from_status" label="Previous status" sample="pending" translate="label"/>
+        <field name="to_status" label="New status" sample="processing" translate="label"/>
+    </trigger>
+    <trigger event="sales.order.paid" entity="sales_order" label="Order Paid" group="Sales"
+             description="An order is fully paid." translate="label group description"/>
+    <trigger event="sales.order.shipped" entity="sales_order" label="Order Shipped" group="Sales"
+             description="Everything in an order has been shipped." translate="label group description"/>
+    <trigger event="sales.order.holded" entity="sales_order" label="Order Held" group="Sales"
+             description="An order is put on hold." translate="label group description"/>
+    <trigger event="sales.order.unholded" entity="sales_order" label="Order Unheld" group="Sales"
+             description="An order is released from hold." translate="label group description"/>
+    <trigger event="sales.order.cancelled" entity="sales_order" label="Order Canceled" group="Sales"
+             description="An order is canceled." translate="label group description"/>
+    <trigger event="sales.invoice.created" entity="sales_order" label="Invoice Created" group="Sales"
+             document="invoice" id_field="order_id"
+             description="An invoice is created for an order." translate="label group description">
+        <field name="invoice.increment_id" label="Invoice number" sample="000000045" translate="label"/>
+        <field name="invoice.grand_total" label="Invoice total" sample="129.00" translate="label"/>
+        <field name="invoice.created_at" label="Invoice date" sample="2026-01-15 10:30:00" translate="label"/>
+    </trigger>
+    <trigger event="sales.invoice.paid" entity="sales_order" label="Invoice Paid" group="Sales"
+             document="invoice" id_field="order_id"
+             description="An invoice of an order is paid." translate="label group description">
+        <field name="invoice.increment_id" label="Invoice number" sample="000000045" translate="label"/>
+        <field name="invoice.grand_total" label="Invoice total" sample="129.00" translate="label"/>
+        <field name="invoice.created_at" label="Invoice date" sample="2026-01-15 10:30:00" translate="label"/>
+    </trigger>
+    <trigger event="sales.order.comment_added" entity="sales_order" label="Order Comment Added" group="Sales"
+             description="Someone adds a comment to an order." translate="label group description">
+        <field name="comment" label="Comment" sample="Please ring the bell" translate="label"/>
+        <field name="is_customer_notified" label="Customer was notified (1 = yes)" sample="0" translate="label"/>
+        <field name="is_visible_on_front" label="Visible to the customer (1 = yes)" sample="0" translate="label"/>
+    </trigger>
+    <trigger event="sales.shipment.created" entity="sales_order" label="Shipment Created" group="Sales"
+             document="shipment" id_field="order_id"
+             description="A shipment is created for an order." translate="label group description">
+        <field name="shipment.increment_id" label="Shipment number" sample="000000045" translate="label"/>
+        <field name="shipment.total_qty" label="Items in the shipment" sample="2" translate="label"/>
+        <field name="shipment.created_at" label="Shipment date" sample="2026-01-15 10:30:00" translate="label"/>
+    </trigger>
+    <trigger event="sales.shipment.tracking_added" entity="sales_order" label="Shipment Tracking Added" group="Sales"
+             description="A tracking number is added to a shipment." translate="label group description">
+        <field name="track_number" label="Tracking number" sample="1Z999AA10123456784" translate="label"/>
+        <field name="carrier_code" label="Carrier code" sample="dhl" translate="label"/>
+        <field name="title" label="Carrier name" sample="DHL" translate="label"/>
+        <field name="shipment_increment_id" label="Shipment number" sample="000000045" translate="label"/>
+    </trigger>
+    <trigger event="sales.creditmemo.created" entity="sales_order" label="Credit Memo Created" group="Sales"
+             document="creditmemo" id_field="order_id"
+             description="A credit memo (refund) is created for an order." translate="label group description">
+        <field name="creditmemo.increment_id" label="Credit memo number" sample="000000045" translate="label"/>
+        <field name="creditmemo.grand_total" label="Credit memo total" sample="129.00" translate="label"/>
+        <field name="creditmemo.created_at" label="Credit memo date" sample="2026-01-15 10:30:00" translate="label"/>
+    </trigger>
 
     <!-- Cart -->
-    <trigger event="quote.abandoned" entity="quote" label="Cart Abandoned" group="Cart"/>
+    <entity type="quote" label="Cart" translate="label">
+        <field name="customer_email" label="Customer email" sample="jane@example.com" translate="label"/>
+        <field name="customer_firstname" label="Customer first name" sample="Jane" translate="label"/>
+        <field name="customer_lastname" label="Customer last name" sample="Doe" translate="label"/>
+        <field name="grand_total" label="Cart total" sample="89.00" translate="label"/>
+        <field name="subtotal" label="Subtotal" sample="84.00" translate="label"/>
+        <field name="quote_currency_code" label="Currency" sample="EUR" translate="label"/>
+        <field name="items_count" label="Number of products" sample="2" translate="label"/>
+        <field name="items_qty" label="Number of items" sample="3" translate="label"/>
+        <field name="coupon_code" label="Coupon code" sample="WELCOME10" translate="label"/>
+        <field name="updated_at" label="Last change" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="created_at" label="Created" sample="2026-01-15 09:10:00" translate="label"/>
+        <field name="customer_is_guest" label="Is guest (1 = yes)" sample="1" translate="label"/>
+        <field name="items" label="Cart items" translate="label"/>
+        <field name="entity_id" label="Cart ID" sample="123" translate="label"/>
+    </entity>
+    <trigger event="quote.abandoned" entity="quote" label="Cart Abandoned" group="Cart"
+             description="A cart with products has not been touched for a while and was not ordered." translate="label group description"/>
 </triggers>
