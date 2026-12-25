@@ -54,6 +54,11 @@ class WorkflowExecutionStepsProviderTest extends TestCase
                 return $this->started;
             }
 
+            public function getIteration(): ?int
+            {
+                return null;
+            }
+
             public function getFinishedAt(): ?string
             {
                 return $this->finished;
@@ -75,9 +80,13 @@ class WorkflowExecutionStepsProviderTest extends TestCase
      * @param object[] $rows
      * @param array<string, string> $secrets
      */
-    private function provider(array $rows, bool $exists = true, array $secrets = []): WorkflowExecutionStepsProvider
-    {
-        return new class ($rows, $exists, $secrets) extends WorkflowExecutionStepsProvider {
+    private function provider(
+        array $rows,
+        bool $exists = true,
+        array $secrets = [],
+        bool $mayRead = true
+    ): WorkflowExecutionStepsProvider {
+        return new class ($rows, $exists, $secrets, $mayRead) extends WorkflowExecutionStepsProvider {
             /**
              * @param object[] $rows
              * @param array<string, string> $secrets
@@ -85,15 +94,17 @@ class WorkflowExecutionStepsProviderTest extends TestCase
             public function __construct(
                 private readonly array $rows,
                 private readonly bool $exists,
-                private readonly array $secrets
+                private readonly array $secrets,
+                private readonly bool $mayRead
             ) {
             }
 
-            protected function requireExecution(int $executionId): void
+            protected function mayReadRecords(int $executionId): bool
             {
                 if (!$this->exists) {
                     throw new NoSuchEntityException(__('No such execution'));
                 }
+                return $this->mayRead;
             }
 
             protected function loadStepModels(int $executionId): array
@@ -112,6 +123,15 @@ class WorkflowExecutionStepsProviderTest extends TestCase
                 return new StepDetailRedactor();
             }
         };
+    }
+
+    public function testAnErrorCanNameACustomerSoItTakesThePermission(): void
+    {
+        $rows = [$this->stepModel('a', 'failed', null, null, null, 'No customer with a@example.com')];
+
+        $this->assertSame('No customer with a@example.com', $this->provider($rows)->getSteps(1)[0]->getErrorSummary());
+        $hidden = $this->provider($rows, true, [], false)->getSteps(1)[0];
+        $this->assertSame(['failed', null], [$hidden->getStatus(), $hidden->getErrorSummary()]);
     }
 
     public function testProjectsSafeFieldsAndDerivesEdges(): void

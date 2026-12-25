@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\App\Area;
+use Magento\Framework\App\State;
 use Magento\Framework\Console\Cli;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Serialize\SerializerInterface;
@@ -18,6 +20,8 @@ use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\DryRun\DryRunRequest;
 use MageOS\Workflows\Model\DryRun\DryRunService;
 use MageOS\Workflows\Model\DryRun\Trace;
+use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
+use MageOS\Workflows\Model\Validation\ValidationMessage;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputArgument;
@@ -26,15 +30,8 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Manually dispatches a workflow execution (docs/05-triggers.md#manual-triggers).
- *
- * "Spawns a standard execution with trigger_type=manual recorded. This doubles as the
- * developer test harness during development and the merchant's test harness after."
- *
- * With --dry-run the command instead previews a SAVED workflow synchronously
- * (03): no dispatch, no queue, no side effects — it renders the trace as a
- * table. The DryRunService is injected alongside the dispatcher; the non-flag
- * path is untouched. Unsaved-definition dry-run is a REST/admin surface, not CLI.
+ * Starts a workflow by hand (docs/05-triggers.md#manual-triggers), or with --dry-run shows in a
+ * table what it would do.
  */
 class RunCommand extends Command
 {
@@ -48,6 +45,8 @@ class RunCommand extends Command
         private readonly SerializerInterface $serializer,
         private readonly DryRunService $dryRunService,
         private readonly WorkflowRepositoryInterface $workflowRepository,
+        private readonly State $appState,
+        private readonly HydrationProviderInterface $hydrationProvider,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -85,15 +84,14 @@ class RunCommand extends Command
         $workflowId = (int) $input->getArgument(self::ARG_WORKFLOW_ID);
 
         $entityIdOption = $input->getOption(self::OPT_ENTITY_ID);
+        if ($entityIdOption === null && $this->runsWithoutRecord($workflowId)) {
+            $entityIdOption = 0;
+        }
         if ($entityIdOption === null || $entityIdOption === '' || !is_numeric($entityIdOption)) {
             $output->writeln('<error>--entity-id is required and must be numeric</error>');
             return Cli::RETURN_FAILURE;
         }
         $entityId = (int) $entityIdOption;
-
-        if ($input->getOption(self::OPT_DRY_RUN)) {
-            return $this->executeDryRun($workflowId, $entityId, $output);
-        }
 
         $payloadJson = (string) $input->getOption(self::OPT_PAYLOAD);
         try {
@@ -107,7 +105,18 @@ class RunCommand extends Command
             return Cli::RETURN_FAILURE;
         }
 
-        $payload['entity_id'] = $entityId;
+        if ($input->getOption(self::OPT_DRY_RUN)) {
+            // Like in a queue consumer. Magento can't load everything without an area.
+            return $this->appState->emulateAreaCode(
+                Area::AREA_GLOBAL,
+                fn (): int => $this->executeDryRun($workflowId, $entityId, $payload, $output)
+            );
+        }
+
+        if ($entityId > 0) {
+            $payload['entity_id'] = $entityId;
+            $payload += $this->getStoreOf($workflowId, $entityId);
+        }
 
         $execution = $this->dispatcher->dispatch(
             $workflowId,
@@ -125,14 +134,47 @@ class RunCommand extends Command
     }
 
     /**
-     * Preview a saved workflow (by id only) and render the trace as a table.
+     * Emails, waiting times and the websites of a workflow depend on the store of the record
+     *
+     * @return array{store_id?: int}
      */
-    private function executeDryRun(int $workflowId, int $entityId, OutputInterface $output): int
+    private function getStoreOf(int $workflowId, int $entityId): array
+    {
+        try {
+            $entityType = $this->workflowRepository->getById($workflowId)->getEntityType();
+        } catch (NoSuchEntityException $e) {
+            return [];
+        }
+        $record = $this->appState->emulateAreaCode(
+            Area::AREA_GLOBAL,
+            fn () => $this->hydrationProvider->getEntity($entityType, $entityId)
+        );
+        $storeId = (int) $record?->getData('store_id');
+
+        return $storeId > 0 ? ['store_id' => $storeId] : [];
+    }
+
+    private function runsWithoutRecord(int $workflowId): bool
+    {
+        try {
+            return $this->workflowRepository->getById($workflowId)->getEntityType()
+                === WorkflowInterface::ENTITY_TYPE_NONE;
+        } catch (NoSuchEntityException $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Preview a saved workflow (by id only) and render the trace as a table.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function executeDryRun(int $workflowId, int $entityId, array $payload, OutputInterface $output): int
     {
         try {
             $workflow = $this->workflowRepository->getById($workflowId);
         } catch (NoSuchEntityException $e) {
-            $output->writeln(sprintf('<error>Workflow %d does not exist</error>', $workflowId));
+            $output->writeln(sprintf('<error>There is no workflow with the ID %d.</error>', $workflowId));
             return Cli::RETURN_FAILURE;
         }
 
@@ -146,7 +188,9 @@ class RunCommand extends Command
             $workflow->getName(),
             $workflow->getFanOut(),
             $workflow->getTriggerType(),
-            $workflow->getTriggerRef()
+            $workflow->getTriggerRef(),
+            $payload,
+            $workflow->getWebsiteIds()
         ));
 
         return $this->renderTrace($trace, $output);
@@ -156,7 +200,7 @@ class RunCommand extends Command
     {
         foreach ($trace->getValidation() as $message) {
             $tag = $message->getSeverity() === ValidationMessageInterface::SEVERITY_ERROR ? 'error' : 'comment';
-            $output->writeln(sprintf('<%s>%s: %s</%s>', $tag, $message->getCode(), $message->getMessage(), $tag));
+            $output->writeln(sprintf('<%s>%s: %s</%s>', $tag, $message->getCode(), ValidationMessage::toText($message), $tag));
         }
 
         if ($trace->hasErrors()) {
