@@ -1,10 +1,10 @@
 <?php
 /**
- * Shared fixture (docs/20-integration-test-plan.md §2.4): one enabled,
- * manually-dispatchable sales_order workflow with a single linear action
- * step, saved through the real repository (transits ValidateWorkflowOnSave).
- * Used by ImportSuppressionTest to prove Dispatcher::dispatch() is gated by
- * WorkflowSuppression before and after a real Import::importSource() call.
+ * Shared fixture: one enabled, manually-dispatchable sales_order workflow with
+ * a single linear action step, saved through the real repository (transits
+ * ValidateWorkflowOnSave). Used by ImportSuppressionTest to prove
+ * Dispatcher::dispatch() is gated by WorkflowSuppression before and after a
+ * real Import::importSource() call.
  *
  * Reference as:
  *
