@@ -12,7 +12,9 @@ use Magento\Framework\Authorization\RoleLocatorInterface;
 use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Select;
+use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Model\Engine\LoopItems;
+use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\ResourceModel\Workflow as WorkflowResource;
 
 /**
@@ -252,6 +254,17 @@ class RecordSearch
     /**
      * The websites a workflow is limited to
      *
+     * @return int[]
+     */
+    public function websitesFor(ExecutionContextInterface $context): array
+    {
+        if ($context instanceof ExecutionContext && $context->getPreviewWebsites() !== null) {
+            return $context->getPreviewWebsites();
+        }
+        return $this->getWorkflowWebsites((int) $context->getExecution()->getWorkflowId());
+    }
+
+    /**
      * @return int[]
      */
     public function getWorkflowWebsites(int $workflowId): array

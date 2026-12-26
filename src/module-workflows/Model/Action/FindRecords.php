@@ -155,7 +155,7 @@ class FindRecords extends AbstractAction implements
         $conditions = $this->stringConfig($config, 'conditions') ?? '';
         $limit = min($this->intConfig($config, 'limit', RecordSearch::DEFAULT_RECORDS), RecordSearch::MAX_RECORDS);
         try {
-            $websiteIds = $this->search->getWorkflowWebsites((int) $ctx->getExecution()->getWorkflowId());
+            $websiteIds = $this->search->websitesFor($ctx);
             $items = $this->search->find(
                 $this->source,
                 $conditions,

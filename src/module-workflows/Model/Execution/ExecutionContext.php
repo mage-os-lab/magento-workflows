@@ -25,6 +25,9 @@ class ExecutionContext implements ExecutionContextInterface
     /** The record the current item stands for, while a step works on it */
     private ?int $itemEntityId = null;
 
+    /** @var int[]|null null uses the saved scope, [] is an explicit choice of all websites */
+    private ?array $previewWebsites = null;
+
     /**
      * @param array $trigger Pre-hydrated trigger payload snapshot
      * @param array $steps step_key => action output
@@ -42,6 +45,26 @@ class ExecutionContext implements ExecutionContextInterface
     public function getExecution(): WorkflowExecutionInterface
     {
         return $this->execution;
+    }
+
+    /**
+     * Only the preview may read a draft's website selection. Keep it out of record and template data.
+     *
+     * @param int[] $websiteIds
+     */
+    public function setPreviewWebsites(array $websiteIds): void
+    {
+        if ($this->simulation) {
+            $this->previewWebsites = $websiteIds;
+        }
+    }
+
+    /**
+     * @return int[]|null
+     */
+    public function getPreviewWebsites(): ?array
+    {
+        return $this->previewWebsites;
     }
 
     /**

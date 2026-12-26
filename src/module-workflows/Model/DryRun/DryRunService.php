@@ -262,6 +262,7 @@ class DryRunService
             $trigger,
             $request->getWorkflowName()
         );
+        $ctx->setPreviewWebsites($request->getWebsiteIds());
         // Steps load the record again. A total of 500 to test with stays 500 for them.
         $this->simulatedChanges->startWith(
             $ctx,
