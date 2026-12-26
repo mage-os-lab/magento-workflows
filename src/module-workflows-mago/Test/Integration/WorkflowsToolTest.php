@@ -15,6 +15,7 @@ use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 use MageOS\Workflows\Model\ResourceModel\WorkflowDraft;
 use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 use MageOS\WorkflowsAi\Model\Provider;
+use MageOS\WorkflowsMago\Model\Assistant;
 use MageOS\WorkflowsMago\Model\Catalog;
 use MageOS\WorkflowsMago\Model\DraftRequest;
 use MageOS\WorkflowsMago\Model\EditorConfig;
@@ -91,7 +92,7 @@ class WorkflowsToolTest extends TestCase
         $acl->method('isAllowed')->willReturnCallback(static function ($resource) use (&$denied): bool {
             return $resource !== $denied;
         });
-        $guide = new Guide($config, $acl, $editor, $provider);
+        $guide = new Guide($config, $acl, $editor, $provider, $this->assistant());
         self::assertNull($guide->getAssistantName());
         foreach (['MagoAssistant_Mago::assistant_read', Workflows::VIEW, Workflows::MANAGE] as $denied) {
             self::assertNull($guide->getAssistantName());
@@ -462,13 +463,28 @@ class WorkflowsToolTest extends TestCase
         $acl->method('isAllowed')->willReturnCallback(static function ($resource) use (&$allowed): bool {
             return in_array($resource, $allowed, true);
         });
-        $guide = new Guide($config, $acl, $this->createStub(EditorUrl::class), $this->createStub(Provider::class));
+        $guide = new Guide(
+            $config,
+            $acl,
+            $this->createStub(EditorUrl::class),
+            $this->createStub(Provider::class),
+            $this->assistant()
+        );
         self::assertNull($guide->getRunAssistantName());
         $allowed = [Workflows::ASSISTANT];
         self::assertNull($guide->getRunAssistantName());
         $allowed[] = Workflows::VIEW;
         self::assertSame('Store helper', $guide->getRunAssistantName());
         self::assertNull($guide->getRunAssistantName());
+    }
+
+    /** A permitted skill with a configured chat service, independent of the workflow drafting service. */
+    private function assistant(): Assistant
+    {
+        $assistant = $this->createStub(Assistant::class);
+        $assistant->method('hasSkill')->willReturn(true);
+        $assistant->method('isConfigured')->willReturn(true);
+        return $assistant;
     }
 
     /** The compatible template opens for setup without installing anything. */
