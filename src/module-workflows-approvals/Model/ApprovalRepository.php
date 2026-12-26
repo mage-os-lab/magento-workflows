@@ -18,8 +18,7 @@ use MageOS\WorkflowsApprovals\Model\ResourceModel\Approval as ApprovalResource;
 use MageOS\WorkflowsApprovals\Model\ResourceModel\Approval\CollectionFactory;
 
 /**
- * Read surface for approval tasks (§5). Tasks are loaded and listed by their
- * public handles only — getByUuid never accepts the int PK.
+ * Reads approvals
  */
 class ApprovalRepository implements ApprovalRepositoryInterface
 {

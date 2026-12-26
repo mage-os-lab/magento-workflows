@@ -10,7 +10,7 @@ namespace MageOS\WorkflowsApprovals\Controller\Adminhtml\Approval;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 
 /**
- * Mass Reject (docs/discovery/approval-gate.md §6). See MassApprove/AbstractMassDecide.
+ * "Reject" for the selected approvals
  */
 class MassReject extends AbstractMassDecide
 {

@@ -11,13 +11,10 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Phrase;
 
 /**
- * A rejected decision attempt (docs/discovery/approval-gate.md §4/§5). Carries a
- * stable machine-readable code alongside the human message so REST clients and
- * the admin UI can branch on the reason without string-matching.
+ * A decision that isn't possible. The code says why, for REST clients and the admin.
  */
 class ApprovalDecisionException extends LocalizedException
 {
-    // Validation (before any claim)
     public const CODE_INVALID_DECISION = 'APPROVAL_INVALID_DECISION';
     public const CODE_NOTE_TOO_LONG = 'APPROVAL_NOTE_TOO_LONG';
     public const CODE_PAYLOAD_NOT_ACCEPTED = 'APPROVAL_PAYLOAD_NOT_ACCEPTED';
@@ -28,10 +25,12 @@ class ApprovalDecisionException extends LocalizedException
     public const CODE_PAYLOAD_TYPE_MISMATCH = 'APPROVAL_PAYLOAD_TYPE_MISMATCH';
     public const CODE_PAYLOAD_REQUIRED_MISSING = 'APPROVAL_PAYLOAD_REQUIRED_MISSING';
 
-    // Authorization
+    public const CODE_NOTE_REQUIRED = 'APPROVAL_NOTE_REQUIRED';
+
+    /** Somebody else has to decide: a person or a role */
     public const CODE_ROLE_REQUIRED = 'APPROVAL_ROLE_REQUIRED';
 
-    // Claim races (§4)
+    // Somebody or something else was faster
     public const CODE_ALREADY_DECIDED = 'APPROVAL_ALREADY_DECIDED';
     public const CODE_EXECUTION_GONE = 'APPROVAL_EXECUTION_GONE';
 

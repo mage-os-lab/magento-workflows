@@ -18,10 +18,7 @@ use MageOS\WorkflowsApprovals\Model\MassDecideProcessor;
 use MageOS\WorkflowsApprovals\Model\ResourceModel\Approval\CollectionFactory;
 
 /**
- * Shared mass-decide loop (docs/discovery/approval-gate.md §6): thin — every
- * decision, per row, is Model\MassDecideProcessor's job (allow_bulk gate, the
- * cap, per-row claims/exceptions/counts). ADMIN_RESOURCE is ::approvals_decide,
- * not ::approvals_view — deciding in bulk is still deciding.
+ * One decision for the selected approvals, up to the limit in the configuration
  */
 abstract class AbstractMassDecide extends Action implements HttpPostActionInterface
 {
@@ -51,8 +48,6 @@ abstract class AbstractMassDecide extends Action implements HttpPostActionInterf
         $collection = $this->filter->getCollection($this->collectionFactory->create());
         $tasks = $collection->getItems();
 
-        $note = $this->getRequest()->getParam('note');
-        $note = is_string($note) && trim($note) !== '' ? $note : null;
         $adminUserId = (string) ($this->_auth->getUser()?->getId() ?? '');
         $cap = (int) $this->scopeConfig->getValue(self::CONFIG_CAP);
         if ($cap <= 0) {
@@ -63,17 +58,30 @@ abstract class AbstractMassDecide extends Action implements HttpPostActionInterf
             $result = $this->massDecideProcessor->process(
                 $tasks,
                 $this->getDecision(),
-                $note,
+                $this->getText('note'),
                 'admin',
                 $adminUserId,
-                $cap
+                $cap,
+                $this->getText('internal_note')
             );
         } catch (MassDecideCapExceededException $e) {
             $this->messageManager->addErrorMessage($e->getMessage());
             return $resultRedirect;
         }
 
-        $this->messageManager->addSuccessMessage(__($result->toMessage()));
+        $message = $result->toMessage($this->getDecision());
+        if ($result->getDecided() > 0 && $result->getLeftOut() === 0) {
+            $this->messageManager->addSuccessMessage($message);
+        } else {
+            $this->messageManager->addWarningMessage($message);
+        }
         return $resultRedirect;
+    }
+
+    private function getText(string $name): ?string
+    {
+        $text = $this->getRequest()->getParam($name);
+
+        return is_string($text) && trim($text) !== '' ? $text : null;
     }
 }

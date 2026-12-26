@@ -8,15 +8,23 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsApprovals\Test\Unit\Model;
 
 use Magento\Framework\Exception\NoSuchEntityException;
+use MageOS\Workflows\Model\Action\ActionPool;
+use MageOS\Workflows\Model\Definition\StepNames;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 use MageOS\WorkflowsApprovals\Model\ApprovalService;
+use MageOS\WorkflowsApprovals\Model\Assignee;
 use MageOS\WorkflowsApprovals\Model\DecisionPayloadValidator;
 use MageOS\WorkflowsApprovals\Model\Exception\ApprovalDecisionException;
+use MageOS\WorkflowsApprovals\Model\NoteReaders;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\CallLog;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\FakeApprovalAuthorization;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\FakeResourceConnection;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\InMemoryConnection;
+use MageOS\WorkflowsApprovals\Test\Unit\Stub\RecordingEventManager;
+use MageOS\WorkflowsApprovals\Test\Unit\Stub\RecordingInboxMessages;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\RecordingPublisher;
+use MageOS\WorkflowsApprovals\Test\Unit\Stub\StubAuthor;
 use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
 
@@ -33,6 +41,8 @@ class ApprovalServiceTest extends TestCase
     private InMemoryConnection $connection;
     private RecordingPublisher $publisher;
     private CallLog $log;
+    private RecordingInboxMessages $inbox;
+    private RecordingEventManager $events;
 
     public function setUp(): void
     {
@@ -48,8 +58,12 @@ class ApprovalServiceTest extends TestCase
             new FakeResourceConnection($this->connection),
             $this->publisher,
             new DecisionPayloadValidator(),
-            new FakeApprovalAuthorization($allowRole),
-            new NullLogger()
+            new Assignee(new FakeResourceConnection($this->connection), new FakeApprovalAuthorization($allowRole)),
+            new NoteReaders(new StepNames(new ActionPool(), new StubTriggerRegistry())),
+            new NullLogger(),
+            new StubAuthor(),
+            $this->inbox = new RecordingInboxMessages(),
+            $this->events = new RecordingEventManager()
         );
     }
 
@@ -112,7 +126,7 @@ class ApprovalServiceTest extends TestCase
 
         $stepResult = json_decode((string) $this->connection->stepResults[self::EXEC_ID], true);
         $this->assertSame('approved', $stepResult['resolution']);
-        $this->assertSame('admin:5', $stepResult['decided_by']);
+        $this->assertSame('Demo Admin 5', $stepResult['decided_by']);
         $this->assertSame('Looks good', $stepResult['note']);
 
         $this->assertSame([['mageos.workflow.resume', '202']], $this->publisher->published);
@@ -128,7 +142,7 @@ class ApprovalServiceTest extends TestCase
 
         $stepResult = json_decode((string) $this->connection->stepResults[self::EXEC_ID], true);
         $this->assertSame(['amount' => 100], $stepResult['payload']);
-        $this->assertSame('integration:9', $stepResult['decided_by']);
+        $this->assertSame('An integration (API)', $stepResult['decided_by']);
     }
 
     public function testInvalidDecisionRejectedBeforeAnyClaim(): void
@@ -279,5 +293,87 @@ class ApprovalServiceTest extends TestCase
         $id = $this->seed(null, 'sales_managers');
         $this->service(true)->decide(self::UUID, 'approved', null, [], 'admin', '5');
         $this->assertSame('approved', $this->connection->approvals[$id]['status']);
+    }
+
+    /**
+     * One note goes on with the workflow, the other stays with the team
+     */
+    public function testTheInternalNoteIsNeverGivenToAStep(): void
+    {
+        $id = $this->seed();
+
+        $this->service()->decide(self::UUID, 'rejected', 'Sorry', [], 'admin', '5', 'Looks like a reseller');
+
+        $this->assertSame('Looks like a reseller', $this->connection->approvals[$id]['internal_note']);
+        $this->assertStringNotContainsString('reseller', (string) $this->connection->stepResults[self::EXEC_ID]);
+        [[$event, $data]] = $this->events->events;
+        $this->assertSame('mageos_workflows_approval_decided', $event);
+        $this->assertSame(
+            ['rejected', 'Demo Admin 5', 'Sorry', 'Looks like a reseller'],
+            [$data['decision'], $data['decided_by'], $data['note'], $data['internal_note']]
+        );
+    }
+
+    public function testARejectionCanNeedANote(): void
+    {
+        $this->seed();
+        $execution = &$this->connection->executions[self::EXEC_ID];
+        $execution['definition_snapshot'] = str_replace(
+            '"timeout"',
+            '"reject_needs_note":true,"timeout"',
+            $execution['definition_snapshot']
+        );
+        try {
+            $this->service()->decide(self::UUID, 'rejected', null, [], 'admin', '5', ' ');
+            $this->fail('A rejection without a note was accepted');
+        } catch (ApprovalDecisionException $e) {
+            $this->assertSame(ApprovalDecisionException::CODE_NOTE_REQUIRED, $e->getApprovalCode());
+        }
+        $this->assertSame([], $this->connection->updates);
+
+        $this->service()->decide(self::UUID, 'rejected', 'From another system', [], 'integration', '5');
+        $this->assertCount(1, $this->publisher->published);
+    }
+
+    /**
+     * Anna has another username by now, and a colleague took her old one
+     */
+    public function testOnlyThePersonWhoWasAskedDecides(): void
+    {
+        $id = $this->seed();
+        $this->connection->approvals[$id]['assignee_user'] = 'anna';
+        $this->connection->approvals[$id]['assignee_user_id'] = '5';
+        $this->connection->users = [
+            ['user_id' => '5', 'username' => 'anna.test', 'firstname' => 'Anna', 'lastname' => 'Test'],
+            ['user_id' => '6', 'username' => 'anna', 'firstname' => 'Emil', 'lastname' => 'Test'],
+        ];
+        foreach ([['admin', '6'], ['integration', '5'], ['admin', '']] as [$type, $actorId]) {
+            try {
+                $this->service()->decide(self::UUID, 'approved', null, [], $type, $actorId);
+                $this->fail($type . ' ' . $actorId . ' could decide');
+            } catch (ApprovalDecisionException $e) {
+                $this->assertSame('Only Anna Test can decide this.', $e->getMessage());
+            }
+        }
+        $this->service()->decide(self::UUID, 'approved', null, [], 'admin', '5');
+        $this->assertSame('approved', $this->connection->approvals[$id]['status']);
+    }
+
+    public function testNobodyDecidesForAnAccountThatIsGone(): void
+    {
+        $id = $this->seed();
+        $this->connection->approvals[$id]['assignee_user'] = 'anna';
+        $this->connection->users = [
+            ['user_id' => '6', 'username' => 'anna', 'firstname' => 'Emil', 'lastname' => 'Test'],
+        ];
+        foreach (['5', null] as $userId) {
+            $this->connection->approvals[$id]['assignee_user_id'] = $userId;
+            try {
+                $this->service()->decide(self::UUID, 'approved', null, [], 'admin', '6');
+                $this->fail('Somebody else could decide');
+            } catch (ApprovalDecisionException $e) {
+                $this->assertSame('Only anna can decide this.', $e->getMessage());
+            }
+        }
     }
 }
