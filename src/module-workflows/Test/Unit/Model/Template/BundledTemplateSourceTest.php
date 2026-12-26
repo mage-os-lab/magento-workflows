@@ -10,6 +10,7 @@ namespace MageOS\Workflows\Test\Unit\Model\Template;
 use Magento\Framework\Module\Dir\Reader as ModuleDirReader;
 use MageOS\Workflows\Model\Template\BundledTemplateSource;
 use MageOS\Workflows\Model\Template\TemplateNotFoundException;
+use MageOS\Workflows\Model\Template\TemplateSummary;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -45,6 +46,23 @@ class BundledTemplateSourceTest extends TestCase
         $this->assertSame(['alpha-template', 'beta-template'], $codes);
     }
 
+    public function testOnlyTheStartEventBelongsOnTheCard(): void
+    {
+        $template = ['requires' => ['triggers' => ['inventory.back_in_stock']]];
+        $summary = TemplateSummary::fromTemplateNode($template, [
+            'trigger_type' => 'event',
+            'trigger_ref' => 'inventory.out_of_stock',
+        ]);
+        self::assertSame('inventory.out_of_stock', $summary->getTriggerEvent());
+        $schedule = TemplateSummary::fromTemplateNode($template, [
+            'trigger_type' => 'schedule',
+            'trigger_ref' => '{"rules":[]}',
+        ]);
+        self::assertSame('schedule', $schedule->getTriggerType());
+        self::assertSame('', $schedule->getTriggerEvent());
+        self::assertSame('', TemplateSummary::fromTemplateNode($template)->getTriggerType());
+    }
+
     public function testSummaryCarriesCategoryVersionAndLocalizedTitle(): void
     {
         $byCode = [];
@@ -53,6 +71,8 @@ class BundledTemplateSourceTest extends TestCase
         }
 
         $this->assertSame('Testing', $byCode['alpha-template']->getCategory());
+        $this->assertSame('event', $byCode['alpha-template']->getTriggerType());
+        $this->assertSame('sales.order.created', $byCode['alpha-template']->getTriggerEvent());
         $this->assertSame('1.0.0', $byCode['alpha-template']->getVersion());
         $this->assertSame('Beta DE', $byCode['beta-template']->getTitle('de_DE'));
         $this->assertSame('Beta', $byCode['beta-template']->getTitle('en_US'));
