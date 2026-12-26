@@ -7,6 +7,7 @@ import { initMeta, type EditableMeta } from '../workflowMeta';
 import { toDefinition, toGraph } from '../mapping';
 import type { Definition, Graph, MountConfig, UiBlock, WorkflowMeta } from '../types';
 import type { XY } from './tidy';
+import type { SegmentSuggestion } from './segmentRules';
 
 /** A sticky note on the canvas. */
 export interface Note extends XY {
@@ -28,6 +29,8 @@ export interface Doc {
   conditions: string | null;
   /** Settings of the start, see TriggerMeta.fields */
   startConfig: Record<string, unknown>;
+  /** Editor only. Never part of definitionOf, tests or exports. */
+  triggerSuggestion?: { segment?: SegmentSuggestion };
   graph: Graph;
   notes: Note[];
   /** Own names and remarks of steps. */

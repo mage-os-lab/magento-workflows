@@ -250,6 +250,7 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
       meta: { ...d.meta, ...choice, name: ['', nameForTrigger(d.meta, config.triggers)].includes(d.meta.name) ? nameForTrigger(choice, config.triggers) : d.meta.name },
       conditions: other ? null : d.conditions,
       startConfig: choice.triggerRef === d.meta.triggerRef ? d.startConfig : {},
+      triggerSuggestion: choice.triggerRef === d.meta.triggerRef ? d.triggerSuggestion : undefined,
       graph: other ? withoutConditions(d.graph) : d.graph,
     }));
     setChoosingTrigger(false);
@@ -485,6 +486,7 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
   const draft = (answer: DraftAnswer, asked: string): void => {
     try {
       const made = docOf(answer.workflow, mounted);
+      made.triggerSuggestion = answer.triggerSuggestion;
       const { meta: own, labels, notes, todo = [] } = history.doc;
       const points = [...answer.openPoints, ...foreign(made, asked + JSON.stringify(history.doc.graph.nodes))];
       setVersion(null);
@@ -951,7 +953,7 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
                 outcome={outcome}
                 onRef={(ref) => change((d) => ({ ...d, meta: { ...d.meta, triggerRef: ref } }), 'schedule')}
                 onConditions={(conditions) => change((d) => ({ ...d, conditions }), 'conditions')}
-                onConfig={(startConfig, field) => change((d) => ({ ...d, startConfig }), `start.${field}`)}
+                onConfig={(startConfig, field) => change((d) => ({ ...d, startConfig, triggerSuggestion: undefined }), `start.${field}`)}
                 onChangeTrigger={() => setChoosingTrigger(true)}
                 onClose={close}
               />

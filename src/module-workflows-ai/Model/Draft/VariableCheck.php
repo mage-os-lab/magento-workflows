@@ -85,6 +85,21 @@ class VariableCheck
                 ), []);
             }
             array_push($problems, ...$this->findUnknown($step, $available, $known, sprintf('Step "%s"', $key)));
+            // These shop-wide customer attributes can differ from a website segment's actual totals.
+            if (in_array($fields['trigger_ref'], ['customer.segment_joined', 'customer.segment_left'], true)
+                && ($step['type'] ?? '') === Definition::STEP_ACTION
+            ) {
+                $added = array_diff($this->getPaths($step['config'] ?? []), array_keys($known));
+                $totals = array_intersect(['trigger.lifetime_sales', 'trigger.avg_order_value', 'trigger.orders_count'], $added);
+                if ($totals) {
+                    $problems[] = sprintf(
+                        'Step "%s": omit %s. These values can span several websites and do not account for refunds. '
+                        . 'Describe the change in membership without including totals.',
+                        $key,
+                        implode(', ', $totals)
+                    );
+                }
+            }
         }
         return $problems;
     }

@@ -31,6 +31,29 @@ conversation. The workflow editor uses a separate request to draft a workflow fr
 available steps. Inspect provider settings and costs before testing. An [AI step](07-actions.md#ai)
 can send values from a record, including during a test. Review each such step before using real data.
 
+## Ask for a customer segment
+
+Ask “Email me when a customer joins a segment with at least two orders and at least 250 paid after
+refunds.” Review the request and build a draft.
+
+1. Open **Customer Joined Segment**. Choose an existing segment, or use **Review suggested conditions**
+   when available. Check the website, currency and both limits. With permission to test workflows,
+   you can see how many customers qualify. The count stays in the shop.
+2. Change any values you need. Name the segment and choose **Save segment** to make it available to
+   other workflows. Closing the dialog leaves the suggestion unselected. The suggestion lasts only
+   while you have the editor open. You can always create a segment by hand.
+3. Pick the recipient under **Send Email**. Check any numbers in the message against the conditions
+   you saved, especially if you changed the amounts. Test the workflow and check the result.
+
+The [initial check](05-triggers.md#customer-segment-changes) records current members silently. Later
+entries can start a run. A customer who leaves and returns can qualify again. For the reverse event,
+try “Write to the run log when someone leaves a segment whose last order was at least 90 days ago.”
+
+MAGO can suggest conditions when you have access to customers and orders. It cannot pick an account
+group, website or saved segment for you. The editor keeps the selection when you ask for changes to
+the same start. The catalog excludes your segment names and IDs. As with other prompts, anything
+you type into the request goes to the configured provider.
+
 ## Authoring from an external tool
 
 The same workflow checks are available to developers and authoring tools.
