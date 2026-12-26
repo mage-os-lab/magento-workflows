@@ -1,0 +1,23 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<!--@subject {{trans "Workflow problem: %workflow_name" workflow_name=$workflow_name}} @-->
+<!--@vars {
+"var workflow_name":"Name of the workflow",
+"var record":"Order, customer or product the run was about",
+"var step":"Step that failed",
+"var error":"Reason",
+"var is_tried_again":"Only while the step is tried again after its first problem",
+"var run_url":"Link to the run"
+} @-->
+<p>{{trans "The workflow %workflow_name had a problem." workflow_name=$workflow_name}}</p>
+{{if record}}<p>{{trans "It ran for: %record" record=$record}}</p>{{/if}}
+{{if step}}<p>{{trans "Step: %step" step=$step}}</p>{{/if}}
+<p>{{trans "Reason: %error" error=$error}}</p>
+<p><a href="{{var run_url}}">{{trans "Open the run"}}</a></p>
+<p>{{trans "There you can see what happened and try the run again."}}</p>
+{{if is_tried_again}}<p>{{trans "The step is tried again after 5 minutes, 30 minutes and 2 hours. If that doesn't help, the run fails and you get another email."}}</p>
+{{else}}<p>{{trans "You get at most one email per workflow and week, even if more runs fail."}}</p>{{/if}}
