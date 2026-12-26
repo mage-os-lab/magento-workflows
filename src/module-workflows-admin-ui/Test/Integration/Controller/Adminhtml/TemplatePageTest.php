@@ -46,12 +46,12 @@ class TemplatePageTest extends AbstractBackendController
         self::assertStringNotContainsString((string) $template->getRequires()['triggers'][0], $section);
     }
 
+    /**
+     * @magentoAppIsolation enabled
+     */
     public function testTheGallerySaysWhatHasToBeSetUp(): void
     {
-        $modules = $this->_objectManager->get(ModuleManager::class);
-        if (!$modules->isEnabled('MageOS_WorkflowsTemplates') || !$modules->isEnabled('MageOS_WorkflowsSlack')) {
-            self::markTestSkipped('Needs the packages with the templates and with Slack');
-        }
+        $this->useTemplateRequiringSlack();
         $this->dispatch('backend/mageos_workflows/template/index');
 
         self::assertMatchesRegularExpression(
@@ -60,11 +60,12 @@ class TemplatePageTest extends AbstractBackendController
         );
     }
 
+    /**
+     * @magentoAppIsolation enabled
+     */
     public function testNobodyIsSentToAPageTheyMayNotOpen(): void
     {
-        if (!$this->_objectManager->get(ModuleManager::class)->isEnabled('MageOS_WorkflowsSlack')) {
-            self::markTestSkipped('Needs the package for Slack');
-        }
+        $this->useTemplateRequiringSlack();
         $this->_objectManager->get(Builder::class)->getAcl()
             ->deny(Bootstrap::ADMIN_ROLE_ID, 'MageOS_Workflows::secrets');
         $this->dispatch('backend/mageos_workflows/template/index');
@@ -72,6 +73,23 @@ class TemplatePageTest extends AbstractBackendController
         $page = (string) $this->getResponse()->getBody();
         self::assertStringContainsString('None is connected yet. Ask your administrator to set it up.', $page);
         self::assertStringNotContainsString('/connection/index/', $page);
+    }
+
+    /** Exercise the real action and role policy even if a shop has no bundled Slack templates. */
+    private function useTemplateRequiringSlack(): void
+    {
+        if (!$this->_objectManager->get(ModuleManager::class)->isEnabled('MageOS_WorkflowsSlack')) {
+            self::markTestSkipped('Needs the package for Slack');
+        }
+        $source = $this->createStub(TemplateSourceInterface::class);
+        $source->method('list')->willReturn([TemplateSummary::fromTemplateNode([
+            'code' => 'slack-order-alert',
+            'title' => 'Tell the team about an order',
+            'description' => 'Post a message when an order arrives.',
+            'version' => '1.0.0',
+            'requires' => ['actions' => ['notify.slack']],
+        ])]);
+        $this->_objectManager->addSharedInstance($source, TemplateSourceInterface::class, true);
     }
 
     private function usableTemplate(): TemplateSummary
