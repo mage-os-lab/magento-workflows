@@ -28,6 +28,7 @@
             "src/module-workflows-approvals",
             "src/module-workflows-canvas",
             "src/module-workflows-catalog",
+            "src/module-workflows-cms",
             "src/module-workflows-customer",
             "src/module-workflows-import-suppression",
             "src/module-workflows-inventory",
@@ -39,6 +40,8 @@
             "src/module-workflows-tags",
             "src/module-workflows-templates",
             "src/module-workflows-triggers-core",
+            "src/module-workflows-url-rewrite",
+            "src/module-workflows-webapi",
             "src/module-workflows-wishlist",
             "src/metapackage-workflows-suite"
         ]
