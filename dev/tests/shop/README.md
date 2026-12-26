@@ -44,8 +44,12 @@ SHOP=/tmp/shop npx playwright test -c shop/playwright.config.ts
 - The template scenarios replace the outgoing mail and workflow HTTP clients
   with test doubles. Use only synthetic records. `SHOW=1` prints the emails, so you can read them like a customer, and
   `KEEP=<folder>` stores them as HTML for a look in the browser.
-- The package list comes from [ci-packages.php](../../tools/ci-packages.php).
-  Missing optional modules are listed alongside each skipped template.
+- Run `php dev/tools/ci-packages.php /path/to/shop/composer.lock` with the shop's PHP
+  version to see the selected packages. The [selector](../../tools/ci-packages.php)
+  reads the Magento framework version, including the version Mage-OS replaces.
+  Shops without multi-source inventory keep their existing stock setup. Installing
+  the optional `mage-os/workflows-msi` pack explicitly pulls in the inventory
+  services and pickup tables. Each skipped scenario lists its missing modules.
 - An installed package is a copy. After a change:
   `COMPOSER_MIRROR_PATH_REPOS=1 composer reinstall 'mage-os/workflows*'`.
 
