@@ -11,6 +11,10 @@ export interface SegmentOption extends ConfigFieldOption {
   websiteId: number;
 }
 
+export function isSegmentStart(event: string): boolean {
+  return event === 'customer.segment_joined' || event === 'customer.segment_left';
+}
+
 export function included(option: SegmentOption, config: MountConfig): boolean {
   const websites = config.workflow?.websiteIds;
   return !websites?.length || websites.includes(option.websiteId);

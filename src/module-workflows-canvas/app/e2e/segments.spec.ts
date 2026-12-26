@@ -120,3 +120,38 @@ test('a saved segment can be inspected and copied on a phone, never edited in pl
   await expect(page.getByRole('combobox', { name: 'Customer segment' })).toHaveValue('sg2');
   expect(calls.filter((c) => c.get('task') === 'save').map((c) => c.get('code'))).toEqual([null, null]);
 });
+
+for (const [direction, label] of [['joined', 'Customer Joined Segment'], ['left', 'Customer Left Segment']]) {
+  test(label + ' starts only for the chosen segment and stores its reference', async ({ page }) => {
+    const source = {
+      event: 'customer.segment_' + direction, entity: 'customer', label, group: 'Customer', available: true,
+      fields: [{ ...step.configForm[0], help: 'The first check records current members without starting a run.' }],
+    };
+    const editor = await new EditorPage(page).open({
+      triggers: [...config.triggers, source],
+      endpoints: { ...config.endpoints, segments: '/__segments' },
+      actionsMeta: config.actionsMeta.map((item) => item.code === 'notify.webhook' ? { ...item, applicableEntities: [] } : item),
+      workflow: { ...config.workflow, websiteIds: [2] },
+    });
+    await page.route('**/__segments', (route) => route.fulfill({ json: { options: [
+      { value: 'sg1', label: 'Lapsed customers · Main', websiteId: 1 },
+      { value: 'sg2', label: 'Buyers · Outlet', websiteId: 2 },
+    ] } }));
+    await editor.startWith(label);
+    const panel = page.getByRole('complementary', { name: label });
+    await expect(panel).toContainText('The first check records current members');
+    const select = panel.getByLabel('Customer segment');
+    await expect(select.locator('option[value="sg1"]')).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'New segment' })).toBeVisible();
+    await select.selectOption('sg2');
+    await expect(editor.card(label)).toContainText('Buyers · Outlet');
+    await expect(editor.card(label)).not.toContainText('sg2');
+    await editor.add('http request');
+    const definition = await editor.saved();
+    expect(definition.trigger_config).toEqual({ segment: 'sg2' });
+    expect(JSON.stringify(definition)).not.toContain('Buyers');
+    await editor.card(label).click();
+    await expect(select).toHaveValue('sg2');
+    await expect(panel).not.toContainText('Choose an available option');
+  });
+}

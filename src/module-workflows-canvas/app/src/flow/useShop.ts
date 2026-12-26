@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadConditionLabels } from '../conditionLabels';
 import { useSegments } from './useSegments';
+import { isSegmentStart } from './segmentRules';
 import { t } from '../i18n';
 import { useSame } from '../same';
 import type { MountConfig, WorkflowMeta } from '../types';
@@ -47,7 +48,9 @@ export interface Shop {
  */
 export function useShop(api: Api, mounted: MountConfig, workflow: WorkflowMeta, doc: Doc, open: string | null): Shop {
   const { graph, meta } = doc;
-  const segments = useSegments(mounted, graph.nodes.some((node) => node.data.step.action === 'data.customer_segment'));
+  const segments = useSegments(mounted,
+    isSegmentStart(meta.triggerRef) || graph.nodes.some((node) => node.data.step.action === 'data.customer_segment'),
+  );
   const [catalog, setCatalog] = useState<Catalog>(EMPTY_CATALOG);
   const [labels, setLabels] = useState(0);
   const [schedule, setSchedule] = useState<string | null>(null);
