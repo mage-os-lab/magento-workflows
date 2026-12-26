@@ -9,6 +9,7 @@
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
     <module name="MageOS_WorkflowsCustomer">
         <sequence>
+            <module name="MageOS_CommonAsyncEvents"/>
             <module name="MageOS_Workflows"/>
             <module name="MageOS_WorkflowsTriggersCore"/>
             <module name="MageOS_WorkflowsScheduler"/>
