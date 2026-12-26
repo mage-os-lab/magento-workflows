@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Lookup;
 
+use MageOS\Workflows\Api\BatchStartCheckInterface;
 use MageOS\Workflows\Api\ChecksStartInterface;
 use MageOS\Workflows\Api\TriggerRecordsInterface;
 
@@ -62,7 +63,9 @@ class TriggerRecordsPool
             );
         }
         if ($found === []) {
-            return $this->findWithObstacle($entityType, $event, $query, $limit);
+            return $source instanceof ChecksStartInterface
+                ? $this->findWithObstacle($source, $query, $limit)
+                : [];
         }
         $labels = $this->lookupPool->getLabels($entityType, array_column($found, 'id'));
         $items = [];
@@ -85,11 +88,19 @@ class TriggerRecordsPool
      *
      * @return array<int, array{id: int, label: string, hint: string, payload: null}>
      */
-    private function findWithObstacle(string $entityType, string $event, string $query, int $limit): array
+    private function findWithObstacle(ChecksStartInterface $source, string $query, int $limit): array
     {
+        $records = $this->lookupPool->search($source->getRecordType(), $query, $limit);
+        if ($records === []) {
+            return [];
+        }
+        $reasons = $source instanceof BatchStartCheckInterface
+            ? $source->getObstacles(array_column($records, 'id'))
+            : null;
         $items = [];
-        foreach ($this->lookupPool->search($entityType, $query, $limit) as $item) {
-            $obstacle = $this->getObstacle($event, (int) $item['id']);
+        foreach ($records as $item) {
+            $id = (int) $item['id'];
+            $obstacle = $reasons === null ? $source->getObstacle($id) : ($reasons[$id] ?? null);
             if ($obstacle !== null) {
                 $items[] = $item + ['hint' => $obstacle, 'payload' => null];
             }

@@ -21,6 +21,42 @@ use PHPUnit\Framework\TestCase;
  */
 class TriggerRecordsTest extends TestCase
 {
+    public function testCheckingOneOrOneHundredUnavailableOrdersUsesTheSameNumberOfQueries(): void
+    {
+        $pool = Bootstrap::getObjectManager()->get(TriggerRecordsPool::class);
+        $base = ['store_id' => 1, 'state' => 'new'];
+        $open = $this->insert('sales_order', ['increment_id' => 'other'] + $base);
+        $this->insert('sales_invoice', ['order_id' => $open, 'increment_id' => 'INV1', 'state' => 1]);
+        $rows = [];
+        for ($i = 1; $i <= 100; ++$i) {
+            $rows[] = ['increment_id' => 'PAGE' . $i, 'state' => 'canceled', 'is_virtual' => 1] + $base;
+        }
+        $this->getConnection()->insertMultiple('sales_order', $rows);
+
+        $profiler = $this->getConnection()->getProfiler();
+        $wasEnabled = $profiler->getEnabled();
+        try {
+            foreach ([
+                'sales.order.shipped' => 'This order was canceled.',
+                'sales.invoice.unpaid' => 'This order has no invoice that still has to be paid.',
+            ] as $event => $reason) {
+                // Warm the same shop formatting and table metadata for both pages.
+                $pool->search('sales_order', $event, '#PAGE', 1);
+                $counts = [];
+                foreach ([1, 100] as $limit) {
+                    $profiler->clear()->setEnabled(true);
+                    $page = $pool->search('sales_order', $event, '#PAGE', $limit);
+                    $counts[] = $profiler->getTotalNumQueries(\Zend_Db_Profiler::SELECT);
+                    $this->assertSame(array_fill(0, $limit, $reason), array_column($page, 'hint'));
+                }
+                $this->assertGreaterThan(0, $counts[0]);
+                $this->assertSame($counts[0], $counts[1], $event);
+            }
+        } finally {
+            $profiler->clear()->setEnabled($wasEnabled);
+        }
+    }
+
     /**
      * @magentoDataFixture Magento/Sales/_files/order.php
      */

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Model\Lookup;
 
+use MageOS\Workflows\Api\BatchStartCheckInterface;
 use MageOS\Workflows\Api\ChecksStartInterface;
 use MageOS\Workflows\Api\EntityLookupInterface;
 use MageOS\Workflows\Model\Lookup\EntityLookupPool;
@@ -90,13 +91,67 @@ class TriggerRecordsPoolTest extends TestCase
         );
     }
 
+    public function testReasonsAreCheckedOnlyForTheAuthorizedPageAndKeepItsOrder(): void
+    {
+        $source = new class implements BatchStartCheckInterface {
+            /** @var int[][] */
+            public array $pages = [];
+
+            public function getRecordType(): string
+            {
+                return 'catalog_product';
+            }
+
+            public function search(string $query, int $limit): array
+            {
+                return $query === '' ? [['id' => 6, 'hint' => null, 'payload' => null]] : [];
+            }
+
+            public function getObstacle(int $entityId): ?string
+            {
+                throw new \LogicException('A page should be checked together.');
+            }
+
+            public function getObstacles(array $entityIds): array
+            {
+                $this->pages[] = $entityIds;
+                return [7 => 'Second', 6 => 'Outside page', 8 => 'First'];
+            }
+        };
+        $this->assertSame(
+            self::PRODUCTS,
+            $this->getPool([], false, true, $source)->search('catalog_product', 'review_submitted', 'missing')
+        );
+        $this->assertSame(
+            [],
+            $this->getPool([], true, false, $source)->search('catalog_product', 'review_submitted', 'missing')
+        );
+        $pool = $this->getPool([], true, true, $source);
+        $this->assertSame(self::PRODUCTS, $pool->search('other', 'review_submitted', 'missing'));
+        $result = $pool->search('catalog_product', 'review_submitted', 'missing');
+        $this->assertSame([[8, 7]], $source->pages);
+        $this->assertSame([8, 7], array_column($result, 'id'));
+        $this->assertSame(['First', 'Second'], array_column($result, 'hint'));
+        $this->assertSame([null, null], array_column($result, 'payload'));
+    }
+
+    public function testAThirdPartySourceCanStillCheckOneRecordAtATime(): void
+    {
+        $this->assertSame(
+            [['id' => 7, 'label' => 'Shirt', 'hint' => 'Review pending', 'payload' => null]],
+            $this->getPool([['id' => 8, 'hint' => null, 'payload' => null]])
+                ->search('catalog_product', 'review_submitted', 'pending')
+        );
+    }
+
     /**
      * @param array<int, array{id: int, hint: string|null, payload: array<string, mixed>|null}> $reviews
      */
     private function getPool(
         array $reviews,
         bool $isAllowed = true,
-        bool $canReadProducts = true
+        bool $canReadProducts = true,
+        ?ChecksStartInterface $source = null
     ): TriggerRecordsPool {
         $products = new class implements EntityLookupInterface {
             /**
@@ -126,7 +181,7 @@ class TriggerRecordsPoolTest extends TestCase
                 return [7 => 'Shirt'];
             }
         };
-        $source = new class ($reviews) implements ChecksStartInterface {
+        $source ??= new class ($reviews) implements ChecksStartInterface {
             /**
              * @param array<int, array{id: int, hint: string|null, payload: array<string, mixed>|null}> $reviews
              */
@@ -141,7 +196,9 @@ class TriggerRecordsPoolTest extends TestCase
 
             public function getObstacle(int $entityId): ?string
             {
-                return $entityId === 7 && $this->reviews === [] ? 'Review pending' : null;
+                return $entityId === 7 && !in_array(7, array_column($this->reviews, 'id'), true)
+                    ? 'Review pending'
+                    : null;
             }
 
             /**
@@ -152,7 +209,7 @@ class TriggerRecordsPoolTest extends TestCase
                 if ($query === 'limit') {
                     return [['id' => 7, 'hint' => null, 'payload' => ['limit' => $limit]]];
                 }
-                return $query === 'unknown' ? [] : $this->reviews;
+                return $query === 'unknown' || $query === 'pending' ? [] : $this->reviews;
             }
         };
 

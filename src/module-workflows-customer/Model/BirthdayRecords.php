@@ -10,7 +10,7 @@ namespace MageOS\WorkflowsCustomer\Model;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Select;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
-use MageOS\Workflows\Api\ChecksStartInterface;
+use MageOS\Workflows\Api\BatchStartCheckInterface;
 use MageOS\Workflows\Model\Lookup\AbstractTriggerRecords;
 use MageOS\Workflows\Model\Lookup\EntityLookupPool;
 use MageOS\Workflows\Model\Text\ShopFormats;
@@ -18,7 +18,7 @@ use MageOS\Workflows\Model\Text\ShopFormats;
 /**
  * Customers with a date of birth for customer.birthday_upcoming
  */
-class BirthdayRecords extends AbstractTriggerRecords implements ChecksStartInterface
+class BirthdayRecords extends AbstractTriggerRecords implements BatchStartCheckInterface
 {
     public function __construct(
         ResourceConnection $resourceConnection,
@@ -34,12 +34,26 @@ class BirthdayRecords extends AbstractTriggerRecords implements ChecksStartInter
      */
     public function getObstacle(int $entityId): ?string
     {
-        $birthday = $this->getConnection()->fetchOne($this->getConnection()->select()->from(
-            $this->resourceConnection->getTableName('customer_entity'),
-            ['dob' => 'COALESCE(dob, \'\')']
-        )->where('entity_id = ?', $entityId));
+        return $this->getObstacles([$entityId])[$entityId] ?? null;
+    }
 
-        return $birthday === '' ? (string) __('This customer hasn\'t entered a date of birth.') : null;
+    /**
+     * @inheritDoc
+     */
+    public function getObstacles(array $entityIds): array
+    {
+        if ($entityIds === []) {
+            return [];
+        }
+        $missing = $this->getConnection()->select()
+            ->from($this->resourceConnection->getTableName('customer_entity'), ['entity_id'])
+            ->where('entity_id IN (?)', $entityIds)
+            ->where('dob IS NULL');
+
+        return array_fill_keys(
+            $this->getConnection()->fetchCol($missing),
+            (string) __('This customer hasn\'t entered a date of birth.')
+        );
     }
 
     protected function getSelect(): Select
