@@ -13,7 +13,7 @@ use MageOS\Workflows\Api\EditorConfigProviderInterface;
 use MageOS\WorkflowsAdminUi\Controller\Adminhtml\Workflow\Import;
 
 /**
- * Tells the editor where the file import is
+ * Tells the editor where the help and the import of files are
  */
 class PageLinks implements EditorConfigProviderInterface
 {
@@ -28,7 +28,7 @@ class PageLinks implements EditorConfigProviderInterface
      */
     public function getConfig(): array
     {
-        $endpoints = [];
+        $endpoints = ['help' => $this->url->getUrl('mageos_workflows/help/index')];
         if ($this->authorization->isAllowed(Import::ADMIN_RESOURCE)) {
             $endpoints['import'] = $this->url->getUrl('mageos_workflows/workflow/import');
         }
