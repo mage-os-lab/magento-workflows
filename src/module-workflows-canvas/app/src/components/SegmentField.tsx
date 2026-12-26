@@ -4,9 +4,10 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { messageOf } from '../flow/api';
 import { bodyOf, send } from '../flow/http';
-import { criteriaOf, included, initialRule, presets, problem, type Choices, type Segment, type SegmentOption } from '../flow/segmentRules';
+import { criteriaOf, included, initialRule, presets, problem, type Choices, type Segment, type SegmentOption, type SegmentSuggestion } from '../flow/segmentRules';
 import { numberLabel, plural, t } from '../i18n';
 import type { MountConfig } from '../types';
 import { labelled } from './FormState';
@@ -16,12 +17,13 @@ import { RuleRow } from './SegmentRule';
 interface Props {
   config: MountConfig;
   value: string;
+  suggestion?: SegmentSuggestion;
   onChange: (value: string) => void;
 }
 
 /** The saved code is the only setting on a workflow, even when it came from a copy. */
-export function SegmentField({ id, config, value, readOnly, onChange }: Props & { id: string; readOnly: boolean }): JSX.Element {
-  const [view, show] = useState<'new' | 'read'>();
+export function SegmentField({ id, config, value, suggestion, readOnly, onChange }: Props & { id: string; readOnly: boolean }): JSX.Element {
+  const [view, show] = useState<'new' | 'read' | 'review'>();
   const { segments } = config;
   if (!segments) return <span className="wfe-hint">{value ? t('Saved segment') : t('Ask a workflow manager to choose a segment.')}</span>;
   const { options, error } = segments;
@@ -35,18 +37,28 @@ export function SegmentField({ id, config, value, readOnly, onChange }: Props & 
       </select>
       {error && <span role="alert" className="wfe-hint is-error">{error} <button type="button" className="wfe-link" onClick={segments.retry}>{t('Try again')}</button></span>}
       {!readOnly && options && <div>
+        {!value && suggestion && (
+          <button type="button" className="wfe-link" aria-haspopup="dialog" onClick={() => show('review')}>
+            <Icon name="sparkles" size={16} />{t('Review suggested conditions')}
+          </button>
+        )}
         <button type="button" className="wfe-link" aria-haspopup="dialog" onClick={() => show('new')}><Icon name="plus" size={16} />{t('New segment')}</button>
         {found && <button type="button" className="wfe-link" aria-haspopup="dialog" onClick={() => show('read')}>{t('View conditions')}</button>}
       </div>}
-      {view && <SegmentDialog config={config} value={view === 'read' ? value : ''} onChange={onChange} onClose={() => show(undefined)} />}
+      {/* Keep the dialog's own validation separate from the required choice on the card. */}
+      {view && createPortal(
+        <SegmentDialog config={config} value={view === 'read' ? value : ''} suggestion={view === 'review' ? suggestion : undefined}
+          onChange={onChange} onClose={() => show(undefined)} />,
+        document.body,
+      )}
     </div>
   );
 }
 
-function SegmentDialog({ config, value, onClose, onChange }: Props & { onClose: () => void }): JSX.Element {
+function SegmentDialog({ config, value, suggestion, onClose, onChange }: Props & { onClose: () => void }): JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null);
   const [copying, copy] = useState(false);
-  const title = copying ? t('Copy customer segment') : value ? t('Saved segment') : t('New customer segment');
+  const title = suggestion ? t('Review suggested segment') : copying ? t('Copy customer segment') : value ? t('Saved segment') : t('New customer segment');
   const [data, setData] = useState<{ choices: Choices; segment: Segment }>();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -62,12 +74,12 @@ function SegmentDialog({ config, value, onClose, onChange }: Props & { onClose: 
       const site = choices.websites.find((w) => Number(w.value) === website) ?? choices.websites[0];
       const segment: Segment = value
         ? (await bodyOf(send<{ segment: Segment }>({ formKey }, url, { task: 'read', code: value }, controller.signal))).segment
-        : { websiteId: Number(site.value), name: '', match: 'all', rules: [initialRule('orders')] };
+        : { websiteId: Number(site.value), name: '', match: suggestion?.match ?? 'all', rules: suggestion?.rules ?? [initialRule('orders')] };
       if (!controller.signal.aborted) setData({ choices, segment });
     };
     void load().catch((reason) => { if (!controller.signal.aborted) setError(messageOf(reason)); });
     return () => controller.abort();
-  }, [value, formKey, url, website]);
+  }, [value, formKey, url, website, suggestion]);
 
   const save = async (segment?: Segment): Promise<string> => {
     setSaving(true);
@@ -94,7 +106,7 @@ function SegmentDialog({ config, value, onClose, onChange }: Props & { onClose: 
         <button type="button" className="wfe-iconbutton" aria-label={t('Close')} disabled={saving} onClick={() => dialog.current?.close()}><Icon name="close" /></button>
       </header>
       {data
-        ? <Builder {...data} config={config} saved={Boolean(value)} copying={copying} copy={() => copy(true)} save={save} saving={saving} close={() => dialog.current?.close()} />
+        ? <Builder {...data} config={config} suggested={Boolean(suggestion)} saved={Boolean(value)} copying={copying} copy={() => copy(true)} save={save} saving={saving} close={() => dialog.current?.close()} />
         : <p className="wfe-segment__body" role="status">{error || t('Loading…')}</p>}
     </dialog>
   );
@@ -104,6 +116,7 @@ interface BuilderProps {
   config: MountConfig;
   choices: Choices;
   segment: Segment;
+  suggested: boolean;
   saved: boolean;
   copying: boolean;
   copy: () => void;
@@ -112,7 +125,7 @@ interface BuilderProps {
   close: () => void;
 }
 
-function Builder({ config, choices, segment, saved, copying, copy, save, saving, close }: BuilderProps): JSX.Element {
+function Builder({ config, choices, segment, suggested, saved, copying, copy, save, saving, close }: BuilderProps): JSX.Element {
   const [form, set] = useState(segment);
   const reading = saved && !copying;
   const [confirm, ask] = useState(false);
@@ -148,7 +161,9 @@ function Builder({ config, choices, segment, saved, copying, copy, save, saving,
   return (
     <>
       <div className="wfe-segment__body">
-        {reading ? (
+        {suggested ? (
+          <p>{t('Check the website and conditions. Name the segment to save it for this and other workflows.')}</p>
+        ) : reading ? (
           <p>{t('These conditions stay the same everywhere this segment is used. Save a copy to change them.')}</p>
         ) : (
           <div className="wfe-segment__presets" role="group" aria-label={t('Start with an example')}>
