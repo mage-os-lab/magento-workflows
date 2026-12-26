@@ -153,7 +153,10 @@ class GuideTopics
                 ),
                 'link' => [
                     'label' => __('Open assistant settings'),
-                    'url' => $subject->getUrl('adminhtml/system_config/edit', ['section' => 'mago']),
+                    'url' => $subject->getUrl('adminhtml/system_config/edit', [
+                        'section' => 'mago',
+                        'from_workflows' => '1',
+                    ]),
                 ],
             ];
         }

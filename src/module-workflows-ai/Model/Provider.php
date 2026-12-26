@@ -34,6 +34,9 @@ use Psr\Log\LoggerInterface;
  */
 class Provider
 {
+    public const SETUP_PATH = 'adminhtml/system_config/edit/section/mageos_ai/from_workflows/1';
+    public const SETUP_RESOURCE = 'MageOS_AiBase::configuration';
+
     private const CONFIG_SERVICE = 'mageos_workflows/ai/service';
     private const CONFIG_LIMIT = 'mageos_workflows/ai/requests_per_day';
     private const CONSUMER = 'MageOS_WorkflowsAi';

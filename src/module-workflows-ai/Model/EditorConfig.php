@@ -36,11 +36,8 @@ class EditorConfig implements EditorConfigProviderInterface
             return ['endpoints' => ['aiDraft' => $this->url->getUrl('mageos_workflows_ai/workflow/draft')]];
         }
 
-        return ['notices' => ['ai' => $hint]] + ($this->authorization->isAllowed('MageOS_AiBase::configuration')
-            ? ['endpoints' => ['aiSetup' => $this->url->getUrl(
-                'adminhtml/system_config/edit',
-                ['section' => 'mageos_ai']
-            )]]
+        return ['notices' => ['ai' => $hint]] + ($this->authorization->isAllowed(Provider::SETUP_RESOURCE)
+            ? ['endpoints' => ['aiSetup' => $this->url->getUrl(Provider::SETUP_PATH)]]
             : []);
     }
 }

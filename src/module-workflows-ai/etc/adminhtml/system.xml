@@ -11,9 +11,9 @@
         <section id="mageos_workflows">
             <group id="ai" translate="label" type="text" sortOrder="90" showInDefault="1">
                 <label>AI</label>
-                <field id="service" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                <field id="service" translate="label" type="select" sortOrder="10" showInDefault="1">
                     <label>AI Provider</label>
-                    <comment>For the steps "Generate Text" and "Ask AI" and for building a workflow from a description. Add providers under AI Configuration.</comment>
+                    <comment model="MageOS\WorkflowsAi\Model\Config\ServiceHelp"/>
                     <source_model>MageOS\WorkflowsAi\Model\Config\ServiceSource</source_model>
                     <if_module_enabled>MageOS_AiBase</if_module_enabled>
                 </field>
