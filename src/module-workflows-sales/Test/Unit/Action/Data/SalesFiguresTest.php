@@ -72,6 +72,22 @@ class SalesFiguresTest extends TestCase
         }
     }
 
+    public function testARestrictedPreviewDoesNotReadEitherPeriod(): void
+    {
+        $action = new SalesFigures(
+            new StubRecordSearch([], false),
+            (new \ReflectionClass(OrderSource::class))->newInstanceWithoutConstructor(),
+            new Decimal(),
+            new StubScopeConfig([]),
+            new ShopFormats(new StubTimezone(), new StubScopeConfig([]), new StubStoreManager())
+        );
+        $ctx = new ExecutionContext(new WorkflowExecutionStub('u', 1, 1));
+        $result = $action->simulate($ctx, ['period' => 'last_7_days', 'comparison' => 'previous_period']);
+        $this->assertTrue($result->isFailure());
+        $this->assertSame([], $result->getOutput());
+        $this->assertSame('', $action->summarizeResult([]));
+    }
+
     public function testTodayIsADayOfTheWebsite(): void
     {
         $this->assertSame(

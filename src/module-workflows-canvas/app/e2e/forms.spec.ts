@@ -107,6 +107,27 @@ test('says how long a wait can be, and stays below that', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: 'Unit' })).toHaveValue('days');
 });
 
+test('a sales period never shows the count of all orders in the shop', async ({ page }) => {
+  const report = { ...config.actionsMeta[1], code: 'data.sales_figures', label: 'Get Sales Figures', configForm: [
+    { name: 'conditions', label: 'Only orders that match', type: 'conditions', entity: 'data.find_orders' },
+  ] };
+  const editor = await new EditorPage(page).open({
+    actionsMeta: [...config.actionsMeta, report],
+    actions: {
+      ...config.actions,
+      'data.sales_figures': { label: 'Get Sales Figures', group: 'Sales' },
+      'data.find_orders': { label: 'Get Orders', group: 'Sales' },
+    },
+    endpoints: { ...config.endpoints, matchCount: '/__matchCount' },
+  });
+  await editor.startWith('Order Created');
+  await editor.add('get sales figures');
+  await expect(page.getByRole('button', { name: 'Add condition' })).toBeVisible();
+  await page.waitForTimeout(700);
+  expect(editor.posted.map((p) => p.kind)).not.toContain('matchCount');
+  await expect(page.locator('.wfe-matches')).toHaveCount(0);
+});
+
 test('counts what a search finds without moving the form', async ({ page }) => {
   const find = { ...config.actionsMeta[1], code: 'data.find_orders', label: 'Get Orders', configForm: [{ name: 'conditions', label: 'Conditions', type: 'conditions', entity: 'data.find_orders' }, { name: 'limit', label: 'Maximum', type: 'text' }] };
   let answer = (): void => undefined;
