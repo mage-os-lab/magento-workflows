@@ -3,7 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { check, comment, conditionsOf, config, coupon, EditorPage, hold, ORDER } from './page';
 
 /** Filling in a step: calm, and always ready for the next word. */
@@ -647,15 +647,65 @@ test('an amount is shown the way it was understood', async ({ page }) => {
   await expect(amount).toHaveValue('5');
 });
 
-test('marks a field once it was left empty or wrong', async ({ page }) => {
+async function openEmail(page: Page, myEmail?: string): Promise<EditorPage> {
   const email = { code: 'notify.email', label: 'Send Email', group: 'Messages', applicableEntities: [], outputFields: {}, configForm: [
     { name: 'to', label: 'To', type: 'text', required: true, placeholder: 'name@example.com' },
     { name: 'subject', label: 'Subject', type: 'text', required: true, content: 'message' },
     { name: 'body', label: 'Text', type: 'textarea', required: true, content: 'message' },
   ] };
-  const editor = await new EditorPage(page).open({ actionsMeta: [email], actions: { 'notify.email': { label: 'Send Email', group: 'Messages' } } });
+  const editor = await new EditorPage(page).open({
+    actionsMeta: [email], actions: { 'notify.email': { label: 'Send Email', group: 'Messages' } },
+    endpoints: { ...config.endpoints, myEmail },
+  });
   await editor.startWith('Order Created');
   await editor.add('send email');
+  return editor;
+}
+
+test('my email is fetched only on request, lets me retry, and is editable', async ({ page }) => {
+  const editor = await openEmail(page, '/__myEmail');
+  const shortcut = page.getByRole('button', { name: 'Use my email' });
+  await expect(shortcut).toBeVisible();
+  await page.locator('.wfe-panel h2').click();
+  await expect(editor.card('Send Email')).toContainText('Who should get the email?');
+  expect(editor.posted.some((p) => p.kind === 'myEmail')).toBe(false);
+  editor.failing.set('myEmail', 403);
+  await shortcut.click();
+  await expect(page.getByText('Couldn’t get your email.', { exact: false })).toBeVisible();
+  editor.failing.delete('myEmail');
+  await shortcut.press('Enter');
+  const to = page.getByRole('textbox', { name: 'To', exact: true });
+  await expect(to).toHaveText('admin@example.com');
+  await expect(editor.card('Send Email')).not.toContainText('Who should get the email?');
+  await expect(to).toBeFocused();
+  await expect(shortcut).toHaveCount(0);
+  await to.fill('ops@example.com');
+  await expect(to).toHaveText('ops@example.com');
+  expect(editor.posted.filter((p) => p.kind === 'myEmail')).toHaveLength(2);
+  expect(editor.posted.some((p) => p.kind === 'emailTest' || p.kind === 'aiDraft')).toBe(false);
+});
+
+test('my email arriving late does not replace what I typed', async ({ page }) => {
+  await openEmail(page, '/__myEmail');
+  let release!: () => void;
+  const wait = new Promise<void>((done) => { release = done; });
+  await page.route('**/__myEmail', async (route) => {
+    await wait;
+    await route.fulfill({ json: { email: 'admin@example.com' } });
+  });
+  await page.getByRole('button', { name: 'Use my email' }).click();
+  await expect(page.getByRole('button', { name: 'Getting your email…' })).toBeVisible();
+  const to = page.getByRole('textbox', { name: 'To', exact: true });
+  const aborted = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/__myEmail'));
+  await to.fill('ops@example.com');
+  await aborted;
+  release();
+  await expect(to).toHaveText('ops@example.com');
+});
+
+test('marks a field once it was left empty or wrong', async ({ page }) => {
+  const editor = await openEmail(page);
+  await expect(page.getByRole('button', { name: 'Use my email' })).toHaveCount(0);
   const alerts = page.locator('.wfe-panel').getByRole('alert');
   await page.keyboard.type('emma');
   await page.waitForTimeout(1500);

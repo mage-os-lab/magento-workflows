@@ -29,7 +29,7 @@ class ShopCatalogStub extends ShopCatalog
                 $text('confirm', ['type' => 'boolean', 'label' => 'Yes, delete the product']),
             ]],
             'notify.email' => ['label' => 'Send Email', 'output' => [], 'form' => [
-                $text('to'), $text('subject'), $text('body'),
+                $text('to', ['format' => 'emails']), $text('subject'), $text('body'),
                 $text('format', ['options' => [['value' => 'text', 'label' => 'Text'], ['value' => 'html', 'label' => 'HTML']]]),
             ]],
             'notify.webhook' => ['label' => 'Send HTTP Request', 'output' => [], 'form' => [
