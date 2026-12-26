@@ -53,6 +53,11 @@
             </argument>
         </arguments>
     </type>
+    <type name="MageOS\WorkflowsMago\Model\Assistant">
+        <arguments>
+            <argument name="client" xsi:type="object">MagoAssistant\Mago\Service\Ai\Client\Proxy</argument>
+        </arguments>
+    </type>
     <type name="MageOS\WorkflowsMago\Model\EditorConfig">
         <arguments>
             <argument name="requests" xsi:type="object">MageOS\WorkflowsMago\Model\DraftRequest\Proxy</argument>

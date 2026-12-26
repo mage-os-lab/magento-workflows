@@ -282,6 +282,7 @@
 "One run is still waiting or running and will finish. Cancel it?","One run is still waiting or running and will finish. Cancel it?"
 "Only if you want it. ""Cancel Order"" or ""Hold Order"" send nothing by themselves. Add the step ""Send Email"" if the customer should know.","Only if you want it. ""Cancel Order"" or ""Hold Order"" send nothing by themselves. Add the step ""Send Email"" if the customer should know."
 "Open","Open"
+"Open in chat","Open in chat"
 "Open the failed run. It says which step failed and why. Fix the cause, then choose ""Try again now"". Steps that worked aren't repeated.","Open the failed run. It says which step failed and why. Fix the cause, then choose ""Try again now"". Steps that worked aren't repeated."
 "Open the last run","Open the last run"
 "Open the order and choose “Workflow runs” to see which condition didn’t match. An order placed before the workflow was turned on won’t start it.","Open the order and choose “Workflow runs” to see which condition didn’t match. An order placed before the workflow was turned on won’t start it."
