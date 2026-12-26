@@ -1,0 +1,88 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="MageOS\Workflows\Model\Action\ActionPool">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="api.call" xsi:type="object">MageOS\WorkflowsWebapi\Action\Api\CallApi</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Option\OptionSourcePool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="api_routes" xsi:type="object">MageOS\WorkflowsWebapi\Model\Option\RouteOptionSource</item>
+                <item name="api_integrations" xsi:type="object">MageOS\WorkflowsWebapi\Model\Option\IntegrationOptionSource</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Validation\WorkflowValidator">
+        <arguments>
+            <argument name="checks" xsi:type="array">
+                <item name="api_call" xsi:type="object">MageOS\WorkflowsWebapi\Model\Validation\ApiCallCheck</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- The queue has no user. During a call the permissions of the integration count. -->
+    <type name="Magento\Framework\AuthorizationInterface">
+        <plugin name="mageos_workflows_api_call" type="MageOS\WorkflowsWebapi\Plugin\UseIntegrationPermissions"/>
+    </type>
+    <type name="MageOS\WorkflowsWebapi\Plugin\UseIntegrationPermissions">
+        <arguments>
+            <argument name="integrations" xsi:type="object">MageOS\WorkflowsWebapi\Model\Integrations\Proxy</argument>
+        </arguments>
+    </type>
+    <!-- A copy of its own, so that asking for an integration doesn't change what the person who is logged in may do -->
+    <virtualType name="MageOS\WorkflowsWebapi\Model\AclBuilder" type="Magento\Framework\Acl\Builder"/>
+    <virtualType name="MageOS\WorkflowsWebapi\Model\AclPolicy" type="Magento\Framework\Authorization\Policy\Acl">
+        <arguments>
+            <argument name="aclBuilder" xsi:type="object">MageOS\WorkflowsWebapi\Model\AclBuilder</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\WorkflowsWebapi\Model\Integrations">
+        <arguments>
+            <argument name="aclBuilder" xsi:type="object">MageOS\WorkflowsWebapi\Model\AclBuilder</argument>
+            <argument name="policy" xsi:type="object">MageOS\WorkflowsWebapi\Model\AclPolicy</argument>
+        </arguments>
+    </type>
+
+    <!-- The answer leaves out fields the integration may not see, like in the REST area -->
+    <virtualType name="MageOS\WorkflowsWebapi\Model\ExtensionAttributesProcessor" type="Magento\Framework\Reflection\ExtensionAttributesProcessor">
+        <arguments>
+            <argument name="isPermissionChecked" xsi:type="boolean">true</argument>
+            <argument name="dataObjectProcessor" xsi:type="object">Magento\Framework\Reflection\DataObjectProcessor\Proxy</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsWebapi\Model\DataObjectProcessor" type="Magento\Framework\Reflection\DataObjectProcessor">
+        <arguments>
+            <argument name="extensionAttributesProcessor" xsi:type="object">MageOS\WorkflowsWebapi\Model\ExtensionAttributesProcessor</argument>
+            <argument name="customAttributesProcessor" xsi:type="object">Magento\Framework\Reflection\CustomAttributesProcessor\Proxy</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsWebapi\Model\ServiceOutputProcessor" type="Magento\Framework\Webapi\ServiceOutputProcessor">
+        <arguments>
+            <argument name="dataObjectProcessor" xsi:type="object">MageOS\WorkflowsWebapi\Model\DataObjectProcessor</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\WorkflowsWebapi\Model\ApiCaller">
+        <arguments>
+            <argument name="outputProcessor" xsi:type="object">MageOS\WorkflowsWebapi\Model\ServiceOutputProcessor</argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="api.call" xsi:type="string" translate="true">REST, developer, anything else, advanced</item>
+            </argument>
+        </arguments>
+    </type>
+</config>
