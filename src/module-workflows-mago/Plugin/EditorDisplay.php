@@ -11,7 +11,7 @@ use Magento\Framework\App\RequestInterface;
 use MagoAssistant\Mago\Api\Config\RepositoryInterface;
 
 /**
- * The dock can cover editor controls and the merchant guide's search field on small screens.
+ * The floating dock can cover canvas controls, grid actions and the guide's search field.
  */
 class EditorDisplay
 {
@@ -32,10 +32,14 @@ class EditorDisplay
     public function afterGetDisplayMode(RepositoryInterface $subject, string $result): string
     {
         $module = $this->request->getModuleName();
-        if ($module === 'mageos_workflows_canvas'
-            || ($module === 'mageos_workflows' && $this->request->getControllerName() === 'help')
-        ) {
+        if ($module === 'mageos_workflows_canvas') {
             return RepositoryInterface::DISPLAY_MODE_BUTTON;
+        }
+        if ($module === 'mageos_workflows') {
+            $controller = $this->request->getControllerName();
+            if ($controller === 'help' || ($controller === 'workflow' && $this->request->getActionName() === 'index')) {
+                return RepositoryInterface::DISPLAY_MODE_BUTTON;
+            }
         }
         return $result;
     }
