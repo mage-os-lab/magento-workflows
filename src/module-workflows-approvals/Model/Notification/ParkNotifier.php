@@ -7,94 +7,188 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsApprovals\Model\Notification;
 
-use Magento\Backend\Model\UrlInterface as BackendUrlInterface;
+use Magento\Backend\Model\UrlInterface;
 use Magento\Framework\App\Area;
 use Magento\Framework\Mail\Template\TransportBuilder;
 use Magento\Framework\Notification\NotifierInterface;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
+use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
+use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Email\SentEmails;
+use MageOS\WorkflowsAdminUi\Model\Execution\RecordLinks;
+use MageOS\WorkflowsApprovals\Model\Assignee;
+use MageOS\WorkflowsApprovals\Model\DecisionEffects;
+use MageOS\WorkflowsApprovals\Model\GateConfigReader;
 use Psr\Log\LoggerInterface;
 
 /**
- * Park-time notification (docs/discovery/approval-gate.md §6): an admin-inbox
- * notice with the deep link (existing notifier machinery), plus optional
- * direct email(s) via config.notify_emails. Notification failure must NEVER
- * fail the park, so every channel is independently guarded — one broken
- * channel (bad SMTP, a notifier exception) never blocks the other, and nothing
- * here ever escapes to the caller (ApprovalTaskManager::createTask, called
- * from the executor's park path).
+ * Tells people that a workflow waits for their decision, and reminds them: with a message
+ * behind the bell, and by email to the person who has to decide and the addresses of the step.
+ * The workflow waits even if a message can't be sent.
  */
 class ParkNotifier
 {
-    private const ADHOC_TEMPLATE_ID = 'mageos_workflows_approvals_park_notification';
-    private const ROUTE_DECISION_VIEW = 'mageos_workflows_approvals/approval/view';
+    private const TEMPLATE = 'mageos_workflows_approvals_park_notification';
 
     public function __construct(
         private readonly NotifierInterface $notifier,
         private readonly TransportBuilder $transportBuilder,
-        private readonly BackendUrlInterface $backendUrlBuilder,
-        private readonly NotificationComposer $composer,
+        private readonly UrlInterface $backendUrl,
+        private readonly GateConfigReader $gateConfigReader,
+        private readonly DecisionEffects $effects,
+        private readonly RecordLinks $recordLinks,
+        private readonly WorkflowRepositoryInterface $workflowRepository,
+        private readonly Assignee $assignee,
+        private readonly InboxMessages $inboxMessages,
+        private readonly SentEmails $sentEmails,
+        private readonly TimezoneInterface $timezone,
         private readonly LoggerInterface $logger
     ) {
     }
 
     /**
-     * @param string[] $notifyEmails already-validated recipient addresses (§6: malformed/absent config degrades to empty)
+     * @param string $dueAt UTC
+     * @param int|null $userId the person who has to decide, if it is only one
      */
-    public function notify(string $uuid, string $title, string $instructions, array $notifyEmails, int $storeId = 0): void
-    {
-        $deepLink = $this->deepLink($uuid);
-        $content = $this->composer->compose($title, $instructions, $deepLink);
-
-        $this->notifyAdminInbox($content);
-        foreach ($notifyEmails as $email) {
-            $this->notifyEmail($email, $content, $storeId);
+    public function notify(
+        WorkflowExecutionInterface $execution,
+        string $stepKey,
+        string $uuid,
+        string $question,
+        string $instructions,
+        string $dueAt,
+        ?int $userId = null,
+        bool $isReminder = false
+    ): void {
+        try {
+            if ($isReminder) {
+                $this->inboxMessages->markAsRead([$uuid]); // the new one takes its place
+            }
+            // The link has to work for whoever opens it, so it can't have the key of one session
+            $url = $this->backendUrl->getUrl(
+                'mageos_workflows_approvals/approval/view',
+                ['uuid' => $uuid, '_nosecret' => true]
+            );
+            $workflowName = $this->workflowRepository->getById($execution->getWorkflowId())->getName();
+            $due = $this->timezone->formatDateTime(
+                new \DateTime($dueAt, new \DateTimeZone('UTC')),
+                \IntlDateFormatter::MEDIUM,
+                \IntlDateFormatter::SHORT
+            );
+            $this->addToInbox(
+                $isReminder ? (string) __('Reminder: %1', $question) : $question,
+                $workflowName,
+                $due,
+                $url
+            );
+            $addresses = $this->getAddresses($execution, $stepKey, (int) $userId);
+            if ($addresses !== []) {
+                $variables = [
+                    'question' => $question,
+                    'instructions' => $instructions,
+                    'workflow_name' => $workflowName,
+                    'record' => $this->getRecord($execution),
+                    'due' => $due,
+                    'url' => $url,
+                    'is_reminder' => $isReminder ? '1' : '',
+                ] + $this->getEffects((int) $execution->getExecutionId(), $stepKey);
+                $this->sentEmails->with(
+                    $execution,
+                    [],
+                    fn () => $this->sendEmails($addresses, (int) $execution->getStoreId(), $variables)
+                );
+            }
+        } catch (\Throwable $e) {
+            $this->logFailure($uuid, $e);
         }
     }
 
-    private function deepLink(string $uuid): string
+    /**
+     * @return string[]
+     */
+    private function getAddresses(WorkflowExecutionInterface $execution, string $stepKey, int $userId): array
+    {
+        $config = $this->gateConfigReader->getConfigOf($execution, $stepKey);
+        $decider = $userId > 0 ? $this->assignee->getEmail($userId) : null;
+        // The answer to a question of a template can be several addresses in one text
+        $addresses = explode(',', implode(',', [...(array) ($config['notify_emails'] ?? []), ...(array) $decider]));
+
+        return array_values(array_unique(array_filter(
+            array_map('trim', $addresses),
+            static fn (string $address): bool => (bool) filter_var($address, FILTER_VALIDATE_EMAIL)
+        )));
+    }
+
+    /**
+     * Everybody who uses the admin can see these, so they have nothing from the record but the question
+     */
+    private function addToInbox(string $question, string $workflowName, string $due, string $url): void
     {
         try {
-            return $this->backendUrlBuilder->getUrl(self::ROUTE_DECISION_VIEW, ['uuid' => $uuid]);
+            $this->notifier->addNotice(
+                $question,
+                (string) __('The workflow "%1" waits for a decision until %2.', $workflowName, $due),
+                $url
+            );
         } catch (\Throwable $e) {
-            $this->logger->error(sprintf(
-                'Approval park notification could not build a deep link for task %s: %s',
-                $uuid,
-                $e->getMessage()
-            ), ['exception' => $e]);
-            return '';
+            $this->logFailure($url, $e);
         }
     }
 
-    private function notifyAdminInbox(ParkNotificationContent $content): void
+    /**
+     * @param string[] $addresses
+     * @param array<string, string> $variables
+     */
+    private function sendEmails(array $addresses, int $storeId, array $variables): void
     {
-        try {
-            $this->notifier->addNotice($content->getAdminNoticeTitle(), $content->getAdminNoticeDescription());
-        } catch (\Throwable $e) {
-            $this->logger->error('Approval park admin-inbox notice failed: ' . $e->getMessage(), ['exception' => $e]);
+        foreach ($addresses as $address) {
+            try {
+                $this->transportBuilder
+                    ->setTemplateIdentifier(self::TEMPLATE)
+                    ->setTemplateOptions(['area' => Area::AREA_FRONTEND, 'store' => $storeId])
+                    ->setTemplateVars($variables)
+                    ->setFromByScope('general', $storeId)
+                    ->addTo($address);
+                $this->transportBuilder->getTransport()->sendMessage();
+            } catch (\Throwable $e) {
+                $this->logFailure($variables['url'], $e);
+            }
         }
     }
 
-    private function notifyEmail(string $email, ParkNotificationContent $content, int $storeId): void
+    /**
+     * @return array<string, string>
+     */
+    private function getEffects(int $executionId, string $stepKey): array
     {
-        try {
-            $transport = $this->transportBuilder
-                ->setTemplateIdentifier(self::ADHOC_TEMPLATE_ID)
-                ->setTemplateOptions(['area' => Area::AREA_FRONTEND, 'store' => $storeId])
-                ->setTemplateVars([
-                    'subject' => $content->getEmailSubject(),
-                    // Escaped in PHP before reaching the template's {{var body|raw}},
-                    // same convention as notify.email's ad-hoc mode.
-                    'body' => nl2br(htmlspecialchars($content->getEmailBody(), ENT_QUOTES, 'UTF-8')),
-                ])
-                ->setFromByScope('general', $storeId)
-                ->addTo($email)
-                ->getTransport();
-            $transport->sendMessage();
-        } catch (\Throwable $e) {
-            $this->logger->error(sprintf(
-                'Approval park notification email to %s failed: %s',
-                $email,
-                $e->getMessage()
-            ), ['exception' => $e]);
-        }
+        $definition = $this->gateConfigReader->getDefinition($executionId);
+
+        return $definition === null ? [] : [
+            'if_approved' => $this->effects->get($definition, $stepKey, DecisionEffects::APPROVED),
+            'if_rejected' => $this->effects->get($definition, $stepKey, DecisionEffects::REJECTED),
+            'if_expired' => $this->effects->get($definition, $stepKey, DecisionEffects::EXPIRED),
+        ];
+    }
+
+    /**
+     * Like "Order #000000031, Carla Test, 43.00 USD"
+     */
+    private function getRecord(WorkflowExecutionInterface $execution): string
+    {
+        $executionId = (int) $execution->getExecutionId();
+
+        return $this->recordLinks->get([[
+            'execution_id' => $executionId,
+            'entity_type' => json_decode((string) $execution->getContext(), true)['workflow']['entity_type'] ?? null,
+            'entity_id' => $execution->getEntityId(),
+        ]])[$executionId]['label'];
+    }
+
+    private function logFailure(string $about, \Throwable $e): void
+    {
+        $this->logger->error(
+            sprintf('A message about the approval %s could not be sent: %s', $about, $e->getMessage()),
+            ['exception' => $e]
+        );
     }
 }
