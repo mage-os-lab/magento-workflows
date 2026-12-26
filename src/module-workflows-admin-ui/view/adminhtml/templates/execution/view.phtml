@@ -35,14 +35,20 @@ $renderValues = static function (string $title, array $values) use ($escaper): s
 };
 
 $renderChecks = static function (array $checks) use ($escaper): string {
-    $html = '<table class="admin__table-secondary mageos-run-checks"><thead><tr>';
-    foreach ([__('Condition'), __('Should be'), __('Was'), __('Met')] as $heading) {
-        $html .= '<th>' . $escaper->escapeHtml($heading) . '</th>';
+    $html = '<div class="wf-run-checks" role="region" aria-label="'
+        . $escaper->escapeHtmlAttr(__('Condition results')) . '">'
+        . '<table class="admin__table-secondary mageos-run-checks"><thead><tr>';
+    $headings = [__('Condition'), __('Should be'), __('Was'), __('Met')];
+    foreach ($headings as $heading) {
+        $html .= '<th scope="col">' . $escaper->escapeHtml($heading) . '</th>';
     }
+    $cell = static fn (int $column, string $value): string =>
+        '<td><span class="wf-check-label" aria-hidden="true">' . $escaper->escapeHtml($headings[$column])
+        . '</span><span>' . $escaper->escapeHtml($value) . '</span></td>';
     $html .= '</tr></thead><tbody>';
     foreach ($checks as $check) {
-        $html .= '<tr><td>' . $escaper->escapeHtml($check['label'] ?? '') . '</td><td>'
-            . $escaper->escapeHtml(trim(($check['operator'] ?? '') . ' ' . ($check['expected'] ?? ''))) . '</td>';
+        $html .= '<tr>' . $cell(0, (string) ($check['label'] ?? ''))
+            . $cell(1, trim(($check['operator'] ?? '') . ' ' . ($check['expected'] ?? '')));
         if (($check['checked'] ?? true) === false) {
             $html .= '<td colspan="2">' . $escaper->escapeHtml(__('Not checked, the result was clear already.'))
                 . '</td></tr>';
@@ -50,10 +56,10 @@ $renderChecks = static function (array $checks) use ($escaper): string {
         }
         // Without a value to compare with there is nothing to say, such as for "The customer exists"
         $wasEmpty = ($check['expected'] ?? '') === '' ? '' : __('(empty)');
-        $html .= '<td>' . $escaper->escapeHtml($check['actual'] ?? $wasEmpty) . '</td><td>'
-            . $escaper->escapeHtml(!empty($check['matched']) ? __('Yes') : __('No')) . '</td></tr>';
+        $html .= $cell(2, (string) ($check['actual'] ?? $wasEmpty))
+            . $cell(3, (string) (!empty($check['matched']) ? __('Yes') : __('No'))) . '</tr>';
     }
-    return $html . '</tbody></table>';
+    return $html . '</tbody></table></div>';
 };
 
 $renderStep = static function (array $step) use (
@@ -107,7 +113,10 @@ $renderStep = static function (array $step) use (
      data-mage-init='{"MageOS_WorkflowsAdminUi/js/keep-fresh": {}}'>
 
 <section class="mageos-run-head">
-    <?= /* @noEscape */ $renderStatus($block->getState(), $block->getStatusLabel()) ?>
+    <div class="wf-run-state">
+        <span><?= $escaper->escapeHtml($block->isDryRun() ? __('Test run') : __('Live run')) ?></span>
+        <?= /* @noEscape */ $renderStatus($block->getState(), $block->getStatusLabel()) ?>
+    </div>
     <p><?= $escaper->escapeHtml($block->getSummary()) ?></p>
 </section>
 
@@ -133,8 +142,10 @@ $renderStep = static function (array $step) use (
     </div></div>
 <?php endif; ?>
 
-<div class="admin__page-section">
-    <table class="admin__table-secondary mageos-run-summary">
+<div class="wf-run-body">
+<section class="admin__page-section wf-run-facts" aria-labelledby="wf-run-details">
+    <h2 id="wf-run-details"><?= $escaper->escapeHtml(__('Run details')) ?></h2>
+    <table class="admin__table-secondary mageos-run-summary" aria-labelledby="wf-run-details">
         <tbody>
         <?php if ($record['label'] !== ''): ?>
             <tr>
@@ -171,21 +182,18 @@ $renderStep = static function (array $step) use (
         <?php endforeach; ?>
         </tbody>
     </table>
-</div>
+</section>
 
+<div class="wf-run-timeline">
 <?php if ($checks = $block->getConditionChecks()): ?>
     <div class="admin__page-section">
-        <div class="admin__page-section-title">
-            <span class="title"><?= $escaper->escapeHtml(__('Conditions')) ?></span>
-        </div>
+        <h2><?= $escaper->escapeHtml(__('Conditions')) ?></h2>
         <?= /* @noEscape */ $renderChecks($checks) ?>
     </div>
 <?php endif; ?>
 
 <div class="admin__page-section">
-    <div class="admin__page-section-title">
-        <span class="title"><?= $escaper->escapeHtml(__('Steps')) ?></span>
-    </div>
+    <h2><?= $escaper->escapeHtml(__('Steps')) ?></h2>
     <?php if ($steps === []): ?>
         <p>
             <?= $escaper->escapeHtml($block->getStatus() === 'skipped'
@@ -195,7 +203,7 @@ $renderStep = static function (array $step) use (
     <?php endif; ?>
     <ol class="mageos-run-steps">
         <?php foreach ($steps as $step): ?>
-            <li>
+            <li class="wf-run-step _<?= $escaper->escapeHtmlAttr($step['status']) ?>">
                 <?= /* @noEscape */ $renderStep($step) ?>
                 <?php foreach ($step['items'] as $item): ?>
                     <details class="mageos-run-item"<?= $item['failed'] ? ' open' : '' ?>>
@@ -216,6 +224,8 @@ $renderStep = static function (array $step) use (
             </li>
         <?php endforeach; ?>
     </ol>
+</div>
+</div>
 </div>
 
 <?php if ($block->mayReadRecords()): ?>

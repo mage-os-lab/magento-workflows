@@ -10,7 +10,7 @@
     <body>
         <referenceBlock name="mageos_workflows_execution_view">
             <block name="mageos_workflows_mago_run" aclResource="MagoAssistant_Mago::assistant_read"
-                   template="MageOS_WorkflowsMago::run.phtml" after="-">
+                   template="MageOS_WorkflowsMago::run.phtml" before="-">
                 <arguments>
                     <argument name="view_model" xsi:type="object">MageOS\WorkflowsMago\ViewModel\Guide</argument>
                 </arguments>

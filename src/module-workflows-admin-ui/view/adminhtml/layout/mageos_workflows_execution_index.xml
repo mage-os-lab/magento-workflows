@@ -7,11 +7,17 @@
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <update handle="mageos_workflows_compact"/>
+    <head>
+        <css src="MageOS_WorkflowsAdminUi::css/compact-grid.css"/>
+    </head>
     <body>
         <referenceContainer name="content">
             <block class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Paused" name="mageos_workflows_paused"
                    template="MageOS_WorkflowsAdminUi::paused.phtml" before="-"/>
-            <uiComponent name="mageos_workflow_executions_listing"/>
+            <container name="mageos_workflows_runs_grid" htmlTag="div" htmlClass="wf-runs-grid wf-compact-grid">
+                <uiComponent name="mageos_workflow_executions_listing"/>
+            </container>
         </referenceContainer>
     </body>
 </page>

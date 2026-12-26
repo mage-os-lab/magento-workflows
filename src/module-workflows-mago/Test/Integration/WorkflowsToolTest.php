@@ -60,6 +60,13 @@ class WorkflowsToolTest extends TestCase
             self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());
             $request->setActionName('history');
             self::assertSame(RepositoryInterface::DISPLAY_MODE_BOTH, $config->getDisplayMode());
+            $request->setControllerName('execution');
+            foreach (['index', 'view'] as $page) {
+                $request->setActionName($page);
+                self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());
+            }
+            $request->setActionName('lost');
+            self::assertSame(RepositoryInterface::DISPLAY_MODE_BOTH, $config->getDisplayMode());
             $request->setModuleName('mageos_workflows_canvas');
             self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());
         } finally {

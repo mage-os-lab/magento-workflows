@@ -311,13 +311,6 @@
     height: auto;
     width: 30%;
 }
-/* Knockout inserts the rows before filling their cells. A table row can still grow with its text. */
-.wf-home-grid .data-grid tbody .data-row {
-    height: 60px;
-}
-.wf-home-grid .admin__data-grid-header-row:not(.row-gutter) {
-    min-height: 38px;
-}
 @container workflow-tools (max-width: 960px) {
     .wf-home__guide-short {
         display: inline;
@@ -331,98 +324,6 @@
     .wf-home__actions .wf-home__button,
     .wf-home__actions .wf-guide-mago {
         padding-inline: 13px;
-    }
-}
-@media (max-width: 1023px) {
-    /* Scroll the table independently. Search, filters and paging stay within reach. */
-    .wf-home-grid .admin__data-grid-wrap {
-        overflow-x: auto;
-        overscroll-behavior-x: contain;
-    }
-    .wf-home-grid .data-grid {
-        min-width: 800px;
-    }
-    .wf-home-grid .admin__data-grid-header-row,
-    .wf-home-grid .admin__data-grid-pager-wrap {
-        align-items: center;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        justify-content: space-between;
-    }
-    .wf-home-grid .admin__data-grid-header-row::before,
-    .wf-home-grid .admin__data-grid-header-row::after,
-    .wf-home-grid .admin__data-grid-header-row .col-xs-10 > .row::before,
-    .wf-home-grid .admin__data-grid-header-row .col-xs-10 > .row::after,
-    .wf-home-grid .admin__data-grid-filters-wrap .admin__data-grid-filters::before,
-    .wf-home-grid .admin__data-grid-filters-wrap .admin__data-grid-filters::after {
-        display: none;
-    }
-    .wf-home-grid .data-grid-search-control-wrap {
-        flex: 1 1 152px;
-        margin: 0;
-        order: -2;
-    }
-    .wf-home-grid .data-grid-filters-actions-wrap {
-        margin: 0;
-        order: -1;
-    }
-    .wf-home-grid .admin__data-grid-header-row .admin__data-grid-actions-wrap {
-        margin-inline: auto;
-    }
-    .wf-home-grid .admin__data-grid-header-row.row-gutter {
-        padding: 10px 12px;
-    }
-    .wf-home-grid .admin__data-grid-header-row :is(.col-xs-2, .col-xs-3, .col-xs-9) {
-        max-width: 100%;
-        padding: 0;
-        width: auto;
-    }
-    .wf-home-grid .admin__data-grid-header-row .col-xs-9 {
-        flex: 1 1 330px;
-    }
-    .wf-home-grid .admin__data-grid-header-row .col-xs-10,
-    .wf-home-grid .admin__data-grid-header-row .col-xs-10 > .row {
-        display: contents;
-    }
-    .wf-home-grid .admin__data-grid-pager-wrap {
-        gap: 5px;
-        width: 100%;
-    }
-    .wf-home-grid .admin__data-grid-pager-wrap .selectmenu {
-        min-width: 0;
-        width: 68px;
-    }
-    .wf-home-grid .selectmenu .selectmenu-value,
-    .wf-home-grid .selectmenu .selectmenu-value > * {
-        max-width: 100%;
-        min-width: 0;
-        width: 26px;
-    }
-    .wf-home-grid .admin__data-grid-pager-wrap .admin__data-grid-pager {
-        align-items: center;
-        display: flex;
-        gap: 5px;
-        margin: 0;
-    }
-    .wf-home-grid .admin__data-grid-pager-wrap .admin__data-grid-pager > * {
-        margin: 0;
-    }
-    .wf-home-grid .admin__data-grid-filters-wrap:not(._show) {
-        display: none;
-    }
-    .wf-home-grid .admin__data-grid-filters-wrap .admin__data-grid-filters {
-        display: grid;
-        gap: 16px;
-        grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
-        margin: 0;
-        padding: 16px;
-    }
-    .wf-home-grid .admin__data-grid-filters-wrap .admin__data-grid-filters > .admin__form-field {
-        margin: 0;
-        min-width: 0;
-        padding: 0;
-        width: 100%;
     }
 }
 @media (max-width: 800px) {
