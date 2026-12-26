@@ -1,0 +1,26 @@
+{
+    "name": "mage-os/module-tags-graph-ql",
+    "description": "Admin GraphQL access to the shop team's tags, customer notes and order fields",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "homepage": "https://github.com/mage-os-lab/magento-workflows",
+    "support": {
+        "issues": "https://github.com/mage-os-lab/magento-workflows/issues",
+        "source": "https://github.com/mage-os-lab/magento-workflows"
+    },
+    "require": {
+        "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "mage-os/module-tags": "*",
+        "magento/framework": ">=103.0.5",
+        "magento/module-authorization": "*",
+        "magento/module-graph-ql": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageOS\\TagsGraphQl\\": ""
+        }
+    }
+}
