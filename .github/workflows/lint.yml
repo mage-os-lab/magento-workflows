@@ -54,6 +54,8 @@ jobs:
           php-version: '8.3'
       - name: i18n catalog check
         run: php dev/tools/i18n-collect-phrases.php --check
+      - name: Template catalog check
+        run: php dev/tools/template-catalog.php --check
 
   xml-lint:
     runs-on: ubuntu-latest
