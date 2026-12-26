@@ -27,7 +27,7 @@ class Index extends Action implements HttpGetActionInterface
     {
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::execution_index');
-        $resultPage->getConfig()->getTitle()->prepend(__('Workflow Executions'));
+        $resultPage->getConfig()->getTitle()->prepend(__('Workflow Runs'));
         return $resultPage;
     }
 }

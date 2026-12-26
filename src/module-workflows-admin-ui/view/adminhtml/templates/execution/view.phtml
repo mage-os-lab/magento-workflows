@@ -4,137 +4,225 @@
  * See LICENSE.txt for license details.
  *
  * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Execution\View $block
+ * @var \Magento\Framework\Escaper $escaper
  */
 $execution = $block->getExecution();
+if (!$execution) {
+    return;
+}
+$workflow = $block->getWorkflow();
+$record = $block->getRecord();
+$steps = $block->getSteps();
+
+$renderLink = static fn (string $label, string $url): string => $url === ''
+    ? $escaper->escapeHtml($label)
+    : '<a href="' . $escaper->escapeUrl($url) . '">' . $escaper->escapeHtml($label) . '</a>';
+
+$renderStatus = static fn (string $status, string $label): string =>
+    '<span class="mageos-run-status _' . $escaper->escapeHtmlAttr($status) . '">'
+    . $escaper->escapeHtml($label) . '</span>';
+
+$renderValues = static function (string $title, array $values) use ($escaper): string {
+    if ($values === []) {
+        return '';
+    }
+    $html = '<div class="mageos-run-values">'
+        . ($title === '' ? '' : '<strong>' . $escaper->escapeHtml($title) . '</strong>') . '<dl>';
+    foreach ($values as $label => $value) {
+        $html .= '<dt>' . $escaper->escapeHtml($label) . '</dt><dd>' . $escaper->escapeHtml($value) . '</dd>';
+    }
+    return $html . '</dl></div>';
+};
+
+$renderChecks = static function (array $checks) use ($escaper): string {
+    $html = '<table class="admin__table-secondary mageos-run-checks"><thead><tr>';
+    foreach ([__('Condition'), __('Should be'), __('Was'), __('Met')] as $heading) {
+        $html .= '<th>' . $escaper->escapeHtml($heading) . '</th>';
+    }
+    $html .= '</tr></thead><tbody>';
+    foreach ($checks as $check) {
+        $html .= '<tr><td>' . $escaper->escapeHtml($check['label'] ?? '') . '</td><td>'
+            . $escaper->escapeHtml(trim(($check['operator'] ?? '') . ' ' . ($check['expected'] ?? ''))) . '</td>';
+        if (($check['checked'] ?? true) === false) {
+            $html .= '<td colspan="2">' . $escaper->escapeHtml(__('Not checked, the result was clear already.'))
+                . '</td></tr>';
+            continue;
+        }
+        // Without a value to compare with there is nothing to say, such as for "The customer exists"
+        $wasEmpty = ($check['expected'] ?? '') === '' ? '' : __('(empty)');
+        $html .= '<td>' . $escaper->escapeHtml($check['actual'] ?? $wasEmpty) . '</td><td>'
+            . $escaper->escapeHtml(!empty($check['matched']) ? __('Yes') : __('No')) . '</td></tr>';
+    }
+    return $html . '</tbody></table>';
+};
+
+$renderStep = static function (array $step) use (
+    $block,
+    $escaper,
+    $renderStatus,
+    $renderValues,
+    $renderChecks
+): string {
+    $html = '<div class="mageos-run-step-title"><strong>' . $escaper->escapeHtml($step['name'] ?: $step['title'])
+        . '</strong>' . ($step['nothing_to_do']
+            ? $renderStatus('skipped', (string) __('Nothing to do'))
+            : $renderStatus($step['status'], $block->getStepStatusLabel($step['status'])))
+        . '<span class="mageos-workflow-note">' . $escaper->escapeHtml(implode(' · ', array_filter([
+            $step['name'] === '' ? '' : $step['title'],
+            $block->getTime($step['finished_at'] ?? $step['started_at']),
+        ]))) . '</span></div>';
+    foreach ($step['attempts'] as $attempt) {
+        $html .= '<p class="mageos-run-attempt">' . $escaper->escapeHtml($attempt) . '</p>';
+    }
+    foreach ($step['emails'] as $email) {
+        $html .= '<p>' . $escaper->escapeHtml($email) . '</p>';
+    }
+    if ($step['note'] !== '') {
+        $html .= '<p>' . $escaper->escapeHtml($step['note']) . '</p>';
+    }
+    if ($step['error'] !== '') {
+        $html .= '<div class="message message-error error"><div>' . $escaper->escapeHtml($step['error'])
+            . '</div></div>';
+    }
+    if ($step['resume_at']) {
+        $time = $block->getTime($step['resume_at']);
+        $waitingFor = $block->getExecution()->getWaitingFor();
+        $html .= '<p>' . $escaper->escapeHtml(match (true) {
+            $waitingFor === 'retry' => __('Next attempt: %1', $time),
+            $waitingFor === 'time' => __('Goes on: %1', $time),
+            default => __('Goes on at the latest: %1', $time),
+        }) . '</p>';
+    }
+    foreach ($step['checks'] as $group) {
+        $html .= ($group['title'] === '' ? '' : '<p>' . $escaper->escapeHtml($group['title']) . '</p>')
+            . $renderChecks($group['checks']);
+    }
+    return $html . $renderValues((string) __('Used'), $step['input'])
+        . $renderValues((string) __('Result'), $step['output'])
+        . ($step['more'] === [] ? '' : '<details class="mageos-run-more"><summary>'
+            . $escaper->escapeHtml(__('More')) . '</summary>' . $renderValues('', $step['more']) . '</details>');
+};
 ?>
-<?php if (!$execution): ?>
-    <div class="message message-error"><?= $block->escapeHtml(__('Execution not found.')) ?></div>
-<?php else: ?>
-    <?php $canvasUrl = $block->getCanvasUrl(); ?>
-    <?php if ($canvasUrl): ?>
-        <div class="admin__page-section-title">
-            <a class="action-secondary" href="<?= $block->escapeUrl($canvasUrl) ?>">
-                <span><?= $block->escapeHtml(__('Open in visual canvas')) ?></span>
-            </a>
-        </div>
-    <?php endif; ?>
-    <div class="admin__page-section">
-        <div class="admin__page-section-title">
-            <span class="title"><?= $block->escapeHtml(__('Execution Summary')) ?></span>
-        </div>
-        <div class="admin__page-section-content">
-            <table class="admin__table-secondary">
-                <tbody>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Execution ID')) ?></th>
-                    <td><?= $block->escapeHtml((string) $execution->getExecutionId()) ?></td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('UUID')) ?></th>
-                    <td><?= $block->escapeHtml($execution->getUuid()) ?></td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Workflow')) ?></th>
-                    <td><?= $block->escapeHtml($block->getWorkflowName()) ?> (#<?= $block->escapeHtml((string) $execution->getWorkflowId()) ?>, v<?= $block->escapeHtml((string) $execution->getWorkflowVersion()) ?>)</td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Entity')) ?></th>
-                    <td><?= $block->escapeHtml($block->getEntityLabel()) ?></td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Store View')) ?></th>
-                    <td><?= $block->escapeHtml($block->getStoreLabel()) ?></td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Status')) ?></th>
-                    <td><?= $block->escapeHtml($block->getStatusLabel()) ?></td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Trigger Type')) ?></th>
-                    <td><?= $block->escapeHtml($block->getTriggerTypeLabel() ?: '—') ?></td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Run Mode')) ?></th>
-                    <td>
-                        <?php if ($block->isDryRun()): ?>
-                            <span class="grid-severity-notice"><span><?= $block->escapeHtml(__('Dry-run (preview — no side effects)')) ?></span></span>
-                        <?php else: ?>
-                            <?= $block->escapeHtml(__('Live')) ?>
-                        <?php endif; ?>
-                    </td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Chain Depth')) ?></th>
-                    <td><?= $block->escapeHtml((string) $execution->getChainDepth()) ?></td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Current Step')) ?></th>
-                    <td><?= $block->escapeHtml((string) $execution->getCurrentStep()) ?></td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Triggered At')) ?></th>
-                    <td><?= $block->escapeHtml((string) $execution->getTriggeredAt()) ?></td>
-                </tr>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Completed At')) ?></th>
-                    <td><?= $block->escapeHtml((string) $execution->getCompletedAt()) ?></td>
-                </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
+<div id="mageos-run" data-refresh="<?= (int) $block->getRefreshSeconds() ?>"
+     data-mage-init='{"MageOS_WorkflowsAdminUi/js/keep-fresh": {}}'>
 
-    <div class="admin__page-section">
-        <div class="admin__page-section-title">
-            <span class="title"><?= $block->escapeHtml(__('Step Timeline')) ?></span>
-        </div>
-        <div class="admin__page-section-content">
-            <table class="data-table admin__table-primary">
-                <thead>
-                <tr>
-                    <th><?= $block->escapeHtml(__('Step')) ?></th>
-                    <th><?= $block->escapeHtml(__('Status')) ?></th>
-                    <th><?= $block->escapeHtml(__('Started')) ?></th>
-                    <th><?= $block->escapeHtml(__('Finished')) ?></th>
-                    <th><?= $block->escapeHtml(__('Resume At')) ?></th>
-                    <th><?= $block->escapeHtml(__('Result / Error')) ?></th>
-                </tr>
-                </thead>
-                <tbody>
-                <?php $steps = $block->getSteps(); ?>
-                <?php if (!$steps): ?>
-                    <tr>
-                        <td colspan="6"><?= $block->escapeHtml(__('No step data recorded yet.')) ?></td>
-                    </tr>
-                <?php endif; ?>
-                <?php foreach ($steps as $step): ?>
-                    <tr>
-                        <td><?= $block->escapeHtml($step->getStepKey()) ?></td>
-                        <td><?= $block->escapeHtml($block->getStepStatusLabel($step->getStatus())) ?></td>
-                        <td><?= $block->escapeHtml((string) $step->getStartedAt()) ?></td>
-                        <td><?= $block->escapeHtml((string) $step->getFinishedAt()) ?></td>
-                        <td><?= $block->escapeHtml((string) $step->getResumeAt()) ?></td>
-                        <td>
-                            <?php if ($step->getError()): ?>
-                                <div class="message message-error"><?= $block->escapeHtml($step->getError()) ?></div>
-                            <?php endif; ?>
-                            <?php if ($step->getResult()): ?>
-                                <pre style="white-space: pre-wrap;"><?= $block->escapeHtml($block->formatJson($step->getResult())) ?></pre>
-                            <?php endif; ?>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
+<section class="mageos-run-head">
+    <?= /* @noEscape */ $renderStatus($block->getState(), $block->getStatusLabel()) ?>
+    <p><?= $escaper->escapeHtml($block->getSummary()) ?></p>
+</section>
 
+<?= $block->getChildHtml() ?>
+
+<?php if ($block->isStuck()): ?>
+    <div class="message message-warning warning"><div>
+        <?= $escaper->escapeHtml(__(
+            'This run stopped in the middle and won\'t continue by itself. Cancel it. If it still matters, choose "Continue" then.'
+        )) ?>
+    </div></div>
+<?php endif; ?>
+
+<?php if ($limitNote = $block->getLimitNote()): ?>
+    <div class="message message-warning warning"><div><?= $escaper->escapeHtml($limitNote) ?></div></div>
+<?php endif; ?>
+
+<?php if (!$block->mayReadRecords()): ?>
+    <div class="message message-notice notice"><div>
+        <?= $escaper->escapeHtml(__(
+            'You see which steps ran, but not what they worked with. That takes the permission for the orders, customers or other records of this run.'
+        )) ?>
+    </div></div>
+<?php endif; ?>
+
+<div class="admin__page-section">
+    <table class="admin__table-secondary mageos-run-summary">
+        <tbody>
+        <?php if ($record['label'] !== ''): ?>
+            <tr>
+                <th><?= $escaper->escapeHtml(__('For')) ?></th>
+                <td><?= /* @noEscape */ $renderLink($record['label'], $record['url']) ?></td>
+            </tr>
+        <?php endif; ?>
+        <tr>
+            <th><?= $escaper->escapeHtml(__('Workflow')) ?></th>
+            <td>
+                <?= /* @noEscape */ $renderLink($workflow['name'], $workflow['url']) ?>
+                <?= $escaper->escapeHtml(__('(version %1)', $workflow['version'])) ?>
+            </td>
+        </tr>
+        <tr>
+            <th><?= $escaper->escapeHtml(__('Started by')) ?></th>
+            <td><?= $escaper->escapeHtml($block->getOrigin()) ?></td>
+        </tr>
+        <tr>
+            <th><?= $escaper->escapeHtml(__('Started')) ?></th>
+            <td><?= $escaper->escapeHtml($block->getTime($execution->getTriggeredAt())) ?></td>
+        </tr>
+        <?php if ($execution->getCompletedAt()): ?>
+            <tr>
+                <th><?= $escaper->escapeHtml(__('Ended')) ?></th>
+                <td><?= $escaper->escapeHtml($block->getTime($execution->getCompletedAt())) ?></td>
+            </tr>
+        <?php endif; ?>
+        <?php foreach ($block->getRelatedRuns() as $run): ?>
+            <tr>
+                <th><?= $escaper->escapeHtml(__('See also')) ?></th>
+                <td><?= /* @noEscape */ $renderLink($run['label'], $run['url']) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>
+
+<?php if ($checks = $block->getConditionChecks()): ?>
     <div class="admin__page-section">
         <div class="admin__page-section-title">
-            <span class="title"><?= $block->escapeHtml(__('Context (technical details)')) ?></span>
+            <span class="title"><?= $escaper->escapeHtml(__('Conditions')) ?></span>
         </div>
-        <div class="admin__page-section-content">
-            <pre style="white-space: pre-wrap;"><?= $block->escapeHtml($block->formatJson($execution->getContext())) ?></pre>
-        </div>
+        <?= /* @noEscape */ $renderChecks($checks) ?>
     </div>
 <?php endif; ?>
+
+<div class="admin__page-section">
+    <div class="admin__page-section-title">
+        <span class="title"><?= $escaper->escapeHtml(__('Steps')) ?></span>
+    </div>
+    <?php if ($steps === []): ?>
+        <p>
+            <?= $escaper->escapeHtml($block->getStatus() === 'skipped'
+                ? __('No step ran, because the conditions were not met.')
+                : __('No step ran yet.')) ?>
+        </p>
+    <?php endif; ?>
+    <ol class="mageos-run-steps">
+        <?php foreach ($steps as $step): ?>
+            <li>
+                <?= /* @noEscape */ $renderStep($step) ?>
+                <?php foreach ($step['items'] as $item): ?>
+                    <details class="mageos-run-item"<?= $item['failed'] ? ' open' : '' ?>>
+                        <summary>
+                            <?= $escaper->escapeHtml($item['name']) ?>
+                            <?php if ($item['failed']): ?>
+                                <?= /* @noEscape */ $renderStatus('failed', $block->getStepStatusLabel('failed')) ?>
+                            <?php endif; ?>
+                        </summary>
+                        <?php foreach ($item['steps'] as $itemStep): ?>
+                            <div class="mageos-run-item-step"><?= /* @noEscape */ $renderStep($itemStep) ?></div>
+                        <?php endforeach; ?>
+                    </details>
+                <?php endforeach; ?>
+                <?php if ($note = $block->getHiddenItemsNote($step)): ?>
+                    <p class="mageos-workflow-note"><?= $escaper->escapeHtml($note) ?></p>
+                <?php endif; ?>
+            </li>
+        <?php endforeach; ?>
+    </ol>
+</div>
+
+<?php if ($block->mayReadRecords()): ?>
+<details class="admin__page-section mageos-run-support">
+    <summary><?= $escaper->escapeHtml(__('Details for support')) ?></summary>
+    <p><?= $escaper->escapeHtml(__('Event ID: %1', $execution->getOriginUuid() ?: $execution->getUuid())) ?></p>
+    <pre class="mageos-run-context"><?= $escaper->escapeHtml($block->getStoredData()) ?></pre>
+</details>
+<?php endif; ?>
+</div>
