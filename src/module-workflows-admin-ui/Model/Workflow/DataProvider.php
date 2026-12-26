@@ -9,8 +9,10 @@ namespace MageOS\WorkflowsAdminUi\Model\Workflow;
 
 use Magento\Framework\App\Request\DataPersistorInterface;
 use Magento\Framework\App\RequestInterface;
+use Magento\Framework\AuthorizationInterface;
 use Magento\Ui\DataProvider\AbstractDataProvider;
 use MageOS\Workflows\Api\EntityTypeMetadataProviderInterface;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 use MageOS\Workflows\Model\ResourceModel\Workflow\CollectionFactory;
 use MageOS\WorkflowsAdminUi\Controller\Adminhtml\Workflow\Save;
 
@@ -37,6 +39,8 @@ class DataProvider extends AbstractDataProvider
         private readonly DataPersistorInterface $dataPersistor,
         private readonly RequestInterface $request,
         private readonly EntityTypeMetadataProviderInterface $metadataProvider,
+        private readonly WorkflowLifecycle $lifecycle,
+        private readonly AuthorizationInterface $authorization,
         array $meta = [],
         array $data = []
     ) {
@@ -46,24 +50,35 @@ class DataProvider extends AbstractDataProvider
 
     public function getData(): array
     {
+        if (!$this->authorization->isAllowed('MageOS_Workflows::manage')) {
+            return [];
+        }
         if ($this->loadedData !== null) {
             return $this->loadedData;
         }
 
         $this->loadedData = [];
-        foreach ($this->collection->getItems() as $model) {
+        $requested = (int) $this->request->getParam($this->getRequestFieldName());
+        $items = $requested > 0
+            ? $this->collection->addFieldToFilter('workflow_id', $requested)->getItems()
+            : [];
+        foreach ($items as $model) {
             $row = $model->getData();
             if (method_exists($model, 'getWebsiteIds')) {
                 $row['website_ids'] = $model->getWebsiteIds();
             }
             $this->applyFanOut($row);
+            if ((int) $model->getVersion() === 0) {
+                // Never live, so all there is to edit is the draft
+                $row = array_replace($row, $this->lifecycle->getEditableFields($model));
+            }
             $this->loadedData[$model->getId()] = $row;
         }
 
         $this->seedNewWorkflow();
 
         $persisted = $this->dataPersistor->get(Save::PERSISTOR_KEY);
-        if (is_array($persisted) && $persisted !== []) {
+        if (is_array($persisted) && $persisted !== [] && (int) ($persisted['workflow_id'] ?? 0) === $requested) {
             $id = !empty($persisted['workflow_id']) ? (int) $persisted['workflow_id'] : '';
             $this->loadedData[$id] = array_merge($this->loadedData[$id] ?? [], $persisted);
             $this->dataPersistor->clear(Save::PERSISTOR_KEY);
@@ -73,14 +88,7 @@ class DataProvider extends AbstractDataProvider
     }
 
     /**
-     * On the new-workflow form (no workflow_id in the request), default the
-     * entity_type select from an `entity_type` request param -- the "create a
-     * workflow from the <entity> grid" deep link. The param is honoured only
-     * when it matches a known entity-type code (the authoritative core
-     * catalogue, EntityTypeMetadataProviderInterface); unknown values are
-     * silently ignored. Seeded under the empty-string id key (the reserved
-     * new-record slot) so persisted merchant input (merged next in getData)
-     * still wins.
+     * Lets a link choose the record type of a new workflow with `entity_type`
      */
     private function seedNewWorkflow(): void
     {
@@ -127,7 +135,8 @@ class DataProvider extends AbstractDataProvider
 
     /**
      * The "Execution Log" fieldset embeds the executions listing filtered by workflow_id;
-     * on the new-workflow form there is no id to filter by yet, so hide it.
+     * on the new-workflow form there is no id to filter by yet, so hide it. Without the
+     * permission to turn workflows on or off, the status can only be read.
      */
     public function getMeta(): array
     {
@@ -135,6 +144,9 @@ class DataProvider extends AbstractDataProvider
         if (!$this->request->getParam($this->getRequestFieldName())) {
             $meta['execution_log']['arguments']['data']['config']['visible'] = false;
             $meta['execution_log']['arguments']['data']['config']['componentDisabled'] = true;
+        }
+        if (!$this->authorization->isAllowed('MageOS_Workflows::enable')) {
+            $meta['general']['children']['status']['arguments']['data']['config']['disabled'] = true;
         }
         return $meta;
     }

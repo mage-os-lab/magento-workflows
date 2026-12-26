@@ -13,17 +13,32 @@ use Magento\Framework\Locale\ResolverInterface;
 use MageOS\Workflows\Model\Template\CompatibilityChecker;
 use MageOS\Workflows\Model\Template\CompatibilityResult;
 use MageOS\Workflows\Model\Template\LocalizedText;
+use MageOS\Workflows\Model\Template\TemplateNeeds;
 use MageOS\Workflows\Model\Template\TemplateSourceInterface;
 use MageOS\Workflows\Model\Template\TemplateSummary;
+use MageOS\Workflows\Model\Template\TemplateWords;
+use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 
 /**
- * The gallery card grid (06): one card per template with a compatibility badge.
- * Incompatible templates render greyed-out with their typed reasons (which
- * double as ecosystem marketing for connector packages). Server-rendered — no
- * ui_component grid needed for ~15-50 items.
+ * The gallery: one card per template, sorted by topic. What this shop can't
+ * use comes last and says why.
  */
 class Index extends Template
 {
+    /** What matters most to a shop comes first. Topics of other packages follow. */
+    private const TOPICS = [
+        'Sell more',
+        'Get paid',
+        'Stop risky orders',
+        'Ship on time',
+        'Look after customers',
+        'Handle reviews',
+        'Manage stock',
+        'Keep products in order',
+        'See your numbers',
+        'Keep the shop tidy',
+    ];
+
     /** @var array<string, CompatibilityResult> memoized per code */
     private array $compat = [];
 
@@ -32,28 +47,49 @@ class Index extends Template
         private readonly TemplateSourceInterface $templateSource,
         private readonly CompatibilityChecker $compatibilityChecker,
         private readonly ResolverInterface $localeResolver,
+        private readonly EditorUrl $editorUrl,
+        private readonly TemplateWords $templateWords,
+        private readonly TemplateNeeds $templateNeeds,
         array $data = []
     ) {
         parent::__construct($context, $data);
     }
 
     /**
-     * @return TemplateSummary[]
+     * Templates by topic. Within a topic, those that don't work in this shop come last.
+     *
+     * @return array<string, TemplateSummary[]>
      */
-    public function getSummaries(): array
+    public function getTopics(): array
     {
-        $summaries = $this->templateSource->list();
-        usort(
-            $summaries,
-            static fn (TemplateSummary $a, TemplateSummary $b): int =>
-                [$a->getCategory(), $a->getCode()] <=> [$b->getCategory(), $b->getCode()]
-        );
-        return $summaries;
+        $topics = array_fill_keys(self::TOPICS, []);
+        foreach ($this->templateSource->list() as $summary) {
+            $topics[$summary->getCategory()][] = $summary;
+        }
+        $topics = array_filter($topics);
+        foreach ($topics as &$summaries) {
+            usort(
+                $summaries,
+                fn (TemplateSummary $a, TemplateSummary $b): int =>
+                    [!$this->isCompatible($a), $this->getTitle($a)] <=> [!$this->isCompatible($b), $this->getTitle($b)]
+            );
+        }
+        return $topics;
     }
 
     public function isCompatible(TemplateSummary $summary): bool
     {
         return $this->compatibility($summary)->isCompatible();
+    }
+
+    /**
+     * What has to be set up in this shop before it can be turned on
+     *
+     * @return array<int, array{text: string, path: string}>
+     */
+    public function getNeeds(TemplateSummary $summary): array
+    {
+        return $this->isCompatible($summary) ? $this->templateNeeds->get($summary) : [];
     }
 
     /**
@@ -74,14 +110,27 @@ class Index extends Template
         return $summary->getDescription($this->getLocale());
     }
 
-    public function getViewUrl(TemplateSummary $summary): string
+    /**
+     * Other words people search with
+     */
+    public function getWords(TemplateSummary $summary): string
     {
-        return $this->getUrl('mageos_workflows/template/view', ['code' => $summary->getCode()]);
+        return $this->templateWords->get($summary);
     }
 
-    public function getInstallUrl(TemplateSummary $summary): string
+    /**
+     * The visual editor shows the template with its questions. Without it there is a page of its own.
+     */
+    public function getUseUrl(TemplateSummary $summary): string
     {
-        return $this->getUrl('mageos_workflows/template/install', ['code' => $summary->getCode()]);
+        return $this->editorUrl->hasVisualEditor() && $this->isCompatible($summary)
+            ? $this->getUrl('mageos_workflows_canvas/canvas/edit', ['template' => $summary->getCode()])
+            : $this->getUrl('mageos_workflows/template/view', ['code' => $summary->getCode()]);
+    }
+
+    public function getCreateUrl(): string
+    {
+        return $this->editorUrl->get();
     }
 
     public function getLocale(): string

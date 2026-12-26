@@ -57,15 +57,6 @@ abstract class AbstractDetail extends Template
         return $summary === null ? [] : $summary->getParameters();
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function getRequires(): array
-    {
-        $summary = $this->getSummary();
-        return $summary === null ? [] : $summary->getRequires();
-    }
-
     public function getLocale(): string
     {
         $locale = (string) $this->localeResolver->getLocale();

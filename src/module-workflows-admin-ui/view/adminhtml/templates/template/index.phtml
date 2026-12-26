@@ -4,88 +4,67 @@
  * See LICENSE.txt for license details.
  *
  * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Template\Index $block
+ * @var \Magento\Framework\Escaper $escaper
  */
-$summaries = $block->getSummaries();
+$topics = $block->getTopics();
 ?>
-<div class="admin__page-section">
-    <div class="admin__page-section-title">
-        <span class="title"><?= $block->escapeHtml(__('Workflow Templates')) ?></span>
+<?php if ($topics === []): ?>
+    <div class="message message-notice">
+        <?= $escaper->escapeHtml(__('There are no templates yet. They come with the package mage-os/workflows-templates.')) ?>
     </div>
-    <p class="admin__field-note">
-        <?= $block->escapeHtml(__('Pick a template, answer a few questions, and install a ready-made workflow. Installed templates land disabled or in shadow mode — dry-run and review before enabling.')) ?>
-    </p>
-
-    <?php if ($summaries === []): ?>
-        <div class="message message-notice">
-            <?= $block->escapeHtml(__('No workflow templates are available. Install a template pack to populate the gallery.')) ?>
+<?php else: ?>
+    <div class="wf-gallery" data-mage-init='{"MageOS_WorkflowsAdminUi/js/template-gallery": {}}'>
+        <p><?= $escaper->escapeHtml(__('Pick a starting point. You see every step first, and nothing runs until you turn it on.')) ?></p>
+        <div class="wf-gallery__find">
+            <input type="search" class="admin__control-text" data-role="search"
+                   aria-label="<?= $escaper->escapeHtmlAttr(__('Search templates')) ?>"
+                   placeholder="<?= $escaper->escapeHtmlAttr(__('Search, for example “coupon”')) ?>"/>
+            <div class="wf-gallery__topics" role="group" aria-label="<?= $escaper->escapeHtmlAttr(__('Topics')) ?>">
+                <button type="button" data-topic="" aria-pressed="true">
+                    <?= $escaper->escapeHtml(__('All')) ?> <span><?= count(array_merge(...array_values($topics))) ?></span>
+                </button>
+                <?php foreach ($topics as $topic => $summaries): ?>
+                    <button type="button" data-topic="<?= $escaper->escapeHtmlAttr($topic) ?>" aria-pressed="false">
+                        <?= $escaper->escapeHtml(__($topic)) ?> <span><?= count($summaries) ?></span>
+                    </button>
+                <?php endforeach; ?>
+            </div>
         </div>
-    <?php else: ?>
-        <div class="mageos-template-grid">
-            <?php foreach ($summaries as $summary): ?>
-                <?php $compatible = $block->isCompatible($summary); ?>
-                <div class="mageos-template-card<?= $compatible ? '' : ' mageos-template-card--unavailable' ?>">
-                    <div class="mageos-template-card__category">
-                        <?= $block->escapeHtml($summary->getCategory()) ?>
-                    </div>
-                    <div class="mageos-template-card__title">
-                        <?= $block->escapeHtml($block->getTitle($summary)) ?>
-                    </div>
-                    <div class="mageos-template-card__desc">
-                        <?= $block->escapeHtml($block->getDescription($summary)) ?>
-                    </div>
-                    <div class="mageos-template-card__meta">
-                        <span class="mageos-template-card__version">v<?= $block->escapeHtml($summary->getVersion()) ?></span>
-                        <?php if ($compatible): ?>
-                            <span class="grid-severity-notice"><span><?= $block->escapeHtml(__('Compatible')) ?></span></span>
-                        <?php else: ?>
-                            <span class="grid-severity-minor"><span><?= $block->escapeHtml(__('Unavailable')) ?></span></span>
-                        <?php endif; ?>
-                    </div>
-
-                    <?php if (!$compatible): ?>
-                        <ul class="mageos-template-card__reasons">
-                            <?php foreach ($block->getReasons($summary) as $reason): ?>
-                                <li><?= $block->escapeHtml($reason) ?></li>
+        <?php foreach ($topics as $topic => $summaries): ?>
+            <section data-topic="<?= $escaper->escapeHtmlAttr($topic) ?>">
+                <h2><?= $escaper->escapeHtml(__($topic)) ?></h2>
+                <ul class="wf-gallery__cards">
+                    <?php foreach ($summaries as $summary): ?>
+                        <?php $usable = $block->isCompatible($summary); ?>
+                        <li<?= $usable ? '' : ' class="is-off"' ?> data-words="<?= $escaper->escapeHtmlAttr($block->getWords($summary)) ?>">
+                            <h3>
+                                <?php if ($usable): ?>
+                                    <a href="<?= $escaper->escapeUrl($block->getUseUrl($summary)) ?>"><?= $escaper->escapeHtml($block->getTitle($summary)) ?></a>
+                                <?php else: ?>
+                                    <?= $escaper->escapeHtml($block->getTitle($summary)) ?>
+                                <?php endif; ?>
+                            </h3>
+                            <p><?= $escaper->escapeHtml($block->getDescription($summary)) ?></p>
+                            <?php foreach ($usable ? [] : $block->getReasons($summary) as $reason): ?>
+                                <p class="wf-gallery__reason"><?= $escaper->escapeHtml($reason) ?></p>
                             <?php endforeach; ?>
-                        </ul>
-                    <?php endif; ?>
-
-                    <div class="mageos-template-card__actions">
-                        <a class="action-default" href="<?= $block->escapeUrl($block->getViewUrl($summary)) ?>">
-                            <?= $block->escapeHtml(__('Details')) ?>
-                        </a>
-                        <?php if ($compatible): ?>
-                            <a class="action-primary" href="<?= $block->escapeUrl($block->getInstallUrl($summary)) ?>">
-                                <span><?= $block->escapeHtml(__('Install')) ?></span>
-                            </a>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-    <?php endif; ?>
-</div>
-
-<style>
-    .mageos-template-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-        gap: 1.5rem;
-        margin-top: 1.5rem;
-    }
-    .mageos-template-card {
-        border: 1px solid #d6d6d6;
-        border-radius: 4px;
-        padding: 1.25rem;
-        background: #fff;
-        display: flex;
-        flex-direction: column;
-    }
-    .mageos-template-card--unavailable { opacity: 0.65; background: #f5f5f5; }
-    .mageos-template-card__category { text-transform: uppercase; font-size: 1.1rem; color: #757575; letter-spacing: .05em; }
-    .mageos-template-card__title { font-size: 1.7rem; font-weight: 600; margin: .35rem 0 .5rem; }
-    .mageos-template-card__desc { flex: 1 1 auto; color: #303030; margin-bottom: .75rem; }
-    .mageos-template-card__meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
-    .mageos-template-card__reasons { margin: 0 0 .75rem; padding-left: 1.5rem; color: #757575; font-size: 1.2rem; }
-    .mageos-template-card__actions { display: flex; gap: .75rem; align-items: center; }
-</style>
+                            <?php foreach ($block->getNeeds($summary) as $need): ?>
+                                <p class="wf-gallery__reason">
+                                    <?= $escaper->escapeHtml($need['text']) ?>
+                                    <?php if ($need['path'] !== ''): ?>
+                                        <a href="<?= $escaper->escapeUrl($block->getUrl($need['path'])) ?>"><?=
+                                            $escaper->escapeHtml(__('Set it up')) ?></a>
+                                    <?php endif; ?>
+                                </p>
+                            <?php endforeach; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </section>
+        <?php endforeach; ?>
+        <p class="wf-gallery__none" data-role="none" role="status" hidden>
+            <?= $escaper->escapeHtml(__('Nothing found. Try another word or topic, or build it yourself.')) ?>
+            <a href="<?= $escaper->escapeUrl($block->getCreateUrl()) ?>"><?= $escaper->escapeHtml(__('Start with an empty workflow')) ?></a>
+        </p>
+    </div>
+<?php endif; ?>

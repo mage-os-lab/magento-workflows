@@ -8,32 +8,20 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
 
-    <!-- Grid data sources: independent SearchResult scans over the raw tables, decoupled
-         from the (potentially heavier / joined) domain collections used elsewhere.
-
-         MUST live in global etc/di.xml, never etc/adminhtml/di.xml. Area DI config is
-         layered onto the global config by Magento\Framework\ObjectManager\Config\Config,
-         which merges with array_replace() — a SHALLOW replace keyed by argument name. An
-         area-scope `collections` argument therefore does not merge item-by-item with the
-         global one; it replaces the whole map, silently unregistering every core grid
-         (customer_listing_data_source, sales_order_grid_data_source, ...) and breaking the
-         native admin grids with "Not registered handle <name>" from
-         View/Element/UiComponent/DataProvider/CollectionFactory. Core registers these
-         globally for exactly this reason (see Magento_Customer, Magento_Sales etc/di.xml). -->
-    <virtualType name="MageOS\WorkflowsAdminUi\Model\ResourceModel\Workflow\Grid\Collection"
-                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+    <!-- Not in etc/adminhtml/di.xml: "collections" of an area replaces the global list instead of adding
+         to it, and all lists of Magento would be gone -->
+    <type name="MageOS\WorkflowsAdminUi\Model\ResourceModel\Workflow\Grid\Collection">
         <arguments>
             <argument name="mainTable" xsi:type="string">mageos_workflow</argument>
             <argument name="resourceModel" xsi:type="string">MageOS\Workflows\Model\ResourceModel\Workflow</argument>
         </arguments>
-    </virtualType>
-    <virtualType name="MageOS\WorkflowsAdminUi\Model\ResourceModel\WorkflowExecution\Grid\Collection"
-                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+    </type>
+    <type name="MageOS\WorkflowsAdminUi\Model\ResourceModel\WorkflowExecution\Grid\Collection">
         <arguments>
             <argument name="mainTable" xsi:type="string">mageos_workflow_execution</argument>
             <argument name="resourceModel" xsi:type="string">MageOS\Workflows\Model\ResourceModel\WorkflowExecution</argument>
         </arguments>
-    </virtualType>
+    </type>
 
     <type name="Magento\Framework\View\Element\UiComponent\DataProvider\CollectionFactory">
         <arguments>
@@ -44,7 +32,7 @@
         </arguments>
     </type>
 
-    <!-- Dry-run entity picker (03): per-entity-type recent-entity providers.
+    <!-- Dry-run entity picker: per-entity-type recent-entity providers.
          New entity types append their own provider here. Global scope for the same
          array_replace reason as above — an extension declaring its provider in global
          di.xml would otherwise be wiped by an area-scope declaration here. -->
@@ -52,6 +40,35 @@
         <arguments>
             <argument name="providers" xsi:type="array">
                 <item name="sales_order" xsi:type="object">MageOS\WorkflowsAdminUi\Model\DryRun\OrderRecentEntityProvider</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- What the editor gets from the pages around it -->
+    <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="email" xsi:type="object">MageOS\WorkflowsAdminUi\Model\Editor\EmailConfig</item>
+                <item name="pages" xsi:type="object">MageOS\WorkflowsAdminUi\Model\Editor\PageLinks</item>
+                <item name="imported" xsi:type="object">MageOS\WorkflowsAdminUi\Model\Import\ImportedPoints</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- First in the search at the top, before the seven settings Magento finds for "workflow". Only an
+         object can have a place in the order. It is read like the arrays of the others. -->
+    <virtualType name="MageOS\WorkflowsAdminUi\Model\GlobalSearchEntry" type="Magento\Framework\DataObject">
+        <arguments>
+            <argument name="data" xsi:type="array">
+                <item name="class" xsi:type="string">MageOS\WorkflowsAdminUi\Model\GlobalSearch</item>
+                <item name="acl" xsi:type="string">MageOS_Workflows::workflows</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="Magento\Backend\Controller\Adminhtml\Index\GlobalSearch">
+        <arguments>
+            <argument name="searchModules" xsi:type="array">
+                <item name="mageos_workflows" xsi:type="object" sortOrder="-10">MageOS\WorkflowsAdminUi\Model\GlobalSearchEntry</item>
             </argument>
         </arguments>
     </type>

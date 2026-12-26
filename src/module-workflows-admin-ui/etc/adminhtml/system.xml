@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="mageos_workflows">
+            <group id="notifications" translate="label" type="text" sortOrder="15" showInDefault="1">
+                <label>When a Workflow Fails</label>
+                <field id="error_email" translate="label comment" type="text" sortOrder="10" showInDefault="1">
+                    <label>Send an Email To</label>
+                    <comment>You get an email when a run fails, at most one per workflow and week, and when a workflow is turned off because it keeps failing. Separate several addresses with commas. If this is empty, there is only a message behind the bell at the top of the admin.</comment>
+                    <validate>validate-emails</validate>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>

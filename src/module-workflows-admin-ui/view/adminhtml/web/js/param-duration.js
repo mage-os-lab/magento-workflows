@@ -94,6 +94,7 @@ define([
         $unit.val(unit);
 
         $real.hide();
+        $root.nextAll('.admin__field-note').hide();
         $root.append($amount, $unit);
 
         $amount.on('input change', compose);

@@ -9,7 +9,9 @@ namespace MageOS\WorkflowsAdminUi\Test\Unit\Model\Workflow;
 
 use Magento\Framework\App\Request\DataPersistorInterface;
 use Magento\Framework\App\RequestInterface;
+use Magento\Framework\AuthorizationInterface;
 use MageOS\Workflows\Api\EntityTypeMetadataProviderInterface;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 use MageOS\Workflows\Model\Webapi\EntityTypeMetadata;
 use MageOS\WorkflowsAdminUi\Model\Workflow\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -32,8 +34,12 @@ class DataProviderTest extends TestCase
      * @param array<string, mixed> $requestParams
      * @param array<string, mixed>|null $persisted
      */
-    private function dataProvider(array $items, array $requestParams, ?array $persisted = null): DataProvider
-    {
+    private function dataProvider(
+        array $items,
+        array $requestParams,
+        ?array $persisted = null,
+        bool $mayEdit = true
+    ): DataProvider {
         $dataProvider = (new \ReflectionClass(DataProvider::class))->newInstanceWithoutConstructor();
 
         $collection = new class($items) {
@@ -42,6 +48,15 @@ class DataProviderTest extends TestCase
              */
             public function __construct(private array $items)
             {
+            }
+
+            public function addFieldToFilter(string $field, int $value): self
+            {
+                if ($field !== 'workflow_id') {
+                    throw new \LogicException('Expected a workflow filter.');
+                }
+                $this->items = array_filter($this->items, static fn (object $row): bool => $row->getId() === $value);
+                return $this;
             }
 
             /**
@@ -142,6 +157,17 @@ class DataProviderTest extends TestCase
             }
         };
 
+        $authorization = new class($mayEdit) implements AuthorizationInterface {
+            public function __construct(private readonly bool $mayEdit)
+            {
+            }
+
+            public function isAllowed($resource, $privilege = null)
+            {
+                return $this->mayEdit && $resource === 'MageOS_Workflows::manage';
+            }
+        };
+        $this->inject($dataProvider, 'authorization', $authorization);
         $this->inject($dataProvider, 'collection', $collection);
         $this->inject($dataProvider, 'requestFieldName', 'workflow_id');
         $this->inject($dataProvider, 'dataPersistor', $persistor);
@@ -160,9 +186,18 @@ class DataProviderTest extends TestCase
         $reflection->getProperty($property)->setValue($object, $value);
     }
 
-    private function existingWorkflowModel(): object
+    private function existingWorkflowModel(int $version = 3): object
     {
-        return new class {
+        return new class($version) {
+            public function __construct(private int $version)
+            {
+            }
+
+            public function getVersion(): int
+            {
+                return $this->version;
+            }
+
             public function getId(): int
             {
                 return 7;
@@ -184,6 +219,17 @@ class DataProviderTest extends TestCase
                 return [];
             }
         };
+    }
+
+    public function testLoadsOnlyTheRequestedFormAndItsOwnInput(): void
+    {
+        $items = [$this->existingWorkflowModel()];
+        $draft = ['workflow_id' => 7, 'name' => 'My change'];
+        $this->assertSame([], $this->dataProvider($items, [])->getData());
+        $this->assertSame([], $this->dataProvider($items, ['workflow_id' => 9], $draft)->getData());
+        $this->assertSame([], $this->dataProvider($items, ['workflow_id' => 7], $draft, false)->getData());
+        $data = $this->dataProvider($items, ['workflow_id' => 7], $draft)->getData();
+        $this->assertSame('My change', $data[7]['name']);
     }
 
     public function testSeedsEntityTypeForValidParamOnNewForm(): void
@@ -210,6 +256,27 @@ class DataProviderTest extends TestCase
         // Existing row untouched, no synthetic new-record entry created.
         $this->assertSame('customer', $data[7]['entity_type']);
         $this->assertFalse(array_key_exists('', $data));
+    }
+
+    public function testShowsTheDraftOfAWorkflowThatWasNeverLive(): void
+    {
+        $dataProvider = $this->dataProvider([$this->existingWorkflowModel(0)], ['workflow_id' => '7']);
+        $this->inject($dataProvider, 'lifecycle', new class extends WorkflowLifecycle {
+            public function __construct()
+            {
+            }
+
+            public function getEditableFields($workflow): array
+            {
+                return ['name' => 'Draft', 'definition' => '{"steps":{}}'];
+            }
+        });
+
+        $data = $dataProvider->getData();
+
+        $this->assertSame('Draft', $data[7]['name']);
+        $this->assertSame('{"steps":{}}', $data[7]['definition']);
+        $this->assertSame('customer', $data[7]['entity_type']);
     }
 
     public function testPersistedDataWinsOverSeed(): void

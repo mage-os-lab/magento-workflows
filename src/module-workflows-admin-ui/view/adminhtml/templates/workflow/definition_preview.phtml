@@ -5,23 +5,16 @@
  *
  * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\DefinitionPreview $block
  *
- * Plain-language preview + validation findings for the workflow edit form.
- * Server-renders the saved definition on load; the "Refresh preview" button
- * re-runs the F2 pipeline over the unsaved textarea content (implementation
- * plan 01, stage 3). No live-keystroke JS.
+ * The summary of the workflow in the form, and what is wrong with it.
  *
- * MUST NOT contain an inline script tag. This panel reaches the form through a
- * ui_component htmlContent node, so this rendered HTML is serialized as a JSON
- * string inside the form's text/x-magento-init element — an inline closing
- * script tag here terminates that outer tag at parse time, and the whole form
- * silently fails to initialize (full-page mask, no fields, no console error).
- * The behaviour lives in the mageosWorkflowsDefinitionPreview RequireJS module,
- * booted declaratively below; peer convention: conditions_editor.phtml.
+ * No script tags in here: the panel is part of the JSON of the form, where a closing
+ * script tag would end the JSON, and the whole form stays empty. The button works
+ * through js/definition-preview.js.
  */
 $result = $block->getInitialResult();
 $initialText = $result !== null
     ? $result->getPlainLanguage()
-    : (string) __('Save the workflow, or use "Refresh preview" below, to see a plain-language summary of this definition.');
+    : (string) __('Save the workflow or refresh the summary to see here what it does.');
 $initialMessages = $result !== null ? $result->getMessages() : [];
 $mageInit = $block->escapeHtmlAttr('{"mageosWorkflowsDefinitionPreview": {}}');
 ?>
@@ -31,7 +24,7 @@ $mageInit = $block->escapeHtmlAttr('{"mageosWorkflowsDefinitionPreview": {}}');
      data-form-key="<?= $block->escapeHtmlAttr($block->getFormKey()) ?>">
     <div class="admin__field">
         <label class="admin__field-label">
-            <span><?= $block->escapeHtml(__('Plain-language preview')) ?></span>
+            <span><?= $block->escapeHtml(__('Summary')) ?></span>
         </label>
         <div class="admin__field-control">
             <p class="mageos-workflows-preview-text"><?= $block->escapeHtml($initialText) ?></p>
@@ -52,11 +45,11 @@ $mageInit = $block->escapeHtmlAttr('{"mageosWorkflowsDefinitionPreview": {}}');
             <button type="button"
                     class="action-secondary mageos-workflows-preview-refresh"
                     id="mageos-workflows-preview-refresh">
-                <span><?= $block->escapeHtml(__('Refresh preview')) ?></span>
+                <span><?= $block->escapeHtml(__('Refresh the summary')) ?></span>
             </button>
             <p class="note admin__field-note">
                 <span><?= $block->escapeHtml(
-                    __('Re-validates the definition above without saving. Errors block saving; warnings do not.')
+                    __('Checks the steps above without saving them.')
                 ) ?></span>
             </p>
         </div>

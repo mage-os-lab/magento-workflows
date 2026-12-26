@@ -9,21 +9,28 @@ namespace MageOS\WorkflowsAdminUi\Controller\Adminhtml\Data;
 
 use Magento\Backend\App\Action;
 use Magento\Framework\App\Action\HttpGetActionInterface;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Json;
-use Magento\Framework\Controller\ResultFactory;
-use Magento\Framework\Controller\ResultInterface;
-use MageOS\Workflows\Model\DryRun\RecentEntityProviderPool;
+use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Lookup\EntityLookupPool;
+use MageOS\Workflows\Model\Lookup\RecordAccess;
 use MageOS\Workflows\Model\Variable\VariableCatalog;
+use MageOS\WorkflowsAdminUi\Controller\Adminhtml\AbstractJsonAction;
+use Psr\Log\LoggerInterface;
 
 /**
  * The values a workflow can use, with samples from a real entity: the one the
  * client asks for, or else the newest. Real data needs the dry-run permission;
  * without it the samples are examples.
  *
- * GET ?trigger_type&trigger_ref&entity_type[&entity_id]
- *   => {variables: [...], entity: {id, label}|null, recent: [{id, label}]}
+ * With a definition and a step_key the list also has what only this step can
+ * use: the results of the steps before it and the current item of its loop.
+ * Send those by POST, a definition can be long.
+ *
+ * GET|POST ?trigger_type&trigger_ref&entity_type[&entity_id][&definition&step_key]
+ *   => {variables: [...], entity_id: int|null, recent: [{id, label}]}
  */
-class Variables extends Action implements HttpGetActionInterface
+class Variables extends AbstractJsonAction implements HttpGetActionInterface, HttpPostActionInterface
 {
     public const ADMIN_RESOURCE = 'MageOS_Workflows::view';
 
@@ -31,38 +38,47 @@ class Variables extends Action implements HttpGetActionInterface
 
     public function __construct(
         Action\Context $context,
+        LoggerInterface $logger,
         private readonly VariableCatalog $variableCatalog,
-        private readonly RecentEntityProviderPool $recentEntityProviderPool
+        private readonly EntityLookupPool $entityLookupPool,
+        private readonly RecordAccess $recordAccess
     ) {
-        parent::__construct($context);
+        parent::__construct($context, $logger);
     }
 
-    public function execute(): ResultInterface
+    protected function respond(): array|Json
     {
-        /** @var Json $result */
-        $result = $this->resultFactory->create(ResultFactory::TYPE_JSON);
-        $request = $this->getRequest();
-        $entityType = (string) $request->getParam('entity_type', '');
-        if ($entityType === '') {
-            return $result->setHttpResponseCode(400)->setData(['error' => (string) __('Missing entity_type')]);
+        $this->releaseSession();
+        $entityType = $this->getStringParam('entity_type');
+        if ($entityType === null) {
+            return $this->failure(400, __('Missing entity_type'));
         }
 
         $recent = [];
         $entityId = 0;
-        if ($this->_authorization->isAllowed(self::RESOURCE_REAL_DATA)) {
-            $recent = $this->recentEntityProviderPool->getRecent($entityType);
-            $entityId = (int) $request->getParam('entity_id') ?: (int) ($recent[0]['id'] ?? 0);
+        if ($this->_authorization->isAllowed(self::RESOURCE_REAL_DATA)
+            && $this->recordAccess->isAllowed($entityType)
+        ) {
+            $recent = $this->entityLookupPool->search($entityType, '');
+            $entityId = $this->getIntParam('entity_id') ?: (int) ($recent[0]['id'] ?? 0);
         }
 
-        return $result->setData([
-            'variables' => $this->variableCatalog->getVariables(
-                (string) $request->getParam('trigger_type', ''),
-                (string) $request->getParam('trigger_ref', ''),
+        $triggerType = (string) $this->getStringParam('trigger_type');
+        $triggerRef = (string) $this->getStringParam('trigger_ref');
+        $variables = $this->variableCatalog->getVariables($triggerType, $triggerRef, $entityType, $entityId);
+
+        $stepKey = $this->getStringParam('step_key');
+        if ($stepKey !== null) {
+            array_push($variables, ...$this->variableCatalog->getStepVariables(
+                Definition::fromJson((string) $this->getStringParam('definition')),
+                $stepKey,
+                $variables,
+                $this->variableCatalog->getSamplePayload($triggerType, $triggerRef, $entityType, $entityId),
                 $entityType,
-                $entityId
-            ),
-            'entity_id' => $entityId ?: null,
-            'recent' => $recent,
-        ]);
+                $this->_authorization->isAllowed(self::RESOURCE_REAL_DATA)
+            ));
+        }
+
+        return ['variables' => $variables, 'entity_id' => $entityId ?: null, 'recent' => $recent];
     }
 }

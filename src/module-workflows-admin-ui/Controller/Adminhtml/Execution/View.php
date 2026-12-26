@@ -21,6 +21,13 @@ class View extends Action implements HttpGetActionInterface
 {
     public const ADMIN_RESOURCE = 'MageOS_Workflows::view';
 
+    /**
+     * Emails link here, and they can't know the URL key of the reader's session
+     *
+     * @var string[]
+     */
+    protected $_publicActions = ['view'];
+
     public function __construct(
         Action\Context $context,
         private readonly PageFactory $resultPageFactory,
@@ -37,7 +44,7 @@ class View extends Action implements HttpGetActionInterface
         try {
             $execution = $this->executionRepository->getById($executionId);
         } catch (NoSuchEntityException $e) {
-            $this->messageManager->addErrorMessage(__('This execution no longer exists.'));
+            $this->messageManager->addErrorMessage(__('This run no longer exists. Old runs are deleted after a while.'));
             /** @var Redirect $resultRedirect */
             $resultRedirect = $this->resultFactory->create(ResultFactory::TYPE_REDIRECT);
             return $resultRedirect->setPath('mageos_workflows/execution/index');
@@ -47,7 +54,7 @@ class View extends Action implements HttpGetActionInterface
 
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::execution_index');
-        $resultPage->getConfig()->getTitle()->prepend(__('Execution #%1', $execution->getExecutionId()));
+        $resultPage->getConfig()->getTitle()->prepend(__('Workflow run %1', $execution->getExecutionId()));
         return $resultPage;
     }
 }

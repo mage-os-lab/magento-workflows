@@ -1,0 +1,18 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<!-- As ui/grid/paging-total, but right for one record, too -->
+<div class="admin__control-support-text">
+    <!-- ko if: showTotalRecords && totalRecords == 1 -->
+    <!-- ko i18n: '1 record found' --><!-- /ko -->
+    <!-- /ko -->
+    <!-- ko if: showTotalRecords && totalRecords != 1 -->
+    <text args="totalRecords"></text> <!-- ko i18n: 'records found' --><!-- /ko -->
+    <!-- /ko -->
+    <!-- ko if: totalSelected && showTotalRecords -->
+    (<text args="totalSelected"></text> <!-- ko i18n: 'selected' --><!-- /ko -->)
+    <!-- /ko -->
+</div>

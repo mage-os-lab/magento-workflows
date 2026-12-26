@@ -1,30 +1,15 @@
 /**
- * "Run Now" entity picker for the workflow edit form — the replacement for the
- * toolbar button's window.prompt. The button's on_click stays dumb: it triggers
- * one custom event on this container ('mageos:open-run-now') and this module
- * owns everything else.
- *
- * Navigation contract is unchanged from the prompt it replaces: the run URL is
- * rendered WITHOUT the entity id (the URL builder already appended the adminhtml
- * secret key, and extra path params after it are still routed), so the id is
- * appended here as an 'entity_id/<n>/' path segment. The controller re-checks
- * the ACL and re-validates the id, so the client-side numeric check is only
- * there to keep an obvious typo from costing a round trip.
- *
- * User-facing strings arrive already translated in data-* attributes (the phtml
- * wraps them in __()), so this module needs no mage/translate dependency — one
- * translation pass, server-side, for both the modal chrome and the markup.
- *
- * CSP-safe: no inline script (loaded as a module), no eval, all config from
- * data-* attributes on the container element; messages written with .text().
+ * The "Run now" dialog of the form. RunNowButton opens it with the event "mageos:open-run-now".
+ * Its texts and settings come from the data attributes of the template.
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.
  */
 define([
     'jquery',
-    'Magento_Ui/js/modal/modal'
-], function ($, modal) {
+    'Magento_Ui/js/modal/modal',
+    'mage/dataPost'
+], function ($, modal, dataPost) {
     'use strict';
 
     /** Digits only — the same shape the Run controller accepts (ctype_digit). */
@@ -40,8 +25,8 @@ define([
             $recent = $root.find('[data-role="run-now-recent"]'),
             $error = $root.find('[data-role="run-now-error"]');
 
-        if (!runUrl || !$input.length) {
-            // Nothing to run against: leave the container hidden.
+        if (!runUrl) {
+            // Nothing to run: leave the container hidden.
             return;
         }
 
@@ -55,12 +40,18 @@ define([
         function run() {
             var entityId = $.trim($input.val() || '');
 
-            if (entityId === '' || !NUMERIC.test(entityId)) {
+            // A workflow without a record has no input
+            if ($input.length && !NUMERIC.test(entityId)) {
                 fail($root.data('labelInvalid') || '');
 
                 return;
             }
-            window.location.href = runUrl + 'entity_id/' + encodeURIComponent(entityId) + '/';
+            dataPost().postData({
+                action: runUrl,
+                data: {
+                    'entity_id': entityId
+                }
+            });
         }
 
         modal({
