@@ -1,0 +1,39 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ *
+ * @var \MageOS\WorkflowsAdminExtension\Block\Adminhtml\RecordEmails $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$emails = $block->getEmails();
+?>
+<div class="admin__page-section mageos-record-runs">
+    <?php if ($emails === []): ?>
+        <p><?= $escaper->escapeHtml(__('Workflows haven\'t sent an email here yet.')) ?></p>
+    <?php else: ?>
+        <table class="data-grid">
+            <thead>
+            <tr>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Sent')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('To')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Subject')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Workflow')) ?></th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($emails as $email): ?>
+                <tr>
+                    <td><?= $escaper->escapeHtml($email['sent']) ?></td>
+                    <td><?= $escaper->escapeHtml($email['isToCustomer']
+                        ? __('%1 (customer)', $email['recipient'])
+                        : $email['recipient']) ?></td>
+                    <td><?= $escaper->escapeHtml($email['subject']) ?></td>
+                    <td><a href="<?= $escaper->escapeUrl($email['url']) ?>"><?=
+                        $escaper->escapeHtml($email['workflow'] ?: __('Open the run')) ?></a></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+</div>
