@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="rma_created_after">
+        <observer name="mageos_workflows_return" instance="MageOS\WorkflowsRma\Observer\ReturnObserver"/>
+    </event>
+    <event name="rma_status_change_after">
+        <observer name="mageos_workflows_return" instance="MageOS\WorkflowsRma\Observer\ReturnObserver"/>
+    </event>
+</config>
