@@ -239,6 +239,41 @@ test('a search uses the websites just chosen in Settings, including clearing the
   }
 });
 
+test('a count hides list settings and the warning about omitted records', async ({ page }) => {
+  const find = { ...config.actionsMeta[1], code: 'data.find_orders', label: 'Get Orders', description: 'Shows individual orders.', configForm: [
+    { name: 'result', label: 'What do you need?', type: 'select', default: 'records',
+      options: [{ value: 'records', label: 'Records and total count' }, { value: 'count', label: 'Count only' }] },
+    { name: 'conditions', label: 'Conditions', type: 'conditions', entity: 'data.find_orders' },
+    { name: 'limit', label: 'Maximum', type: 'integer', default: '10', depends: { result: ['records'] } },
+  ] };
+  const editor = await new EditorPage(page).open({
+    actionsMeta: [...config.actionsMeta, find],
+    actions: { ...config.actions, 'data.find_orders': { label: 'Get Orders', group: 'Sales' } },
+    endpoints: { ...config.endpoints, matchCount: '/__matchCount' },
+  });
+  await page.route('**/__matchCount', (route) => {
+    const limit = new URLSearchParams(route.request().postData() ?? '').get('limit');
+    return route.fulfill({ json: { count: 1824, more: false, warning: limit ? 'Some records are left out.' : null } });
+  });
+  await editor.startWith('Order Created');
+  await editor.add('get orders');
+  const maximum = page.getByLabel('Maximum');
+  await expect(page.getByText('Shows individual orders.')).toBeVisible();
+  await maximum.fill('3');
+  const warning = page.getByText('Some records are left out.');
+  await expect(warning).toBeVisible();
+  const mode = page.getByRole('combobox', { name: 'What do you need?' });
+  await mode.selectOption('count');
+  await expect(page.getByText('Shows individual orders.')).toHaveCount(0);
+  await expect(maximum).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByText('Matches right now: 1,824')).toBeVisible();
+  await expect(editor.card('Get Orders')).toContainText('Count all matches');
+  await mode.selectOption('records');
+  await expect(maximum).toHaveValue('3');
+  await expect(warning).toBeVisible();
+});
+
 test('counts what a search finds without moving the form', async ({ page }) => {
   const find = { ...config.actionsMeta[1], code: 'data.find_orders', label: 'Get Orders', configForm: [{ name: 'conditions', label: 'Conditions', type: 'conditions', entity: 'data.find_orders' }, { name: 'limit', label: 'Maximum', type: 'text' }] };
   let answer = (): void => undefined;

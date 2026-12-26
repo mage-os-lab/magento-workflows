@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { toDefinition } from '../mapping';
+import { outputSettings } from '../steps';
 import type { Graph, MountConfig, StepNode } from '../types';
 import { findStep } from './flow';
 import { bodyOf, persist, send } from './http';
@@ -58,8 +59,8 @@ export function useStepVariables(
 /** Null when only the trigger's values are there to use. */
 function signature(graph: Graph, id: string, fields: object): string | null {
   const before = stepsBefore(graph, id).map((b) => {
-    const { type, action, list } = (findStep(graph, b) as { data: { step: StepNode } }).data.step;
-    return [b, type, action, list];
+    const step = (findStep(graph, b) as { data: { step: StepNode } }).data.step;
+    return [b, step.type, step.action, step.list, outputSettings(step)];
   });
   return before.length === 0 ? null : JSON.stringify([id, fields, before, enclosingLoops(graph, id)]);
 }
@@ -77,7 +78,7 @@ async function load(config: MountConfig, fields: { triggerType: string; triggerR
   return variables.filter((v) => /^(steps|item|loop)\b/.test(v.path));
 }
 
-/** The steps without their settings, which may be incomplete while they are edited. */
+/** Keep only the settings that decide which outputs are available. */
 function skeleton(graph: Graph): object {
   const { ui: _, ...definition } = toDefinition(graph);
   const settings: Record<string, object> = {
@@ -92,7 +93,7 @@ function skeleton(graph: Graph): object {
         key,
         {
           ...step,
-          ...(step.config ? { config: settings[step.type] ?? {} } : {}),
+          ...(step.config ? { config: settings[step.type] ?? outputSettings(step) } : {}),
           ...(step.type === 'foreach' ? { list: step.list || 'trigger.items' } : {}),
         },
       ]),

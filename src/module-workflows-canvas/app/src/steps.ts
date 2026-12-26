@@ -51,6 +51,22 @@ export function blankStep(type: StepType, action?: string): StepNode {
   }
 }
 
+/** A count includes every match, without a list or a first record for later steps. */
+export function countsOnly(code?: string, settings?: Record<string, unknown>): boolean {
+  return !!code?.startsWith('data.find_') && settings?.result === 'count';
+}
+
+/** Only the choices that affect available outputs. Exclude filters, recipients and other user input. */
+export function outputSettings(step: StepNode): Record<string, string> {
+  if (countsOnly(step.action, step.config)) return { result: 'count' };
+  const comparison = step.config?.comparison;
+  if (step.action === 'data.sales_figures' && typeof comparison === 'string'
+    && ['previous_period', 'previous_month', 'previous_year', 'custom'].includes(comparison)) {
+    return { comparison };
+  }
+  return {};
+}
+
 /** What an action says about itself, also one that this person may only look at. */
 export function actionOf(config: MountConfig, code: string | undefined): PaletteAction | undefined {
   return config.actionsMeta.find((a) => a.code === code) ?? config.actionsToRead?.find((a) => a.code === code);

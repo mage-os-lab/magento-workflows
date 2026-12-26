@@ -8,7 +8,7 @@ import { t } from '../i18n';
 import { isValidTimeOfDay } from '../duration';
 import { replaceAt } from '../listEdit';
 import { addCase, casesOf, moveCase, removeCase, renameCase } from '../switchCases';
-import { actionOf, mayUse } from '../steps';
+import { actionOf, countsOnly, mayUse } from '../steps';
 import type { ConfigField, Graph, GraphNode, MountConfig, StepNode } from '../types';
 import type { Doc } from '../flow/doc';
 import type { Described } from '../flow/describe';
@@ -132,7 +132,7 @@ function StepForm(props: Props): JSX.Element {
       <IssueList issues={onTop} onDone={props.onDone} />
       {locked && <Locked text={lockedText(label.title || described.title)} />}
       {forbidden && onTop.length === 0 && <Locked text={t('You don’t have the permission for this step, so you can’t change it.')} />}
-      {action?.description && <p className="wfe-panel__intro">{action.description}</p>}
+      {action?.description && !countsOnly(step.action, settings) && <p className="wfe-panel__intro">{action.description}</p>}
 
       {fields.filter((field) => !field.advanced).map(setting)}
       {advanced.length > 0 && (
