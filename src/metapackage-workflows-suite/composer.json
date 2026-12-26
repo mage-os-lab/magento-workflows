@@ -1,6 +1,6 @@
 {
     "name": "mage-os/workflows-suite",
-    "description": "Mage-OS Workflow Engine batteries-included install: the engine, admin UI, the trigger/action/scheduler infrastructure, and all seven first-party domain packs (sales, customer, catalog, inventory, review, newsletter, wishlist). The optional extras (canvas, templates, approvals, admin-extension, import-suppression) stay opt-in and are required separately.",
+    "description": "Mage-OS workflows with the visual editor, template gallery, approvals, run history and the standard commerce packs.",
     "type": "metapackage",
     "license": "OSL-3.0",
     "homepage": "https://github.com/mage-os-lab/magento-workflows",
@@ -12,6 +12,10 @@
         "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
         "mage-os/workflows": "*",
         "mage-os/workflows-admin-ui": "*",
+        "mage-os/workflows-admin-extension": "*",
+        "mage-os/workflows-canvas": "*",
+        "mage-os/workflows-templates": "*",
+        "mage-os/workflows-approvals": "*",
         "mage-os/workflows-actions-core": "*",
         "mage-os/workflows-triggers-core": "*",
         "mage-os/workflows-scheduler": "*",
@@ -21,6 +25,23 @@
         "mage-os/workflows-inventory": "*",
         "mage-os/workflows-review": "*",
         "mage-os/workflows-newsletter": "*",
-        "mage-os/workflows-wishlist": "*"
+        "mage-os/workflows-wishlist": "*",
+        "mage-os/workflows-cms": "*",
+        "mage-os/workflows-url-rewrite": "*",
+        "mage-os/workflows-webapi": "*",
+        "mage-os/workflows-tags": "*"
+    },
+    "suggest": {
+        "mage-os/workflows-mago": "Connect the MAGO admin assistant, draft workflows and inspect runs using the shop's AI configuration",
+        "mage-os/workflows-ai": "Draft workflows and add AI steps using MageOS AI Base",
+        "mage-os/workflows-msi": "Use multi-source inventory events and pickup locations",
+        "mage-os/workflows-rma": "Find returns and change their status",
+        "mage-os/workflows-b2b": "Automate company accounts",
+        "mage-os/workflows-blog": "Start workflows for blog posts",
+        "mage-os/workflows-gift-card": "Issue gift cards and react to gift card payments",
+        "mage-os/workflows-loyalty": "React to and adjust customer points",
+        "mage-os/workflows-slack": "Send messages to Slack",
+        "mage-os/workflows-google-sheets": "Add rows to Google Sheets",
+        "mage-os/workflows-import-suppression": "Control workflow events during imports"
     }
 }
