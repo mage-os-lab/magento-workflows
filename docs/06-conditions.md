@@ -74,10 +74,18 @@ after a delay re-resolves the relation — the guest may have registered *during
 ### Entity roots and attribute coverage
 
 - **Four roots**: `sales_order`, `customer`, `quote`, `catalog_product`. Quote is a first-class root (`Condition\Quote\Attribute` + `Combine`, `QuoteHydrator` via `CartRepositoryInterface`) — "cart total > $100" on `quote.abandoned` needs no workaround.
-- **Order attributes** include addresses (`billing_` / `shipping_` country, region, postcode, city), `order_currency_code`, `discount_amount`, `total_paid`, `total_refunded`, and `customer_is_guest` alongside the totals/status basics.
+- **Order attributes** include addresses (`billing_` / `shipping_` country, region, postcode, city), `order_currency_code`, `discount_amount`, `total_paid`, `total_due`, `is_paid` (nothing is due any more), `total_refunded`, and `customer_is_guest` alongside the totals/status basics.
 - **Customer order-history aggregates**: `orders_count`, `lifetime_sales`, `avg_order_value`, `last_order_at`, `days_since_last_order`. These are never in the trigger snapshot — `CustomerAggregateProvider` computes them from `sales_order` on demand during the Phase-2 hydration pass (the save-time classifier marks them `needs_hydration` automatically), so they cost zero queries unless referenced. When an aggregate value is absent, only the negative operators (`!=`, `!{}`, `!()`) can match — fail-toward-false; a customer with zero orders has `orders_count = 0` but *no* `last_order_at` / `days_since_last_order` (there is no "days since" of nothing).
-- **Trigger Data (advanced)**: a generic leaf matching any dot-path into the raw trigger payload — `from_status` / `to_status` on `sales.order.status_changed`, `from_group_id` / `to_group_id` on `customer.group_changed`, nested paths like `payment.method` or `items.0.sku`. Snapshot-only *by design* (transition metadata exists only in the payload; re-hydrating the entity could never produce it); a missing path resolves to null, matched only by the negative operators.
-- **Relative date values**: date-type conditions accept expressions like `'-30 days'`, resolved against *now* at evaluation time — never frozen at save. The two canonical readings: `created_at <= '-30 days'` = created at least 30 days ago; `created_at >= '-30 days'` = created within the last 30 days.
+- **Guests**: the conditions of the *Customer* group also work for an order or a cart without an account. Known are the email address, the name, the group (`NOT LOGGED IN`) and, by the email address, the orders and the newsletter on the website of the order (`GuestAggregateProviderInterface`). Whatever only an account has never matches, not even with *is not*. The report says both: "2, found by the email address of the guest", "a guest without an account".
+- **Trigger Data** (only in existing workflows; new conditions use *Any other value*): a generic leaf matching any dot-path into the raw trigger payload — `from_status` / `to_status` on `sales.order.status_changed`, `from_group_id` / `to_group_id` on `customer.group_changed`, nested paths like `payment.method` or `items.0.sku`. Snapshot-only *by design* (transition metadata exists only in the payload; re-hydrating the entity could never produce it); a missing path resolves to null, matched only by the negative operators.
+- **Any other value** (`CompareValue`): any variable of the run (`item.qty_ordered`, `trigger.grand_total`, `steps.find.count`) against a value or another variable (`{{ trigger.subtotal }}`). It works for every record type and is the way to look at the current item inside a [loop](08-execution-model.md#loops). Two numbers compare as numbers, two dates as dates (`2026-12-24` means the whole day, `-30 days` works too), everything else as text without regard to case. Codes that only look like numbers stay codes: SKU `0123` is not `123`. Lists know `contains` (for records: in any of their fields) and `is empty`. A tree of only such conditions never loads the entity again.
+- **Tags** (`workflows-tags`, on orders, customers and products): `()` contains any of, `{}` contains all of, `!()` contains none of, with a comma-separated list. Upper and lower case don't matter. "Get data" and schedules look the tags up in the database. An aggregate gets this comparison by using the input type `tags`; its value is a text like "VIP, Gift wrap" (`Model/Rule/NameList.php`). A schedule finds its records through a `RecordIdFilterInterface` (`ConditionToSearchCriteria`, argument `idFilters`), which returns the matching IDs as a subquery.
+- **No value, no match**: a condition that compares with nothing never matches, whatever the comparison is, and "none of these applies" doesn't turn that around. This also counts for a variable that turns out to be empty. A workflow with such a condition can't go live (`ConditionValuesCheck`); the same goes for a text where a number or date belongs. To find records without a value, use *is empty* and *is not empty* (`empty`, `!empty`), which every field has except yes/no. Before, people wrote "coupon code is (nothing)": the patch `NameEmptyConditions` turns that into *is empty*. A group nobody has put anything into is ignored.
+- **Another value instead of a fixed one**: the value of any condition may be a variable, such as *Amount Paid is at least* `{{ trigger.grand_total }}`. Stored keys can't be used here.
+- **Choices**: a field with a fixed set of values offers them by name: status, payment and shipping methods, countries, currencies, groups, stores, yes and no. Regions are a text with suggestions (`SuggestsValuesInterface`), because Magento doesn't know those of every country. An aggregate names its choices with `options` in its metadata. In tests and runs, prices, dates and choices appear as in the admin.
+- **Words**: `Model/Rule/Operators.php` has the names of all comparisons and which ones make sense for which kind of field. A stored condition may use one that is no longer offered; it keeps working.
+- **Dates** are compared by day in the time zone of the shop, everywhere: an order placed at 23:30 UTC on December 20 is from December 21 in Berlin. A stored day without a time, like a birthday or the start of a special price, stays that day.
+- **Relative date values**: date-type conditions accept expressions like `'-30 days'`, resolved against *now* at evaluation time — never frozen at save. The two canonical readings: `created_at <= '-30 days'` = created at least 30 days ago; `created_at >= '-30 days'` = created within the last 30 days. In the editor this is a number and "days ago", or a day from the calendar, and the comparisons of dates have their own words: *is after*, *is before*.
 
 ## Two-phase evaluation (the EAV-at-scale answer)
 
@@ -93,18 +101,17 @@ The identified primary risk is hydration cost per event. Mitigation is structura
 
 ## Delay semantics
 
-After a delay, the world has moved. Each branch/switch step carries `revalidate_entity: bool`:
+After a delay, the world has moved. When a run goes on after a `delay`, a `wait` or an `approval`, or is tried again after an error, `FreshData` loads the record again. Everything after that sees it as it is now: conditions, texts and actions alike.
 
-| `revalidate_entity` | Behavior | Correct for |
-|---|---|---|
-| `true` | Re-hydrate fresh and re-evaluate (AutomateWoo's "validate before send") | "Email 1h after abandonment *if still abandoned*" |
-| `false` | Evaluate against the frozen trigger snapshot | "Log what it looked like at order time" |
+- What only the event knows stays: `trigger.from_price`, `trigger.comment`, `trigger.shipment`. The run notes these fields when it starts (`workflow.event_fields`). A value the record no longer has, such as a special price that ended, is empty.
+- Records that a "Get data" step found and the records of a digest are loaded again, too. Those that were deleted are left out.
+- If the record of the run was deleted, the run ends there.
 
-Exposed as a checkbox; **the executor defaults to `true` for every branch/switch step**, not only those following a delay — snapshots can be stale for other reasons (queue lag, redelivery), so fresh-by-default is the safer posture and post-delay staleness is just the motivating case (pinned by `ExecutorWalkTest` / `ConditionEvaluatorTest`). The form assembler applies that default (a branch row whose preceding row is a `delay` gets `revalidate_entity: true` unless the row sets it explicitly); a post-delay `branch`/`switch` left at `false` raises the `GRAPH_POST_DELAY_STALE` warning in the save-time validation pipeline ([Execution Model §Static graph validation](08-execution-model.md#static-graph-validation)) — non-blocking, but usually a mistake. `switch` carries one shared `revalidate_entity` for the whole step: one hydration, N case evaluations. An `approval` gate ([Execution Model §Approval steps](08-execution-model.md#approval-steps-schema-4)) can park for days awaiting a decision, so the same staleness hazard — and the same `GRAPH_POST_DELAY_STALE` warning — applies to a `revalidate_entity: false` branch/switch directly after one.
+`revalidate_entity` on `branch` and `switch` (default `true`) also loads the record for that one check. It matters if an earlier step of the same stretch has changed it.
 
 ## Condition editing UI
 
-The canvas edits condition trees in a shared slide-out whose primary editor is a
+The canvas edits condition trees in a panel whose primary editor is a
 **metadata-driven tree builder** (docs/11-admin-ui.md §v2). The server is the single authority:
 `ConditionMetaProvider` (core) projects each condition class's existing rule-model contract —
 `getNewChildSelectOptions()`, `loadAttributeOptions()`, `getInputType()`,
@@ -112,8 +119,6 @@ The canvas edits condition trees in a shared slide-out whose primary editor is a
 a per-node-type JSON feed at `mageos_workflows/data/conditionMeta` (`::view`). A condition class
 registered through `ConditionCombinePool`/`ConditionLeafPool` therefore appears in the builder
 with no client change; a node type the provider cannot describe renders read-only and its JSON
-round-trips verbatim. Apply posts through the shared `workflow/conditions` endpoint (`::manage`)
-and stores the echoed normalized tree, so the save-time pipeline sees exactly what the builder
-wrote. The canvas reaches all three homes of a tree: branch steps, individual switch cases
+round-trips verbatim. Saving the workflow checks the trees. The canvas reaches all three homes of a tree: branch steps, individual switch cases
 (`cases[].conditions_serialized`), and the workflow root; the step's shared `revalidate_entity`
-flag is edited in the same slide-out. Raw JSON editing remains behind the "Edit as JSON" toggle.
+flag is edited in the same panel. Raw JSON editing remains behind the "Edit as JSON" toggle.

@@ -3,22 +3,32 @@
 [![CI](https://github.com/mage-os-lab/magento-workflows/actions/workflows/lint.yml/badge.svg)](https://github.com/mage-os-lab/magento-workflows/actions/workflows/lint.yml)
 **Pre-alpha · 0.1.x-dev** · OSL-3.0
 
-A merchant-facing **trigger → condition → action** workflow engine for Magento, built entirely on native Magento primitives. No SaaS dependency, no external runtime — just Composer packages that plug into the admin panel.
+Merchants can automate work in Magento Open Source, Mage-OS and Adobe Commerce from the admin.
+Choose when to start, which records qualify and what to do next. For example, put orders over 500 on hold for review.
 
-Merchants build automations like:
+| Start | Condition | Action |
+|---|---|---|
+| ![An order arrives](src/module-workflows-admin-ui/view/adminhtml/web/images/guide/order.webp) | ![Compare its total with 500](src/module-workflows-admin-ui/view/adminhtml/web/images/guide/condition.webp) | ![Hold the order for review](src/module-workflows-admin-ui/view/adminhtml/web/images/guide/hold.webp) |
+| An order is placed | Is the total over 500? | If so, put it on hold |
 
-> *"When an order is placed on US Store, if grand total > $500 and customer group is Wholesale, then: add an order comment, wait 1 hour, if still unpaid notify the fraud team."*
+Open **Marketing > Automation > Workflows** and choose **How workflows work** to try both outcomes.
+Then set up the example, [choose a template](src/module-workflows-templates/CATALOG.md) or
+[describe a workflow to MAGO](#use-mago). Test it on a sample record before turning it on.
 
-— in the admin, with no code, full EAV awareness, and multi-store scope support.
+The engine uses Magento’s queue and cron. External services are optional.
 
 > [!WARNING]
-> This is an early development release. The engine compiles and runs, but APIs, database schemas, and the definition JSON format may change without notice between 0.x releases. Do not use in production.
+> This is an early development release. APIs, the database schema and the format of workflows may change between
+> 0.x releases. Do not use it in production.
 
 ## Requirements
 
-- **Magento Open Source / Mage-OS** ≥ 2.4.5 (or Adobe Commerce). In 2.4.4 a module can't leave the choice between RabbitMQ and MySQL to `env.php`
-- **PHP** 8.1, 8.2, 8.3, 8.4, or 8.5
-- [`mage-os/mageos-async-events`](https://github.com/mage-os/mageos-async-events) ^4.0
+- Magento Open Source or Adobe Commerce 2.4.5 or later, or a corresponding Mage-OS release.
+- PHP 8.1 to 8.5, subject to your shop and [optional packages](docs/02-packages.md).
+- Magento cron and the queue consumers. See [Operations](docs/15-operations.md).
+- RabbitMQ or Magento’s MySQL queue. On MySQL, verify event delivery with your version of
+  `mage-os/mageos-async-events` before using workflows. See the [MySQL queue change](https://github.com/mage-os/mageos-async-events/pull/57)
+  and the [whole-shop test](dev/tests/shop/README.md).
 
 ## Installation
 
@@ -57,7 +67,9 @@ activate a workflow. The editor and templates work without an AI service.
 
 ### Install selected packages
 
-For a shop that needs order workflows without the visual editor, use the same path repository and require these packages.
+After registering the same path repository, you can select individual packages. For example,
+to work with orders in the admin using JSON definitions, run the following and then repeat the
+upgrade, compilation and health checks above.
 
 ```bash
 composer require mage-os/workflows:@dev \
@@ -66,137 +78,102 @@ composer require mage-os/workflows:@dev \
                  mage-os/workflows-triggers-core:@dev \
                  mage-os/workflows-scheduler:@dev \
                  mage-os/workflows-sales:@dev
-bin/magento setup:upgrade
-bin/magento setup:di:compile
 ```
 
-## What's included
+**Updating:** read [UPGRADE.md](UPGRADE.md) first.
 
-The engine ships as a set of Composer packages you can mix and match:
+## Packages
 
-**Core** (entity-agnostic):
-
-| Package | Module | What it does |
-|---|---|---|
-| `mage-os/workflows` | `MageOS_Workflows` | Domain model, condition engine, graph-walking executor, queue topology, variable resolver, secrets vault, CLI |
-| `mage-os/workflows-admin-ui` | `MageOS_WorkflowsAdminUi` | Admin grid, form with JSON definition editor, execution log viewer, ACL |
-| `mage-os/workflows-actions-core` | `MageOS_WorkflowsActionsCore` | 22 built-in actions: email, order status, customer group, webhook (SSRF-hardened), flow control, and more |
-| `mage-os/workflows-triggers-core` | `MageOS_WorkflowsTriggersCore` | Async-events notifier binding and EventPublisher |
-| `mage-os/workflows-scheduler` | `MageOS_WorkflowsScheduler` | Cron-triggered workflows, abandoned-cart detection, stock-threshold queries |
-
-**Domain packs** (entity bindings — triggers, conditions, hydrators, relation roots):
-
-| Package | Covers |
-|---|---|
-| `mage-os/workflows-sales` | Orders, invoices, shipments, credit memos, quotes |
-| `mage-os/workflows-customer` | Customers, addresses, order-history aggregates |
-| `mage-os/workflows-catalog` | Products, categories, EAV attribute auto-discovery |
-| `mage-os/workflows-inventory` | Stock / CatalogInventory |
-| `mage-os/workflows-review` | Product reviews |
-| `mage-os/workflows-newsletter` | Newsletter subscriptions |
-| `mage-os/workflows-wishlist` | Wishlists |
-
-**Optional extras** (not in the suite metapackage — require separately):
+The `mage-os/workflows-suite` metapackage brings the engine and these modules.
 
 | Package | What it does |
 |---|---|
-| `mage-os/workflows-canvas` | React Flow visual workflow editor/viewer |
-| `mage-os/workflows-templates` | Bundled template gallery (14 ready-made recipes) |
-| `mage-os/workflows-admin-extension` | Native-grid visibility strips on order/customer/product grids |
-| `mage-os/workflows-approvals` | Human-decision approval gate for workflow steps |
-| `mage-os/workflows-import-suppression` | Suppresses workflow dispatch during bulk CSV imports |
+| `mage-os/workflows` | The engine: runs, queue, conditions, texts, stored keys, REST API and command line |
+| `mage-os/workflows-admin-ui` | The pages under Marketing > Automation, the permissions and the notifications |
+| `mage-os/workflows-canvas` | The visual editor. Without it, workflows are edited as JSON |
+| `mage-os/workflows-templates` | [Ready-made workflows](src/module-workflows-templates/CATALOG.md) for the gallery |
+| `mage-os/workflows-approvals` | A step that waits until somebody says yes or no |
+| `mage-os/workflows-admin-extension` | Workflows and runs on the pages and lists of orders, customers and products |
+| `mage-os/workflows-actions-core` | Steps for every kind of workflow: email, HTTP requests, calculations, loops over lists and more |
+| `mage-os/workflows-triggers-core` | Delivers events to workflows, and the start "Workflow Failed" |
+| `mage-os/workflows-scheduler` | Workflows on a schedule |
+| `mage-os/workflows-sales` | Orders, invoices, shipments, credit memos, carts, cart price rules and coupons |
+| `mage-os/workflows-customer` | Customers, their addresses and saved payment methods |
+| `mage-os/workflows-catalog` | Products and categories |
+| `mage-os/workflows-inventory` | Stock |
+| `mage-os/workflows-review` | Product reviews |
+| `mage-os/workflows-newsletter` | Newsletter subscriptions |
+| `mage-os/workflows-wishlist` | Wish lists |
+| `mage-os/workflows-cms` | CMS pages and blocks |
+| `mage-os/workflows-url-rewrite` | URL redirects |
+| `mage-os/workflows-webapi` | Calls to the REST API of the shop |
+| `mage-os/workflows-tags` | Tags on orders, customers and products, and custom order fields. Brings `mage-os/module-tags`, which also works on its own |
 
-## CLI
+These packages have additional requirements. The [checkout installer](#install-the-suite-from-this-checkout) adds the two AI packages on supported shops.
 
-```
-bin/magento workflow:run           # Execute a workflow manually
-bin/magento workflow:import        # Import workflow definition JSON
-bin/magento workflow:export        # Export workflow definition JSON
-bin/magento workflow:stats         # Execution statistics
-bin/magento workflow:health        # Queue and engine health check
-bin/magento workflow:secret:set    # Store an encrypted secret for use in actions
-bin/magento workflow:secret:list   # List stored secrets
-bin/magento workflow:secret:delete # Remove a secret
-bin/magento workflow:template:list    # List available templates
-bin/magento workflow:template:install # Install a template as a new workflow
-```
+| Package | What it does | Needs |
+|---|---|---|
+| `mage-os/workflows-import-suppression` | Workflows stay silent during CSV imports, or start for imported products | `Magento_ImportExport` |
+| `mage-os/workflows-msi` | Starts for inventory sources and orders ready for pickup | Multi source inventory |
+| `mage-os/workflows-rma` | Returns | `MageOS_RMA` |
+| `mage-os/workflows-b2b` | Companies and their members | `MageOS_B2BCompany`, not on Packagist yet |
+| `mage-os/workflows-gift-card` | Gift cards | `MageOS_GiftCard`, not on Packagist yet |
+| `mage-os/workflows-loyalty` | Loyalty points | `MageOS_Loyalty`, not on Packagist yet |
+| `mage-os/workflows-blog` | Blog posts | `MageOS_Blog` |
+| `mage-os/workflows-slack` | Messages to Slack channels | A Slack app |
+| `mage-os/workflows-google-sheets` | Rows in Google Sheets | A Google service account |
+| `mage-os/workflows-ai` | Draft workflows, generate text and answer questions | `MageOS_AiBase` and a provider |
+| `mage-os/workflows-mago` | Find workflows and templates, prepare drafts, explain changes and inspect runs in chat | `MagoAssistant_Mago` and `workflows-ai` |
+| `mage-os/module-tags-graph-ql` | Read or change tags, customer notes and order fields through admin GraphQL | `MageOS_Tags` and GraphQL |
 
-## How it works
+## Command line
 
-1. **Triggers** fire when something happens — an order is placed, a cron schedule hits, a manual CLI run.
-2. **Conditions** evaluate against the entity using Magento's `Rule\Model` — full EAV introspection, combinable with AND/OR/NOT.
-3. **Actions** execute in a step graph — linear, branching, or with delays (business-days and store-timezone aware). The executor is queue-backed with crash recovery, loop guards, and a circuit breaker.
+| Command | |
+|---|---|
+| `workflow:health` | Checks queue, cron and stuck runs. Exits with an error when something is broken |
+| `workflow:stats [--workflow-id=<id>]` | Number of runs by status, in total and in the last 24 hours |
+| `workflow:run <id> --entity-id=<id> [--payload=<json>] [--dry-run]` | Starts a workflow for one record, or with `--dry-run` shows what would happen |
+| `workflow:export <id> [--file=<path>]` | Writes a workflow as JSON |
+| `workflow:import <file> [--activate] [--shadow]` | Creates a workflow from such a file, switched off by default |
+| `workflow:template:list` | Lists the templates and whether they work in this shop |
+| `workflow:template:install <code> [-p <key>=<value>] [--params-file=<file>] [--activate] [--shadow]` | Creates a workflow from a template |
+| `workflow:secret:set <key>`, `workflow:secret:list`, `workflow:secret:delete <key>` | Stored passwords and keys. Values are never shown |
 
-Actions are registered into an `ActionPool` via `di.xml`. To add a custom action, implement `ActionInterface` and register it — that's the extension API. See `src/module-workflows-actions-core/etc/di.xml` for the pattern.
+## Known gaps
 
-Workflows support **shadow mode** (log what *would* happen without side effects) and **dry-run** (trace execution against a real entity without writing anything).
-
-## Project status
-
-**What works:** The full engine — triggers, conditions, actions, delays, branching, the admin UI (grid + form with JSON editor + execution logs), REST API, CLI, import/export, shadow mode, dry-run, the template gallery, the React Flow canvas, and the approval gate. CI runs lint and unit tests on PHP 8.1–8.4.
-
-**What needs work:**
-- The admin condition editor ships a **JSON editor fallback** — the rule-widget tab and metadata-driven action form are not yet built
-- Test coverage is growing (280 unit tests, 90 integration tests) but incomplete
-- The **B2B domain pack** is designed but not implemented
-- No signed remote template feed yet
-- APIs and schema will change — this is a 0.x release
-
-See the [Delivery Plan](docs/13-delivery-plan.md) and [Capability Roadmap](docs/16-capability-roadmap.md) for the full picture.
+- CI substitutes the Slack, Google Sheets and AI services. Check credentials and provider behavior in a test shop.
+  The [MAGO walkthrough](docs/21-ai-assisted-authoring.md#try-mago-in-the-admin) covers a live provider.
+- There is no feed of templates from the internet, only those in the packages.
+- [Limits](docs/18-limitations.md) and the [comparison with Shopify Flow](docs/22-shopify-flow-parity.md) say what
+  isn't possible.
 
 ## Documentation
 
-| | |
+| For | Read |
 |---|---|
-| **Start here** | [Overview & Positioning](docs/01-overview.md) · [Definition Format](docs/04-definition-format.md) · [Use Cases](docs/17-use-cases.md) |
-| **Architecture** | [Domain Model](docs/03-domain-model.md) · [Packages](docs/02-packages.md) · [Execution Model](docs/08-execution-model.md) |
-| **Building blocks** | [Triggers](docs/05-triggers.md) · [Conditions](docs/06-conditions.md) · [Actions](docs/07-actions.md) |
-| **Operating** | [Operations Guide](docs/15-operations.md) · [Security Model](docs/10-security.md) · [Scope & ACL](docs/09-scope-acl-observability.md) |
-| **Planning** | [Delivery Plan](docs/13-delivery-plan.md) · [Roadmap](docs/16-capability-roadmap.md) · [Risks](docs/14-risks.md) · [Known Boundaries](docs/18-limitations.md) |
-| **Admin UI** | [Admin UI](docs/11-admin-ui.md) · [LLM-Assisted Authoring](docs/21-ai-assisted-authoring.md) |
-| **Testing** | [Testing Strategy](docs/19-testing-strategy.md) · [Integration Test Plan](docs/20-integration-test-plan.md) |
-| **Future** | [B2B Pack](docs/12-b2b.md) · [Discovery & Enhancements](docs/discovery/README.md) |
+| **Merchants** | "How workflows work" above the list of workflows · [Use cases](docs/17-use-cases.md) · [Limits](docs/18-limitations.md) |
+| **Running it** | [Operations](docs/15-operations.md) · [Upgrade notes](UPGRADE.md) · [Permissions](docs/09-scope-acl-observability.md) · [Security](docs/10-security.md) |
+| **Extending it** | [Own starts, steps and values](docs/20-extending.md) · [Triggers](docs/05-triggers.md) · [Conditions](docs/06-conditions.md) · [Actions](docs/07-actions.md) · [Calculations](docs/calculations.md) · [Admin pages and editor](docs/11-admin-ui.md) |
+| **How it works** | [Overview](docs/01-overview.md) · [Packages](docs/02-packages.md) · [Data model](docs/03-domain-model.md) · [Definition format](docs/04-definition-format.md) · [Execution](docs/08-execution-model.md) |
+| **Assistant and authoring tools** | [MAGO and AI-assisted drafting](docs/21-ai-assisted-authoring.md) |
+| **Working on this repository** | [Tests](docs/19-testing-strategy.md) |
 
-## Repository layout
+## Repository
 
-```
-src/module-workflows/                    Core engine
-src/module-workflows-admin-ui/           Admin UI
-src/module-workflows-actions-core/       Built-in actions
-src/module-workflows-triggers-core/      Async-events trigger binding
-src/module-workflows-scheduler/          Cron + query-based triggers
-src/module-workflows-sales/              Sales domain pack
-src/module-workflows-customer/           Customer domain pack
-src/module-workflows-catalog/            Catalog domain pack
-src/module-workflows-inventory/          Inventory domain pack
-src/module-workflows-review/             Review domain pack
-src/module-workflows-newsletter/         Newsletter domain pack
-src/module-workflows-wishlist/           Wishlist domain pack
-src/metapackage-workflows-suite/         Metapackage (all of the above)
-src/module-workflows-canvas/             Optional: React Flow editor
-src/module-workflows-templates/          Optional: template gallery
-src/module-workflows-admin-extension/    Optional: native-grid strips
-src/module-workflows-approvals/          Optional: approval gate
-src/module-workflows-import-suppression/ Optional: bulk-import suppression
-spec/                                    JSON Schemas + conformance fixtures
-docs/                                    Architecture documentation
-dev/                                     Test runner, shims, CI tools
-```
+`src/` has one folder per package, `spec/` the JSON Schemas with examples, `docs/` the documentation and `dev/` the
+test runner and tools. CI checks declared module dependencies with
+[`dev/tools/dependency-honesty-check.php`](dev/tools/dependency-honesty-check.php).
 
-The engine and shared infrastructure packs are entity-agnostic — all entity bindings live in the domain packs. [`dev/tools/dependency-honesty-check.php`](dev/tools/dependency-honesty-check.php) enforces this in CI.
+## License
 
-## Licensing
-
-This repository's own code is licensed **OSL-3.0** (see `LICENSE.txt`, included in every package).
-
-The `mage-os/workflows-canvas` package bundles third-party code (React, @xyflow/react, elkjs/EPL-2.0, d3 helpers) in a prebuilt JS file. Full attribution and license texts are in [`src/module-workflows-canvas/THIRD-PARTY-NOTICES.txt`](src/module-workflows-canvas/THIRD-PARTY-NOTICES.txt), generated from the lockfile and verified by CI.
-
-No other package redistributes third-party code. Ordinary Composer dependencies (guzzlehttp/guzzle, dragonmantank/cron-expression — both MIT, both already in Magento core) are resolved at install time.
+**OSL-3.0**, see `LICENSE.txt` in every package. `mage-os/workflows-canvas` contains third-party code (React,
+@xyflow/react and others) in its built JavaScript file. The licenses are in
+[`THIRD-PARTY-NOTICES.txt`](src/module-workflows-canvas/THIRD-PARTY-NOTICES.txt), which CI compares with the lockfile.
 
 ## Contributing
 
-Contributions are welcome. This project is in early development — please open an issue before starting significant work so we can discuss the approach.
+Contributions are welcome. Please open an issue before starting significant work, so we can discuss the approach.
 
 ## Credits
 
-Built by [Mage-OS](https://mage-os.org) contributors with extensive use of [Claude Code](https://claude.com/claude-code) for architecture, implementation, and documentation.
+Built by [Mage-OS](https://mage-os.org) contributors with extensive use of [Claude Code](https://claude.com/claude-code).

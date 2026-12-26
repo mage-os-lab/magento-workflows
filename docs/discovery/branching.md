@@ -19,7 +19,7 @@ What exists (verified against source):
 | Edge validation (dangling refs rejected) | ✅ Parse time | `src/module-workflows/Model/Definition/Definition.php` (`fromArray`, ~78–85) |
 | Cycle detection / reachability analysis | ❌ None — only a runtime `MAX_STEPS_PER_RUN = 1000` cap | `Executor.php:39–41, 150–158` |
 | Multi-way branch (switch / case) | ❌ Must be modeled as a chain of binary branches | — |
-| Parallel split / join | ❌ Single-token walker (`current_step` is one column) | `Executor.php` (`walk`), [18 §Flow control](../18-limitations.md#flow-control--orchestration) |
+| Parallel split / join | ❌ Single-token walker (`current_step` is one column) | `Executor.php` (`walk`), [18 §Flow control](../18-limitations.md#five-limits-behind-most-of-the-others) |
 | Branch authoring UI | ❌ Raw JSON textarea, or *degenerate* branches via the dynamicRows assembler (`buildDefinitionFromRows` emits branch rows with `on_false` hardwired to null and `on_true` always the next row — it cannot express a real fork, and a branch as the last row yields the both-null dead end §2 lints) | `src/module-workflows-admin-ui/Controller/Adminhtml/Workflow/Save.php:166–211`, `view/adminhtml/ui_component/mageos_workflows_form.xml` |
 | Branch condition authoring | ❌ Serialized JSON pasted inline (`conditions_serialized` on the step) | — |
 
@@ -57,7 +57,7 @@ parked executions. Validation policy must live *outside* the parser. Severity sp
 - **Warnings (surface in UI + CLI, don't block):** steps unreachable from `entry`; branch/switch with *all* edges null (the shipped form assembler can emit exactly this as a last-row branch, so it must stay re-savable — warning, not error); `on_true`/`on_false` pointing at the same step; branch directly after a delay with `revalidate_entity: false` (probably a mistake, per [06 §Delay semantics](../06-conditions.md#delay-semantics)).
 
 Cycles are **errors**, not warnings: the engine has no loop semantics (explicit non-goal,
-[01 §Non-goals](../01-overview.md#non-goals-for-v1)), so a cycle is always authoring error, and
+[01 §Non-goals](https://github.com/mage-os-lab/magento-workflows/blob/33c85b170b7d805a192b28be7379923776daa01b/docs/01-overview.md#non-goals-for-v1)), so a cycle is always authoring error, and
 the runtime cap turns it into ~1000 iterations of DB churn per execution (step rows are keyed
 `(execution_id, step_key)` and re-UPDATEd each revisit, plus a context persist + execution save
 per iteration) before `failExecution`.
@@ -120,7 +120,7 @@ launches rendering real multi-way nodes instead of retrofitting them.
 
 ### B2 — Parallel split / join
 
-Listed in [18 — Known Boundaries](../18-limitations.md#flow-control--orchestration) ("run steps
+Listed in [18 — Known Boundaries](../18-limitations.md#five-limits-behind-most-of-the-others) ("run steps
 in parallel and join"). Honest evaluation:
 
 What true parallelism would require:
@@ -144,14 +144,14 @@ a wait-step generalization than as general fork/join.
 
 **Recommendation: keep deferred, now with documented rationale** (this section). Revisit only if
 a concrete merchant scenario appears that sequential execution + `wait` cannot express. This is
-the same "strategy decision, not bug fix" posture [18](../18-limitations.md#how-to-read-this-against-the-roadmap)
+the same "strategy decision, not bug fix" posture [18](https://github.com/mage-os-lab/magento-workflows/blob/33c85b170b7d805a192b28be7379923776daa01b/docs/18-limitations.md#how-to-read-this-against-the-roadmap)
 takes for structural limits. A cheap partial substitute if demand appears: allow *sequential
 fan-out sugar* in the UI (one trigger, several independent linear tails executed in sequence) —
 expressible today as consecutive steps, needs no engine change.
 
 ### B3 — Loops / iteration
 
-Explicit non-goal ([01](../01-overview.md#non-goals-for-v1)); nothing in Phase 3 changes the
+Explicit non-goal ([01](https://github.com/mage-os-lab/magento-workflows/blob/33c85b170b7d805a192b28be7379923776daa01b/docs/01-overview.md#non-goals-for-v1)); nothing in Phase 3 changes the
 calculus. Cycles stay save-time errors (§2). Not pursued.
 
 ## 4. Workstream C — Branch semantics (small gaps)

@@ -25,19 +25,41 @@ class WorkflowNotifier implements NotifierInterface   // metadata: "workflow"
 }
 ```
 
-Enabling a workflow programmatically creates a hidden async-event subscription (`event_name` = trigger ref, `metadata` = `workflow`, `recipient_url` = `workflow:<id>`). Disabling deactivates it. Consequences, all favorable:
+Enabling a workflow programmatically creates a hidden async-event subscription (`event_name` = trigger ref, `metadata` = `workflow`, `recipient_url` = `workflow:<id>`). Another trigger gets another subscription, because async-events never changes the event of one. Disabling deactivates it. Consequences, all favorable:
 
 - The engine inherits async-events' **queue transport, quadratic backoff retry, dead-lettering, UUID tracing, replay, and ES-indexed searchability** with zero code. A failed workflow dispatch is just a failed delivery — replayable from the existing admin grid.
 - The **payload arrives pre-hydrated** by the event's declared service class (`OrderRepositoryInterface::get` etc.) — the same snapshot an HTTP subscriber would get. This becomes the trigger snapshot placed into execution `context.trigger`.
-- **Trigger coverage = `async_events.xml` definitions.** `mageos-common-async-events` covers customer/order/invoice/shipment basics; `workflows-triggers-core` fills gaps: order status change (with from→to in payload), stock threshold crossed², review submitted, cart abandoned¹, customer group changed, credit memo, RMA if present.
+- **Trigger coverage = `async_events.xml` definitions.** `mageos-common-async-events` covers the basic events. The domain packs publish the rest themselves, because they know things a reloaded record doesn't, such as the old status. The complete list with labels and fields is in the `workflow_triggers.xml` files; [Shopify Flow parity](22-shopify-flow-parity.md) compares it. Cart abandoned¹ and stock changes² come from detectors.
 
-¹ Cart abandonment isn't an event — it's a query ("quote updated > N hours ago, no order"). It lives in the scheduler (below), which then *publishes* a `quote.abandoned` async event, keeping one dispatch path.
+¹ Cart abandonment isn't an event — it's a query ("quote updated > N hours ago, no order"). Every 10 minutes `AbandonedCartDetector` publishes `quote.abandoned` for the carts that got that old since its last run, so it doesn't matter how many carts there are, and a workflow that is switched on leaves old carts alone. The number of hours is a setting of each workflow; `mageos_workflows/scheduler/abandoned_hours` counts for those without one. The event goes out once per cart and number of hours that enabled workflows ask for, with the number as `hours`, and `WorkflowNotifier` starts only the workflows it is meant for. Other subscribers get all of them. `sales.invoice.unpaid` works the same way, with `days`.
 
-² Same query shape, same answer: `StockThresholdDetector` (scheduler cron, every 10 minutes) publishes `inventory.stock_threshold_crossed` when a managed product's qty drops to or at `mageos_workflows/scheduler/stock_threshold` (default 5; `0` disables the detector). Hysteresis via the `mageos_workflow_stock_flag` table: a product is flagged on the downward crossing and unflagged only once qty recovers *above* the threshold, so a product hovering at the boundary fires once, not every 10 minutes.
+² Same answer for stock: orders, imports and integrations write it without saving a product. Every minute `StockChangeDetector` compares the stock index, minus the reservations of multi source inventory, with `mageos_workflow_stock_state` and publishes `inventory.quantity_changed`, `inventory.stock_threshold_crossed` (once for each number that workflows ask for; `mageos_workflows/scheduler/stock_threshold` counts for those without one), `inventory.out_of_stock` and `inventory.back_in_stock`. So the quantity is what can still be sold, an order changes it before it ships, and every stock of multi source inventory is checked. Changes within a minute count as one. Without an enabled workflow on one of the four it does nothing.
+
+Products also change without being saved. The mass actions of the product list (status, attributes, websites), `POST /V1/products/base-prices` and `/V1/products/special-price` publish `catalog.product.updated`, `price_changed` and `status_changed` once per product that really changed (`ProductChanges`). `POST /async/bulk/V1/products` saves each product, so nothing special is needed. Imports: [Operations](15-operations.md).
+
+**Prices are what customers pay.** `catalog.product.price_changed` covers the price and a special price that is set, changed or removed, with what customers paid before and pay now as `from_price` and `to_price`, and the price without the special one next to them (`CustomerPrice`). `catalog.product.sale_started` goes out when a product gets a special price that is valid now, and when one begins on its date: `SaleDetector` runs every hour and looks once per website after midnight there, only for special prices whose first day has come. It starts a workflow once per product and special price. Variants aren't products to customers, so the event is about the product they belong to, once a day at most, and it names a price only if all variants cost the same. Price rules of the catalog and prices for groups count for neither.
 
 There is no separate owner field: the `workflow:<id>` recipient URL **is** the ownership marker. `SubscriptionOwnershipPlugin` refuses mutation of any subscription whose incoming *or* persisted recipient carries the `workflow:` prefix, covering the async-events admin UI and REST API ([Security §Subscription ownership](10-security.md#subscription-ownership); pinned by `WorkflowNotifierTest` and `SubscriptionOwnershipPluginTest`).
 
 Wait steps (definition schema 2) add a second class of hidden subscription: one per waited-on event, recipient `workflow:<id>:wait:<event>`, reconciled at workflow save time. These deliver to `Dispatcher::resumeWaiting()` — waking parked executions for the matching entity — rather than spawning a fresh dispatch, and they exist independently of the workflow's own trigger type: a schedule- or manual-triggered workflow with wait steps still needs its wait events delivered ([Execution Model §Wait steps](08-execution-model.md#wait-steps-schema-2)).
+
+### Publishing an event
+
+`EventPublisher` (triggers-core) sends the packs' own events. It does nothing if no enabled workflow uses the event, so observers call `publishSafely()` with a callback that collects the data only when it's needed.
+
+- **After the commit.** Events published during a save, upstream ones too, go out once the database transaction is committed. A failed checkout or save starts nothing, and the workflow always finds the saved record.
+- **The data arrives as published.** Upstream reloads the record in the queue; `QueuedEventPlugin` delivers what `EventPublisher` got instead.
+- **Once per change.** Every event has an `event_id`. A record saved twice in one request counts once. Upstream events ("Order Updated", "Customer Logged In") only carry the record as it is when the queue delivers them, so two of them with the same data within a minute count as one.
+- **Deleted records** can't be loaded any more. `RecordDeletedObserver` sends their fields along with `is_deleted`, and conditions use those. "Customer Deleted" sends the ID, group and website only.
+- **No record.** A trigger with `entity="none"` ("Workflow Failed", "Customer Deleted") starts a workflow without a record. Conditions can use the trigger data.
+
+### Tags
+
+`module-tags` dispatches the Magento event `mageos_tags_changed` once a change is committed, with the record type and the tags added and removed per record. `workflows-tags` turns it into `sales.order.tag_added`, `customer.tag_added`, `catalog.product.tag_added` and their `tag_removed` counterparts: one event per record and tag, no matter if the tag came from the admin page, a mass action, REST or another workflow. Adding a tag the record already has starts nothing. `{{ trigger.tag }}` is the tag of the event, `{{ trigger.tags }}` lists all of them. Renaming, merging or deleting a tag on the page Tags isn't a change of the records and starts nothing.
+
+### No circles
+
+A workflow can cause the event that starts it again. The queue message carries the chain of workflows that led to an event, and a workflow runs at most `mageos_workflows/guards/loop_guard_depth` times (default 1) per chain. For the same record it runs once in a chain, whatever that setting is: five workflows that add a comment whenever an order gets one make five runs. Only a run whose conditions match counts (`Engine/ChainGuard`). The tag triggers run once for each tag of the record, also when one step adds several: their events carry the tag as `event_part`. Suppressed runs are logged as `loop_suppressed`. Stock changes are found by a cron job that doesn't know the chain, so the action Set Stock leaves it in `mageos_workflow_stock_state` (`StockChangeOrigin`). "Workflow Failed" goes further: a failed run of a workflow with this trigger never publishes the event.
 
 ### Trigger metadata
 
@@ -49,7 +71,32 @@ Trigger metadata for the UI (labels, entity type, payload hints) is declared in 
          resolver="MageOS\Workflows\Model\Resolver\OrderResolver"/>
 ```
 
+A trigger that depends on a setting says so with a `<setting>`. While it is on, the editor shows the note with a link to it:
+
+```xml
+<setting path="mageos_workflows/general/suppress_bulk_imports"
+         note="Products from an import don't start it." translate="note"/>
+```
+
+With `field`, each workflow can have its own whole number, and the editor asks for it in the start. It is stored as `trigger_config.<field>` in the definition, and the setting of the shop is the default. The publisher asks `EventPublisher::getWantedNumbers()` which numbers are needed and sends the event once for each, with the number in its data under the same name:
+
+```xml
+<setting path="mageos_workflows/scheduler/abandoned_hours" fallback="4"
+         field="hours" max="720" label="Hours since the last change of the cart"
+         summary="Cart left for {hours} hours" summary_one="Cart left for 1 hour"
+         translate="label summary summary_one"/>
+```
+
 The `resolver` is the repository-backed hydration entry point used by the condition engine's Phase-2 pass ([Conditions §Two-phase evaluation](06-conditions.md#two-phase-evaluation-the-eav-at-scale-answer)).
+
+### Adding a record type
+
+Simple records need no code beyond their conditions; `workflows-cms` is a complete example:
+
+1. An `<entity>` with labels and samples in `workflow_triggers.xml`.
+2. A virtual type of `CollectionRecordSource`, registered as hydrator and as recent-record provider.
+3. A `Combine` and a `Field` class that extend `Model/Rule/Condition/Record/AbstractCombine` and `AbstractField`, and the label in `EntityTypeMetadataProvider`.
+4. The triggers. `RecordCreatedObserver` and `RecordDeletedObserver` publish "created" and "deleted" for any model.
 
 ### `trigger_ref` is validated at save
 
@@ -57,7 +104,8 @@ The `resolver` is the repository-backed hydration entry point used by the condit
 
 - **Missing ref** (event or schedule type, blank `trigger_ref`) — **error**. There is nothing to subscribe to or evaluate.
 - **Unregistered event** (event type, ref absent from `workflow_triggers.xml`) — **warning**, never an error. The registry is UI metadata, not the dispatch authority: a third-party module may publish an event it never declared, and the workflow will still run when it does. The admin just cannot show a label or payload hints.
-- **Unparseable cron** (schedule type) — **error**, quoting the parser's own reason. This check ships in `workflows-scheduler`, which owns the `dragonmantank/cron-expression` dependency, and appends itself to the engine's check pool from its own `di.xml`.
+- **Incomplete or invalid schedule** (`SCHEDULE_INVALID`) — **error** in plain words, e.g. "Choose at least one weekday." The check ships in `workflows-scheduler`, which owns the `dragonmantank/cron-expression` dependency, and appends itself to the engine's check pool from its own `di.xml`.
+- **Schedule without a run in the future** (`SCHEDULE_OVER`) — **warning** while the workflow is off, **error** when it is switched on.
 
 Because these read the trigger columns rather than the definition, the save-validation gate widened accordingly: validation re-runs when the definition, conditions, fan-out clause, **or** `trigger_type` / `trigger_ref` / `entity_type` differ from the stored row. Status-only saves (mass enable/disable) still skip it, so a workflow whose action module was uninstalled can always be turned off. The same findings come back from `POST /V1/workflows/validate` and the canvas/preview validate controllers, which pass the trigger fields into the same pipeline.
 
@@ -67,28 +115,49 @@ An event trigger can optionally declare a **fan-out** clause (`fan_out` = `{rela
 
 ## Scheduled triggers (`workflows-scheduler`)
 
-A schedule-type workflow = cron expression + entity type + the same rule-condition tree used as a **query**.
+### When
 
-Key trick: `Magento\Rule\Model\Condition\*` supports `collectValidatedAttributes()` / SQL generation in the CatalogRule lineage — but that path is only reliable for products. Pragmatic approach:
+`trigger_ref` holds a cron expression or a list of rules:
 
-- Map the condition tree to `SearchCriteria` where operators translate cleanly (scalar/set/date on selectable attributes)
-- Fall back to load-and-filter in batches of 500 where they don't
+```json
+{"rules": [{"every": "week", "days": [1, 5], "at": "09:00"}, {"every": "once", "date": "2026-12-24", "at": "18:00"}],
+ "until": "2027-01-31"}
+```
 
-All four entity roots are queryable, including `quote` (`CartRepositoryInterface` wired in the scheduler's `di.xml`); quote schedules watermark on `updated_at`.
+| Field | For | Meaning |
+|---|---|---|
+| `every` | | `once`, `hour`, `day`, `week` or `month` |
+| `at` | all but `hour` | `HH:MM` |
+| `minute` | `hour` | 0 to 59 |
+| `date` | | the date for `once`; for the others an optional start date |
+| `days` | `week` | 1 = Monday to 7 = Sunday (0 is Sunday too) |
+| `day_of_month` | `month` | 1 to 31; short months run on their last day |
+| `interval` | all but `once` | every N hours, days, weeks or months. Hours count from midnight, the rest from the start date |
 
-Each matching entity spawns a normal execution through the same dispatcher.
+Several rules are several schedules; rules that meet give one run. `until` is the last day.
 
-**Guard rails:**
+Times are on the clock of the store: the default store of the workflow's first website, else the default configuration. A daily, weekly or monthly rule runs once per date even when the clocks change: a time that is skipped in spring runs an hour later, a time that comes twice in autumn runs the first time only. Every hour means every real hour. Cron expressions follow the same rules.
 
-- Per-run match cap (default 5k)
-- A `last_run_watermark` so "orders older than 72h" doesn't reprocess the same rows
-- Dedupe on `(workflow_id, entity_id)` within a configurable window
+`Model/Schedule.php` does the calculation, `Model/ScheduleDescriber.php` puts it into words, and `GET mageos_workflows/data/schedulePreview?trigger_ref=…` returns both with the next five runs.
 
-Schedules evaluate in *store* timezone with the store recorded on the execution — see [Risks §Timezones](14-risks.md), the #1 support-ticket generator in every scheduler ever shipped.
+The next run is planned in advance (`mageos_workflow_schedule_state.next_run_at`) when a workflow is switched on or gets another schedule. The cron (every minute) starts what is due and claims it with one atomic `UPDATE`. So:
+
+- A late cron still runs what it missed, once, and then goes on as planned.
+- Two cron processes never start the same run twice, and `once` runs exactly once.
+- Runs that were due while a workflow was switched off are not made up.
+
+### For what
+
+- **Without a record** (`entity_type` = `none`): the workflow runs once. Its steps fetch the data they need. Conditions can use the trigger data. There is no event to wait for, so `wait` steps are rejected (`NO_RECORD_WAIT`). Manual workflows can run without a record too, event workflows only if their trigger has none (`NO_RECORD_EVENT`).
+- **For each matching record**: every record that matches the conditions gets one run, ever. Records that had theirs are kept in `mageos_workflow_schedule_match` and left out of the query, so a record that only starts to match later is still found. `ConditionToSearchCriteria` lets the database do the filtering where it judges a condition exactly like the condition classes do; the rest is checked before a run starts.
+
+Both know `{{ trigger.scheduled_at }}` (the planned time) and `{{ trigger.last_run_at }}` (the previous run), on the store's clock.
+
+**Guard rails:** at most 5,000 runs per schedule (`mageos_workflows/scheduler/match_cap`), the rest follows with the next one. When the database can't check the conditions, the newest 50,000 records are looked at and a warning is logged. Workflows from before the match table keep their watermark as a starting point.
 
 ### Aggregate (batch) triggers
 
-The inverse of fan-out: an aggregation clause (`aggregation` = `{mode, …}`) collapses **N events into one digest execution** rather than dispatching per entity. Two modes ship (implemented July 2026, pending live-install verification): **collected** — a scheduled sweep runs the condition tree as a query and emits a single execution carrying the whole matched collection; and **window** — an event-window accumulator appends matching events to an open batch and flushes it on a cron/interval boundary. The batch execution carries the collection in `context.trigger.items` (rendered with the `count`/`pluck`/`join`/`table`/`json` collection formatters) and shows `entity_id = 0`. See [Execution Model §Aggregated (batch) workflows](08-execution-model.md) and [discovery/batch-aggregation.md](discovery/batch-aggregation.md).
+The inverse of fan-out: an aggregation clause (`aggregation` = `{mode, …}`) collapses **N events into one digest execution** rather than dispatching per entity. Two modes ship: **collected** — a scheduled sweep runs the condition tree as a query and emits a single execution carrying the whole matched collection; and **window** — an event-window accumulator appends matching events to an open batch and flushes it on a cron/interval boundary. The batch execution carries the collection in `context.trigger.items` (rendered with the `count`/`pluck`/`join`/`table`/`json` collection formatters) and shows `entity_id = 0`. See [Execution Model §Aggregated (batch) workflows](08-execution-model.md) and [discovery/batch-aggregation.md](discovery/batch-aggregation.md).
 
 ## Manual triggers
 
@@ -97,4 +166,4 @@ The inverse of fan-out: an aggregation clause (`aggregation` = `{mode, …}`) co
 
 Spawns a standard execution with `trigger_type=manual` recorded. This doubles as the developer test harness during development and the merchant's test harness after.
 
-Manual mass-run is guarded: confirmation modal with matched-count preview, per-run cap (default 1k, configurable), a dedicated ACL resource, and a full audit log entry ([Security §Manual mass-run](10-security.md#manual-mass-run)).
+Manual mass-run is guarded: confirmation modal with matched-count preview, at most 50 records at a time, a dedicated ACL resource, and a full audit log entry ([Security §Manual mass-run](10-security.md#manual-mass-run)).

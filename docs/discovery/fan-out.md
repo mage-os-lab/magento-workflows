@@ -1,13 +1,13 @@
 # Discovery — Fan-Out (One Trigger → N Related Executions)
 
 **Status:** Discovery / evaluation · **Track:** capability enhancements (beyond Phase 3) · **Implementation plan:** [implementation/04-fan-out.md](implementation/04-fan-out.md)
-**Related:** [18 — Known Boundaries §Flow control](../18-limitations.md#flow-control--orchestration) · [08 — Execution Model](../08-execution-model.md) · [entity-cross-referencing.md](entity-cross-referencing.md) · [branching.md](branching.md) · [batch-aggregation.md](batch-aggregation.md)
+**Related:** [18 — Known Boundaries §Flow control](../18-limitations.md#five-limits-behind-most-of-the-others) · [08 — Execution Model](../08-execution-model.md) · [entity-cross-referencing.md](entity-cross-referencing.md) · [branching.md](branching.md) · [batch-aggregation.md](batch-aggregation.md)
 
 ---
 
 ## 1. Reframing the gap
 
-[18 — Known Boundaries](../18-limitations.md#flow-control--orchestration) lists "fan out from one
+[18 — Known Boundaries](../18-limitations.md#five-limits-behind-most-of-the-others) lists "fan out from one
 trigger to N related entities" as unsupported. The examples that matter:
 
 - Customer moved to group *Blocked* → hold **each of their open orders**.
@@ -23,7 +23,7 @@ execution with the full guard stack (debounce, scope, suppression). What's missi
 relation R(A)".
 
 What must **not** happen: fan-out inside the executor. In-execution iteration is the loops
-non-goal ([01](../01-overview.md#non-goals-for-v1)), and multi-token executions were evaluated
+non-goal ([01](https://github.com/mage-os-lab/magento-workflows/blob/33c85b170b7d805a192b28be7379923776daa01b/docs/01-overview.md#non-goals-for-v1)), and multi-token executions were evaluated
 and rejected in [branching.md §B2](branching.md) — those constraints are load-bearing
 (single-`current_step` crash safety). Fan-out belongs where it already lives: **before**
 executions exist.

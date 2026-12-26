@@ -1,9 +1,39 @@
-# 21 — LLM-Assisted Authoring
+# AI-assisted authoring
 
-Merchants describe automations in English; the definition format is JSON. An LLM is a good
-translator between the two — and a bad one to trust unsupervised. This engine happens to
-already ship the entire verification harness a machine-generated definition needs, built for
-other reasons:
+## Try MAGO in the admin
+
+[Configure MAGO](../README.md#use-mago) in a development shop with synthetic data. Open
+**Marketing > Automation > Workflows**. From **How workflows work**, choose **Ask Mago** and try an
+example. The question stays editable until you send it.
+
+1. Ask “Every morning, email me the orders that haven’t shipped in two days.” Open the proposed request
+   in the visual editor. Nothing has been activated.
+2. Choose **Build a draft**. Check the schedule and time zone, the age filter and the condition for an
+   empty list. **Awaiting first shipment** excludes virtual, canceled, closed and complete orders, and
+   any order with a shipment, even a partial one.
+3. Pick an explicit recipient or choose **Use my email**. Check the message with test data. Review
+   which steps would run for a match and an empty result. Leave the workflow off during this exercise.
+4. Ask for a change to an existing workflow. Compare the proposal, then discard it or apply it to the
+   draft. Applying a change to a draft is separate from changing the live workflow.
+5. Ask “Which workflows are on?” or “Which runs failed in the last seven days?” Follow a result to see
+   which version is live, what a pending change would do, or where a run stopped. Test runs are
+   separate from live runs. The assistant can explain a run without retrying it.
+
+### What the assistant can do
+
+The `workflows` skill exposes `find`, `runs`, `explain`, `explain_run`, `templates` and `draft`.
+It has no action to publish a change, retry a run or enable a workflow. It checks the [current role](09-scope-acl-observability.md#acl)
+and MAGO skill settings. If a link expires, request another one from the same account. The request
+is cached in encrypted form for up to 30 minutes and is scoped to the admin and the target workflow.
+
+Do not enter customer information or credentials in the chat. The selected provider receives your
+conversation. The workflow editor uses a separate request to draft a workflow from the description and
+available steps. Inspect provider settings and costs before testing. An [AI step](07-actions.md#ai)
+can send values from a record, including during a test. Review each such step before using real data.
+
+## Authoring from an external tool
+
+The same workflow checks are available to developers and authoring tools.
 
 | Existing capability | What it does for generated definitions |
 |---|---|
@@ -53,6 +83,34 @@ describe → discover → generate → schema-validate → dry-run → install D
 7. **Human enables.** Gated by `MageOS_Workflows::enable`
    ([09 §ACL](09-scope-acl-observability.md#acl)). Not an agent action, ever.
 
+## Describe it in the editor
+
+With `mage-os/workflows-ai` and a provider in `MageOS_AiBase`, the visual editor has a box for people who don't want to build at all: "every morning, email me the orders that haven't shipped in two days". The same box changes an existing workflow and shows what would be new, changed or removed before anything happens.
+
+`POST mageos_workflows_ai/workflow/draft` (`::manage`, form key) takes `prompt` and optionally `current` (JSON with the fields of `workflow/saveJson`). It stores and enables nothing:
+
+| Answer | Fields |
+|---|---|
+| `{"ok": true, ...}` | `workflow` (the fields of `workflow/saveJson`), `summary`, `open_points` (what only the merchant can decide), `messages` (as in `workflow/saveJson`) |
+| `{"ok": false, "error": "..."}` | One sentence for the merchant |
+
+**What the provider gets:** the description, the triggers, record types, steps, settings and condition fields this person may use, names of settings such as order states and customer groups, and the workflow to change. **What it never gets:** orders, customers, values of keys and their names, headers, and what follows the "?" of an address. Long texts of an existing workflow are shortened.
+
+**What comes back is data, not a workflow.** The AI answers in a small form of its own. [`DraftCompiler`](../src/module-workflows-ai/Model/Draft/DraftCompiler.php) builds the workflow from it:
+
+- Every trigger, step, setting, option and condition field has to be in the catalog. Names of classes never leave the shop and can't come back.
+- Every variable has to exist at that step. `{{ secrets.* }}` is left out where a step may use a key, which becomes an open point, and refused everywhere else.
+- An email address or a link the merchant didn't mention is refused, also one put together from pieces. That catches inventions as well as a text in an existing workflow that tries to send data somewhere else.
+- Names of groups, channels or price rules are looked up. Without a clear match the setting stays empty and becomes an open point.
+- Keys and confirmations such as "Yes, delete the product" stay with the merchant.
+- Unchanged steps, hidden settings and conditions without a short form are copied from the current workflow, not from the answer.
+
+Then the usual checks run, including the permission for each action. If something is wrong, the AI gets the list and corrects itself, twice at most and within 150 seconds. After that the merchant is asked to describe it differently. Refused drafts are in the log with their problems, without the description. Each question counts for the limit `mageos_workflows/ai/requests_per_day`, separately from the requests of running workflows.
+
+The web server has to wait that long. With a shorter limit (often 60 seconds) complicated descriptions end in an error.
+
+A package adds its own endpoint to the editor with [`EditorConfigProviderInterface`](../src/module-workflows/Api/EditorConfigProviderInterface.php), registered in `Model\Editor\EditorConfigPool`. That's how the box appears only when it works.
+
 ## What agents may and may not do
 
 The posture follows [10 — Security Model](10-security.md) exactly: **a generated workflow is
@@ -72,10 +130,8 @@ as an imported one — no more, and no less.
 **May not:**
 
 - **Enable a workflow, or change its status to enabled.** Enabling is a human decision made
-  after reading the rendering. Today this is a *rule*, not a gate: `MageOS_Workflows::enable`
-  covers the admin grid's mass enable/disable controllers, while the edit-form Save
-  controller and the REST save path are both `::manage` — so an authoring credential can
-  technically write `status = 1` (see [Residual gaps](#residual-gaps)).
+  after reading the rendering. Every save checks it: without `MageOS_Workflows::enable`, a
+  change of the status to or from enabled is refused, in the forms, the lists and the REST API.
 - **Dispatch a real execution** — `bin/magento workflow:run` without `--dry-run`, or the
   admin mass-run. `MageOS_Workflows::dry_run` deliberately does **not** imply `::manual_run`
   ([09 §ACL](09-scope-acl-observability.md#acl)); previewing is not running, and the split
@@ -93,7 +149,7 @@ as an imported one — no more, and no less.
 
 ### Generated workflows are not privileged
 
-There is no agent-specific code path, and deliberately so. A generated definition:
+There is no agent-specific way to save, and deliberately so. A generated definition:
 
 - goes through the **same `WorkflowRepositoryInterface::save` pipeline** as an admin form
   save, a REST save, a CLI import, and a gallery install
@@ -102,12 +158,8 @@ There is no agent-specific code path, and deliberately so. A generated definitio
   per-action-group gates (`::action_sales`, `::action_customer`, …) apply unchanged, so an
   agent operating under a token that cannot author a cancel-order step cannot generate its
   way around that ([10 §Deferred privilege escalation](10-security.md#deferred-privilege-escalation-the-core-threat-model));
-- will be subject to the same **execution-time scope re-check** when that control lands — the
-  design (a workflow whose author lost website scope gets suspended, not silently escalated)
-  is not yet implemented; see [#14](https://github.com/mage-os-lab/magento-workflows/issues/14)
-  and the status note in [10 §Deferred privilege escalation](10-security.md#deferred-privilege-escalation-the-core-threat-model).
-  Until it lands, this applies equally to human- and agent-authored workflows — neither gets
-  the re-check, so neither is disadvantaged, but the containment is the ACL at save time;
+- uses the workflow’s website scope. For [shop API steps](07-actions.md#calling-the-mage-os-api),
+  the live call also needs the permissions of the account that turned the workflow on and the selected integration.
 - carries the same **import re-authorization** semantics: agent-generated JSON handed to
   `workflow:import` is untrusted input like any other
   ([10 §Import is untrusted input](10-security.md#import-is-untrusted-input)).
@@ -134,7 +186,7 @@ verifiable against the code:
 | Step graph, step types, edges, `ui` block | [`spec/workflow-definition.schema.json`](../spec/workflow-definition.schema.json), [04](04-definition-format.md) |
 | Export envelope (`mageos-workflow-export/1`) | [`spec/workflow-export.schema.json`](../spec/workflow-export.schema.json) |
 | Template envelope (`mageos-workflow-template/1`) | [`spec/workflow-template.schema.json`](../spec/workflow-template.schema.json) |
-| Worked, schema-conformant examples | [`spec/fixtures/`](../spec/fixtures/) — six real definitions incl. wait, switch, approval, relation conditions |
+| Worked, schema-conformant examples | [`spec/fixtures/`](../spec/fixtures/) — examples include waits, switches, approvals, loops and related records |
 | Validation codes | `src/module-workflows/Model/Validation/Check/*.php`; tabulated in [04 §Save-time validation](04-definition-format.md#save-time-validation) |
 | Interpolation grammar + formatter whitelist | [07 §Variable resolution](07-actions.md#variable-resolution) |
 | Condition-tree shape, relations, EAV coverage | [06 — Condition Engine](06-conditions.md) |
@@ -145,9 +197,9 @@ Three format facts cause most machine-generation failures, so state them early i
 
 1. **`additionalProperties: false` everywhere.** An invented config key is a hard failure,
    not a warning. Read the action's `configForm` before writing its `config`.
-2. **No loops.** A cycle reachable from `entry` is `GRAPH_CYCLE`, an error — the engine has
-   no loop semantics ([01 §Non-goals](01-overview.md#non-goals-for-v1)). Terminate paths with
-   `null` edges or a `stop` step.
+2. **Use a loop step to repeat work.** A cycle reachable from `entry` is a `GRAPH_CYCLE` error.
+   A [`foreach` step](08-execution-model.md#loops) repeats its body for a list. Keep waits, approvals
+   and other loops outside the body. Terminate paths with `null` edges or a `stop` step.
 3. **Interpolation supplies values, never structure.** `{{ … }}` is legal in config *values*
    only — never in keys, never as an action code, never as an attribute code
    ([10 §SSRF hardening — trust boundary](10-security.md#ssrf-hardening-the-webhook-action)).
@@ -222,11 +274,6 @@ sentence is itself a finding.
 Honest accounting of where the harness stops short of the posture above. None is a blocker
 for skills-and-docs; all are worth knowing before pointing an agent at production.
 
-- **No ACL gate on "enable" outside the grid.** As noted above, `::manage` can write
-  `status = 1` over REST and from the edit form; `MageOS_Workflows::enable` only gates
-  `MassEnable`/`MassDisable`. If enable-by-agent must be *impossible* rather than
-  *forbidden*, that is a save-path change (re-check `::enable` when the status transitions
-  toward enabled) — out of scope here, and worth its own issue.
 - **Skills are advisory.** An in-repo `SKILL.md` shapes behavior; it does not constrain it.
   The ACL, the validation pipeline, and install-disabled defaults are the controls that hold
   when the instructions are ignored or absent.
@@ -234,9 +281,10 @@ for skills-and-docs; all are worth knowing before pointing an agent at productio
   entity: it does not exercise queue redelivery, real webhook responses, delay/wait resumes,
   or approval decisions. Shadow mode over live traffic is the stronger check before
   enablement, and the plain-language rendering is a summary — it caps at 25 steps.
-- **`triggerPayload` dry-runs are snapshot-only.** Synthetic payloads cannot exercise
-  hydration-requiring conditions (relations, EAV, customer aggregates), so a CI-only
-  dry-run proves less than one against a real entity id.
+- **A `triggerPayload` without `entity_id` has no record behind it.** Conditions about related
+  records, attributes or a customer's orders then find nothing, so such a CI dry-run proves less
+  than one against a real entity id. With an `entity_id`, the values of the payload win and the
+  rest comes from the stored record.
 - **CLI paths run as system.** `workflow:import` / `workflow:template:install` do not
   re-authorize actions against an admin ACL, so an agent with shell access has more
   authoring reach than the same agent with a scoped integration token.
@@ -251,9 +299,5 @@ separately if pursued:
   no engine surface — it is a transport over routes that already exist, and it would inherit
   the same ACL story (the server holds an integration token; the token's role is the blast
   radius).
-- A **"describe your automation" box** in the admin template gallery
-  ([11 §Template gallery](11-admin-ui.md#template-gallery-marketing--workflow-templates)),
-  installing through the same `TemplateInstaller` → `WorkflowImporter` path in
-  `ADMIN_CONTEXT` — disabled or shadow, never auto-enabled.
 
-Both are additive. Neither changes the loop above.
+It is additive and doesn't change the loop above.
