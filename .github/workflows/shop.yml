@@ -1,0 +1,154 @@
+name: Shop
+
+# The other workflow files test the parts, this one the whole: it installs a
+# shop by the README, once with RabbitMQ and once with the MySQL queue, and
+# checks in it that
+#   - every template does what its description says,
+#   - an order starts a workflow and one that doesn't match does nothing,
+#   - a workflow built with the mouse in the admin is saved, turned on and runs.
+# The scripts are in dev/tests/shop and run on any machine, see README.md there.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - '.github/prepare-test-shop.sh'
+      - 'dev/tests/shop/**'
+      - 'dev/tools/ci-packages.php'
+      - '.github/workflows/shop.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - '.github/prepare-test-shop.sh'
+      - 'dev/tests/shop/**'
+      - 'dev/tools/ci-packages.php'
+      - '.github/workflows/shop.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: shop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MAGENTO_REPOSITORY: https://mirror.mage-os.org/
+
+jobs:
+  compute_matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      latest: ${{ steps.latest.outputs.latest }}
+    steps:
+      - uses: graycoreio/github-actions-magento2/supported-version@v9.5.0
+        id: supported-version
+        with:
+          kind: currently-supported
+      # Newest supported line only, like in check-extension.yml
+      - id: latest
+        env:
+          MATRIX: ${{ steps.supported-version.outputs.matrix }}
+        run: |
+          latest=$(jq -c '.include | max_by(.magento | [scan("[0-9]+")] | map(tonumber))' <<< "$MATRIX")
+          echo "latest=$latest" | tee -a "$GITHUB_OUTPUT"
+
+  whole-chain:
+    needs: compute_matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        queue: [rabbitmq, mysql]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: magento
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      opensearch:
+        image: opensearchproject/opensearch:2.19.0
+        env:
+          discovery.type: single-node
+          plugins.security.disabled: "true"
+          DISABLE_INSTALL_DEMO_CONFIG: "true"
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd="curl -sf http://localhost:9200/_cluster/health || exit 1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=20
+      # Runs in both cases, but only one shop knows about it
+      rabbitmq:
+        image: rabbitmq:4.1
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd="rabbitmq-diagnostics -q ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.5.0
+        id: setup-magento
+        with:
+          php-version: ${{ fromJSON(needs.compute_matrix.outputs.latest).php }}
+          tools: composer:v${{ fromJSON(needs.compute_matrix.outputs.latest).composer }}
+          mode: extension
+          magento_version: ${{ fromJSON(needs.compute_matrix.outputs.latest).magento }}
+          magento_repository: ${{ env.MAGENTO_REPOSITORY }}
+
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.5.0
+        with:
+          working-directory: ${{ steps.setup-magento.outputs.path }}
+
+      - name: Prepare the disposable Magento project
+        working-directory: ${{ steps.setup-magento.outputs.path }}
+        run: bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/module-workflows-canvas/app/package-lock.json
+
+      - name: Install Playwright Chromium
+        working-directory: src/module-workflows-canvas/app
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+
+      - name: Install the shop, exercise the templates and build a workflow in the admin
+        env:
+          SHOP: ${{ steps.setup-magento.outputs.path }}
+          QUEUE: ${{ matrix.queue }}
+          DB_NAME: magento
+          # Until mage-os/mageos-async-events#57 is released, pin the revision used by the MySQL queue.
+          ASYNC_EVENTS_VERSION: ${{ matrix.queue == 'mysql' && 'dev-fix/mysql-queue-trigger-consumer#f1a5aedd33a3c19576b5ce8189925c2c8fc8515c as 4.0.9' || '' }}
+        run: |
+          SHOP_ADMIN_PASSWORD="Qa7!$(openssl rand -hex 18)"
+          echo "::add-mask::$SHOP_ADMIN_PASSWORD"
+          export SHOP_ADMIN_PASSWORD
+          dev/tests/shop/install.sh "$SHOP" "$QUEUE"
+          php dev/tests/shop/templates.php --shop="$SHOP"
+          cd src/module-workflows-canvas/app
+          npx playwright test -c shop/playwright.config.ts
+
+      - name: Keep browser screenshots from the test shop
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shop-${{ matrix.queue }}
+          path: src/module-workflows-canvas/app/test-results/shop/**/*.png
+          retention-days: 7
+          if-no-files-found: ignore
