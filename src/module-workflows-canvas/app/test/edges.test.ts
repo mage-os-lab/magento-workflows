@@ -93,13 +93,15 @@ describe('getStepEdges — per step type edge-rule table', () => {
   });
 
   it('edgeLabel humanizes handle names', () => {
-    expect(edgeLabel('on_true')).toBe('yes');
-    expect(edgeLabel('on_false')).toBe('no');
-    expect(edgeLabel('on_timeout')).toBe('on timeout');
-    expect(edgeLabel('on_approved')).toBe('approved');
-    expect(edgeLabel('on_rejected')).toBe('rejected');
+    expect(edgeLabel('on_true')).toBe('Yes');
+    expect(edgeLabel('on_false')).toBe('No');
+    expect(edgeLabel('on_timeout')).toBe('Time is up');
+    expect(edgeLabel('on_approved')).toBe('Approved');
+    expect(edgeLabel('on_rejected')).toBe('Rejected');
     expect(edgeLabel('case:high')).toBe('high');
-    expect(edgeLabel('default')).toBe('default');
+    expect(edgeLabel('case:case_2')).toBe('Path 2');
+    expect(edgeLabel('case:big_orders')).toBe('big orders');
+    expect(edgeLabel('default')).toBe('Everything else');
     expect(edgeLabel('next')).toBe('');
   });
 });

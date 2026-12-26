@@ -4,23 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  durationUnits,
-  composeDuration,
-  isCompositeDuration,
-  isIsoDuration,
-  splitDuration,
-} from '../src/duration';
-
-/**
- * The amount+unit composite over the ISO-8601 value the server validates. The
- * behaviour ported from the install form's param-duration.js peer:
- *   - only single-component P<n>D / PT<n>H / PT<n>M render in the composite;
- *   - anything else falls back to the raw-ISO escape hatch and MUST survive
- *     byte-for-byte (there is no lossy re-encoding anywhere in the path);
- *   - a half-typed amount composes to nothing, so it can never blank a stored
- *     value.
- */
+import { durationUnits, composeDuration, humanizeDuration, isTooLong, roughDuration, splitDuration, timeSpan } from '../src/duration';
 
 describe('splitDuration / composeDuration round-trip', () => {
   it('splits the three offered units', () => {
@@ -43,30 +27,23 @@ describe('splitDuration / composeDuration round-trip', () => {
   });
 });
 
-describe('splitDuration — the escape-hatch fallback (lossless)', () => {
-  it('refuses anything the composite cannot represent exactly', () => {
-    // Compound intervals, unoffered units, and junk all stay in raw ISO mode,
-    // which is what makes an arbitrary stored value round-trip verbatim.
-    for (const iso of [
-      'P1DT12H',
-      'PT1H30M',
-      'P1W',
-      'P1M',
-      'P1Y',
-      'PT90S',
-      'P0002-00-00T00:00:00',
-      'nonsense',
-      '',
-    ]) {
-      expect(splitDuration(iso)).toBeNull();
-      expect(isCompositeDuration(iso)).toBe(false);
-    }
+describe('older notations', () => {
+  it.each([
+    ['P2W', 14, 'days'],
+    ['P1W2D', 9, 'days'],
+    ['P1DT12H', 36, 'hours'],
+    ['PT1H30M', 90, 'minutes'],
+  ])('%s', (iso, amount, unit) => {
+    expect(splitDuration(iso)).toEqual({ amount, unit });
   });
 
-  it('refuses non-strings', () => {
-    expect(splitDuration(undefined)).toBeNull();
-    expect(splitDuration(null)).toBeNull();
-    expect(splitDuration(90)).toBeNull();
+  it.each([undefined, null, 90, '', 'P', 'PT', 'P1DT', 'P1M', 'PT5S', '3 days'])('has no number and unit for %s', (value) => {
+    expect(splitDuration(value)).toBeNull();
+  });
+
+  it('knows when they are too long', () => {
+    expect(['P2W', 'P1M', 'P1Y', 'P13DT23H'].map((iso) => isTooLong(iso, 13))).toEqual([true, true, true, true]);
+    expect(['P1W', 'P1M', 'P12DT23H'].map((iso) => isTooLong(iso, 30))).toEqual([false, false, false]);
   });
 });
 
@@ -91,16 +68,31 @@ describe('composeDuration', () => {
   });
 });
 
-describe('isIsoDuration — the definition schema grammar', () => {
-  it('accepts what the server accepts', () => {
-    for (const iso of ['PT1M', 'PT1H', 'P1D', 'P1W', 'P1Y2M3DT4H5M6S', 'P1DT12H']) {
-      expect(isIsoDuration(iso)).toBe(true);
-    }
+describe('one and many', () => {
+  it('has words for both', () => {
+    expect(['second', 'minutes', 'hour', 'DAYS', 'week', 'month', 'years'].map((unit) => timeSpan(1, unit))).toEqual(['1 second', '1 minute', '1 hour', '1 day', '1 week', '1 month', '1 year']);
+    expect(['second', 'minutes', 'hour', 'DAYS', 'week', 'month', 'years'].map((unit) => timeSpan(3, unit))).toEqual(['3 seconds', '3 minutes', '3 hours', '3 days', '3 weeks', '3 months', '3 years']);
+    expect(humanizeDuration('P1DT12H')).toBe('1 day 12 hours');
+    expect(humanizeDuration('P2W')).toBe('2 weeks');
+    expect(humanizeDuration('P1M')).toBe('1 month');
+    expect(humanizeDuration('PT1M')).toBe('1 minute');
+    expect(humanizeDuration('')).toBe('a while');
   });
 
-  it('rejects an empty designator, a bare T and garbage', () => {
-    for (const iso of ['P', 'PT', 'P1DT', '1H', 'PT1', 'hour', '']) {
-      expect(isIsoDuration(iso)).toBe(false);
-    }
+  it('names the units to fit the number', () => {
+    expect(durationUnits('1').map((u) => u.label)).toEqual(['minute', 'hour', 'day']);
+    expect(durationUnits('2').map((u) => u.label)).toEqual(['minutes', 'hours', 'days']);
+  });
+});
+
+describe('how long a step took', () => {
+  it.each([
+    [null, ''],
+    [0, ''],
+    [1000, '1 second'],
+    [125000, '2 minutes'],
+    [86400000, '1 day'],
+  ])('%s ms', (ms, text) => {
+    expect(roughDuration(ms)).toBe(text);
   });
 });
