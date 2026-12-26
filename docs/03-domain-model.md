@@ -66,6 +66,7 @@ All names start with `mageos_`.
 | `workflow_coupon_recipient` | Who already got a coupon code from a workflow |
 | **`workflows-customer`** | |
 | `workflow_birthday_flag` | Birthdays that already started workflows |
+| `workflow_segment` | Saved customer segment names and rules per website, with the original base currency |
 | `workflow_erasure` | Email addresses of deleted customers until the runs have forgotten them |
 | **`workflows-inventory`** | |
 | `workflow_stock_state` | Stock at the last look, to notice changes |

@@ -17,6 +17,7 @@ import { caseName } from '../edges';
 import { upperFirst } from './describe';
 import { VALUE } from './pieces';
 import { brokenValue, fieldWith, references } from './references';
+import { segmentProblem } from './segmentRules';
 import { enclosingLoops, stepsBefore, variableLabel } from './variables';
 
 /** Something the merchant still has to do before the workflow can run. */
@@ -272,6 +273,10 @@ function missing(step: StepNode, config: MountConfig, recordTypes: string[], rec
                   atField: t('Please fill this in.'),
                 },
         );
+      if (step.action === 'data.customer_segment') {
+        const problem = segmentProblem(settings.segment, config);
+        if (problem) result.push({ field: 'segment', text: problem });
+      }
       for (const f of form.filter((f) => isShown(f.depends, settings) && !empty(settings[f.name]))) {
         const problem = wrongValue(f, String(settings[f.name]), settings);
         if (problem !== null) {

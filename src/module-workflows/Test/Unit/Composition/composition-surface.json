@@ -18,6 +18,7 @@
         "customer.remove_tags": "MageOS\\WorkflowsTags\\Action\\RemoveCustomerTags",
         "customer.set_attribute": "MageOS\\WorkflowsCustomer\\Action\\Customer\\SetAttribute",
         "customer.set_note": "MageOS\\WorkflowsCustomer\\Action\\Customer\\SetNote",
+        "data.customer_segment": "MageOS\\WorkflowsCustomer\\Action\\Data\\CustomerSegment",
         "data.find_blog_posts": "MageOS\\WorkflowsBlog\\Action\\Data\\FindBlogPosts",
         "data.find_cart_price_rules": "MageOS\\WorkflowsSales\\Action\\Data\\FindCartPriceRules",
         "data.find_carts": "MageOS\\WorkflowsSales\\Action\\Data\\FindCarts",

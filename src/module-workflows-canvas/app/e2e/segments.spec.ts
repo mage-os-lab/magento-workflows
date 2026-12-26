@@ -1,0 +1,122 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+import { expect, test, type Page } from '@playwright/test';
+import { config, EditorPage } from './page';
+
+const step = {
+  ...config.actionsMeta[1], code: 'data.customer_segment', label: 'Check Customer Segment',
+  configForm: [{ name: 'segment', label: 'Customer segment', type: 'select', required: true }],
+};
+
+async function open(page: Page, delay = false) {
+  const calls: URLSearchParams[] = [];
+  let generation = 0;
+  const editor = await new EditorPage(page).open({
+    actionsMeta: [...config.actionsMeta, step],
+    actions: { ...config.actions, 'data.customer_segment': { label: 'Check Customer Segment', group: 'Get Data' } },
+    workflow: { ...config.workflow, websiteIds: [2] },
+    endpoints: { ...config.endpoints, segments: '/__segments' },
+  });
+  await page.route('**/__segments', async (route) => {
+    const form = new URLSearchParams(route.request().postData() ?? '');
+    calls.push(form);
+    const task = form.get('task');
+    const data = JSON.parse(form.get('criteria') ?? '{}');
+    if (task === 'choices') return route.fulfill({ json: {
+      websites: [{ value: '1', label: 'Main store', currency: 'USD' }, { value: '2', label: 'Outlet', currency: 'EUR' }],
+      groups: [{ value: '1', label: 'General' }], countries: [{ value: 'DE', label: 'Germany' }], maxRules: 20, canPreview: true,
+    } });
+    if (task === 'read') return route.fulfill({ json: { segment: {
+      name: 'Returning', websiteId: 2, match: 'all', rules: [{ field: 'orders', operator: 'gte', value: '2' }],
+    } } });
+    if (task === 'preview') {
+      if (delay && data.rules[0].field === 'orders') await new Promise((done) => setTimeout(done, 1800));
+      return route.fulfill({ json: { count: data.rules[0].field === 'orders' ? 24 : 1, more: false } });
+    }
+    if (task === 'save') {
+      const code = 'sg' + ++generation;
+      return route.fulfill({ json: { code, options: [{ value: code, label: data.name + ' · Outlet', websiteId: 2 }] } });
+    }
+    if (task === 'remove') return route.fulfill({ status: 422, json: { error: 'Another workflow still uses this segment.' } });
+    return route.fulfill({ json: { options: [] } });
+  });
+  await editor.startWith('Order Created');
+  expect(calls).toHaveLength(0);
+  await editor.add('Check Customer Segment');
+  await page.getByRole('button', { name: 'New segment' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'New customer segment' });
+  await expect(dialog.getByRole('textbox', { name: 'Segment name' })).toBeFocused();
+  return { calls, dialog, editor };
+}
+
+test('creates a customer segment by keyboard and stores only its code', async ({ page }) => {
+  const { editor, dialog, calls } = await open(page);
+  await expect(dialog.getByRole('combobox', { name: 'Website' })).toHaveValue('2');
+  await dialog.getByRole('button', { name: 'High spenders' }).press('Enter');
+  await dialog.getByLabel('Value for condition 1').fill('350,50');
+  await dialog.getByRole('button', { name: 'Add condition' }).press('Enter');
+  const field = dialog.getByLabel('Field for condition 2');
+  await expect(field).toBeFocused();
+  await field.selectOption('country');
+  const save = dialog.getByRole('button', { name: 'Save segment' });
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel('Value for condition 2').selectOption('DE');
+  await expect(dialog.getByRole('status')).toHaveText('1 customer');
+  const preview = JSON.parse(calls.filter((c) => c.get('task') === 'preview').at(-1)?.get('criteria') ?? '{}');
+  expect(preview).toEqual({ websiteId: 2, match: 'all', rules: [
+    { field: 'spent', operator: 'gte', value: '350.50' }, { field: 'country', operator: 'eq', value: 'DE' },
+  ] });
+  await save.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(editor.card('Check Customer Segment')).toContainText('High spenders · Outlet');
+  const definition = await editor.saved();
+  expect(definition.steps[definition.entry].config).toEqual({ segment: 'sg1' });
+  expect(JSON.stringify(definition)).not.toContain('High spenders');
+});
+
+test('segment counts ignore a late answer, a changed website and incomplete rules', async ({ page }) => {
+  const { dialog, calls } = await open(page, true);
+  await expect.poll(() => calls.some((c) => c.get('task') === 'preview')).toBe(true);
+  await dialog.getByRole('button', { name: 'Lapsed buyers' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('1 customer');
+  await page.waitForTimeout(1500);
+  await expect(dialog.getByRole('status')).toHaveText('1 customer');
+  await dialog.getByLabel('Website').selectOption('1');
+  await expect(dialog.getByRole('button', { name: 'Save segment' })).toBeDisabled();
+  await expect(dialog.getByRole('status')).not.toContainText('1 customer');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(calls.some((c) => c.get('task') === 'save')).toBe(false);
+});
+
+test('a saved segment can be inspected and copied on a phone, never edited in place', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  const { dialog, calls } = await open(page);
+  await dialog.getByLabel('Segment name').fill('Returning');
+  await expect(dialog.getByRole('status')).toHaveText('24 customers');
+  await expect(dialog.getByRole('button', { name: 'Save segment' })).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((node) => [node, ...node.querySelectorAll('.wfe-segment__body,.wfe-segment__row,footer')]
+    .every((el) => el.scrollWidth <= el.clientWidth))).toBe(true);
+  await dialog.getByRole('button', { name: 'Save segment' }).click();
+  await page.getByRole('button', { name: 'View conditions' }).click();
+  const saved = page.getByRole('dialog', { name: 'Saved segment' });
+  await expect(saved.getByLabel('Segment name')).toBeDisabled();
+  await saved.getByRole('button', { name: 'Remove', exact: true }).click();
+  const cancel = saved.getByRole('button', { name: 'Keep segment' });
+  await expect(cancel).toBeFocused();
+  await saved.getByRole('button', { name: 'Remove segment' }).click();
+  await expect(saved.getByRole('alert')).toHaveText('Another workflow still uses this segment.');
+  await cancel.click();
+  await saved.getByRole('button', { name: 'Make a copy' }).click();
+  const copy = page.getByRole('dialog', { name: 'Copy customer segment' });
+  await expect(copy.getByLabel('Segment name')).toHaveValue('');
+  await copy.getByLabel('Segment name').fill('Regulars');
+  await copy.getByLabel('Value for condition 1').fill('3');
+  await copy.getByRole('button', { name: 'Save copy' }).click();
+  await expect(copy).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Customer segment' })).toHaveValue('sg2');
+  expect(calls.filter((c) => c.get('task') === 'save').map((c) => c.get('code'))).toEqual([null, null]);
+});

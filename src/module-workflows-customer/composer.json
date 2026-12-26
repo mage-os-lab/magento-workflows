@@ -15,6 +15,7 @@
         "mage-os/workflows-triggers-core": "*",
         "mage-os/workflows-scheduler": "*",
         "magento/framework": ">=103.0.5",
+        "magento/module-backend": "*",
         "magento/module-customer": "*",
         "magento/module-eav": "*",
         "magento/module-quote": "*",
