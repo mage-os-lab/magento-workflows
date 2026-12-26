@@ -151,7 +151,7 @@ jobs:
           cat > /tmp/testsuite.xml << 'EOF'
                   <testsuite name="MageOS_Workflows_Unit">
                       <directory>../../../vendor/mage-os/workflows*/Test/Unit</directory>
-                      <directory>../../../vendor/mage-os/module-tags/Test/Unit</directory>
+                      <directory>../../../vendor/mage-os/module-tags*/Test/Unit</directory>
                   </testsuite>
           EOF
           sed -i '/<testsuites>/r /tmp/testsuite.xml' dev/tests/unit/phpunit.xml.dist
@@ -485,7 +485,7 @@ jobs:
           cat > /tmp/int-testsuite.xml << 'EOF'
                   <testsuite name="MageOS_Workflows_Integration">
                       <directory>../../../vendor/mage-os/workflows*/Test/Integration</directory>
-                      <directory>../../../vendor/mage-os/module-tags/Test/Integration</directory>
+                      <directory>../../../vendor/mage-os/module-tags*/Test/Integration</directory>
                   </testsuite>
           EOF
           sed -i '/<testsuites>/r /tmp/int-testsuite.xml' dev/tests/integration/phpunit.xml.dist
