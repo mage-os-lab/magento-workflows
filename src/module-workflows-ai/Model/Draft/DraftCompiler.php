@@ -198,6 +198,12 @@ class DraftCompiler
                 implode(', ', $names) ?: 'none'
             );
         }
+        if ($current?->fields['trigger_ref'] === $trigger['trigger_ref']) {
+            $config = $current->getTriggerConfig();
+            if (isset($config['connection'])) {
+                $given['connection'] = $config['connection'];
+            }
+        }
         // Whether the number is a good one is checked with the whole workflow
         return array_filter($given, static fn (mixed $value): bool => $value !== null && $value !== '');
     }

@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <trigger event="webhook.received" entity="none" label="Incoming Webhook" group="Workflows"
+             description="Another system sends this workflow a signed message." translate="label group description">
+        <field name="event_type" label="Event" sample="delivery.ready" translate="label"/>
+        <field name="reference" label="Reference" sample="Parcel 7021" translate="label"/>
+        <field name="status" label="Status" sample="Ready for pickup" translate="label"/>
+        <field name="message" label="Message" sample="The parcel is waiting at the counter." translate="label"/>
+        <field name="delivery_id" label="Delivery ID" sample="msg_7021" translate="label"/>
+    </trigger>
+</triggers>

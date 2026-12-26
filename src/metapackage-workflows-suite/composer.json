@@ -42,6 +42,7 @@
         "mage-os/workflows-gift-card": "Issue gift cards and react to gift card payments",
         "mage-os/workflows-loyalty": "React to and adjust customer points",
         "mage-os/workflows-slack": "Send messages to Slack",
+        "mage-os/workflows-webhook": "Start a workflow from a signed message sent by another system",
         "mage-os/workflows-google-sheets": "Add rows to Google Sheets",
         "mage-os/workflows-import-suppression": "Control workflow events during imports"
     }

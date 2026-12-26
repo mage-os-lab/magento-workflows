@@ -167,6 +167,7 @@ class PhraseCatalog
             'Choose a field' => (string) __('Choose a field'),
             'Choose a related record' => (string) __('Choose a related record'),
             'Choose a value' => (string) __('Choose a value'),
+            'Choose an available option.' => (string) __('Choose an available option.'),
             'Choose another start' => (string) __('Choose another start'),
             'Choose the list to go through.' => (string) __('Choose the list to go through.'),
             'Choose what starts this workflow.' => (string) __('Choose what starts this workflow.'),

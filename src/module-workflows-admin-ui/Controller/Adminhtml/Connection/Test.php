@@ -35,6 +35,6 @@ class Test extends AbstractJsonAction implements HttpPostActionInterface
     {
         $service = $this->connectionManager->test((string) $this->getStringParam('name'));
 
-        return ['message' => (string) __('%1 answered, the connection works.', $service->getLabel())];
+        return ['message' => (string) __('The connection check for %1 passed.', $service->getLabel())];
     }
 }

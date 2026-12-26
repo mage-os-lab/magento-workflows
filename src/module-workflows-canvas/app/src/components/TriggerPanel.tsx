@@ -82,7 +82,8 @@ export function TriggerPanel({ doc, config, api, variables, issues, attention, r
             onChange={(value) => {
               const { [field.name]: _, ...others } = startConfig;
               const text = String(value).trim();
-              onConfig(text === '' ? others : { ...others, [field.name]: /^\d+$/.test(text) ? Number(text) : text }, field.name);
+              const next = field.type === 'integer' && /^\d+$/.test(text) ? Number(text) : text;
+              onConfig(text === '' ? others : { ...others, [field.name]: next }, field.name);
             }}
           />
         ))}

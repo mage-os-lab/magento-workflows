@@ -82,7 +82,12 @@ class ConnectionUsage
     {
         preg_match_all(self::SECRET, $definitionJson, $matches);
         $names = $matches[1];
-        $steps = json_decode($definitionJson, true)['steps'] ?? [];
+        $definition = json_decode($definitionJson, true);
+        $source = $definition['trigger_config']['connection'] ?? null;
+        if (is_string($source) && $source !== '') {
+            $names[] = $source;
+        }
+        $steps = $definition['steps'] ?? [];
         foreach (is_array($steps) ? $steps : [] as $step) {
             $step = (array) $step;
             $code = $step['action'] ?? null;

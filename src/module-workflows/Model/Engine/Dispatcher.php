@@ -77,6 +77,22 @@ class Dispatcher implements DispatcherInterface
             return null;
         }
 
+        return $this->dispatchLoaded($workflow, $triggerPayload, $triggerType, $chainDepth);
+    }
+
+    /**
+     * A direct source checks the destination on the same definition that will run. Do not fetch it
+     * a second time: it might have been edited between checking the source and taking the snapshot.
+     *
+     * @param array<string, mixed> $triggerPayload
+     */
+    public function dispatchLoaded(
+        WorkflowInterface $workflow,
+        array $triggerPayload,
+        string $triggerType = WorkflowInterface::TRIGGER_TYPE_EVENT,
+        int $chainDepth = 0
+    ): ?WorkflowExecutionInterface {
+        $workflowId = (int) $workflow->getWorkflowId();
         $status = $workflow->getStatus();
         if ($status !== WorkflowInterface::STATUS_ENABLED && $status !== WorkflowInterface::STATUS_SHADOW) {
             return null;

@@ -197,6 +197,7 @@ const ICONS = {
   'variable.clear': 'braces',
   'variable.set': 'braces',
   'wishlist.item_added': 'heart',
+  'webhook.received': 'link',
   'workflow.failed': 'warning',
 };
 

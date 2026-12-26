@@ -59,7 +59,9 @@ class Save extends AbstractJsonAction implements HttpPostActionInterface
 
         return [
             'name' => $name,
-            'message' => (string) ($service === null ? __('"%1" is stored.', $name) : __('%1 is connected.', $service)),
+            'message' => (string) ($service === null
+                ? __('"%1" is stored.', $name)
+                : __('Saved the connection "%1" for %2.', $name, $service)),
         ];
     }
 }
