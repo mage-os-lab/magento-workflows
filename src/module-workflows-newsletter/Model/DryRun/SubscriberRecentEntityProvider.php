@@ -13,16 +13,7 @@ use MageOS\Workflows\Api\RecentEntityProviderInterface;
 use MageOS\WorkflowsNewsletter\Model\SubscriberStatus;
 
 /**
- * Recent newsletter subscribers for the dry-run entity picker (03): newest
- * first, labelled by email and status word. v1 does no condition filtering — it
- * is a convenience shortcut, and manual id entry remains available for anything
- * not in the list (same contract as the sales_order provider).
- *
- * Collection-backed rather than repository-backed: core ships no
- * SubscriberRepositoryInterface / SearchCriteria surface for subscribers (see
- * SubscriberHydrator's KNOWN LIMITATION docblock), so "newest first" is
- * `subscriber_id DESC` on the resource collection — subscriber rows carry no
- * created_at column.
+ * The newest newsletter subscribers, to test a workflow with
  */
 class SubscriberRecentEntityProvider implements RecentEntityProviderInterface
 {

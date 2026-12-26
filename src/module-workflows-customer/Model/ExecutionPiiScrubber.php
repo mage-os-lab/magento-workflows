@@ -8,55 +8,50 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCustomer\Model;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Select;
+use MageOS\Workflows\Api\ExecutionContextInterface;
+use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * GDPR erasure scrubbing of persisted execution state
- * (docs/10-security.md "PII containment" #3).
+ * Removes a deleted customer from stored runs (docs/10-security.md, "PII
+ * containment"). The runs themselves stay.
  *
- * When a customer account is deleted, their PII must not linger in
- * mageos_workflow_execution.context (trigger snapshots hold names, emails,
- * addresses) or mageos_workflow_execution_step.result until TTL pruning
- * catches up. Execution rows themselves are KEPT — status, timestamps,
- * workflow id, step keys remain as the audit trail; only person data goes.
+ *  1. Runs about the customer: all data of the trigger and the steps goes.
+ *  2. Runs about anything else whose data contains the email address: the
+ *     address goes, and what is next to it, such as name and street
+ *     (PII_SIBLING_KEYS). Results of steps are searched on their own, those
+ *     inside a loop aren't in the data of the run. Only the text tells whether
+ *     a run contains the address, so a cron job reads all of them once a night.
  *
- * Scrub scope, in two passes:
+ * In both, the inputs of steps and the values conditions have found go, too:
+ * they can name the person in any text.
  *
- * 1. CUSTOMER-ROOTED executions — rows whose workflow has
- *    entity_type=customer and whose entity_id is the deleted customer. The
- *    whole trigger snapshot IS that person, so context.trigger and every
- *    step output are replaced wholesale with a {"gdpr_redacted": true}
- *    marker (step KEYS survive; context.workflow metadata carries no PII
- *    and survives). Step-row result JSON is replaced the same way.
+ * Approvals about the customer lose all their texts, others the email address.
  *
- * 2. EMAIL-BEARING executions — rows of ANY entity type whose context JSON
- *    contains the deleted customer's email (order-, quote-,
- *    subscriber-rooted snapshots all carry customer_email / email fields).
- *    Candidates come from a SQL LIKE prefilter; each is then scrubbed in
- *    PHP: every string value containing the email has the email replaced
- *    with the redaction marker, and any associative array in which such a
- *    match occurred additionally has its person-field siblings (name
- *    parts, dob, taxvat, telephone, street, ... — see PII_SIBLING_KEYS)
- *    redacted, so an order snapshot loses the customer's name and address,
- *    not just the email that anchored the match. Step results get the same
- *    treatment; step error text has email occurrences replaced.
+ * The list of sent emails forgets those to the customer, and the subjects of all others that
+ * came from these runs.
  *
- * Known limits (documented in docs/10-security.md): snapshots that carry
- * the customer's PII WITHOUT their email anywhere in the same context
- * cannot be attributed safely and are left to TTL pruning, as are
- * merchant-authored definition snapshots and aggregation batch items.
+ * Not found: data of the customer without the email address anywhere in the same
+ * run, and what is collected for a digest. It goes when old runs are deleted.
  */
 class ExecutionPiiScrubber
 {
     public const REDACTED = '[gdpr-redacted]';
     public const REDACTION_MARKER_KEY = 'gdpr_redacted';
 
-    private const WORKFLOW_TABLE = 'mageos_workflow';
     private const EXECUTION_TABLE = 'mageos_workflow_execution';
     private const STEP_TABLE = 'mageos_workflow_execution_step';
+    private const EVENT_TABLE = 'mageos_workflow_execution_event';
+    private const EMAIL_TABLE = 'mageos_workflow_email';
+    /** Of the package for approvals, which a shop may not have */
+    private const APPROVAL_TABLE = 'mageos_workflow_approval';
+    /** Emails of deleted customers that scrubEmails() has to look for */
+    private const ERASURE_TABLE = 'mageos_workflow_erasure';
 
-    private const BATCH_SIZE = 500;
+    /** A run can have more than a megabyte */
+    private const BATCH_SIZE = 100;
 
     /**
      * Keys redacted alongside an email match in the same associative array.
@@ -76,6 +71,9 @@ class ExecutionPiiScrubber
         'customer_note',
         'telephone', 'fax', 'company', 'vat_id',
         'street', 'city', 'postcode', 'region',
+        // Orders found by a "Get data" step
+        'billing_city', 'billing_postcode', 'billing_region',
+        'shipping_city', 'shipping_postcode', 'shipping_region',
         'remote_ip', 'x_forwarded_for',
     ];
 
@@ -86,22 +84,88 @@ class ExecutionPiiScrubber
     }
 
     /**
-     * Scrub all execution state attributable to the deleted customer.
+     * Scrub the customer's own executions now, and leave the rest to scrubEmails().
      * Idempotent — a second run over already-scrubbed rows changes nothing.
      */
     public function scrubForCustomer(int $customerId, string $email): void
     {
         $scrubbed = $this->scrubCustomerRootedExecutions($customerId, $email);
+        $this->scrubApprovalsOf($customerId);
         if ($email !== '') {
-            $scrubbed += $this->scrubEmailBearingExecutions($email);
+            $this->deleteSentEmails([$email]);
+            $this->resourceConnection->getConnection()->insertOnDuplicate(
+                $this->resourceConnection->getTableName(self::ERASURE_TABLE),
+                ['email' => $email, 'erased_at' => gmdate('Y-m-d H:i:s')]
+            );
         }
 
         if ($scrubbed > 0) {
             $this->logger->info(sprintf(
-                'GDPR erasure scrubbed %d workflow execution(s) for deleted customer %d',
+                'GDPR erasure: scrubbed %d workflow execution(s) of deleted customer %d',
                 $scrubbed,
                 $customerId
             ));
+        }
+    }
+
+    /**
+     * Cron job: forget the emails of all customers deleted since the last time
+     */
+    public function scrubEmails(): void
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $erasureTable = $this->resourceConnection->getTableName(self::ERASURE_TABLE);
+        $emails = $connection->fetchPairs($connection->select()->from($erasureTable, ['email', 'erased_at']));
+        if ($emails === []) {
+            return;
+        }
+
+        $scrubbed = $this->scrubEmailBearingExecutions($emails);
+        $this->scrubEmailBearingSteps($emails);
+        $texts = array_map('strval', array_keys($emails));
+        $this->deleteSentEmails($texts);
+        $this->scrubHistory($texts);
+        $this->scrubApprovals($texts);
+        foreach ($emails as $email => $erasedAt) {
+            $connection->delete($erasureTable, ['email = ?' => (string) $email, 'erased_at = ?' => $erasedAt]);
+        }
+        $this->logger->info(sprintf(
+            'GDPR erasure: scrubbed %d workflow execution(s) with the emails of %d deleted customer(s)',
+            $scrubbed,
+            count($emails)
+        ));
+    }
+
+    /**
+     * Forget the customer in the run that is executing right now
+     *
+     * It writes its data back after every step and would undo the scrubbing of
+     * its own row. In a loop over customers the run isn't about this one, so
+     * everything else stays: the next items and later steps need it.
+     *
+     * @param ExecutionContextInterface $ctx
+     * @param string $email
+     * @return void
+     */
+    public function scrubContext(ExecutionContextInterface $ctx, string $email): void
+    {
+        if (!$ctx instanceof ExecutionContext) {
+            return;
+        }
+        $marker = [self::REDACTION_MARKER_KEY => true];
+        $trigger = $ctx->getTrigger();
+        $isAboutCustomer = $ctx->getIteration() === null
+            || ($email !== '' && strcasecmp((string) ($trigger['email'] ?? ''), $email) === 0);
+
+        if ($isAboutCustomer || $email !== '') {
+            $ctx->setTrigger($isAboutCustomer ? $marker : $this->scrubArrayForEmail($trigger, $email));
+        }
+        foreach ($ctx->getSteps() as $stepKey => $output) {
+            if ($ctx->getIteration() === null) {
+                $ctx->setStepOutput((string) $stepKey, $marker);
+            } elseif ($email !== '') {
+                $ctx->setStepOutput((string) $stepKey, $this->scrubArrayForEmail($output, $email));
+            }
         }
     }
 
@@ -112,15 +176,6 @@ class ExecutionPiiScrubber
     private function scrubCustomerRootedExecutions(int $customerId, string $email): int
     {
         $connection = $this->resourceConnection->getConnection();
-        $workflowIds = array_map('intval', $connection->fetchCol(
-            $connection->select()
-                ->from($this->resourceConnection->getTableName(self::WORKFLOW_TABLE), ['workflow_id'])
-                ->where('entity_type = ?', HydrationProviderInterface::TYPE_CUSTOMER)
-        ));
-        if ($workflowIds === []) {
-            return 0;
-        }
-
         $executionTable = $this->resourceConnection->getTableName(self::EXECUTION_TABLE);
         $scrubbed = 0;
         $cursor = 0;
@@ -128,7 +183,7 @@ class ExecutionPiiScrubber
             $rows = $connection->fetchAll(
                 $connection->select()
                     ->from($executionTable, ['execution_id', 'context'])
-                    ->where('workflow_id IN (?)', $workflowIds)
+                    ->where('entity_type = ?', HydrationProviderInterface::TYPE_CUSTOMER)
                     ->where('entity_id = ?', $customerId)
                     ->where('execution_id > ?', $cursor)
                     ->order('execution_id')
@@ -148,13 +203,14 @@ class ExecutionPiiScrubber
                 if ($redacted !== null) {
                     $connection->update(
                         $executionTable,
-                        ['context' => $redacted],
+                        ['context' => $redacted, 'condition_checks' => null],
                         ['execution_id = ?' => $executionId]
                     );
                 }
             }
 
-            $this->scrubStepRows($executionIds, $email, true);
+            $this->scrubStepsOf($executionIds, $email === '' ? [] : [$email], true);
+            $this->scrubSubjects($executionIds);
             $scrubbed += count($executionIds);
         } while (count($rows) === self::BATCH_SIZE);
 
@@ -163,107 +219,259 @@ class ExecutionPiiScrubber
 
     /**
      * Pass 2: targeted redaction of executions (any entity type) whose
-     * context carries the deleted customer's email.
+     * context carries the email of a deleted customer.
+     *
+     * @param array<string, string> $emails email => when the customer was deleted
      */
-    private function scrubEmailBearingExecutions(string $email): int
+    private function scrubEmailBearingExecutions(array $emails): int
     {
         $connection = $this->resourceConnection->getConnection();
         $executionTable = $this->resourceConnection->getTableName(self::EXECUTION_TABLE);
-        $likePattern = '%' . addcslashes($email, '%_\\') . '%';
 
         $scrubbed = 0;
-        $cursor = 0;
-        do {
-            $rows = $connection->fetchAll(
-                $connection->select()
-                    ->from($executionTable, ['execution_id', 'context'])
-                    ->where('context LIKE ?', $likePattern)
-                    ->where('execution_id > ?', $cursor)
-                    ->order('execution_id')
-                    ->limit(self::BATCH_SIZE)
-            );
-            if ($rows === []) {
-                break;
+        $select = $connection->select()->from($executionTable, ['execution_id', 'context', 'triggered_at']);
+        foreach ($this->readAll($select, 'execution_id') as $row) {
+            $found = $this->findEmails((string) $row['context'], $emails, (string) $row['triggered_at']);
+            if ($found === []) {
+                continue;
             }
-
-            $executionIds = [];
-            foreach ($rows as $row) {
-                $executionId = (int) $row['execution_id'];
-                $executionIds[] = $executionId;
-                $cursor = max($cursor, $executionId);
-
-                $data = $this->decodeJson($row['context'] ?? null);
-                if ($data === null) {
-                    continue;
-                }
-                $redacted = $this->scrubArrayForEmail($data, $email);
-                if ($redacted !== $data) {
-                    $connection->update(
-                        $executionTable,
-                        ['context' => $this->encodeContext($redacted)],
-                        ['execution_id = ?' => $executionId]
-                    );
-                    $scrubbed++;
-                }
+            $data = $this->decodeJson($row['context']);
+            if ($data !== null) {
+                $connection->update(
+                    $executionTable,
+                    ['context' => $this->encodeContext($this->scrubArray($data, $found)), 'condition_checks' => null],
+                    ['execution_id = ?' => (int) $row['execution_id']]
+                );
+                $scrubbed++;
             }
-
-            $this->scrubStepRows($executionIds, $email, false);
-        } while (count($rows) === self::BATCH_SIZE);
+            $this->scrubStepsOf([(int) $row['execution_id']], $found, false);
+            $trigger = $data['trigger'] ?? [];
+            if (in_array(
+                strtolower((string) ($trigger['customer_email'] ?? $trigger['email'] ?? '')),
+                array_map('strtolower', $found),
+                true
+            )) {
+                $this->scrubSubjects([(int) $row['execution_id']]);
+            }
+        }
 
         return $scrubbed;
     }
 
     /**
-     * Redact the step rows of the given executions: full-redact mode
-     * replaces the result JSON wholesale, targeted mode email-scrubs it;
-     * both replace email occurrences inside the error text.
+     * The items of a loop leave nothing in the context
      *
-     * @param int[] $executionIds
+     * @param array<string, string> $emails email => when the customer was deleted
      */
-    private function scrubStepRows(array $executionIds, string $email, bool $fullRedact): void
+    private function scrubEmailBearingSteps(array $emails): void
     {
-        if ($executionIds === []) {
+        $select = $this->resourceConnection->getConnection()->select()
+            ->from(
+                ['step' => $this->resourceConnection->getTableName(self::STEP_TABLE)],
+                ['step_execution_id', 'input', 'result', 'error']
+            )
+            ->join(
+                ['run' => $this->resourceConnection->getTableName(self::EXECUTION_TABLE)],
+                'run.execution_id = step.execution_id',
+                ['triggered_at']
+            );
+        foreach ($this->readAll($select, 'step_execution_id') as $row) {
+            $text = $row['input'] . ' ' . $row['result'] . ' ' . $row['error'];
+            $found = $this->findEmails($text, $emails, (string) $row['triggered_at']);
+            if ($found !== []) {
+                $this->scrubStep($row, $found, false);
+            }
+        }
+    }
+
+    /**
+     * Errors of earlier attempts
+     *
+     * @param string[] $emails
+     */
+    private function scrubHistory(array $emails): void
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $table = $this->resourceConnection->getTableName(self::EVENT_TABLE);
+        $select = $connection->select()->from($table, ['event_id', 'message'])->where('message IS NOT NULL');
+        foreach ($this->readAll($select, 'event_id') as $row) {
+            $message = str_ireplace($emails, self::REDACTED, (string) $row['message']);
+            if ($message !== $row['message']) {
+                $connection->update($table, ['message' => $message], ['event_id = ?' => (int) $row['event_id']]);
+            }
+        }
+    }
+
+    /**
+     * @param string[] $emails
+     */
+    private function deleteSentEmails(array $emails): void
+    {
+        $this->resourceConnection->getConnection()->delete(
+            $this->resourceConnection->getTableName(self::EMAIL_TABLE),
+            ['recipient IN (?)' => $emails]
+        );
+    }
+
+    /**
+     * Emails to the team about this customer can have the name in their subject
+     *
+     * @param int[] $executionIds runs that are about the customer
+     */
+    private function scrubSubjects(array $executionIds): void
+    {
+        $this->resourceConnection->getConnection()->update(
+            $this->resourceConnection->getTableName(self::EMAIL_TABLE),
+            ['subject' => self::REDACTED],
+            ['execution_id IN (?)' => $executionIds]
+        );
+    }
+
+    /**
+     * Questions about this customer
+     */
+    private function scrubApprovalsOf(int $customerId): void
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $table = $this->resourceConnection->getTableName(self::APPROVAL_TABLE);
+        $columns = $this->approvalTexts($table);
+        if ($columns !== []) {
+            $connection->update(
+                $table,
+                ['title' => self::REDACTED, 'decision_payload' => null] + array_fill_keys($columns, null),
+                ['entity_type = ?' => HydrationProviderInterface::TYPE_CUSTOMER, 'entity_id = ?' => $customerId]
+            );
+        }
+    }
+
+    /**
+     * Questions that mention an email
+     *
+     * @param string[] $emails
+     */
+    private function scrubApprovals(array $emails): void
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $table = $this->resourceConnection->getTableName(self::APPROVAL_TABLE);
+        $columns = $this->approvalTexts($table);
+        if ($columns === []) {
             return;
         }
+        $select = $connection->select()->from($table, ['approval_id', ...$columns]);
+        foreach ($this->readAll($select, 'approval_id') as $row) {
+            $texts = array_filter(array_diff_key($row, ['approval_id' => 1]), 'is_string');
+            $scrubbed = str_ireplace($emails, self::REDACTED, $texts);
+            if ($scrubbed !== $texts) {
+                $connection->update($table, $scrubbed, ['approval_id = ?' => (int) $row['approval_id']]);
+            }
+        }
+    }
+
+    /**
+     * The optional approval module can be installed without internal notes.
+     *
+     * @return string[]
+     */
+    private function approvalTexts(string $table): array
+    {
         $connection = $this->resourceConnection->getConnection();
-        $stepTable = $this->resourceConnection->getTableName(self::STEP_TABLE);
+        if (!$connection->isTableExists($table)) {
+            return [];
+        }
+        $columns = ['title', 'instructions', 'decision_note'];
+        if ($connection->tableColumnExists($table, 'internal_note')) {
+            $columns[] = 'internal_note';
+        }
+        return $columns;
+    }
 
-        $rows = $connection->fetchAll(
-            $connection->select()
-                ->from($stepTable, ['step_execution_id', 'result', 'error'])
-                ->where('execution_id IN (?)', $executionIds)
-        );
+    /**
+     * @return \Generator<int, array<string, mixed>> all rows, a few at a time
+     */
+    private function readAll(Select $select, string $idField): \Generator
+    {
+        $cursor = 0;
+        do {
+            $rows = $this->resourceConnection->getConnection()->fetchAll(
+                (clone $select)->where($idField . ' > ?', $cursor)->order($idField)->limit(self::BATCH_SIZE)
+            );
+            yield from $rows;
+            $cursor = (int) (end($rows)[$idField] ?? 0);
+        } while (count($rows) === self::BATCH_SIZE);
+    }
 
-        foreach ($rows as $row) {
-            $update = [];
+    /**
+     * @param array<string, string> $emails email => when the customer was deleted
+     * @param string $startedAt a run that started later is about somebody who came back
+     * @return string[] those that the text contains
+     */
+    private function findEmails(string $text, array $emails, string $startedAt): array
+    {
+        // Everything with an @ between spaces, quotes or tags. Each part is read once, however long it is.
+        preg_match_all('/(?<![^\s"<>])[^\s"<>@]*+@[^\s"<>]*+/', $text, $parts);
+        $parts = implode("\n", array_unique($parts[0]));
 
-            $result = $row['result'] ?? null;
-            if ($result !== null && $result !== '') {
-                if ($fullRedact) {
-                    $update['result'] = $this->encodeContext([self::REDACTION_MARKER_KEY => true]);
-                } elseif ($email !== '') {
-                    $decoded = $this->decodeJson($result);
-                    if ($decoded !== null) {
-                        $redacted = $this->scrubArrayForEmail($decoded, $email);
-                        if ($redacted !== $decoded) {
-                            $update['result'] = $this->encodeContext($redacted);
-                        }
-                    }
-                }
+        return $parts === '' ? [] : array_map('strval', array_keys(array_filter(
+            $emails,
+            static fn (string $erasedAt, int|string $email): bool =>
+                $startedAt <= $erasedAt && stripos($parts, (string) $email) !== false,
+            ARRAY_FILTER_USE_BOTH
+        )));
+    }
+
+    /**
+     * Full-redact mode replaces the result JSON wholesale, targeted mode
+     * email-scrubs it; both replace email occurrences inside the error text.
+     *
+     * @param int[] $executionIds
+     * @param string[] $emails
+     */
+    private function scrubStepsOf(array $executionIds, array $emails, bool $fullRedact): void
+    {
+        // A run with a loop can have thousands of rows
+        $select = $this->resourceConnection->getConnection()->select()
+            ->from(
+                $this->resourceConnection->getTableName(self::STEP_TABLE),
+                ['step_execution_id', 'input', 'result', 'error']
+            )
+            ->where('execution_id IN (?)', $executionIds);
+        foreach ($this->readAll($select, 'step_execution_id') as $row) {
+            $this->scrubStep($row, $emails, $fullRedact);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param string[] $emails
+     */
+    private function scrubStep(array $row, array $emails, bool $fullRedact): void
+    {
+        $update = [];
+        if ($row['input'] !== null) {
+            $update['input'] = null;
+        }
+
+        $result = $this->decodeJson($row['result']);
+        if ($fullRedact && (string) $row['result'] !== '') {
+            $update['result'] = $this->encodeContext([self::REDACTION_MARKER_KEY => true]);
+        } elseif ($result !== null) {
+            $redacted = $this->scrubArray(array_diff_key($result, ['checks' => 1]), $emails);
+            if ($redacted !== $result) {
+                $update['result'] = $this->encodeContext($redacted);
             }
+        }
 
-            $error = $row['error'] ?? null;
-            if ($email !== '' && is_string($error) && stripos($error, $email) !== false) {
-                $update['error'] = str_ireplace($email, self::REDACTED, $error);
-            }
+        $error = str_ireplace($emails, self::REDACTED, (string) $row['error']);
+        if ($error !== (string) $row['error']) {
+            $update['error'] = $error;
+        }
 
-            if ($update !== []) {
-                $connection->update(
-                    $stepTable,
-                    $update,
-                    ['step_execution_id = ?' => (int) $row['step_execution_id']]
-                );
-            }
+        if ($update !== []) {
+            $this->resourceConnection->getConnection()->update(
+                $this->resourceConnection->getTableName(self::STEP_TABLE),
+                $update,
+                ['step_execution_id = ?' => (int) $row['step_execution_id']]
+            );
         }
     }
 
@@ -298,6 +506,19 @@ class ExecutionPiiScrubber
             'steps' => $steps,
             'workflow' => is_array($data['workflow'] ?? null) ? $data['workflow'] : [],
         ]);
+    }
+
+    /**
+     * @param array<int|string, mixed> $data
+     * @param string[] $emails
+     * @return array<int|string, mixed>
+     */
+    private function scrubArray(array $data, array $emails): array
+    {
+        foreach ($emails as $email) {
+            $data = $this->scrubArrayForEmail($data, $email);
+        }
+        return $data;
     }
 
     /**

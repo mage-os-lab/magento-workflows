@@ -7,44 +7,23 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsNewsletter\Model\Rule\Hydrator;
 
+use Magento\Customer\Api\CustomerRepositoryInterface;
+use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Newsletter\Model\Subscriber;
-use Magento\Newsletter\Model\SubscriberFactory;
-use MageOS\Workflows\Model\Rule\AggregateProviderInterface;
+use MageOS\Workflows\Model\Rule\GuestAggregateProviderInterface;
+use MageOS\WorkflowsNewsletter\Model\SubscriberStatus;
+use MageOS\WorkflowsNewsletter\Model\Subscriptions;
+use MageOS\WorkflowsNewsletter\Model\UnsubscribeLink;
 
 /**
- * Customer newsletter-status aggregates (CUS-C1), contributed to the CUSTOMER
- * condition root through AggregateProviderPool under entity type 'customer' —
- * the pool does the contribution, so "…and is subscribed" becomes a customer-root
- * guard with ZERO changes to workflows-customer.
+ * Conditions on the newsletter subscription of a customer, on the website of their account or of the order of a guest:
  *
- *  - newsletter_status         the customer's subscriber status
- *                              (Subscriber::STATUS_*), ABSENT when the customer
- *                              was never subscribed (no subscriber row)
- *  - is_newsletter_subscribed  boolean convenience: status == SUBSCRIBED; the
- *                              flagship "is subscribed" marketing guard
+ *   - newsletter_status, missing for somebody who never subscribed
+ *   - is_newsletter_subscribed, "No" for them
  *
- * Absence semantics: a customer with no subscriber row yields NEITHER key —
- * absent attributes only match the negative operators (fail-toward-false,
- * AbstractWorkflowCondition::validateAttribute()), so "newsletter_status is
- * Unsubscribed" and "is_newsletter_subscribed = Yes" both correctly miss a
- * never-subscribed customer.
- *
- * Resolves through SubscriberFactory::loadByCustomerId — the same read path the
- * pack's SubscriberHydrator/SubscriberHydrationService use, and the only one
- * core exposes (no SubscriberRepositoryInterface). Consistent with the pack's
- * customer.newsletter action / anonymize plugin, which speak
- * SubscriptionManagerInterface for MUTATION; reads go through the factory.
- *
- * KNOWN LIMITATION (a general AggregateProviderInterface gap, not
- * newsletter-specific): the interface carries only label + input_type, no value
- * options, and the customer root's aggregate path supplies no select options
- * for contributed attributes. So newsletter_status evaluates correctly against a
- * status code but its picker shows no pre-filled Subscribed/Unsubscribed labels
- * in v1; is_newsletter_subscribed (boolean) is the ergonomic guard. Extending
- * the aggregate contract with an options hook is a follow-up, deliberately not
- * solved here to keep workflows-customer untouched.
+ * and for emails the link with which they leave the newsletter.
  */
-class NewsletterStatusAggregateProvider implements AggregateProviderInterface
+class NewsletterStatusAggregateProvider implements GuestAggregateProviderInterface
 {
     private const ATTRIBUTE_METADATA = [
         'newsletter_status' => ['label' => 'Newsletter Status', 'input_type' => 'select'],
@@ -52,7 +31,9 @@ class NewsletterStatusAggregateProvider implements AggregateProviderInterface
     ];
 
     public function __construct(
-        private readonly SubscriberFactory $subscriberFactory
+        private readonly CustomerRepositoryInterface $customerRepository,
+        private readonly Subscriptions $subscriptions,
+        private readonly UnsubscribeLink $unsubscribeLink
     ) {
     }
 
@@ -61,27 +42,46 @@ class NewsletterStatusAggregateProvider implements AggregateProviderInterface
      */
     public function getAttributeMetadata(): array
     {
-        return self::ATTRIBUTE_METADATA;
+        $metadata = self::ATTRIBUTE_METADATA;
+        $metadata['newsletter_status']['options'] = SubscriberStatus::options(...);
+        return $metadata;
     }
 
     /**
-     * @return array{newsletter_status?: int, is_newsletter_subscribed?: bool}
+     * @return array{newsletter_status?: int, is_newsletter_subscribed?: bool, unsubscribe_url?: string|null}
      */
     public function getAggregates(int $customerId): array
     {
-        if ($customerId <= 0) {
+        try {
+            $customer = $this->customerRepository->getById($customerId);
+        } catch (NoSuchEntityException) {
             return [];
         }
-        $subscriber = $this->subscriberFactory->create();
-        $subscriber->loadByCustomerId($customerId);
-        if (!$subscriber->getId()) {
-            // Never subscribed: contribute nothing (fail-toward-false).
-            return [];
+        return $this->describe($this->subscriptions->find($customer, $this->subscriptions->storeId($customer, 0)));
+    }
+
+    /**
+     * @return array{newsletter_status?: int, is_newsletter_subscribed: bool, unsubscribe_url?: string|null}
+     */
+    public function getGuestAggregates(string $email, int $storeId): array
+    {
+        return $this->describe($this->subscriptions->findByEmail($email, $storeId));
+    }
+
+    /**
+     * @return array{newsletter_status?: int, is_newsletter_subscribed: bool, unsubscribe_url?: string|null}
+     */
+    private function describe(?Subscriber $subscriber): array
+    {
+        if ($subscriber === null) {
+            return ['is_newsletter_subscribed' => false];
         }
         $status = (int)$subscriber->getSubscriberStatus();
+
         return [
             'newsletter_status' => $status,
             'is_newsletter_subscribed' => $status === Subscriber::STATUS_SUBSCRIBED,
+            UnsubscribeLink::FIELD => $this->unsubscribeLink->get($subscriber),
         ];
     }
 }

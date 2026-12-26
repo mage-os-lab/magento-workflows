@@ -29,7 +29,7 @@ class FakeCustomerDb extends FakeQuoteDb
     /** @var array<int, array{dob: ?string, store_id: int, website_id: int}> */
     public array $customers = [];
 
-    /** @var array<string, array<string, mixed>> "customerId:birthYear" => flag row */
+    /** @var array<string, array<string, mixed>> "customerId:birthYear:daysAhead" => flag row */
     public array $birthdayFlags = [];
 
     public function addCustomer(
@@ -54,7 +54,7 @@ class FakeCustomerDb extends FakeQuoteDb
         $accepted = $select->whereValue('DATE_FORMAT');
         $requireDob = $select->hasWhere('c.dob IS NOT NULL');
         $excludeFlagged = $select->hasWhere('f.customer_id IS NULL');
-        $year = $this->joinYear($select);
+        $flag = $this->joinedFlag($select);
 
         $rows = [];
         foreach ($this->customers as $customerId => $customer) {
@@ -65,7 +65,7 @@ class FakeCustomerDb extends FakeQuoteDb
             if (is_array($accepted) && !in_array($this->monthDay($dob), $accepted, true)) {
                 continue;
             }
-            if ($excludeFlagged && isset($this->birthdayFlags[$customerId . ':' . $year])) {
+            if ($excludeFlagged && isset($this->birthdayFlags[$customerId . ':' . $flag])) {
                 continue;
             }
             $rows[] = [
@@ -94,7 +94,7 @@ class FakeCustomerDb extends FakeQuoteDb
 
     public function insertOnDuplicate($table, array $data, array $fields = [])
     {
-        $key = ((int) $data['customer_id']) . ':' . ((int) $data['birth_year']);
+        $key = implode(':', [$data['customer_id'], $data['birth_year'], $data['days_ahead']]);
         $this->birthdayFlags[$key] = $data;
         return 1;
     }
@@ -107,13 +107,16 @@ class FakeCustomerDb extends FakeQuoteDb
         return (new \DateTimeImmutable($dob, new \DateTimeZone('UTC')))->format('m-d');
     }
 
-    private function joinYear(FakeSelect $select): int
+    /**
+     * "2026:7" for the year and the number of days the detector asks about
+     */
+    private function joinedFlag(FakeSelect $select): string
     {
         foreach ($select->joins as [$name, $cond]) {
-            if (preg_match('/birth_year\s*=\s*(\d+)/', (string) $cond, $m)) {
-                return (int) $m[1];
+            if (preg_match('/birth_year\s*=\s*(\d+).*days_ahead\s*=\s*(\d+)/', (string) $cond, $m)) {
+                return $m[1] . ':' . $m[2];
             }
         }
-        return 0;
+        return '';
     }
 }

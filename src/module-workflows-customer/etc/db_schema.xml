@@ -9,20 +9,33 @@
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
 
     <!-- Yearly dedupe watermark for BirthdayDetector (CUS-T3): one row per
-         customer per birthday year, so customer.birthday_upcoming fires at most
-         once per birthday. Clones the abandoned/stock flag-table treatment. -->
+         customer, birthday year and number of days, so customer.birthday_upcoming
+         fires at most once per birthday and number. -->
     <table name="mageos_workflow_birthday_flag" resource="default" engine="innodb"
            comment="Customers already notified of an upcoming birthday by BirthdayDetector - one row per birthday year">
         <column xsi:type="int" name="customer_id" unsigned="true" nullable="false" identity="false"
                 comment="Customer entity ID (customer_entity.entity_id)"/>
         <column xsi:type="smallint" name="birth_year" unsigned="true" nullable="false" identity="false"
                 comment="Calendar year the notified birthday falls in"/>
+        <column xsi:type="smallint" name="days_ahead" unsigned="true" nullable="false" identity="false" default="0"
+                comment="Days before the birthday"/>
         <column xsi:type="timestamp" name="flagged_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
                 comment="When this customer was flagged for this birthday year"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="customer_id"/>
             <column name="birth_year"/>
+            <column name="days_ahead"/>
         </constraint>
     </table>
 
+    <!-- Filled by ExecutionPiiScrubber, emptied by its cron job -->
+    <table name="mageos_workflow_erasure" resource="default" engine="innodb"
+           comment="Emails Of Deleted Customers That Runs Still Have To Forget">
+        <column xsi:type="varchar" name="email" nullable="false" length="255" comment="Email"/>
+        <column xsi:type="timestamp" name="erased_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="When The Customer Was Deleted"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="email"/>
+        </constraint>
+    </table>
 </schema>

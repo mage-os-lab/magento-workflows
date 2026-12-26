@@ -7,9 +7,6 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
-    <!-- Newsletter domain pack (domain-packs S5). -->
-
-    <!-- customer.newsletter action (relocated from actions-core, code unchanged). -->
     <type name="MageOS\Workflows\Model\Action\ActionPool">
         <arguments>
             <argument name="actions" xsi:type="array">
@@ -26,7 +23,7 @@
                 type="MageOS\WorkflowsNewsletter\Plugin\AnonymizeUnsubscribePlugin"/>
     </type>
 
-    <!-- SUB-C1: newsletter_subscriber condition root — the pack's ONE new
+    <!-- newsletter_subscriber condition root — the pack's ONE new
          entity root (guests subscribe without a customer account). -->
     <type name="MageOS\Workflows\Model\Rule\ConditionCombinePool">
         <arguments>
@@ -36,11 +33,6 @@
         </arguments>
     </type>
 
-    <!-- SUB-C1: phase-2 hydrator for newsletter_subscriber. Loads by
-         subscriber id through SubscriberFactory (no repository interface
-         exists) — see SubscriberHydrator's KNOWN LIMITATION docblock (no
-         scheduler QueryRunner map, so schedule-type subscriber workflows are
-         unsupported in v1). -->
     <type name="MageOS\Workflows\Model\Rule\HydrationProvider">
         <arguments>
             <argument name="hydrators" xsi:type="array">
@@ -49,13 +41,7 @@
         </arguments>
     </type>
 
-    <!-- SUB-C1: register newsletter_subscriber in the workflow entity-type
-         catalogue so the root appears in the admin entity picker and the
-         GET /V1/workflows/meta/entity-types REST list. The catalogue is a
-         DI array on the engine's EntityTypeMetadataProvider (authoritative in
-         core, hardcoded there with the other roots incl. review); a pack adds
-         its entity type by appending here — the domain-pack-consistent way to
-         extend a hardcoded engine enumeration without touching the engine. -->
+    <!-- Adds subscribers to the records a workflow can run on -->
     <type name="MageOS\Workflows\Model\Webapi\EntityTypeMetadataProvider">
         <arguments>
             <argument name="entityTypes" xsi:type="array">
@@ -64,8 +50,8 @@
         </arguments>
     </type>
 
-    <!-- CUS-C1: contribute newsletter_status / is_newsletter_subscribed to the
-         CUSTOMER root via the aggregate pool (E2) — "…and is subscribed" as a
+    <!-- Contribute newsletter_status / is_newsletter_subscribed to the
+         CUSTOMER root via the aggregate pool — "…and is subscribed" as a
          customer-root guard with zero changes to workflows-customer. -->
     <type name="MageOS\Workflows\Model\Rule\AggregateProviderPool">
         <arguments>
@@ -77,7 +63,7 @@
         </arguments>
     </type>
 
-    <!-- Dry-run entity picker (03): the newsletter_subscriber recent-entity
+    <!-- Dry-run entity picker: the newsletter_subscriber recent-entity
          provider. Global scope for the same array_replace reason the admin-ui
          registration documents — an area-scope declaration would wipe providers
          other packs declare in global di.xml. -->
@@ -100,6 +86,31 @@
         <arguments>
             <argument name="lookups" xsi:type="array">
                 <item name="newsletter_subscriber" xsi:type="object">MageOS\WorkflowsNewsletter\Model\Lookup\SubscriberLookup</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- "Get Customers" knows who gets the newsletter -->
+    <type name="MageOS\WorkflowsCustomer\Model\Search\CustomerSource">
+        <plugin name="mageos_workflows_newsletter" type="MageOS\WorkflowsNewsletter\Plugin\AddNewsletterToSearch"/>
+    </type>
+
+    <type name="MageOS\Workflows\Model\Validation\WorkflowValidator">
+        <arguments>
+            <argument name="checks" xsi:type="array">
+                <item name="unsubscribe_link" xsi:type="object">MageOS\WorkflowsNewsletter\Model\Validation\UnsubscribeLinkCheck</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="newsletter.subscription_changed" xsi:type="string" translate="true">subscribed, unsubscribed, sign up, mailing list, opt-in, opt-out</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="customer.newsletter" xsi:type="string" translate="true">subscribe, unsubscribe, mailing list, opt-in, opt-out</item>
             </argument>
         </arguments>
     </type>

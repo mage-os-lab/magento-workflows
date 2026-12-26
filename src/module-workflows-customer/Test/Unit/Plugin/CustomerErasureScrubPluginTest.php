@@ -13,7 +13,6 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\WorkflowsCustomer\Model\ExecutionPiiScrubber;
 use MageOS\WorkflowsCustomer\Plugin\CustomerErasureScrubPlugin;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
@@ -478,7 +477,7 @@ class ErrorSpyLogger extends NullLogger
     /** @var string[] */
     public array $errors = [];
 
-    public function error(string|\Stringable $message, array $context = []): void
+    public function error($message, array $context = []): void
     {
         $this->errors[] = (string) $message;
     }

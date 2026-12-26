@@ -3,9 +3,19 @@
         "column": {
             "customer_id": true,
             "birth_year": true,
+            "days_ahead": true,
             "flagged_at": true
         },
         "index": {},
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "mageos_workflow_erasure": {
+        "column": {
+            "email": true,
+            "erased_at": true
+        },
         "constraint": {
             "PRIMARY": true
         }

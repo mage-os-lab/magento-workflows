@@ -33,7 +33,8 @@ class FakeCustomerAddress extends Address
      */
     public function __construct(
         private array $data = [],
-        private mixed $origEntityId = null
+        private mixed $origEntityId = null,
+        private string $origCity = 'Old Town'
     ) {
         // Intentionally do NOT call parent::__construct(): the real Address
         // constructor requires an injected dependency graph, not a data array.
@@ -109,6 +110,20 @@ class FakeCustomerAddress extends Address
      */
     public function getOrigData($key = null)
     {
-        return $key === 'entity_id' ? $this->origEntityId : null;
+        $orig = ['entity_id' => $this->origEntityId, 'city' => $this->origCity];
+        return $key === null ? $orig : ($orig[$key] ?? null);
+    }
+
+    /**
+     * @return mixed
+     */
+    public function getData($key = '', $index = null)
+    {
+        return $this->data[$key] ?? null;
+    }
+
+    public function getCustomer()
+    {
+        return new \Magento\Framework\DataObject(['store_id' => 3]);
     }
 }

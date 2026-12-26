@@ -14,9 +14,9 @@ use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 use MageOS\WorkflowsNewsletter\Action\Customer\Newsletter;
 
 /**
- * Plan #20 (docs/20-integration-test-plan.md §5) — customer.newsletter mutates
- * real newsletter_subscriber rows and is idempotent: subscribing twice leaves
- * one subscribed row; unsubscribe flips the same row to unsubscribed.
+ * customer.newsletter mutates real newsletter_subscriber rows and is
+ * idempotent: subscribing twice leaves one subscribed row; unsubscribe flips
+ * the same row to unsubscribed.
  *
  * @magentoAppIsolation enabled
  * @magentoDbIsolation enabled
@@ -79,6 +79,24 @@ class NewsletterTest extends ActionTestCase
         $result = $this->action->execute($ctx, ['action' => 'bogus']);
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable());
+    }
+
+    /**
+     * Magento itself would ask the customer to confirm once more.
+     *
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoConfigFixture current_store newsletter/subscription/confirm 1
+     */
+    public function testUnsubscribingEndsAnUnconfirmedRequest(): void
+    {
+        $customerId = $this->customerId();
+        $ctx = $this->buildContext($customerId, 1);
+
+        $this->assertTrue($this->action->execute($ctx, ['action' => 'subscribe'])->isSuccess());
+        $this->assertSame(Subscriber::STATUS_NOT_ACTIVE, $this->subscriberStatus($customerId));
+
+        $this->assertTrue($this->action->execute($ctx, ['action' => 'unsubscribe'])->isSuccess());
+        $this->assertSame(Subscriber::STATUS_UNSUBSCRIBED, $this->subscriberStatus($customerId));
     }
 
     private function customerId(): int

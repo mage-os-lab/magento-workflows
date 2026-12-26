@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCustomer\Model;
 
-use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
@@ -15,44 +14,17 @@ use MageOS\WorkflowsTriggersCore\Service\EventPublisher;
 use Psr\Log\LoggerInterface;
 
 /**
- * Daily scheduler detector for CUS-T3: publishes 'customer.birthday_upcoming'
- * for every customer whose birthday anniversary falls exactly N days from
- * "today", where N is mageos_workflows/scheduler/birthday_days_ahead
- * (default 7; 0 disables the detector).
+ * Publishes customer.birthday_upcoming for customers whose birthday is a number of
+ * days away. Each workflow can ask for another number, see TriggerSettings.
  *
- * Like AbandonedCartDetector this is the scheduler's "query trigger" shape: a
- * birthday isn't an async event, it's a query — "dob anniversary is N days
- * out" — whose hits ride the single async dispatch path as
- * 'customer.birthday_upcoming' events (hydrated by
- * CustomerRepositoryInterface::getById, same as customer.group_changed).
+ * "Today" is the date in the time zone of the default configuration, also for
+ * websites with another one. February 29 counts as February 28 in other years.
  *
- * Timezone semantics (honest, single-timezone — mirrors AbandonedCartDetector
- * and RunScheduledWorkflows): "today" is the calendar date in Magento's
- * configured DEFAULT-scope timezone (general/locale/timezone). Per-website
- * timezones are NOT honored — a store whose local date differs from the
- * default-scope date at cron time can see a birthday detected a day early or
- * late near midnight. The daily job is scheduled early-morning (06:00 in the
- * cron/server clock) to keep that window small. Inventing per-store-timezone
- * machinery here was deliberately declined.
- *
- * Feb-29 births are matched on Feb 28 in common years and on Feb 29 in leap
- * years (BirthdayCalculator::anniversaryMonthDaysFor, shared with the
- * days_until_birthday aggregate so the two never disagree).
- *
- * Yearly dedupe: mageos_workflow_birthday_flag is unique on
- * (customer_id, birth_year); birth_year is the calendar year the upcoming
- * birthday falls in (so a January birthday detected in late December flags the
- * NEXT year). A publish failure leaves the customer unflagged so the next run
- * retries. Old-year rows are harmless and left in place, matching the
- * abandoned-flag table (no cleanup cron).
- *
- * triggers-core is a hard dependency of this pack, so EventPublisher is
- * injected directly (no soft ObjectManager probe).
+ * mageos_workflow_birthday_flag remembers who had the event for which year and
+ * number. If publishing fails, nothing is remembered and the next run tries again.
  */
 class BirthdayDetector
 {
-    private const XML_PATH_DAYS_AHEAD = 'mageos_workflows/scheduler/birthday_days_ahead';
-    private const DEFAULT_DAYS_AHEAD = 7;
     private const BATCH_SIZE = 500;
 
     private const CUSTOMER_TABLE = 'customer_entity';
@@ -61,7 +33,6 @@ class BirthdayDetector
 
     public function __construct(
         private readonly ResourceConnection $resourceConnection,
-        private readonly ScopeConfigInterface $scopeConfig,
         private readonly TimezoneInterface $timezone,
         private readonly EventPublisher $eventPublisher,
         private readonly BirthdayCalculator $birthdayCalculator,
@@ -71,26 +42,41 @@ class BirthdayDetector
 
     public function execute(): void
     {
-        $daysAhead = $this->resolveDaysAhead();
-        if ($daysAhead <= 0) {
-            // 0 (or negative) disables the detector.
-            return;
+        foreach ($this->eventPublisher->getWantedNumbers(self::EVENT_NAME) as $daysAhead) {
+            $this->announceAll($daysAhead);
         }
+    }
 
+    private function announceAll(int $daysAhead): void
+    {
         $today = new \DateTimeImmutable('now', $this->configuredTimezone());
         $target = $today->modify(sprintf('+%d days', $daysAhead));
         $targetYear = (int) $target->format('Y');
         $monthDays = $this->birthdayCalculator->anniversaryMonthDaysFor($target);
 
         $connection = $this->resourceConnection->getConnection();
-        $customers = $this->fetchCandidates($connection, $monthDays, $targetYear);
-        if ($customers === []) {
-            return;
-        }
-
-        $flagTable = $this->resourceConnection->getTableName(self::FLAG_TABLE);
         $flaggedAt = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
 
+        do {
+            $customers = $this->fetchCandidates($connection, $monthDays, $targetYear, $daysAhead);
+            $flagged = $this->announce($connection, $customers, $daysAhead, $targetYear, $flaggedAt);
+            // The job runs once a day, so a full batch isn't the end
+        } while ($flagged > 0 && count($customers) === self::BATCH_SIZE);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $customers
+     * @return int how many were published and flagged
+     */
+    private function announce(
+        AdapterInterface $connection,
+        array $customers,
+        int $daysAhead,
+        int $targetYear,
+        string $flaggedAt
+    ): int {
+        $flagTable = $this->resourceConnection->getTableName(self::FLAG_TABLE);
+        $flagged = 0;
         foreach ($customers as $customer) {
             $customerId = (int) $customer['entity_id'];
             try {
@@ -105,18 +91,10 @@ class BirthdayDetector
                 // Do not flag - retry on the next run.
                 continue;
             }
-            $this->flag($connection, $flagTable, $customerId, $targetYear, $flaggedAt);
+            $this->flag($connection, $flagTable, $customerId, $targetYear, $daysAhead, $flaggedAt);
+            $flagged++;
         }
-    }
-
-    private function resolveDaysAhead(): int
-    {
-        $raw = $this->scopeConfig->getValue(self::XML_PATH_DAYS_AHEAD);
-        if ($raw === null || $raw === '') {
-            // Unset falls back to the default; only an explicit 0 disables.
-            return self::DEFAULT_DAYS_AHEAD;
-        }
-        return (int) $raw;
+        return $flagged;
     }
 
     private function configuredTimezone(): \DateTimeZone
@@ -135,8 +113,12 @@ class BirthdayDetector
      * @param string[] $monthDays
      * @return array<int, array<string, mixed>>
      */
-    private function fetchCandidates(AdapterInterface $connection, array $monthDays, int $targetYear): array
-    {
+    private function fetchCandidates(
+        AdapterInterface $connection,
+        array $monthDays,
+        int $targetYear,
+        int $daysAhead
+    ): array {
         $customerTable = $this->resourceConnection->getTableName(self::CUSTOMER_TABLE);
         $flagTable = $this->resourceConnection->getTableName(self::FLAG_TABLE);
 
@@ -144,8 +126,11 @@ class BirthdayDetector
             ->from(['c' => $customerTable], ['entity_id', 'dob', 'store_id', 'website_id'])
             ->joinLeft(
                 ['f' => $flagTable],
-                // $targetYear is a computed int - safe to interpolate.
-                sprintf('f.customer_id = c.entity_id AND f.birth_year = %d', $targetYear),
+                sprintf(
+                    'f.customer_id = c.entity_id AND f.birth_year = %d AND f.days_ahead = %d',
+                    $targetYear,
+                    $daysAhead
+                ),
                 []
             )
             ->where('c.dob IS NOT NULL')
@@ -177,6 +162,7 @@ class BirthdayDetector
         string $flagTable,
         int $customerId,
         int $birthYear,
+        int $daysAhead,
         string $flaggedAt
     ): void {
         $connection->insertOnDuplicate(
@@ -184,6 +170,7 @@ class BirthdayDetector
             [
                 'customer_id' => $customerId,
                 'birth_year' => $birthYear,
+                'days_ahead' => $daysAhead,
                 'flagged_at' => $flaggedAt,
             ],
             ['flagged_at']

@@ -7,21 +7,8 @@
 -->
 <!--
 /**
- * Customer trigger metadata (relocated from mage-os/workflows-triggers-core,
- * domain-packs S2). The customer "created/updated" events are declared by
- * mage-os/mageos-common-async-events; customer.group_changed,
- * customer.birthday_upcoming and customer.address_changed are declared by this
- * module (etc/async_events.xml). customer.address_changed rides the CUS-T2
- * gap-fill under the VER-1 reconciliation (July 2026, audited against mageos-common-async-events):
- * upstream declares customer.address.created / customer.address.updated
- * (address-entity payload via AsyncCustomerAddressManagement::getById) but NO
- * delete event. This module's customer.address_changed deliberately coexists:
- * different event name (no declaration collision), CUSTOMER-entity payload
- * (conditions author against the owner), and unified coverage including
- * change_type=deleted, which upstream cannot express. customer.deleted does
- * not exist upstream either — CUS-T1 remains a genuine (Tier-3, snapshot-only)
- * gap. Upstream also offers customer.login, deliberately not surfaced here
- * (behavioral trigger, through-line 1).
+ * The events "created" and "updated" come from mageos-common-async-events, the
+ * others are in etc/async_events.xml of this module.
  */
 -->
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -30,20 +17,20 @@
         <field name="email" label="Email" sample="jane@example.com" translate="label"/>
         <field name="firstname" label="First name" sample="Jane" translate="label"/>
         <field name="lastname" label="Last name" sample="Doe" translate="label"/>
-        <field name="group_id" label="Customer group ID" sample="1" translate="label"/>
+        <field name="group_id" label="Customer group" common="false" sample="1" translate="label"/>
         <field name="dob" label="Date of birth" sample="1990-05-04" translate="label"/>
         <field name="created_at" label="Customer since" sample="2025-03-01 12:00:00" translate="label"/>
         <field name="orders_count" label="Number of orders" sample="4" translate="label"/>
         <field name="lifetime_sales" label="Total spent" sample="420.50" translate="label"/>
-        <field name="avg_order_value" label="Average order value" sample="105.13" translate="label"/>
+        <field name="avg_order_value" label="Average order value" common="false" sample="105.13" translate="label"/>
         <field name="last_order_at" label="Last order" sample="2026-01-02 08:15:00" translate="label"/>
         <field name="days_since_last_order" label="Days since last order" sample="13" translate="label"/>
         <field name="default_shipping_country" label="Shipping country" sample="DE" translate="label"/>
-        <field name="default_shipping_city" label="Shipping city" sample="Würzburg" translate="label"/>
-        <field name="default_billing_country" label="Billing country" sample="DE" translate="label"/>
-        <field name="default_billing_city" label="Billing city" sample="Würzburg" translate="label"/>
-        <field name="taxvat" label="Tax/VAT number" sample="DE123456789" translate="label"/>
-        <field name="id" label="Customer ID" sample="123" translate="label"/>
+        <field name="default_shipping_city" label="Shipping city" common="false" sample="Würzburg" translate="label"/>
+        <field name="default_billing_country" label="Billing country" common="false" sample="DE" translate="label"/>
+        <field name="default_billing_city" label="Billing city" common="false" sample="Würzburg" translate="label"/>
+        <field name="taxvat" label="Tax/VAT number" common="false" sample="DE123456789" translate="label"/>
+        <field name="id" label="Customer ID" common="false" sample="123" translate="label"/>
     </entity>
 
     <!-- Customer -->
@@ -53,11 +40,15 @@
              description="The data of a customer account changes." translate="label group description"/>
     <trigger event="customer.group_changed" entity="customer" label="Customer Group Changed" group="Customer"
              description="A customer is moved to another customer group." translate="label group description">
-        <field name="from_group_id" label="Previous group ID" sample="1" translate="label"/>
-        <field name="to_group_id" label="New group ID" sample="2" translate="label"/>
+        <field name="from_group_id" label="Previous group" sample="1" translate="label"/>
+        <field name="to_group_id" label="New group" sample="2" translate="label"/>
     </trigger>
     <trigger event="customer.birthday_upcoming" entity="customer" label="Customer Birthday Upcoming" group="Customer"
              description="The birthday of a customer is coming up." translate="label group description">
+        <setting path="mageos_workflows/scheduler/birthday_days_ahead"
+                 field="days_until_birthday" max="180" label="Days before the birthday"
+                 summary="{days_until_birthday} days before the birthday" summary_one="1 day before the birthday"
+                 translate="label summary summary_one"/>
         <field name="days_until_birthday" label="Days until the birthday" sample="7" translate="label"/>
     </trigger>
     <trigger event="customer.address_changed" entity="customer" label="Customer Address Changed" group="Customer"
@@ -66,5 +57,42 @@
         <field name="city" label="City" sample="Würzburg" translate="label"/>
         <field name="postcode" label="Postcode" sample="97070" translate="label"/>
         <field name="country_id" label="Country" sample="DE" translate="label"/>
+    </trigger>
+    <trigger event="customer.login" entity="customer" label="Customer Logged In" group="Customer"
+             description="A customer logs in to their account." translate="label group description"/>
+    <trigger event="customer.confirmed" entity="customer" label="Customer Account Confirmed" group="Customer"
+             description="A customer confirms their email address and the account becomes active. Only in shops that require the confirmation." translate="label group description"/>
+    <trigger event="customer.locked" entity="customer" label="Customer Account Locked" group="Customer"
+             description="An account is locked after too many wrong passwords." translate="label group description">
+        <field name="failed_logins" label="Failed logins" sample="10" translate="label"/>
+        <field name="locked_until" label="Locked until" sample="2026-01-15 10:40:00" translate="label"/>
+    </trigger>
+    <trigger event="customer.deleted" entity="none" label="Customer Deleted" group="Customer"
+             description="A customer account is deleted. For data protection, name and email address aren't available." translate="label group description">
+        <field name="customer_id" label="Customer ID" sample="123" translate="label"/>
+        <field name="group_id" label="Customer group" sample="1" translate="label"/>
+        <field name="website_id" label="Website ID" sample="1" translate="label"/>
+        <field name="registered_at" label="Customer since" sample="2025-03-01 12:00:00" translate="label"/>
+    </trigger>
+    <trigger event="customer.payment_method.added" entity="customer" label="Saved Payment Method Added" group="Customer"
+             description="A customer saves a payment method for later orders, usually a card." translate="label group description">
+        <field name="payment_method_code" label="Payment method" sample="braintree_cc_vault" translate="label"/>
+        <field name="card_type" label="Card type" sample="VI" translate="label"/>
+        <field name="card_last_digits" label="Last digits of the card" sample="1111" translate="label"/>
+        <field name="expires_at" label="Valid until" sample="2028-01-01 00:00:00" translate="label"/>
+    </trigger>
+    <trigger event="customer.payment_method.changed" entity="customer" label="Saved Payment Method Changed" group="Customer"
+             description="A saved payment method of a customer changes, for example its expiry date." translate="label group description">
+        <field name="payment_method_code" label="Payment method" sample="braintree_cc_vault" translate="label"/>
+        <field name="card_type" label="Card type" sample="VI" translate="label"/>
+        <field name="card_last_digits" label="Last digits of the card" sample="1111" translate="label"/>
+        <field name="expires_at" label="Valid until" sample="2028-01-01 00:00:00" translate="label"/>
+    </trigger>
+    <trigger event="customer.payment_method.removed" entity="customer" label="Saved Payment Method Removed" group="Customer"
+             description="A customer or the shop removes a saved payment method." translate="label group description">
+        <field name="payment_method_code" label="Payment method" sample="braintree_cc_vault" translate="label"/>
+        <field name="card_type" label="Card type" sample="VI" translate="label"/>
+        <field name="card_last_digits" label="Last digits of the card" sample="1111" translate="label"/>
+        <field name="expires_at" label="Valid until" sample="2028-01-01 00:00:00" translate="label"/>
     </trigger>
 </triggers>
