@@ -4,14 +4,6 @@
  */
 .wf-gallery { font-size: 14px; line-height: 1.45; }
 .wf-gallery p { margin: 0; }
-.wf-gallery__find { display: flex; flex-direction: column; gap: 12px; margin: 20px 0; }
-.wf-gallery__find input.admin__control-text { max-width: 420px; }
-.wf-gallery__topics { display: flex; flex-wrap: wrap; gap: 8px; }
-.wf-gallery__topics button { background: #fff; border: 1px solid #c4c4c4; border-radius: 20px; color: #303030; font-size: 13px; padding: 5px 14px; }
-.wf-gallery__topics button:hover { border-color: #303030; }
-.wf-gallery__topics button[aria-pressed="true"] { background: #1a1a1a; border-color: #1a1a1a; color: #fff; }
-.wf-gallery__topics span { opacity: .65; }
-.wf-gallery__topics .is-empty:not([aria-pressed="true"]) { color: #767676; }
 .wf-gallery__cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); list-style: none; margin: 0; padding: 0; }
 .wf-gallery__cards li { background: #fff; border: 1px solid #d9d9d9; border-radius: 12px; margin: 0; padding: 18px; position: relative; }
 .wf-gallery__cards li[hidden] { display: none; }
