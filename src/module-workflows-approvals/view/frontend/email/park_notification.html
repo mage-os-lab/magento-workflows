@@ -4,9 +4,55 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!--@subject {{var subject}} @-->
+<!--@subject {{if is_reminder}}{{trans "Reminder, please decide: %question" question=$question}}{{else}}{{trans "Please decide: %question" question=$question}}{{/if}} @-->
 <!--@vars {
-"var subject":"Email Subject",
-"var body":"Email Body (pre-escaped HTML supplied by ParkNotifier)"
+"var question":"Question",
+"var instructions":"What to know for the decision",
+"var record":"Order, customer or product it is about",
+"var workflow_name":"Name of the workflow",
+"var due":"Until when to decide",
+"var if_approved":"What happens after a yes",
+"var if_rejected":"What happens after a no",
+"var if_expired":"What happens if nobody decides",
+"var url":"Link to the page to decide on",
+"var is_reminder":"Set when nobody decided since the first email"
 } @-->
-{{var body|raw}}
+{{template config_path="design/email/header_template"}}
+<h1>{{var question}}</h1>
+{{if is_reminder}}<p>{{trans "Nobody has decided yet, the workflow is still waiting."}}</p>{{/if}}
+{{if instructions}}<p>{{var instructions|escape|nl2br}}</p>{{/if}}
+<table>
+    {{if record}}<tr>
+        <th align="left" valign="top" style="padding-right: 15px;">{{trans "For"}}</th>
+        <td>{{var record}}</td>
+    </tr>{{/if}}
+    <tr>
+        <th align="left" valign="top" style="padding-right: 15px;">{{trans "Please decide by"}}</th>
+        <td>{{var due}}</td>
+    </tr>
+    {{if if_approved}}<tr>
+        <th align="left" valign="top" style="padding-right: 15px;">{{trans "If you approve"}}</th>
+        <td>{{var if_approved}}</td>
+    </tr>
+    <tr>
+        <th align="left" valign="top" style="padding-right: 15px;">{{trans "If you reject"}}</th>
+        <td>{{var if_rejected}}</td>
+    </tr>
+    <tr>
+        <th align="left" valign="top" style="padding-right: 15px;">{{trans "If nobody decides"}}</th>
+        <td>{{var if_expired}}</td>
+    </tr>{{/if}}
+</table>
+<table class="button" border="0" cellspacing="0" cellpadding="0">
+    <tr>
+        <td>
+            <table class="inner-wrapper" border="0" cellspacing="0" cellpadding="0" align="left">
+                <tr>
+                    <td align="center"><a href="{{var url}}">{{trans "Decide now"}}</a></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+<p>{{trans "The workflow \"%workflow_name\" asks for this decision." workflow_name=$workflow_name}}</p>
+{{template config_path="design/email/footer_template"}}
