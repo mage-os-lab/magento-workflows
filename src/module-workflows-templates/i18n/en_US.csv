@@ -35,9 +35,7 @@ Products sold: {{ steps.sales.items }}"
 "A week before their birthday, newsletter subscribers get an email with a coupon. It works for everybody who has entered a date of birth.","A week before their birthday, newsletter subscribers get an email with a coupon. It works for everybody who has entered a date of birth."
 "Add the order to the sheet","Add the order to the sheet"
 "Add the refund to the sheet","Add the refund to the sheet"
-"Add up the last seven days","Add up the last seven days"
 "Add up the orders","Add up the orders"
-"Add up the seven days before","Add up the seven days before"
 "Add up yesterday's orders","Add up yesterday's orders"
 "Address (URL) of your fraud service","Address (URL) of your fraud service"
 "Address (URL) of your supplier's system","Address (URL) of your supplier's system"
@@ -70,7 +68,9 @@ Products sold: {{ steps.sales.items }}"
 "Choose more than the time customers have to return an order.","Choose more than the time customers have to return an order."
 "Comment for your team","Comment for your team"
 "Companies waiting for your approval: {{ steps.find_companies.count }}","Companies waiting for your approval: {{ steps.find_companies.count }}"
+"Compare the last two weeks","Compare the last two weeks"
 "Confirm it by email","Confirm it by email"
+"Count processing orders awaiting their first shipment","Count processing orders awaiting their first shipment"
 "Counts from the last change of the cart.","Counts from the last change of the cart."
 "Create a coupon code","Create a coupon code"
 "Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
@@ -121,9 +121,9 @@ If you say no, the order is canceled. Your note goes to the customer as the reas
 "Empty categories are no longer in the menu","Empty categories are no longer in the menu"
 "Every Monday morning, you get a list of products in your shop without an image, a description or a price.","Every Monday morning, you get a list of products in your shop without an image, a description or a price."
 "Every Monday morning, you get a list of the products that are running low, the lowest stock first.","Every Monday morning, you get a list of the products that are running low, the lowest stock first."
-"Every Monday morning, you get the sales of the last seven days next to the week before, and the number of new customers.","Every Monday morning, you get the sales of the last seven days next to the week before, and the number of new customers."
 "Every Monday, customer accounts without an order are deleted for good once they are old enough. Newsletter subscribers keep theirs.","Every Monday, customer accounts without an order are deleted for good once they are old enough. Newsletter subscribers keep theirs."
 "Every Monday, newsletter subscribers who have not ordered for half a year get a coupon. Each customer gets it only once.","Every Monday, newsletter subscribers who have not ordered for half a year get a coupon. Each customer gets it only once."
+"Every Monday, see what changed in sales and refunds from one week to the next, how many customers joined and how many orders still need a first shipment.","Every Monday, see what changed in sales and refunds from one week to the next, how many customers joined and how many orders still need a first shipment."
 "Every morning, customers who have spent enough move to your VIP group. They get a thank-you email.","Every morning, customers who have spent enough move to your VIP group. They get a thank-you email."
 "Every morning, you get a list of special prices and cart price rules that end in the next few days.","Every morning, you get a list of special prices and cart price rules that end in the next few days."
 "Every morning, you get yesterday's number of orders and revenue, and the five largest orders.","Every morning, you get yesterday's number of orders and revenue, and the five largest orders."
@@ -177,7 +177,6 @@ If you say no, the order is canceled. Your note goes to the customer as the reas
 "Get the open returns","Get the open returns"
 "Get the orders of the last 24 hours","Get the orders of the last 24 hours"
 "Get the orders on hold","Get the orders on hold"
-"Get the orders to ship","Get the orders to ship"
 "Get the waiting companies","Get the waiting companies"
 "Get the waiting orders","Get the waiting orders"
 "Get their orders of the last hour","Get their orders of the last hour"
@@ -220,6 +219,37 @@ No description:
 
 No price:
 {{ steps.no_price.items | table: ""name: Product, sku: SKU"" | default: ""None"" }}"
+"Good morning,
+
+Here are your sales from {{ steps.this_week.from }} to {{ steps.this_week.to }}. Figures in brackets are for {{ steps.this_week.comparison_from }} to {{ steps.this_week.comparison_to }}.
+
+Orders: {{ steps.this_week.orders }} ({{ steps.this_week.comparison_orders }})
+Revenue: {{ steps.this_week.revenue }} ({{ steps.this_week.comparison_revenue }})
+Average order: {{ steps.this_week.average }} ({{ steps.this_week.comparison_average }})
+Discounts: {{ steps.this_week.discounts }} ({{ steps.this_week.comparison_discounts }})
+Refunds: {{ steps.this_week.refunded }} ({{ steps.this_week.comparison_refunded }})
+After refunds: {{ steps.this_week.after_refunds }} ({{ steps.this_week.comparison_after_refunds }})
+
+Revenue change: {{ steps.this_week.revenue_change }}
+Change after refunds: {{ steps.this_week.after_refunds_change }}
+New customers: {{ steps.new_customers.count }}
+
+Processing orders awaiting their first shipment right now: {{ steps.open_orders.count }}","Good morning,
+
+Here are your sales from {{ steps.this_week.from }} to {{ steps.this_week.to }}. Figures in brackets are for {{ steps.this_week.comparison_from }} to {{ steps.this_week.comparison_to }}.
+
+Orders: {{ steps.this_week.orders }} ({{ steps.this_week.comparison_orders }})
+Revenue: {{ steps.this_week.revenue }} ({{ steps.this_week.comparison_revenue }})
+Average order: {{ steps.this_week.average }} ({{ steps.this_week.comparison_average }})
+Discounts: {{ steps.this_week.discounts }} ({{ steps.this_week.comparison_discounts }})
+Refunds: {{ steps.this_week.refunded }} ({{ steps.this_week.comparison_refunded }})
+After refunds: {{ steps.this_week.after_refunds }} ({{ steps.this_week.comparison_after_refunds }})
+
+Revenue change: {{ steps.this_week.revenue_change }}
+Change after refunds: {{ steps.this_week.after_refunds_change }}
+New customers: {{ steps.new_customers.count }}
+
+Processing orders awaiting their first shipment right now: {{ steps.open_orders.count }}"
 "Good morning,
 
 These companies are waiting for your approval:
@@ -311,29 +341,6 @@ Products sold: {{ steps.sales.items }}
 
 The largest orders:
 {{ steps.largest_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total"" | default: ""None"" }}"
-"Good morning,
-
-This was your week from {{ steps.this_week.from }} to {{ steps.this_week.to }}. The numbers in brackets are from the week before.
-
-Orders: {{ steps.this_week.orders }} ({{ steps.week_before.orders }})
-Revenue: {{ steps.this_week.revenue }} ({{ steps.week_before.revenue }})
-Average order: {{ steps.this_week.average }} ({{ steps.week_before.average }})
-Discounts: {{ steps.this_week.discounts }} ({{ steps.week_before.discounts }})
-Refunds: {{ steps.this_week.refunded }} ({{ steps.week_before.refunded }})
-
-New customers: {{ steps.new_customers.count }}
-Orders to ship: {{ steps.open_orders.count }}","Good morning,
-
-This was your week from {{ steps.this_week.from }} to {{ steps.this_week.to }}. The numbers in brackets are from the week before.
-
-Orders: {{ steps.this_week.orders }} ({{ steps.week_before.orders }})
-Revenue: {{ steps.this_week.revenue }} ({{ steps.week_before.revenue }})
-Average order: {{ steps.this_week.average }} ({{ steps.week_before.average }})
-Discounts: {{ steps.this_week.discounts }} ({{ steps.week_before.discounts }})
-Refunds: {{ steps.this_week.refunded }} ({{ steps.week_before.refunded }})
-
-New customers: {{ steps.new_customers.count }}
-Orders to ship: {{ steps.open_orders.count }}"
 "Google Sheet","Google Sheet"
 "Handle returns","Handle returns"
 "Handle reviews","Handle reviews"
