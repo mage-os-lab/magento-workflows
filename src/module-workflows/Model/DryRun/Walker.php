@@ -14,6 +14,7 @@ use Magento\Store\Model\ScopeInterface;
 use MageOS\Workflows\Api\ActionInterface;
 use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\ConfiguredOutputInterface;
 use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\EndsRunInterface;
 use MageOS\Workflows\Api\ReturnsRecordsInterface;
@@ -236,10 +237,10 @@ class Walker
         }
 
         $action = $this->actionPool->get($code);
-        // For the texts of later steps, also when this one can't be simulated yet
-        $ctx->setStepOutput($visit->getStepKey(), $this->withPlaceholders($action, []));
-        $label = $action instanceof ActionMetadataInterface ? $action->getLabel() : $code;
         $config = is_array($step['config'] ?? null) ? $step['config'] : [];
+        // For the texts of later steps, also when this one can't be simulated yet
+        $ctx->setStepOutput($visit->getStepKey(), $this->withPlaceholders($action, [], $config));
+        $label = $action instanceof ActionMetadataInterface ? $action->getLabel() : $code;
         try {
             $config = $this->variableResolver->resolveActionConfig($action, $config, $ctx);
         } catch (TextException $e) {
@@ -247,7 +248,7 @@ class Walker
         }
 
         if (!$action instanceof SimulateableActionInterface) {
-            $output = $this->withPlaceholders($action, []);
+            $output = $this->withPlaceholders($action, [], $config);
             $ctx->setStepOutput($visit->getStepKey(), $output);
             $this->markChanged($action, $ctx);
             return [
@@ -285,7 +286,7 @@ class Walker
         $output = $result->getOutput();
         $stepOutput = array_diff_key($output, ['simulated' => true, 'would' => true]);
         if ($result->isSuccess()) {
-            $stepOutput = $this->withPlaceholders($action, $stepOutput);
+            $stepOutput = $this->withPlaceholders($action, $stepOutput, $config);
         }
         // Later steps can use it, as in a real run
         $ctx->setStepOutput($visit->getStepKey(), $stepOutput);
@@ -405,12 +406,16 @@ class Walker
      * invoice, show as their name: "[Invoice number]".
      *
      * @param array<string, mixed> $output
+     * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    private function withPlaceholders(ActionInterface $action, array $output): array
+    private function withPlaceholders(ActionInterface $action, array $output, array $config): array
     {
         if ($action instanceof DescribesOutputInterface) {
-            foreach ($action->getOutputFields() as $name => $label) {
+            $fields = $action instanceof ConfiguredOutputInterface
+                ? $action->getConfiguredOutputFields($config)
+                : $action->getOutputFields();
+            foreach ($fields as $name => $label) {
                 $output[$name] ??= '[' . $label . ']';
             }
         }

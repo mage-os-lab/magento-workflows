@@ -48,6 +48,12 @@ class DraftWebsitesTest extends TestCase
                 'type' => 'action',
                 'action' => 'data.find_orders',
                 'config' => ['conditions' => $conditions, 'limit' => 10],
+                'next' => 'count',
+            ],
+            'count' => [
+                'type' => 'action',
+                'action' => 'data.find_orders',
+                'config' => ['conditions' => $conditions, 'result' => 'count', 'limit' => 1],
                 'next' => 'sales',
             ],
             'sales' => ['type' => 'action', 'action' => 'data.sales_figures', 'config' => $config, 'next' => null],
@@ -64,8 +70,12 @@ class DraftWebsitesTest extends TestCase
                 websiteIds: $sites
             ));
             $this->assertFalse($trace->hasErrors());
-            $this->assertCount(2, $trace->getSteps());
-            [$orders, $sales] = $trace->getSteps();
+            $this->assertCount(3, $trace->getSteps());
+            [$orders, $count, $sales] = $trace->getSteps();
+            $this->assertSame($orders->getOutput()['count'], $count->getOutput()['count']);
+            $this->assertArrayNotHasKey('items', $count->getOutput());
+            $this->assertArrayNotHasKey('comparison_from', $sales->getOutput());
+            $this->assertArrayNotHasKey('revenue_change', $sales->getOutput());
             return [$orders->getOutput()['count'], $sales->getOutput()['orders'], $sales->getOutput()['revenue']];
         };
         $this->assertSame([1, 1, '70.00'], $test(null, [$website]));
