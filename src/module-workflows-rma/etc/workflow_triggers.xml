@@ -1,0 +1,116 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <!-- Returns run on their order, so order conditions and steps work -->
+    <trigger event="sales.return.requested" entity="sales_order" label="Return Requested" group="Returns"
+             document="return" id_field="order_id"
+             description="A return is created, by the customer or by staff." translate="label group description">
+        <field name="return.increment_id" label="Return number" sample="RMA-000000012" translate="label"/>
+        <field name="return.status" label="Status of the return" sample="New Request" translate="label"/>
+        <field name="return.reason" label="Reason" sample="Wrong size" translate="label"/>
+        <field name="return.reason_code" label="Code of the reason" sample="wrong_product_ordered" translate="label"/>
+        <field name="return.resolution" label="Wanted solution" sample="Refund" translate="label"/>
+        <field name="return.customer_name" label="Name on the return" sample="Jane Doe" translate="label"/>
+        <field name="return.customer_email" label="Email on the return" sample="jane@example.com" translate="label"/>
+        <field name="return.items" label="Returned items"
+               sample='[{"qty_requested": "1", "sku": "24-MB01", "name": "Joust Duffle Bag"}]' translate="label"/>
+        <field name="return.created_at" label="Requested on" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="return.entity_id" label="Return ID" sample="12" translate="label"/>
+    </trigger>
+    <trigger event="sales.return.approved" entity="sales_order" label="Return Approved" group="Returns"
+             document="return" id_field="order_id"
+             description="A return gets the status &quot;Approved&quot;, also when returns are approved automatically." translate="label group description">
+        <field name="return.increment_id" label="Return number" sample="RMA-000000012" translate="label"/>
+        <field name="return.status" label="Status of the return" sample="Approved" translate="label"/>
+        <field name="return.reason" label="Reason" sample="Wrong size" translate="label"/>
+        <field name="return.reason_code" label="Code of the reason" sample="wrong_product_ordered" translate="label"/>
+        <field name="return.resolution" label="Wanted solution" sample="Refund" translate="label"/>
+        <field name="return.customer_name" label="Name on the return" sample="Jane Doe" translate="label"/>
+        <field name="return.customer_email" label="Email on the return" sample="jane@example.com" translate="label"/>
+        <field name="return.items" label="Returned items"
+               sample='[{"qty_requested": "1", "sku": "24-MB01", "name": "Joust Duffle Bag"}]' translate="label"/>
+        <field name="return.created_at" label="Requested on" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="return.entity_id" label="Return ID" sample="12" translate="label"/>
+    </trigger>
+    <trigger event="sales.return.declined" entity="sales_order" label="Return Declined" group="Returns"
+             document="return" id_field="order_id"
+             description="A return gets the status &quot;Rejected&quot;." translate="label group description">
+        <field name="return.increment_id" label="Return number" sample="RMA-000000012" translate="label"/>
+        <field name="return.status" label="Status of the return" sample="Rejected" translate="label"/>
+        <field name="return.reason" label="Reason" sample="Wrong size" translate="label"/>
+        <field name="return.reason_code" label="Code of the reason" sample="wrong_product_ordered" translate="label"/>
+        <field name="return.resolution" label="Wanted solution" sample="Refund" translate="label"/>
+        <field name="return.customer_name" label="Name on the return" sample="Jane Doe" translate="label"/>
+        <field name="return.customer_email" label="Email on the return" sample="jane@example.com" translate="label"/>
+        <field name="return.items" label="Returned items"
+               sample='[{"qty_requested": "1", "sku": "24-MB01", "name": "Joust Duffle Bag"}]' translate="label"/>
+        <field name="return.created_at" label="Requested on" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="return.entity_id" label="Return ID" sample="12" translate="label"/>
+    </trigger>
+    <trigger event="sales.return.canceled" entity="sales_order" label="Return Canceled" group="Returns"
+             document="return" id_field="order_id"
+             description="A return gets the status &quot;Canceled by Customer&quot;." translate="label group description">
+        <field name="return.increment_id" label="Return number" sample="RMA-000000012" translate="label"/>
+        <field name="return.status" label="Status of the return" sample="Canceled by Customer" translate="label"/>
+        <field name="return.reason" label="Reason" sample="Wrong size" translate="label"/>
+        <field name="return.reason_code" label="Code of the reason" sample="wrong_product_ordered" translate="label"/>
+        <field name="return.resolution" label="Wanted solution" sample="Refund" translate="label"/>
+        <field name="return.customer_name" label="Name on the return" sample="Jane Doe" translate="label"/>
+        <field name="return.customer_email" label="Email on the return" sample="jane@example.com" translate="label"/>
+        <field name="return.items" label="Returned items"
+               sample='[{"qty_requested": "1", "sku": "24-MB01", "name": "Joust Duffle Bag"}]' translate="label"/>
+        <field name="return.created_at" label="Requested on" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="return.entity_id" label="Return ID" sample="12" translate="label"/>
+    </trigger>
+    <trigger event="sales.return.processed" entity="sales_order" label="Return Processed" group="Returns"
+             document="return" id_field="order_id"
+             description="The returned items have arrived and the return gets the status &quot;Received by Admin&quot;." translate="label group description">
+        <field name="return.increment_id" label="Return number" sample="RMA-000000012" translate="label"/>
+        <field name="return.status" label="Status of the return" sample="Received by Admin" translate="label"/>
+        <field name="return.reason" label="Reason" sample="Wrong size" translate="label"/>
+        <field name="return.reason_code" label="Code of the reason" sample="wrong_product_ordered" translate="label"/>
+        <field name="return.resolution" label="Wanted solution" sample="Refund" translate="label"/>
+        <field name="return.customer_name" label="Name on the return" sample="Jane Doe" translate="label"/>
+        <field name="return.customer_email" label="Email on the return" sample="jane@example.com" translate="label"/>
+        <field name="return.items" label="Returned items"
+               sample='[{"qty_requested": "1", "sku": "24-MB01", "name": "Joust Duffle Bag"}]' translate="label"/>
+        <field name="return.created_at" label="Requested on" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="return.entity_id" label="Return ID" sample="12" translate="label"/>
+    </trigger>
+    <trigger event="sales.return.closed" entity="sales_order" label="Return Closed" group="Returns"
+             document="return" id_field="order_id"
+             description="A return gets the status &quot;Resolved&quot;." translate="label group description">
+        <field name="return.increment_id" label="Return number" sample="RMA-000000012" translate="label"/>
+        <field name="return.status" label="Status of the return" sample="Resolved" translate="label"/>
+        <field name="return.reason" label="Reason" sample="Wrong size" translate="label"/>
+        <field name="return.reason_code" label="Code of the reason" sample="wrong_product_ordered" translate="label"/>
+        <field name="return.resolution" label="Wanted solution" sample="Refund" translate="label"/>
+        <field name="return.customer_name" label="Name on the return" sample="Jane Doe" translate="label"/>
+        <field name="return.customer_email" label="Email on the return" sample="jane@example.com" translate="label"/>
+        <field name="return.items" label="Returned items"
+               sample='[{"qty_requested": "1", "sku": "24-MB01", "name": "Joust Duffle Bag"}]' translate="label"/>
+        <field name="return.created_at" label="Requested on" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="return.entity_id" label="Return ID" sample="12" translate="label"/>
+    </trigger>
+    <trigger event="sales.return.reopened" entity="sales_order" label="Return Reopened" group="Returns"
+             document="return" id_field="order_id"
+             description="A return that was resolved, rejected or canceled gets another status again." translate="label group description">
+        <field name="return.increment_id" label="Return number" sample="RMA-000000012" translate="label"/>
+        <field name="return.status" label="Status of the return" sample="New Request" translate="label"/>
+        <field name="return.reason" label="Reason" sample="Wrong size" translate="label"/>
+        <field name="return.reason_code" label="Code of the reason" sample="wrong_product_ordered" translate="label"/>
+        <field name="return.resolution" label="Wanted solution" sample="Refund" translate="label"/>
+        <field name="return.customer_name" label="Name on the return" sample="Jane Doe" translate="label"/>
+        <field name="return.customer_email" label="Email on the return" sample="jane@example.com" translate="label"/>
+        <field name="return.items" label="Returned items"
+               sample='[{"qty_requested": "1", "sku": "24-MB01", "name": "Joust Duffle Bag"}]' translate="label"/>
+        <field name="return.created_at" label="Requested on" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="return.entity_id" label="Return ID" sample="12" translate="label"/>
+    </trigger>
+</triggers>
