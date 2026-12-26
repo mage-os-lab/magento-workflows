@@ -15,6 +15,7 @@
         "mage-os/workflows-sales": "*",
         "mage-os/workflows-triggers-core": "*",
         "magento/framework": ">=103.0.5",
+        "magento/inventory-metapackage": ">=1.2.5",
         "magento/module-catalog": "*",
         "magento/module-sales": "*",
         "magento/module-inventory-api": "*",
