@@ -35,7 +35,9 @@
     .wf-compact-admin .page-header .page-title {
         font-size: 21px;
     }
-    .wf-compact-admin.wf-menu-ready .page-wrapper {
+    /* The editor frames its first card on mount, sometimes before the menu button is ready. */
+    .wf-compact-admin.wf-menu-ready .page-wrapper,
+    .wf-compact-admin:has(.wfe-page) .page-wrapper {
         margin-left: 0;
         padding-top: 0;
         width: 100%;

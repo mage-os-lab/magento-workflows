@@ -43,10 +43,12 @@ export function SetupPanel({ template, answers, config, onAnswer, onUse }: { tem
           <button type="button" className="wfe-button is-primary" onClick={() => (wrong.length > 0 ? setTries(tries + 1) : onUse())}>
             {t('Use this template')}
           </button>
-          {mayWait && (
+          {mayWait ? (
             <button type="button" className="wfe-button" onClick={onUse}>
               {t('Fill it in later')}
             </button>
+          ) : (
+            <span className="wfe-hint wfe-setup-note">{t('Stays off until you turn it on.')}</span>
           )}
         </>
       }
@@ -62,7 +64,6 @@ export function SetupPanel({ template, answers, config, onAnswer, onUse }: { tem
           <SettingField key={field.name} field={field} value={answers[field.name] ?? ''} error={tries > 0 ? errorOf(field.name) : null} config={config} variables={[]} settings={answers} readOnly={false} onChange={(value) => onAnswer(field.name, value)} />
         ))}
       </div>
-      <p className="wfe-hint">{t('You can change everything later. The workflow stays off until you turn it on.')}</p>
     </Panel>
   );
 }

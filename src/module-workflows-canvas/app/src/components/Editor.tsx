@@ -97,6 +97,7 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
   /** @see showVersion */
   const [version, setVersion] = useState<{ /** null = what somebody else saved in the meantime */ number: number | null; doc: Doc; before: Doc | null } | null>(null);
   const [template, setTemplate] = useState<TemplateSetup | null>(workflow.id === 0 ? (mounted.template ?? null) : null);
+  const [stepsOnly, setStepsOnly] = useState(false);
   const [answers, setAnswers] = useState<Record<string, unknown>>(() => Object.fromEntries((mounted.template?.questions ?? []).map((q) => [q.name, q.default ?? ''])));
   const preview = useMemo(() => (template ? fromTemplate(template, answers, mounted) : null), [template, answers, mounted]);
   const [remarks, setRemarks] = useState<Remarks | null>(null);
@@ -732,6 +733,12 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
   }
 
   const allWorkflows = endpoints.list ? { url: endpoints.list, label: t('All workflows') } : undefined;
+  const setupOpen = preview !== null && side === null && !stepsOnly;
+  const back = mounted.executionId !== null && endpoints.runDetails
+    ? { url: endpoints.runDetails, label: t('Back to the run') }
+    : preview && endpoints.templates
+      ? { url: endpoints.templates, label: t('Back to templates') }
+      : allWorkflows;
   if (!readOnly && (!hasTrigger(doc) || choosingTrigger)) {
     return (
       <div className="wfe wfe-editor" {...CLICKS}>
@@ -748,10 +755,10 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
   const changed = versionRows?.filter((row) => row.id === focus) ?? [];
   const outcome = ran ?? (changed.length > 0 ? <ChangeList rows={changed} /> : undefined);
   return (
-    <div className={`wfe wfe-editor${side !== null || preview ? ' has-panel' : ''}`} {...CLICKS}>
+    <div className={`wfe wfe-editor${side !== null || setupOpen ? ' has-panel' : ''}`} {...CLICKS}>
       <TopBar
         name={doc.meta.name}
-        back={mounted.executionId !== null && endpoints.runDetails ? { url: endpoints.runDetails, label: t('Back to the run') } : allWorkflows}
+        back={back}
         readOnly={locked}
         state={mounted.executionId === null && preview === null ? live.state : null}
         waiting={waiting}
@@ -776,6 +783,14 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
         }
         onTest={grants.dryRun && endpoints.test && mounted.executionId === null && version === null && preview === null && proposal === null ? () => (side === 'test' ? close() : setSide('test')) : undefined}
       >
+        {preview && (
+          <button type="button" className="wfe-button" aria-expanded={setupOpen} onClick={() => {
+            close();
+            setStepsOnly(setupOpen);
+          }}>
+            {setupOpen ? t('View steps') : t('Show setup')}
+          </button>
+        )}
         {/* Always the same place. Turning off works whatever else is going on. */}
         {grants.enable && mounted.executionId === null && preview === null && (isOn || !locked || (readOnly && id > 0)) && (
           <button type="button" className={`wfe-button${isOn ? '' : ' is-primary'}`} disabled={live.isBusy || (!isOn && saving.conflict !== null)} onClick={() => (isOn ? void live.turnOff() : goLive())}>
@@ -908,7 +923,7 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
               </Panel>
             }
           >
-            {preview && template && side === null && (
+            {preview && template && setupOpen && (
               <SetupPanel
                 template={template}
                 answers={answers}

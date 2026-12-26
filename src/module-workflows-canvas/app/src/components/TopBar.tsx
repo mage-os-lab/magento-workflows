@@ -115,7 +115,7 @@ function NameField({ name, readOnly, onRename }: { name: string; readOnly: boole
   const [text, setText] = useState(name);
   useEffect(() => setText(name), [name]);
   if (readOnly) {
-    return <h1 className="wfe-name">{name}</h1>;
+    return <h1 className="wfe-name" title={name}>{name}</h1>;
   }
   return (
     <span className="wfe-name">

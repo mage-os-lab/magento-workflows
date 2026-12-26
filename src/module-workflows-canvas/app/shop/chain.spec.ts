@@ -135,6 +135,21 @@ test('a merchant can filter templates on a phone and preview one without saving'
   await search.fill('hold large orders');
   await gallery.getByRole('link', { name: 'Hold large orders', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Use this template' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Main menu', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  await expect.poll(() => page.locator('.wfe-page').evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
+  await expect.poll(() => page.locator('.wfe-card').first().evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return Math.abs(box.left + box.width / 2 - innerWidth / 2);
+  })).toBeLessThan(2);
+  const amount = page.getByLabel('Hold orders above', { exact: false });
+  await amount.fill('750');
+  await page.getByRole('button', { name: 'View steps', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Use this template' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show setup', exact: true }).click();
+  await expect(amount).toHaveValue('750.00');
+  await page.getByRole('link', { name: 'Back to templates' }).click();
+  await expect(gallery).toBeVisible();
 });
 
 test('the setup link opens the connection page independently of the card', async ({ page }) => {
