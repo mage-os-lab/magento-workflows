@@ -5,7 +5,7 @@
         "title": "Win back abandoned carts",
         "description": "Remind newsletter subscribers about their cart. If they still haven't ordered a day later, send a coupon. One coupon per customer.",
         "category": "Sell more",
-        "version": "3.0.0",
+        "version": "3.1.0",
         "requires": {
             "schema": 5,
             "triggers": [
@@ -91,7 +91,7 @@
                     "action": "data.find_orders",
                     "config": {
                         "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_email\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_email }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ trigger.updated_at }}\"}]}",
-                        "limit": 1
+                        "result": "count"
                     },
                     "next": "check_order"
                 },

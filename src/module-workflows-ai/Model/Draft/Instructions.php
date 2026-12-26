@@ -69,6 +69,9 @@ what would be possible instead"}. Never build something similar without saying s
   Get Data already returns count. Branch directly on steps.<key>.count > 0 before sending a single table. No extra
   Count step or email per result. Choose a sensible time for "morning" and say when it runs. If a limit can shorten
   the list, say so in the summary.
+- For data.find_ actions that only supply a number, choose "result":"count" when available. It counts every
+  match without loading records. Omit sort, direction and limit. Use steps.<key>.count. If another step needs
+  a record, a table or a loop, keep "result":"records" and use the list or first match.
 
 # Steps
 Keys have letters, digits and "_" only. Every path leads to the key of a step, or to null for the end. No circles.

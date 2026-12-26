@@ -5,7 +5,7 @@
         "title": "Get a weekly sales report by email",
         "description": "Every Monday, see what changed in sales and refunds from one week to the next, how many customers joined and how many orders still need a first shipment.",
         "category": "See your numbers",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "requires": {
             "schema": 5,
             "actions": [
@@ -55,7 +55,7 @@
                     "action": "data.find_customers",
                     "config": {
                         "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ steps.this_week.from }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\"<=\",\"value\":\"{{ steps.this_week.to }}\"}]}",
-                        "limit": 1
+                        "result": "count"
                     },
                     "next": "open_orders"
                 },
@@ -64,7 +64,7 @@
                     "action": "data.find_orders",
                     "config": {
                         "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"state\",\"operator\":\"==\",\"value\":\"processing\"},{\"type\":\"search.field\",\"attribute\":\"awaiting_first_shipment\",\"operator\":\"==\",\"value\":\"1\"}]}",
-                        "limit": 1
+                        "result": "count"
                     },
                     "next": "send_report"
                 },
