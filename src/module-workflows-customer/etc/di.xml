@@ -7,6 +7,40 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="MageOS\Workflows\Model\Trigger\TriggerAvailability">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="segments" xsi:type="object">MageOS\WorkflowsCustomer\Model\Segment\SegmentStart</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Trigger\TriggerSettings">
+        <arguments>
+            <argument name="forms" xsi:type="array">
+                <item name="customer.segment_joined" xsi:type="object">MageOS\WorkflowsCustomer\Model\Segment\SegmentStart</item>
+                <item name="customer.segment_left" xsi:type="object">MageOS\WorkflowsCustomer\Model\Segment\SegmentStart</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\WorkflowsTriggersCore\Model\SubscriptionManager">
+        <arguments>
+            <argument name="directEvents" xsi:type="array">
+                <item name="customer.segment_joined" xsi:type="boolean">true</item>
+                <item name="customer.segment_left" xsi:type="boolean">true</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Execution\RunAccess">
+        <arguments>
+            <argument name="triggerPermissions" xsi:type="array">
+                <item name="segment" xsi:type="array">
+                    <item name="orders" xsi:type="string">Magento_Sales::actions_view</item>
+                    <item name="customers" xsi:type="string">Magento_Customer::manage</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+
     <type name="MageOS\Workflows\Model\Validation\WorkflowValidator">
         <arguments>
             <argument name="checks" xsi:type="array">
@@ -244,6 +278,8 @@
         <arguments>
             <argument name="triggers" xsi:type="array">
                 <item name="customer.created" xsi:type="string" translate="true">new customer, sign up, registration, new account, registered, welcome</item>
+                <item name="customer.segment_joined" xsi:type="string" translate="true">joined, entered, became a member, audience, loyal, repeat buyer, win back, VIP</item>
+                <item name="customer.segment_left" xsi:type="string" translate="true">left, exited, stopped matching, audience, no longer a member</item>
                 <item name="customer.updated" xsi:type="string" translate="true">customer changed, profile edited, new data</item>
                 <item name="customer.deleted" xsi:type="string" translate="true">account removed, account closed</item>
                 <item name="customer.login" xsi:type="string" translate="true">sign in, comes back, visits</item>

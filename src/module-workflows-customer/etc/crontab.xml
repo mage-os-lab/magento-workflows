@@ -8,6 +8,10 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Cron:etc/crontab.xsd">
     <group id="default">
+        <!-- Look for changes every five minutes. Deliver pending changes every minute. -->
+        <job name="mageos_workflows_segments" instance="MageOS\WorkflowsCustomer\Model\Segment\Monitor" method="execute">
+            <schedule>* * * * *</schedule>
+        </job>
         <!-- Looks for birthdays once a day -->
         <job name="mageos_workflows_birthday_upcoming" instance="MageOS\WorkflowsCustomer\Model\BirthdayDetector" method="execute">
             <schedule>0 6 * * *</schedule>

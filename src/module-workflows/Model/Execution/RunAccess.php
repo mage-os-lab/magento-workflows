@@ -27,11 +27,15 @@ class RunAccess
 {
     private const GET_DATA = 'data.';
 
+    /**
+     * @param array<string, array<string, string>> $triggerPermissions Trigger setting => required record permissions.
+     */
     public function __construct(
         private readonly RecordAccess $recordAccess,
         private readonly ActionPool $actionPool,
         private readonly ResourceConnection $resourceConnection,
-        private readonly RelationPool $relationPool
+        private readonly RelationPool $relationPool,
+        private readonly array $triggerPermissions = []
     ) {
     }
 
@@ -88,7 +92,13 @@ class RunAccess
                 return false;
             }
         }
-        foreach ((array) (json_decode($definition, true)['steps'] ?? []) as $step) {
+        $snapshot = json_decode($definition, true);
+        foreach (array_keys((array) ($snapshot['trigger_config'] ?? [])) as $setting) {
+            if (!$this->mayReadStart((string) $setting)) {
+                return false;
+            }
+        }
+        foreach ((array) ($snapshot['steps'] ?? []) as $step) {
             $code = (string) ($step['action'] ?? '');
             if ($this->actionPool->has($code) && !$this->mayReadResult($code, $this->actionPool->get($code))) {
                 return false;
@@ -126,10 +136,25 @@ class RunAccess
         return ActionPermissions::allows($action, $action->getAclResource(), $this->recordAccess->hasPermission(...));
     }
 
+    private function mayReadStart(string $setting): bool
+    {
+        foreach ($this->triggerPermissions[$setting] ?? [] as $permission) {
+            if (!$this->recordAccess->hasPermission($permission)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private function isEverythingAllowed(): bool
     {
         if (!$this->recordAccess->isEverythingAllowed()) {
             return false;
+        }
+        foreach (array_keys($this->triggerPermissions) as $setting) {
+            if (!$this->mayReadStart($setting)) {
+                return false;
+            }
         }
         foreach ($this->actionPool->getAll() as $code => $action) {
             if (!$this->mayReadResult((string) $code, $action)) {
