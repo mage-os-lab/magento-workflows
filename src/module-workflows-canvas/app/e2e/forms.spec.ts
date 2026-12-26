@@ -107,8 +107,10 @@ test('says how long a wait can be, and stays below that', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: 'Unit' })).toHaveValue('days');
 });
 
-test('a sales period never shows the count of all orders in the shop', async ({ page }) => {
+async function salesEditor(page: Page): Promise<EditorPage> {
   const report = { ...config.actionsMeta[1], code: 'data.sales_figures', label: 'Get Sales Figures', configForm: [
+    { name: 'period', label: 'Period', type: 'select', options: [{ value: 'yesterday', label: 'Yesterday' }, { value: 'last_7_days', label: 'Last 7 days' }] },
+    { name: 'comparison', label: 'Compare with', type: 'select', options: [{ value: 'none', label: 'None' }, { value: 'previous_period', label: 'Previous period' }] },
     { name: 'conditions', label: 'Only orders that match', type: 'conditions', entity: 'data.find_orders' },
   ] };
   const editor = await new EditorPage(page).open({
@@ -118,13 +120,100 @@ test('a sales period never shows the count of all orders in the shop', async ({ 
       'data.sales_figures': { label: 'Get Sales Figures', group: 'Sales' },
       'data.find_orders': { label: 'Get Orders', group: 'Sales' },
     },
-    endpoints: { ...config.endpoints, matchCount: '/__matchCount' },
+    workflow: { ...config.workflow, websiteIds: [2] },
+    endpoints: { ...config.endpoints, matchCount: '/__matchCount', salesPreview: '/__salesPreview' },
   });
   await editor.startWith('Order Created');
   await editor.add('get sales figures');
+  return editor;
+}
+
+const sales = {
+  currency: 'USD',
+  selected: { from: 'Dec 18, 2026', to: 'Dec 24, 2026', orders: '2', revenue: '$100.00', refunded: '$5.00', afterRefunds: '$95.00', average: '$50.00' },
+  comparison: { from: 'Dec 11, 2026', to: 'Dec 17, 2026', orders: '1', revenue: '$80.00', refunded: '$10.00', afterRefunds: '$70.00', average: '$80.00' },
+  change: { revenue: '$20.00', afterRefunds: '$25.00', percent: '25%' },
+};
+
+test('a sales preview uses the draft websites, refreshes on request and clears an outdated result', async ({ page }) => {
+  const editor = await salesEditor(page);
+  const posted: URLSearchParams[] = [];
+  await page.route('**/__salesPreview', (route) => {
+    posted.push(new URLSearchParams(route.request().postData() ?? ''));
+    return route.fulfill({ json: sales });
+  });
+  const compare = page.getByRole('combobox', { name: 'Compare with' });
+  await compare.selectOption('previous_period');
+  expect(posted).toHaveLength(0);
+  await page.getByRole('button', { name: 'Preview sales' }).click();
+  const results = page.getByRole('table', { name: 'Sales in USD' });
+  await expect(results.getByRole('row', { name: 'After refunds $95.00 $70.00' })).toBeVisible();
+  expect(posted[0].get('form_key')).toBe(config.formKey);
+  expect(JSON.parse(posted[0].get('report')!)).toMatchObject({ websites: [2], settings: { comparison: 'previous_period' } });
+  await page.getByRole('button', { name: 'Larger view' }).click();
+  await expect(page.getByRole('dialog')).toContainText('$20.00 (25%)');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Larger view' })).toBeFocused();
+  await page.getByRole('button', { name: 'Refresh sales preview' }).click();
+  await expect(page.getByRole('button', { name: 'Larger view' })).toBeVisible();
+  expect(posted).toHaveLength(2);
+  await compare.selectOption('none');
+  await expect(results).toHaveCount(0);
+  expect(posted).toHaveLength(2);
+  expect(editor.posted.map((p) => p.kind)).not.toContain('test');
+});
+
+test('a pending sales request is not repeated and a change of period cancels it', async ({ page }) => {
+  await salesEditor(page);
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  let calls = 0;
+  await page.route('**/__salesPreview', async (route) => {
+    calls += 1;
+    await wait;
+    await route.fulfill({ json: sales });
+  });
+  await page.getByRole('button', { name: 'Preview sales' }).click();
+  const pending = page.getByRole('button', { name: 'Getting sales figures…' });
+  await expect(pending).toBeDisabled();
+  await pending.press('Enter');
+  await expect.poll(() => calls).toBe(1);
+  const aborted = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/__salesPreview'));
+  await page.getByRole('combobox', { name: 'Period' }).selectOption('last_7_days');
+  await aborted;
+  release();
+  await expect(page.getByRole('button', { name: 'Preview sales' })).toBeEnabled();
+  await expect(page.locator('.wfe-sales-figures')).toHaveCount(0);
+  expect(calls).toBe(1);
+});
+
+test('on a short screen a sales preview can be retried, read in full and dismissed with Escape', async ({ page }) => {
+  await salesEditor(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  let failed = false;
+  await page.route('**/__salesPreview', (route) => {
+    if (failed) return route.fulfill({ json: sales });
+    failed = true;
+    return route.fulfill({ status: 403, json: { error: 'You need permission to view sales.' } });
+  });
+  const preview = page.getByRole('button', { name: 'Preview sales' });
+  await preview.click();
+  await expect(page.getByRole('alert')).toContainText('You need permission to view sales.');
+  await preview.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Sales preview' });
+  await expect(dialog.getByText('Change after refunds')).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Refresh sales preview' })).toBeFocused();
+});
+
+test('a sales period never shows the count of all orders in the shop', async ({ page }) => {
+  const editor = await salesEditor(page);
   await expect(page.getByRole('button', { name: 'Add condition' })).toBeVisible();
   await page.waitForTimeout(700);
   expect(editor.posted.map((p) => p.kind)).not.toContain('matchCount');
+  expect(editor.posted.map((p) => p.kind)).not.toContain('salesPreview');
   await expect(page.locator('.wfe-matches')).toHaveCount(0);
 });
 

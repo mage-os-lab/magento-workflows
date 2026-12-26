@@ -15,6 +15,7 @@ import { suggestUrl } from '../flow/api';
 import { isLeaving } from '../flow/attention';
 import { parseColumns } from '../flow/columns';
 import { send } from '../flow/http';
+import { SalesPreview } from './SalesPreview';
 import { numberOf, takesEmail, unfinished } from '../flow/issues';
 import { variableLabel, type Variable } from '../flow/variables';
 import { ColumnsField } from './ColumnsField';
@@ -228,6 +229,7 @@ export function SettingField({ field, value, config, variables: all, settings = 
             {!readOnly && field.entity?.startsWith('data.') && place !== 'data.sales_figures' && (
               <MatchCount source={field.entity} conditions={unfinished(text, field.entity) ? null : text} limit={String(settings.limit ?? '')} config={config} />
             )}
+            {!readOnly && place === 'data.sales_figures' && <SalesPreview config={config} settings={settings} />}
           </>
         )}
       </Field>
