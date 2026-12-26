@@ -1,0 +1,33 @@
+{
+    "name": "mage-os/workflows-gift-card",
+    "description": "Mage-OS Workflow Engine pack for gift cards: triggers, conditions, lookup and an issuing step for shops that use mage-os/module-gift-card",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "homepage": "https://github.com/mage-os-lab/magento-workflows",
+    "support": {
+        "issues": "https://github.com/mage-os-lab/magento-workflows/issues",
+        "source": "https://github.com/mage-os-lab/magento-workflows"
+    },
+    "require": {
+        "php": "~8.3.0||~8.4.0||~8.5.0",
+        "mage-os/workflows": "*",
+        "mage-os/workflows-admin-ui": "*",
+        "mage-os/workflows-triggers-core": "*",
+        "mage-os/module-gift-card": "*",
+        "magento/framework": ">=103.0.9",
+        "magento/module-config": "*",
+        "magento/module-customer": "*",
+        "magento/module-directory": "*",
+        "magento/module-rule": "*",
+        "magento/module-sales": "*",
+        "magento/module-store": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageOS\\WorkflowsGiftCard\\": ""
+        }
+    }
+}

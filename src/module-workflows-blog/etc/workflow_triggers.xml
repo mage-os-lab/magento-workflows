@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <entity type="blog_post" label="Blog post" translate="label">
+        <field name="title" label="Title" sample="How to brew coffee" translate="label"/>
+        <field name="url" label="Link to the post" sample="https://example.com/blog/how-to-brew-coffee" translate="label"/>
+        <field name="short_content" label="Summary" sample="Three simple ways." translate="label"/>
+        <field name="content" label="Text of the post" sample="Three simple ways to brew coffee." translate="label"/>
+        <field name="author" label="Author" sample="Jane Doe" translate="label"/>
+        <field name="categories" label="Categories" sample="Guides, Coffee" translate="label"/>
+        <field name="tags" label="Tags" sample="coffee, home" translate="label"/>
+        <field name="status" label="Status" sample="published" translate="label"/>
+        <field name="publish_date" label="Publishing date" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="image_url" label="Link to the image" common="false" sample="https://example.com/media/coffee.jpg" translate="label"/>
+        <field name="views_count" label="Views" common="false" sample="120" translate="label"/>
+        <field name="created_at" label="Created on" common="false" sample="2026-01-14 09:00:00" translate="label"/>
+        <field name="updated_at" label="Last changed" common="false" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="entity_id" label="Post ID" common="false" sample="5" translate="label"/>
+    </entity>
+    <trigger event="blog.post_published" entity="blog_post" label="Blog Post Published" group="Content"
+             description="A blog post goes online, right away or on its planned date."
+             translate="label group description"/>
+</triggers>

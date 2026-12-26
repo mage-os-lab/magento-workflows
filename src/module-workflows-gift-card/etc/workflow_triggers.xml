@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <entity type="gift_card" label="Gift Card" translate="label">
+        <field name="code_end" label="Last 4 characters of the code" sample="7F3A" translate="label"/>
+        <field name="balance" label="Balance" sample="50.0000" translate="label"/>
+        <field name="initial_balance" label="Balance when issued" sample="50.0000" translate="label"/>
+        <field name="currency" label="Currency" common="false" sample="USD" translate="label"/>
+        <field name="status" label="Status" sample="active" translate="label"/>
+        <field name="holder_email" label="Email of the holder" sample="jane@example.com" translate="label"/>
+        <field name="recipient_name" label="Name of the recipient" sample="Jane" translate="label"/>
+        <field name="recipient_email" label="Email of the recipient" sample="jane@example.com" translate="label"/>
+        <field name="sender_name" label="Name of the sender" common="false" sample="John" translate="label"/>
+        <field name="order_number" label="Order the card was bought in" sample="000000042" translate="label"/>
+        <field name="customer_id" label="Customer ID of the owner" common="false" sample="42" translate="label"/>
+        <field name="created_at" label="Created on" common="false" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="sent_at" label="Emailed on" sample="2026-01-15 10:31:00" translate="label"/>
+        <field name="expires_at" label="Expires on" sample="2027-01-15 10:30:00" translate="label"/>
+        <field name="entity_id" label="Gift card ID" common="false" sample="7" translate="label"/>
+    </entity>
+    <trigger event="gift_card.created" entity="gift_card" label="Gift Card Created" group="Gift Cards"
+             description="A gift card is bought, created by staff or issued by a workflow."
+             translate="label group description"/>
+    <trigger event="gift_card.redeemed" entity="gift_card" label="Gift Card Redeemed" group="Gift Cards"
+             document="redemption" id_field="gift_card_id"
+             description="Somebody pays an order with a gift card, or a part of it."
+             translate="label group description">
+        <field name="redemption.amount" label="Amount paid with the card" sample="25.0000" translate="label"/>
+        <field name="redemption.order_number" label="Number of the paid order" sample="000000043" translate="label"/>
+        <field name="redemption.order_id" label="ID of the paid order" sample="43" translate="label"/>
+    </trigger>
+</triggers>
