@@ -48,7 +48,7 @@ class TemplateNeeds
                     continue;
                 }
                 if (!array_key_exists($code, $checked)) {
-                    $checked[$code] = $this->check($code);
+                    $checked[$code] = $this->forAction($code);
                 }
                 $missing = $checked[$code];
                 if ($missing !== null) {
@@ -61,9 +61,12 @@ class TemplateNeeds
     }
 
     /**
+     * The same guidance for an offered step in the editor and in a template.
+     *
+     * @param string $code
      * @return array{text: string, path: string}|null
      */
-    private function check(string $code): ?array
+    public function forAction(string $code): ?array
     {
         $action = $this->actionPool->has($code) ? $this->actionPool->get($code) : null;
         $missing = $action instanceof NeedsSetupInterface ? $action->getMissingSetup() : null;
