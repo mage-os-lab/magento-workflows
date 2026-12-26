@@ -466,7 +466,8 @@ class WorkflowLifecycle
                 $fields['trigger_ref'],
                 $fields['entity_type'],
                 WorkflowFields::fanOutJson($fields),
-                true
+                true,
+                $fields['website_ids']
             ),
             new ValidationContext(
                 $this->contextResolver->resolve()->getAuthMode(),

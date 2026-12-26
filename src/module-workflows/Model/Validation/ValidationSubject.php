@@ -23,6 +23,9 @@ class ValidationSubject
 
     private ?string $parseError = null;
 
+    /**
+     * @param int[] $websiteIds A workflow without a selection runs on all websites.
+     */
     public function __construct(
         private readonly string $definitionJson,
         private readonly ?string $conditionsSerialized = null,
@@ -30,8 +33,15 @@ class ValidationSubject
         private readonly ?string $triggerRef = null,
         private readonly ?string $entityType = null,
         private readonly ?string $fanOut = null,
-        private readonly bool $enabled = false
+        private readonly bool $enabled = false,
+        private readonly array $websiteIds = []
     ) {
+    }
+
+    /** @return int[] */
+    public function getWebsiteIds(): array
+    {
+        return $this->websiteIds;
     }
 
     public function getDefinitionJson(): string
