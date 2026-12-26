@@ -13,7 +13,7 @@ const location = new URL(adminPath + 'dashboard/index/', 'https://store.example'
 const editor = adminPath + 'mageos_workflows_canvas/canvas/edit/';
 
 // Run the real RequireJS mixin against the pieces of the Mago widget API that it uses.
-function widgets() {
+function widgets(document = {getElementById: () => null}) {
     const registered = {};
     const ui = {
         register: (name, render) => { registered[name] = render; },
@@ -26,11 +26,57 @@ function widgets() {
         card: (style, children) => children
     };
     runInNewContext(readFileSync(new URL('answers.js', source), 'utf8'), {
-        URL, window: {location, MAGO_CONFIG: {adminPath}},
+        URL, document, window: {location, MAGO_CONFIG: {adminPath}},
         define: (_, factory) => factory(value => value)(ui)
     });
     return registered;
 }
+
+test('following a workflow in this tab uncovers the destination on phones and in full screen', () => {
+    let follow, closed = 0;
+    const classes = new Set(['is-open']);
+    const panel = {offsetWidth: 390, classList: {contains: name => classes.has(name)}};
+    const nodes = {
+        'mago-messages': {addEventListener: (event, handler) => {
+            assert.equal(event, 'click');
+            follow = handler;
+        }},
+        'mago-chat': panel,
+        'mago-close': {click: () => { closed++; }}
+    };
+    const viewport = {clientWidth: 390};
+    widgets({getElementById: id => nodes[id], documentElement: viewport});
+    const link = {href: editor + 'workflow_id/9/', hasAttribute: () => false};
+    const event = {target: {closest: () => link}, button: 0};
+    for (const changes of [{button: 1}, {ctrlKey: true}, {metaKey: true}, {shiftKey: true},
+        {altKey: true}, {defaultPrevented: true}, {target: {closest: () => null}}]) {
+        follow({...event, ...changes});
+    }
+    link.target = '_blank';
+    follow(event);
+    link.target = '';
+    for (const href of [adminPath + 'sales/order/', 'https://other.example' + editor, adminPath + 'mageos_workflows/workflow/save/']) {
+        link.href = href;
+        follow(event);
+    }
+    assert.equal(closed, 0);
+    for (const path of ['mageos_workflows_canvas/canvas/edit/', 'mageos_workflows/execution/view/execution_id/4/',
+        'mageos_workflows/workflow/index/', 'mageos_workflows/template/index/']) {
+        link.href = adminPath + path;
+        follow(event);
+    }
+    assert.equal(closed, 4);
+    viewport.clientWidth = 1440;
+    panel.offsetWidth = 440;
+    follow(event);
+    assert.equal(closed, 4);
+    panel.offsetWidth = 1440;
+    follow(event);
+    assert.equal(closed, 5);
+    classes.add('is-embedded');
+    follow(event);
+    assert.equal(closed, 5);
+});
 
 test('show distinct run IDs even when the name and time match', () => {
     const href = adminPath + 'mageos_workflows/execution/view/execution_id/';
