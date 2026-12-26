@@ -60,6 +60,10 @@ customer's membership when a workflow runs. Choose the website before testing. C
 member and a nonmember, then inspect the path each would take. Send the task to your
 team so staff can decide how to follow up.
 
+If staff only want new arrivals, start on a [change in membership](05-triggers.md#customer-segment-changes).
+The first check records existing members quietly. In a test shop, let that check finish,
+then make one more customer qualify. Only the newcomer should start a run at the next check.
+
 ## Did a busy week bring in more money?
 
 Use [Get Sales Figures](07-actions.md#compare-sales) to compare the last seven complete

@@ -59,6 +59,35 @@ Wait steps (definition schema 2) add a second class of hidden subscription: one 
 - **Deleted records** can't be loaded any more. `RecordDeletedObserver` sends their fields along with `is_deleted`, and conditions use those. "Customer Deleted" sends the ID, group and website only.
 - **No record.** A trigger with `entity="none"` ("Workflow Failed", "Customer Deleted") starts a workflow without a record. Conditions can use the trigger data.
 
+### Customer segment changes
+
+Choose **Customer Joined Segment** to start a workflow once when a buyer qualifies. For example, to
+notify the team after a second purchase, choose **New segment**, select **Repeat buyers**, pick the
+website and save the segment. Then add **Send Internal Email** and choose a staff recipient. If you want
+to notify the team after **every** subsequent purchase, start with **Order Created** and
+[check membership](07-actions.md#check-a-customer-segment) instead.
+
+Choose **Customer Left Segment** to do the reverse. For example, when a customer buys again after
+90 days, remove a tag used for follow-up calls. Joining a segment does not grant consent for marketing.
+
+- The first check after switching on records the existing members silently. Later checks run about
+  every five minutes with Magento cron. A customer who leaves and returns between checks counts as
+  unchanged. A change of date alone can qualify someone, even without an account or order update.
+- Each change starts one run for the customer on the website's default store view. A large change
+  queues up to 200 runs per workflow per minute. A later check cancels pending notifications that no
+  longer apply. Account deletion clears membership without starting a leave run.
+- Switching off discards membership and any changes awaiting dispatch. Switching between live and
+  shadow mode, changing the event or selecting another segment starts with a fresh first check.
+  Editing the name or actions keeps the existing membership.
+- Choose a website included in the workflow. The same [rules and permissions](07-actions.md#check-a-customer-segment)
+  apply as for the membership step. Use a separate workflow for each segment. These events cannot
+  resume a wait, fan out over related records or use a batch trigger.
+
+Developers can use `customer.segment_joined` or `customer.segment_left` with the `customer` entity.
+Set `trigger_config.segment` to a saved segment code from this shop. The customer module shares one
+membership query across workflows due for the same segment. It stores identifiers and delivery state
+per workflow, without copying customer profiles. No segment query runs on checkout.
+
 ### Tags
 
 `module-tags` dispatches the Magento event `mageos_tags_changed` once a change is committed, with the record type and the tags added and removed per record. `workflows-tags` turns it into `sales.order.tag_added`, `customer.tag_added`, `catalog.product.tag_added` and their `tag_removed` counterparts: one event per record and tag, no matter if the tag came from the admin page, a mass action, REST or another workflow. Adding a tag the record already has starts nothing. `{{ trigger.tag }}` is the tag of the event, `{{ trigger.tags }}` lists all of them. Renaming, merging or deleting a tag on the page Tags isn't a change of the records and starts nothing.
