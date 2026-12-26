@@ -34,6 +34,28 @@
     }
 }
 
+// Leave space for the five toolbar buttons without hiding the assistant badge.
+@media (max-width: 380px) {
+    .wf-compact-admin #mago-chat {
+        .mago-header {
+            gap: 6px;
+            padding: 10px 12px;
+        }
+
+        .mago-title-row {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: 0;
+        }
+
+        .mago-ai-badge {
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+}
+
 .mago-widget.wf-answer {
     .wf-answer-row,
     .wf-answer-step,
@@ -55,7 +77,7 @@
         align-items: center;
         background: var(--mago-accent-bg, #fff1e9);
         border-radius: 9px;
-        color: var(--mago-accent, #b83b06);
+        color: var(--mago-accent-ink, #b83b06);
         display: inline-flex;
         flex: 0 0 32px;
         height: 32px;
@@ -68,8 +90,65 @@
         padding: 14px;
         text-decoration: none;
 
+        + .wf-answer-row,
+        + .wf-answer-choice {
+            border-top: 1px solid var(--mago-hairline, #e9e5e1);
+        }
+    }
+
+    .wf-answer-choice,
+    .wf-answer-actions {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+
+        .wf-answer-row,
+        .wf-answer-link {
+            flex: 1 1 160px;
+        }
+
+        button.wf-answer-follow {
+            background: var(--mago-accent-bg, #fff1e9);
+            border: 0;
+            border-radius: 20px;
+            color: var(--mago-accent-ink, #a23a0b);
+            font-size: 13px;
+            font-weight: 600;
+            min-height: 36px;
+            padding: 6px 12px;
+
+            &:hover,
+            &:focus-visible {
+                outline: 2px solid currentColor;
+                outline-offset: 1px;
+            }
+        }
+    }
+
+    .wf-answer-more {
+        border-top: 1px solid var(--mago-hairline, #e9e5e1);
+        padding: 12px 14px;
+    }
+
+    .wf-answer-choice {
+        padding-right: 14px;
+
+        + .wf-answer-choice,
         + .wf-answer-row {
             border-top: 1px solid var(--mago-hairline, #e9e5e1);
+        }
+    }
+
+    .wf-answer-actions {
+        border-top: 1px solid var(--mago-hairline, #e9e5e1);
+        padding-top: 10px;
+
+        .wf-answer-link {
+            border-top: 0;
+            justify-content: flex-start;
+            margin: 0;
+            padding: 8px 0;
         }
     }
 
@@ -99,6 +178,20 @@
     .wf-answer-title {
         font-size: 1.12em;
         font-weight: 600;
+    }
+
+    .wf-answer-versions {
+        display: grid;
+        gap: 16px;
+        margin: 16px 0;
+
+        .wf-answer-step {
+            align-items: flex-start;
+        }
+
+        .wf-answer-content {
+            white-space: pre-line;
+        }
     }
 
     .wf-answer-steps {
