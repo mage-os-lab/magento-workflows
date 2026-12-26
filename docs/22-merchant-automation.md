@@ -1,0 +1,71 @@
+# Choose a workflow and check it before launch
+
+Start with a decision your team already makes. What record would you act on today?
+Find a second record that looks similar but should be left alone. Those two examples
+will tell you much more than a successful run on its own.
+
+Open **Marketing → Templates** and search for the template name below. Check the
+[installed packages](../README.md#packages), the websites in scope and
+[who can change or run the workflow](09-scope-acl-observability.md#acl).
+Keep the draft off and use **Test** in the [visual editor](11-admin-ui.md#visual-editor-workflows-canvas).
+Read the steps that would run. For a real delivery or a change to an order, use a test shop,
+sample records and an inbox you control.
+
+## Which parcels need attention before the carrier arrives?
+
+Use [Get a daily list of orders to ship](../src/module-workflows-templates/CATALOG.md#ship-on-time).
+Set the waiting time to two days and send the list to the packing desk. At 8 am on
+weekdays, the team gets up to 1,000 orders, oldest first. An empty list skips the email.
+
+Try three fully paid physical orders in **Processing**, all placed on Monday morning.
+By Thursday, the untouched order should be on the list. An order with one of two parcels
+already shipped and a fully shipped order should both be absent. If the team also handles
+split deliveries, give those their own queue. This list checks for the **first** shipment.
+
+## When should support pause an order?
+
+Use [Put orders on hold with a tag](../src/module-workflows-templates/CATALOG.md#stop-risky-orders)
+when staff need to check a delivery address. Choose a tag such as `Address check`.
+Adding it to an order that can be held should select the hold step. Adding `Gift wrap`
+should leave the order alone. Agree who will release it once the address is confirmed.
+
+If the decision depends on the order value, start with
+[Ask before large orders are processed](../src/module-workflows-templates/CATALOG.md#stop-risky-orders).
+Pick a reviewer and try a threshold of 750. In the same currency, an order for 750
+should pass through and one for 750.01 should wait for a decision. **Rejection cancels
+the order and emails the customer.** Check both outcomes with test orders.
+
+## What should purchasing check on Monday?
+
+Open [Get a weekly reorder list](../src/module-workflows-templates/CATALOG.md#manage-stock).
+Choose a threshold of five and a buyer's inbox. Try two enabled simple products,
+one with five units and one with six. Only the first belongs in Monday's email.
+The lowest quantities come first. The buyer still decides how much to order.
+
+## Who is still waiting for a reply?
+
+- **Returns desk.** With the returns package, set **Days without an answer** in
+  [Remind your team of open returns](../src/module-workflows-templates/CATALOG.md#handle-returns).
+  Compare two requests older than the limit. The new request needs attention.
+  One already being handled should drop out.
+- **Trade accounts.** With the [companies package](12-b2b.md), open
+  [Don't keep new companies waiting](../src/module-workflows-templates/CATALOG.md#sell-to-companies).
+  Send the weekday list to the person who reviews applications. Check that an overdue
+  pending company appears and an approved one stays out. Approval remains a human decision.
+
+## How will the team notice a problem?
+
+Send [Get an email when a workflow fails](../src/module-workflows-templates/CATALOG.md#keep-the-shop-tidy)
+to the person on duty. In a test shop, check that a failed run links to the right workflow
+and that a successful run sends no alert. Before retrying, look at which actions have
+already completed. Someone may already have received the message.
+
+For more ideas, browse the [use cases](17-use-cases.md). Check the
+[limits](18-limitations.md) before relying on a workflow for a time-critical decision.
+
+## Background
+
+[Issue #66](https://github.com/mage-os-lab/magento-workflows/issues/66) began with a feature
+comparison based on published automation and analytics documentation. The walkthroughs in
+[PR #122](https://github.com/mage-os-lab/magento-workflows/pull/122) use the bundled Mage-OS
+templates. Follow the links above to see their settings and the packages each shop needs.

@@ -1,48 +1,64 @@
 # 17 — Use Cases: How Merchants & Agencies Use the Workflow Engine
 
-A catalog of 100+ high-level automations the Mage-OS Workflow Engine makes possible.
-Each is a merchant- or agency-level outcome expressed in one line; all are composed
-from the engine's **trigger → condition → action** primitives (event/schedule/manual
-triggers, the four-root condition engine with EAV auto-discovery and related-entity
-cross-referencing, the core action pool, delays/waits and `branch`/`switch` multi-way
-branching, a human-decision `approval` gate, trigger-level fan-out and batch-digest
-aggregation, webhooks, secrets, dry-run, a bundled template gallery, an optional
-drag-and-drop canvas, and workflow-as-code).
+What shops automate with Mage-OS Workflows, one line per idea.
 
-These are illustrative, not an exhaustive list — the DI-registered action pool and open
-definition format mean the combinations are effectively unbounded. The July 2026 capability
-wave (branching, cross-referencing, fan-out, batch aggregation, dry-run, template gallery,
-canvas, the [approval gate](discovery/approval-gate.md)) is reflected throughout; the flip
-side — flows the engine still does *not* support — is catalogued in
-[18 — Known Boundaries](18-limitations.md).
+**Many of these are ready to use.** They are in the gallery under *Marketing →
+Templates*: pick one, answer up to three questions, look at the workflow in the editor and
+switch it on. The [catalog](../src/module-workflows-templates/CATALOG.md) lists all of them
+with what starts them and what they ask for. Below, each section names its templates first.
+
+The other lines are ideas to build yourself. Every one is a trigger (something happens in the
+shop, a time of day, or a click in a list), conditions, and steps such as emails, changes to
+orders, customers and products, waiting times, branches, loops, reports and webhooks. What
+doesn't work yet is in [18 — Limits](18-limitations.md).
 
 ## Orders & fulfillment
+
+Ready as a template:
+
+- [Get a daily list of orders to ship](../src/module-workflows-templates/CATALOG.md#ship-on-time) (`paid-orders-not-shipped`)
+- [Remind your team of orders on hold](../src/module-workflows-templates/CATALOG.md#ship-on-time) (`orders-on-hold-reminder`)
+- [Find orders stuck in processing](../src/module-workflows-templates/CATALOG.md#ship-on-time) (`order-stuck-in-processing-escalation`)
+- [Email the tracking number](../src/module-workflows-templates/CATALOG.md#ship-on-time) (`email-tracking-number`)
+- [Cancel orders that were never paid](../src/module-workflows-templates/CATALOG.md#get-paid) (`unpaid-order-cleanup-sweep`)
+- [Get a message when a VIP customer orders](../src/module-workflows-templates/CATALOG.md#look-after-customers) (`vip-order-notification`)
+- [Check in after a refund](../src/module-workflows-templates/CATALOG.md#look-after-customers) (`refund-follow-up`)
+
+Ideas to build yourself:
 
 - Auto-hold every order over $2,000 for a manual finance review before it can ship.
 - Add an internal order comment tagging the assigned CS rep when a VIP customer orders.
 - Auto-invoice (offline capture) orders paid by bank transfer once payment is confirmed.
 - Create the shipment automatically for digital or pre-packed SKUs and notify the customer.
-- Cancel unpaid "pending" orders that are still unpaid 72 hours after creation.
 - Move orders to a custom "Ready to Pick" status the moment an invoice is created.
 - Hold orders shipping to a flagged country until a compliance officer releases them.
 - Auto-unhold orders once a captured fraud-score webhook returns a low-risk result.
 - Add a gift-wrap prep comment when the order contains any SKU in the "Gift" category.
-- Escalate any order that has sat in "Processing" for more than 5 business days.
 - Fan out from one customer event to every one of that customer's open orders and act on each (capped fan-out).
 - Kick off fulfillment the instant payment clears: on `sales.order.paid`, create the shipment for pre-packed SKUs and notify the customer (fires on every payment method, not just status changes).
-- Paid-but-unshipped SLA: on a daily schedule, escalate orders still shippable (`can_ship = Yes`) 48 hours after they were paid.
 - Add carrier tracking to the latest shipment and email the customer the moment an online capture settles (`sales.invoice.paid` + `order.add_tracking`).
 - Park a goodwill-credit request for a sales-manager decision; issue the approved amount on approval, send a policy email on rejection, escalate on silence (`approval` gate).
 - Email the customer whenever a storefront-visible order comment is posted: on `sales.order.comment_added` (fires only for rows with real comment text, not status-only history), send them the latest visible comment (`order.send_email` in `comment` mode) — the comment is recorded once by `order.add_comment` and the email composes on top rather than re-adding it.
-- React the instant carrier tracking is attached: on `sales.shipment.tracking_added`, notify the customer (or a 3PL webhook) with the carrier code, tracking number and shipment increment id carried in the payload.
 - Time-in-status SLA with goodwill: on a daily schedule, for orders sitting in "Processing" longer than 48 hours (`hours_in_current_status >= 48`), issue a 10%-of-paid goodwill credit (`order.create_creditmemo`, `mode = percent`, `percent = 10`) and add an internal comment — no item lines, a clean adjustment refund.
 - Refund a flat concession capped at what remains: `order.create_creditmemo` with `mode = fixed`, `amount = 25` refunds $25, or the refundable remainder if less than $25 is still open.
 
 ## Fraud, risk & payments
 
-- On high-value orders, call an external fraud-scoring API and hold if the score exceeds 80.
-- Flag orders where billing and shipping countries differ and the total exceeds $500.
-- Notify a #fraud channel via webhook when a guest checkout places three orders in an hour.
+Ready as a template:
+
+- [Check large orders with your fraud service](../src/module-workflows-templates/CATALOG.md#stop-risky-orders) (`high-value-order-fraud-hold`)
+- [Hold large orders from new customers](../src/module-workflows-templates/CATALOG.md#stop-risky-orders) (`hold-large-first-orders`)
+- [Check orders that ship to another country](../src/module-workflows-templates/CATALOG.md#stop-risky-orders) (`check-different-countries`)
+- [Spot many orders in a short time](../src/module-workflows-templates/CATALOG.md#stop-risky-orders) (`many-orders-in-a-short-time`)
+- [Get an email about suspected fraud](../src/module-workflows-templates/CATALOG.md#stop-risky-orders) (`suspected-fraud-alert`)
+- [Spot unusually large discounts](../src/module-workflows-templates/CATALOG.md#stop-risky-orders) (`large-discount-alert`)
+- [Tell customers that their payment has arrived](../src/module-workflows-templates/CATALOG.md#get-paid) (`confirm-bank-transfer`)
+- [Remind customers to pay](../src/module-workflows-templates/CATALOG.md#get-paid) (`remind-unpaid-orders`)
+- [Follow up on overdue invoices](../src/module-workflows-templates/CATALOG.md#get-paid) (`overdue-invoice-follow-up`)
+- [Remind customers before an invoice is due](../src/module-workflows-templates/CATALOG.md#get-paid) (`b2b-net-terms-payment-reminder`)
+
+Ideas to build yourself:
+
 - Wait 1 hour after order creation; if still unpaid, post a fraud-review notification.
 - Auto-cancel orders from customer groups previously associated with chargebacks.
 - Route orders with mismatched postcode/region into a manual-verification status.
@@ -55,29 +71,38 @@ side — flows the engine still does *not* support — is catalogued in
 
 ## Customer lifecycle & segmentation
 
-- Promote customers to a "Loyal" group automatically once lifetime sales exceed $1,000.
+Ready as a template:
+
+- [Welcome new customers](../src/module-workflows-templates/CATALOG.md#look-after-customers) (`new-customer-welcome-series`)
+- [Move loyal customers to a VIP group](../src/module-workflows-templates/CATALOG.md#look-after-customers) (`vip-auto-group-assignment`)
+- [Thank customers for their fifth order](../src/module-workflows-templates/CATALOG.md#look-after-customers) (`loyal-customer-thank-you`)
+- [Send a birthday coupon](../src/module-workflows-templates/CATALOG.md#sell-more) (`birthday-coupon`)
+- [Win back customers who stopped ordering](../src/module-workflows-templates/CATALOG.md#sell-more) (`win-back-inactive-customers`)
+- [Invite guests to create an account](../src/module-workflows-templates/CATALOG.md#look-after-customers) (`guest-order-registration-invite`)
+- [Get an email about new business customers](../src/module-workflows-templates/CATALOG.md#look-after-customers) (`new-business-customer-alert`)
+
+Ideas to build yourself:
+
 - Move customers to a "Wholesale" group after their order count passes 10.
 - Tag customers who haven't ordered in 180 days as "At Risk" for a win-back campaign.
-- Welcome-email new customers, wait 3 days, then send a first-purchase incentive.
-- Send a birthday coupon a week ahead: on `customer.birthday_upcoming`, generate a one-time coupon and email it (`birthday_upcoming` → `generate_coupon` → `notify.email`); tune the lead time with the Birthday Look-Ahead (days) setting.
 - Condition a birthday campaign on `days_until_birthday` / `birthday_month` to stagger offers by month.
 - Downgrade a loyalty tier when average order value drops below a set floor over time.
 - Add a "High-AOV" attribute flag to customers whose average order value exceeds $250.
 - Assign a dedicated account manager attribute when a B2B buyer's order history qualifies.
 - Auto-subscribe customers to the newsletter after their second completed order.
 - Build a "New Parent" segment when a customer buys from the Baby category twice.
-- Re-engage lapsed VIPs with a personalized offer the day they cross 90 days inactive.
 - Re-segment a customer who relocates: on `customer.address_changed`, compare the hydrated `default_shipping_country` against the store's home country and move cross-border movers into an "International" group (or assign a tax/shipping-profile attribute) — the default-address leaves (`default_billing_country` / `default_shipping_region` / postcode / city) are absent-when-unset, so the branch simply doesn't fire for customers with no default address.
-- Invite a guest checkout to register when their email has no account yet, or nudge them to log in when it does (entity cross-referencing).
 - Spot a guest placing their third order under the same email and route them into an account-creation offer (cross-referenced order history).
 
 ## Cart abandonment & recovery
 
-- Detect carts idle over 4 hours with no order and email a gentle reminder.
+Ready as a template:
+
+- [Win back abandoned carts](../src/module-workflows-templates/CATALOG.md#sell-more) (`abandoned-cart-recovery-coupon`)
+
+Ideas to build yourself:
+
 - Abandoned-cart series: remind at 1 hour, offer 5% at 24 hours, offer 10% at 72 hours.
-- Only send the recovery email if the cart total exceeds $100 (skip low-value carts).
-- Generate a one-time coupon from a cart price rule and drop it into the recovery email.
-- Revalidate before sending: cancel the reminder if the customer completed checkout meanwhile.
 - Notify sales when a known wholesale buyer abandons a cart above $1,000.
 - Send a "back in stock — finish your order" nudge when an abandoned cart's SKU restocks.
 - Target the nudge by contents: on cart abandoned, only email when the cart contains any SKU in the "Premium" category (`Cart Items` ANY/ALL subtree).
@@ -87,17 +112,28 @@ side — flows the engine still does *not* support — is catalogued in
 
 ## Catalog & inventory
 
+Ready as a template:
+
+- [Get an email when stock runs low](../src/module-workflows-templates/CATALOG.md#manage-stock) (`low-stock-email`)
+- [Get a weekly reorder list](../src/module-workflows-templates/CATALOG.md#manage-stock) (`weekly-reorder-list`)
+- [Reorder from your supplier automatically](../src/module-workflows-templates/CATALOG.md#manage-stock) (`stock-threshold-supplier-webhook`)
+- [Remove sold-out products from a category](../src/module-workflows-templates/CATALOG.md#manage-stock) (`sold-out-products-category`)
+- [Don't sell products without an image or price](../src/module-workflows-templates/CATALOG.md#keep-products-in-order) (`unfinished-products-offline`)
+- [Find unfinished products](../src/module-workflows-templates/CATALOG.md#keep-products-in-order) (`incomplete-products-list`)
+- [Take empty categories out of the menu](../src/module-workflows-templates/CATALOG.md#keep-the-shop-tidy) (`empty-categories-menu`)
+- [Redirect visitors of deleted products](../src/module-workflows-templates/CATALOG.md#keep-the-shop-tidy) (`redirect-deleted-products`)
+
+Ideas to build yourself:
+
 - Auto-disable any product whose stock reaches zero on the default source.
 - Re-enable products automatically when replenishment pushes stock above the threshold.
-- Alert merchandising via webhook when a managed SKU's quantity drops to 5 or below.
 - Move out-of-stock products out of their sale category and into a "Coming Soon" category.
 - Set stock status on a specific MSI source when a warehouse feed marks it depleted.
 - Tag products that have been out of stock for over 30 days for discontinuation review.
 - Add newly-created products missing a description to a "Needs Content" category.
 - Flag products with a cost above price (negative margin) for a pricing-team review.
-- Nightly: scan the catalog and disable products with no image or empty required attributes.
 - Auto-assign seasonal products to the "Holiday" category as a scheduled campaign kicks off.
-- Notify (or webhook a wishlist fan-out) when a product comes back in stock — the `inventory.back_in_stock` trigger fires once as the stock-threshold flag clears on recovery.
+- Notify (or webhook a wishlist fan-out) when a product comes back in stock — the `inventory.back_in_stock` trigger fires once when customers can buy it again.
 - Email every shopper who wishlisted a product the moment it comes back in stock: `inventory.back_in_stock` (entity = catalog_product) fans out over the `product.wishlisted_customers` relation, giving each wishlisting customer their own execution (the relation cap bounds a viral-product blast; the same shape drives a price-drop alert off a catalog price-change trigger).
 - Schedule a nightly scan for products whose MSI `salable_qty` has fallen at or below a reorder point and open a replenishment task (`catalog_product` condition on the `salable_qty` stock leaf; degrades to `qty`/`is_in_stock` where MSI is absent).
 
@@ -108,8 +144,15 @@ side — flows the engine still does *not* support — is catalogued in
 
 ## Pricing & promotions
 
+Ready as a template:
+
+- [Catch price mistakes early](../src/module-workflows-templates/CATALOG.md#keep-products-in-order) (`price-change-check`)
+- [Remove expired special prices](../src/module-workflows-templates/CATALOG.md#keep-products-in-order) (`remove-expired-sale-prices`)
+- [Know which sales are about to end](../src/module-workflows-templates/CATALOG.md#keep-products-in-order) (`sales-ending-soon`)
+
+Ideas to build yourself:
+
 - Apply a special price with automatic from/to dates when a flash sale window opens.
-- Clear expired special prices in bulk on the morning after a promotion ends.
 - Set a clearance price automatically when a product's stock exceeds an overstock threshold.
 - Generate and email a unique coupon to customers who cross a lifetime-spend milestone.
 - Drop a win-back discount coupon into a re-engagement email for lapsed customers.
@@ -123,9 +166,18 @@ side — flows the engine still does *not* support — is catalogued in
 
 ## Marketing, reviews & post-purchase
 
-- Send a review-request email 7 days after a shipment is created, if not yet reviewed.
-- Thank customers and email a coupon when they submit a 5-star product review.
-- Alert the CX team when a review of 2 stars or fewer is submitted on a hero product.
+Ready as a template:
+
+- [Ask for a review after delivery](../src/module-workflows-templates/CATALOG.md#handle-reviews) (`post-purchase-review-request`)
+- [Thank customers for good reviews](../src/module-workflows-templates/CATALOG.md#handle-reviews) (`product-review-triage`)
+- [Publish good reviews automatically](../src/module-workflows-templates/CATALOG.md#handle-reviews) (`publish-good-reviews`)
+- [Answer bad reviews quickly](../src/module-workflows-templates/CATALOG.md#handle-reviews) (`bad-review-email`)
+- [Welcome new newsletter subscribers](../src/module-workflows-templates/CATALOG.md#sell-more) (`newsletter-welcome-coupon`)
+- [Remind customers of their wish list](../src/module-workflows-templates/CATALOG.md#sell-more) (`wishlist-reminder`)
+- [Tell customers when a wish list product goes on sale](../src/module-workflows-templates/CATALOG.md#sell-more) (`wishlist-sale`)
+
+Ideas to build yourself:
+
 - Trigger a replenishment reminder timed to a consumable product's typical reorder cycle.
 - Cross-sell: email accessory recommendations 3 days after a device ships.
 - Send a "how's it going?" check-in email 14 days after first-time customers' first order.
@@ -134,18 +186,22 @@ side — flows the engine still does *not* support — is catalogued in
 - Post-delivery: request an NPS score via webhook to a survey platform.
 - Congratulate customers on a purchase anniversary with a loyalty bonus each year.
 - Win back an opt-out: when a subscriber's status changes to Unsubscribed, post to an ESP win-back webhook — guests and account holders alike (`newsletter.subscription_changed`).
-- Welcome a brand-new newsletter signup the moment they subscribe, even without an account, via `notify.email` on the guest-safe subscription event (`newsletter.subscription_changed`, `from_status` null).
 - Auto-approve trustworthy reviews: on `catalog.product.review_submitted`, when the Trigger Data `rating` is 5 stars and the reviewer's customer subtree shows `orders_count >= 2` (a repeat buyer), run `review.set_status` = Approved — the review is taken from the trigger context, no manual moderation. Closes the auto-moderation loop with `review.status_changed` (REV-T1/REV-A1); the action is idempotent and the engine's chain-depth guard bounds any set-status → status-changed re-trigger.
-- Escalate harsh reviews: on `catalog.product.review_submitted` (or `review.status_changed`) with Trigger Data `rating <= 1`, `notify.email` / `notify.admin` the CX team with the review title, nickname and product — a 1-star alert instead of an auto-action.
 - Nudge a shopper who wishlisted a product but hasn't bought it: the `wishlist.item_added` trigger (entity = catalog_product, `customer_id` in the payload) starts a flow that waits a day, then emails a reminder — gated on the customer still not having purchased, expressible today as a customer-root condition over the sales pack's order-history aggregates (via fan-out to the wishlisting customer) or, for the volume-based variant, the `wishlist_items_count` aggregate ("has 3+ saved items but no recent order"). Rapid re-adds collapse to one run through the engine's per-entity debounce window.
 
 ## Notifications & internal alerts
+
+Ready as a template:
+
+- [Get an email when a page changes](../src/module-workflows-templates/CATALOG.md#keep-the-shop-tidy) (`page-change-alert`)
+- [Get an email when a workflow fails](../src/module-workflows-templates/CATALOG.md#keep-the-shop-tidy) (`workflow-error-alert`)
+
+Ideas to build yourself:
 
 - Post an admin-inbox notification when any order over $5,000 is placed.
 - Webhook a Slack/Teams channel on every new order from a strategic account.
 - Email the warehouse a summary the moment an order flips to "Ready to Ship."
 - Notify a store manager when daily orders from one customer exceed a set count.
-- Alert merchandising by email when a top-seller crosses its low-stock threshold.
 - Ping on-call ops via webhook when the circuit breaker suspends a critical workflow.
 - Notify the account owner in the admin inbox when a wholesale customer is created.
 - Email a nightly digest of every product that went out of stock that day (aggregate trigger).
@@ -153,6 +209,13 @@ side — flows the engine still does *not* support — is catalogued in
 - Notify finance when a customer's outstanding refunds exceed their lifetime sales ratio.
 
 ## Compliance, data & governance
+
+Ready as a template:
+
+- [Remove personal data on request](../src/module-workflows-templates/CATALOG.md#keep-the-shop-tidy) (`gdpr-anonymize-on-request`)
+- [Delete accounts that were never used](../src/module-workflows-templates/CATALOG.md#keep-the-shop-tidy) (`delete-unused-accounts`)
+
+Ideas to build yourself:
 
 - Anonymize a customer's PII on request, with an explicit confirm step, for GDPR erasure.
 - Unsubscribe and scrub customers who submit a data-deletion request via a support webhook.
@@ -180,14 +243,19 @@ side — flows the engine still does *not* support — is catalogued in
 
 ## Scheduled & time-based automations
 
+Ready as a template:
+
+- [Get your daily sales by email](../src/module-workflows-templates/CATALOG.md#see-your-numbers) (`daily-sales-report`)
+- [Get a weekly sales report by email](../src/module-workflows-templates/CATALOG.md#see-your-numbers) (`weekly-sales-report`)
+
+Ideas to build yourself:
+
 - Nightly sweep: cancel quotes/orders abandoned longer than the store's SLA window.
-- Daily: promote all customers whose order history now qualifies them for a new group.
 - Hourly: detect stock thresholds and publish alerts with hysteresis (fires once, not repeatedly).
 - Weekly: flag products with zero sales in 90 days for a merchandising review.
 - Every morning: release scheduled price changes at 09:00 in each store's local time.
 - Month-end: email finance a roll-up of held and cancelled high-value orders.
 - Quarterly: re-segment the customer base against updated lifetime-value tiers.
-- Run "orders older than 72h and still unpaid" as a scheduled query, not a live event.
 - Business-days-aware delays so a "wait 2 days" reminder skips the weekend.
 - Time a follow-up to land exactly N business days after invoice, at a fixed local hour.
 
@@ -213,7 +281,7 @@ side — flows the engine still does *not* support — is catalogued in
 - Roll out a new automation in shadow mode first, reviewing simulated actions before going live.
 - Dry-run a definition against a real order — from the CLI, the REST API, or the admin trace panel — and read step-by-step what it would do before enabling it.
 - Design complex multi-way branching visually on the optional drag-and-drop canvas, then export the very same JSON definition.
-- Install a vetted recipe from the built-in template gallery — parameterized, in shadow mode — then dry-run and enable it.
+- Install a ready-made template, answer its questions, try it with a real order without changing anything, then switch it on.
 - Surface which workflows already run on the Orders/Customers/Products grids, right where merchants work, via the entity-grid visibility addon.
 - Re-authorize imported definitions against the importing admin's ACL to enforce least privilege.
 - Reuse one definition across websites, letting each store's timezone and scope resolve locally.

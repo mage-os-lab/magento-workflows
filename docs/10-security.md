@@ -7,7 +7,9 @@ This engine executes stored merchant intent later, with system privileges, and c
 **Workflows are stored intent executed later with system privileges** — the same class of problem as cron-injected code. Mitigations beyond authoring ACL:
 
 - **Attribute allowlists per action:** the set-customer-attribute action refuses system attributes — `password_hash`, `is_active`, ACL-relevant fields — via a deny-by-default list of attribute codes shipped in config.
-- **Scope-check at execution time**, not just authoring time: a workflow scoped to website 1 whose author lost website-1 access gets suspended, not silently escalated. **Status: not implemented** ([#14](https://github.com/mage-os-lab/magento-workflows/issues/14)). The dispatcher does scope-check the *entity's* website against the workflow's `website_ids` (`Dispatcher::matchesScope`), but that is a different check; no author is recorded on a definition today (`mageos_workflow` has no author column), so there is currently no principal to re-authorize. The only suspension path that exists is the failure-driven `CircuitBreaker`.
+- The dispatcher checks a record’s website against the workflow scope. For [calls to the shop API](07-actions.md#calling-the-mage-os-api)
+  the owner and selected integration must both have access at execution time. For other workflows, review the
+  health report and any [former owners](15-operations.md) when removing an admin account.
 - **Authoring ACL** per action group ([Scope & ACL](09-scope-acl-observability.md#acl)): you can't author a step you couldn't perform yourself.
 
 ## SSRF hardening (the webhook action)
@@ -20,7 +22,7 @@ The webhook action ships **hardened, not hardenable**:
 - **Redirect re-validation + per-hop pinning:** deny redirects across the private-range boundary (Guzzle `on_redirect` re-validation), and pin each redirect hop's connection to the IP that passed validation — the rebinding window stays closed on every hop, not just the first request.
 - **Response caps:** 256KB body, JSON depth ≤ 10; parse failures capture `{parse_error: true}` rather than raw bytes.
 - **Explicit trust boundary:** captured responses are attacker-influenceable data. They are usable in branch conditions and variable interpolation but **never as action identifiers** (no `{{ steps.x.response.action_code }}` resolving which action runs), **never in attribute codes**, and always type-coerced at the condition comparator. Documented in the SDK: action configs interpolate *values*, never *structure*.
-- **Optional response JSON Schema per step** — mismatch = step failure, keeping garbage out of downstream branches.
+- Configure a list of required response keys to reject an unexpected answer.
 
 ## Secrets
 
@@ -51,15 +53,14 @@ Execution `context` holds entity snapshots (names, emails, addresses). Three con
 
 ## Manual mass-run
 
-**Current scope: single-entity manual runs only.** Every manual-run surface that ships today takes exactly one entity ID: the workflow edit page's "Run Now" button (`RunNowButton` opens the `RunNowModal` picker, which asks for one ID) into `WorkflowsAdminUi\Controller\Adminhtml\Workflow\Run`, which rejects a missing or non-numeric `entity_id`, and the `workflow:run --entity-id` CLI command. There is no grid mass-action, no REST run route, and no other multi-entity manual dispatch path — so there is no mass surface to cap or preview yet.
+In the admin, starting a run requires `MageOS_Workflows::manual_run`. Preview access is separate.
+Select **Run a workflow** on the order, customer or product grid. Check the selection and confirm.
+The limit is 50 records per request. A larger selection is refused in full. An eligible record must
+be in the scope of the workflow. A run records who started it. For a CLI run, restrict shell access
+to trusted operators.
 
-What exists of the controls below: the **dedicated ACL resource** `MageOS_Workflows::manual_run` gates both the button and the controller (and is deliberately not implied by `::dry_run`). The cap is *configured* — `mageos_workflows/guards/manual_run_cap`, default 1000, exposed under Guards — but has no consumer while manual runs are one entity at a time; it currently serves as the vocabulary the approvals addon's mass-decide cap borrows.
+## AI services
 
-When a mass-run surface is built it must carry:
-
-- Confirmation modal with matched-count preview. *(not built — no mass surface yet)*
-- Per-run cap (default 1k, configurable) — the existing `manual_run_cap` setting. *(configured, unconsumed)*
-- Dedicated ACL resource. *(shipped)*
-- Full audit log entry (admin, workflow, entity ID list hash). *(not built)*
-
-Tracked in [#17](https://github.com/mage-os-lab/magento-workflows/issues/17).
+Review what is sent before connecting a provider. Drafting uses the description and available capabilities.
+A prompt on an AI step may include values from the record. Testing that step can call the provider too.
+Use synthetic records and review the [assistant guide](21-ai-assisted-authoring.md#try-mago-in-the-admin).
