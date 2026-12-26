@@ -1,0 +1,99 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+const source = new URL('../../src/module-workflows-mago/view/adminhtml/web/js/', import.meta.url);
+const adminPath = '/shop/index.php/backend/';
+const location = new URL(adminPath + 'dashboard/index/', 'https://store.example');
+const editor = adminPath + 'mageos_workflows_canvas/canvas/edit/';
+
+// Run the real RequireJS mixin against the pieces of the Mago widget API that it uses.
+function widgets() {
+    const registered = {};
+    const ui = {
+        register: (name, render) => { registered[name] = render; },
+        safeHref: value => value,
+        el: (tag, style, value) => ({tag, style, value}),
+        icon: name => name,
+        caption: value => value,
+        card: (style, children) => children
+    };
+    runInNewContext(readFileSync(new URL('answers.js', source), 'utf8'), {
+        URL, window: {location, MAGO_CONFIG: {adminPath}},
+        define: (_, factory) => factory(value => value)(ui)
+    });
+    return registered;
+}
+
+test('show distinct run IDs even when the name and time match', () => {
+    const href = adminPath + 'mageos_workflows/execution/view/execution_id/';
+    const items = ['Order mail', 'Order mail', 'Run #3'].map((title, index) => ({
+        title, href: href + (index + 1) + '/', detail: 'Complete'
+    }));
+    const rows = widgets().workflowResults({kind: 'run', items});
+    const titles = Array.from(rows, row => row.value[1].value[0].value);
+    assert.deepEqual(titles, ['Run #1 · Order mail', 'Run #2 · Order mail', 'Run #3']);
+});
+
+test('accept a request for this admin and only show the steps supplied', () => {
+    const href = editor + 'workflow_id/9/suggestion/' + 'a'.repeat(32) + '/';
+    const render = widgets().workflowRequest;
+    const card = render({start: 'New order', action: 'Hold', href});
+    assert.equal(card[1].value.filter(Boolean).length, 2);
+    assert.equal(card[3].href, location.origin + href);
+    assert.equal(render({href: editor})[3], null);
+});
+
+test('render text without a link for unrelated screens, other shops and write actions', () => {
+    const screen = 'mageos_workflows/template/view/code/hold-large-orders/';
+    const links = [
+        adminPath + screen, '/shop/' + screen, '/other/' + screen,
+        'https://elsewhere.example' + adminPath + screen, adminPath + 'mageos_workflows/workflow/save/',
+        adminPath + 'catalog/product/', adminPath + screen + '?unexpected=value'
+    ];
+    const items = links.map(href => ({title: 'Order <b>name</b>', href}));
+    const rows = widgets().workflowResults({kind: 'template', items});
+    assert.equal(rows.length, links.length);
+    assert.equal(rows[0].href, location.origin + links[0]);
+    assert.ok(rows.slice(1).every(row => row.tag === 'div' && !row.href));
+    assert.equal(rows[0].value[1].value[0].value, items[0].title);
+});
+
+test('the guide asks before sending, preserving text the merchant already entered', () => {
+    let events = 0, focused = false, expanded = false;
+    const input = {
+        value: '', focus: () => { focused = true; },
+        dispatchEvent: event => { assert.equal(event.type, 'input'); events++; }
+    };
+    const toggle = {
+        getAttribute: () => String(expanded),
+        click: () => { expanded = !expanded; }
+    };
+    const elements = {'mago-toggle': toggle};
+    const button = {
+        dataset: {prompt: 'Hold high value orders'}, hidden: true,
+        addEventListener: (event, handler) => { button[event] = handler; }
+    };
+    const init = () => runInNewContext(readFileSync(new URL('guide.js', source), 'utf8'), {
+        Event, document: {getElementById: id => elements[id]},
+        define: (_, factory) => factory()({}, button)
+    });
+    init();
+    assert.equal(button.hidden, true);
+    elements['mago-input'] = input;
+    init();
+    assert.equal(button.hidden, false);
+    button.click();
+    assert.equal(focused, true);
+    assert.equal(input.value, button.dataset.prompt);
+    input.value = 'My own request';
+    button.click();
+    assert.equal(input.value, 'My own request');
+    assert.equal(expanded, true);
+    assert.equal(events, 1);
+});
