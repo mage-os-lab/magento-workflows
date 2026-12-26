@@ -22,6 +22,8 @@ describe('formats of values', () => {
     expect(kinds(['trigger.grand_total', 'item.price', 'trigger.base_shipping_amount', 'steps.s1.refund_amount'])).toEqual(Array(4).fill('money'));
     expect(kinds(['trigger.total_qty_ordered', 'trigger.tax_class_id', 'item.discount_percent', 'trigger.shipping_method', 'trigger.discount_description'])).toEqual(Array(5).fill('text'));
     expect(kinds(['trigger.grand_total'], 'n/a')).toEqual(['text']);
+    expect(kinds(['steps.a.comparison_after_refunds', 'steps.a.after_refunds_change', 'steps.a.revenue_change'])).toEqual(Array(3).fill('money'));
+    expect(kinds(['steps.a.revenue_change_percent', 'steps.a.orders_change'])).toEqual(['text', 'text']);
     expect([created, value('trigger.updated_at'), value('trigger.customer_dob', '1990-05-01'), value('trigger.dob'), items].map(kindOf)).toEqual(['time', 'time', 'date', 'date', 'list']);
   });
 
