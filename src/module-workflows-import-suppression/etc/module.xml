@@ -10,7 +10,9 @@
     <module name="MageOS_WorkflowsImportSuppression">
         <sequence>
             <module name="MageOS_Workflows"/>
+            <module name="MageOS_WorkflowsCatalog"/>
             <module name="Magento_ImportExport"/>
+            <module name="Magento_CatalogImportExport"/>
         </sequence>
     </module>
 </config>
