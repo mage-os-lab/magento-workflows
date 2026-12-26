@@ -1,0 +1,94 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Record type gift_card. Its fields are described in workflow_triggers.xml. -->
+    <type name="MageOS\Workflows\Model\Rule\HydrationProvider">
+        <arguments>
+            <argument name="hydrators" xsi:type="array">
+                <item name="gift_card" xsi:type="object">MageOS\WorkflowsGiftCard\Model\GiftCardRecords</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\DryRun\RecentEntityProviderPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="gift_card" xsi:type="object">MageOS\WorkflowsGiftCard\Model\GiftCardRecords</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="gift_card" xsi:type="string">MageOS_GiftCard::cards</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\EntityLookupPool">
+        <arguments>
+            <argument name="lookups" xsi:type="array">
+                <item name="gift_card" xsi:type="object">MageOS\WorkflowsGiftCard\Model\Lookup\GiftCardLookup</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Rule\ConditionCombinePool">
+        <arguments>
+            <argument name="combines" xsi:type="array">
+                <item name="gift_card" xsi:type="string">MageOS\WorkflowsGiftCard\Model\Rule\Condition\GiftCard\Combine</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Webapi\EntityTypeMetadataProvider">
+        <arguments>
+            <argument name="entityTypes" xsi:type="array">
+                <item name="gift_card" xsi:type="string">Gift Card</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\RecordUrls">
+        <arguments>
+            <argument name="routes" xsi:type="array">
+                <item name="gift_card" xsi:type="string">mageos_giftcard/card/history/giftcard_id</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <type name="MageOS\Workflows\Model\Action\ActionPool">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="gift_card.issue" xsi:type="object">MageOS\WorkflowsGiftCard\Action\GiftCard\Issue</item>
+                <item name="data.find_gift_cards" xsi:type="object">MageOS\WorkflowsGiftCard\Action\Data\FindGiftCards</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsGiftCard\Action\Data\FindGiftCards" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsGiftCard\Model\Search\GiftCardSource</argument>
+            <argument name="code" xsi:type="string">data.find_gift_cards</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- Trigger. The other one is in events.xml. -->
+    <type name="MageOS\GiftCard\Model\GiftCards">
+        <plugin name="mageos_workflows_gift_card_created" type="MageOS\WorkflowsGiftCard\Plugin\GiftCardCreatedPlugin"/>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="gift_card.created" xsi:type="string" translate="true">voucher sold, new gift card, gift voucher</item>
+                <item name="gift_card.redeemed" xsi:type="string" translate="true">voucher used, paid with a gift card</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="gift_card.issue" xsi:type="string" translate="true">voucher, credit, give money, present</item>
+                <item name="data.find_gift_cards" xsi:type="string" translate="true">vouchers, list of gift cards, balance</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

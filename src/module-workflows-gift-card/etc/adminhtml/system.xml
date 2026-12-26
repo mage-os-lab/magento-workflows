@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<!-- In the section of MageOS_GiftCard, so only people who may set up gift cards can raise the limit -->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="mageos_giftcard">
+            <group id="workflows" translate="label" sortOrder="20" showInDefault="1">
+                <label>Workflows</label>
+                <field id="max_amount" translate="label comment" type="text" sortOrder="10" showInDefault="1">
+                    <label>Highest Amount per Gift Card</label>
+                    <comment>Workflows can't issue gift cards above this amount, in the base currency. 0 stops them from issuing any.</comment>
+                    <validate>validate-digits</validate>
+                </field>
+                <field id="daily_amount" translate="label comment" type="text" sortOrder="20" showInDefault="1">
+                    <label>Highest Amount per Day</label>
+                    <comment>What all workflows together may issue on one day, in the base currency. Leave it empty for no limit.</comment>
+                    <validate>validate-digits</validate>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>
