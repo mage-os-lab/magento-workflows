@@ -1,0 +1,26 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+declare(strict_types=1);
+
+/** @var \Magento\Framework\View\Element\Template $block */
+/** @var \Magento\Framework\Escaper $escaper */
+/** @var \MageOS\WorkflowsMago\ViewModel\Guide $guide */
+$guide = $block->getViewModel();
+$name = $guide->getRunAssistantName();
+$parent = $block->getParentBlock();
+$id = $parent instanceof \MageOS\WorkflowsAdminUi\Block\Adminhtml\Execution\View
+    ? (int) $parent->getExecution()?->getExecutionId() : 0;
+?>
+<?php if ($name !== null && $id > 0): ?>
+    <button type="button" class="wf-run-mago" hidden aria-controls="mago-chat"
+            data-mage-init='{"MageOS_WorkflowsMago/js/guide":{}}'
+            data-prompt="<?= $escaper->escapeHtmlAttr(__('What happened in workflow run #%1?', $id)) ?>">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+            <path d="m10 4 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 2v5m-2.5-2.5h5M19 17v4m-2-2h4"/>
+        </svg>
+        <span><?= $escaper->escapeHtml(__('Explain this run with %1', $name)) ?></span>
+    </button>
+<?php endif; ?>
