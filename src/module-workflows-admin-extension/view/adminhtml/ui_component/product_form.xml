@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_configuration.xsd">
+    <fieldset name="mageos_workflow_runs"
+              class="MageOS\WorkflowsAdminExtension\Ui\Component\RecordRunsFieldset"
+              sortOrder="900">
+        <settings>
+            <label translate="true">Workflow runs</label>
+            <collapsible>true</collapsible>
+            <opened>false</opened>
+        </settings>
+        <htmlContent name="runs">
+            <block class="MageOS\WorkflowsAdminExtension\Block\Adminhtml\RecordRuns" name="mageos_workflow_runs.product">
+                <arguments>
+                    <argument name="entity_type" xsi:type="string">catalog_product</argument>
+                    <argument name="id_param" xsi:type="string">id</argument>
+                </arguments>
+            </block>
+        </htmlContent>
+    </fieldset>
+</form>

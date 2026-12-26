@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="sales_order_tabs">
+            <block class="MageOS\WorkflowsAdminExtension\Block\Adminhtml\RecordRuns" name="mageos_workflow_runs.order">
+                <arguments>
+                    <argument name="entity_type" xsi:type="string">sales_order</argument>
+                    <argument name="id_param" xsi:type="string">order_id</argument>
+                </arguments>
+            </block>
+            <action method="addTab">
+                <argument name="name" xsi:type="string">workflow_runs</argument>
+                <argument name="block" xsi:type="string">mageos_workflow_runs.order</argument>
+            </action>
+            <block class="MageOS\WorkflowsAdminExtension\Block\Adminhtml\RecordEmails" name="mageos_workflow_emails.order">
+                <arguments>
+                    <argument name="entity_type" xsi:type="string">sales_order</argument>
+                    <argument name="id_param" xsi:type="string">order_id</argument>
+                </arguments>
+            </block>
+            <action method="addTab">
+                <argument name="name" xsi:type="string">workflow_emails</argument>
+                <argument name="block" xsi:type="string">mageos_workflow_emails.order</argument>
+            </action>
+        </referenceBlock>
+    </body>
+</page>
