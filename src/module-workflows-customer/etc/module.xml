@@ -13,6 +13,7 @@
             <module name="MageOS_Workflows"/>
             <module name="MageOS_WorkflowsTriggersCore"/>
             <module name="MageOS_WorkflowsScheduler"/>
+            <module name="Magento_Backend"/>
             <module name="Magento_Customer"/>
         </sequence>
     </module>

@@ -7,6 +7,22 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="MageOS\Workflows\Model\Validation\WorkflowValidator">
+        <arguments>
+            <argument name="checks" xsi:type="array">
+                <item name="segments" xsi:type="object">MageOS\WorkflowsCustomer\Model\Segment\SegmentCheck</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="segments" xsi:type="object">MageOS\WorkflowsCustomer\Model\Segment\EditorConfig</item>
+            </argument>
+        </arguments>
+    </type>
+
     <type name="MageOS\CommonAsyncEvents\Model\ProcessedCustomerAddressesRegistry">
         <plugin name="mageos_workflows_customer_address_key"
                 type="MageOS\WorkflowsCustomer\Plugin\AddressRegistryKey"/>
@@ -95,6 +111,7 @@
                 <item name="customer.delete" xsi:type="object">MageOS\WorkflowsCustomer\Action\Customer\Delete</item>
                 <!-- Get data -->
                 <item name="data.find_customers" xsi:type="object">MageOS\WorkflowsCustomer\Action\Data\FindCustomers</item>
+                <item name="data.customer_segment" xsi:type="object">MageOS\WorkflowsCustomer\Action\Data\CustomerSegment</item>
             </argument>
         </arguments>
     </type>
@@ -247,6 +264,7 @@
                 <item name="customer.anonymize" xsi:type="string" translate="true">GDPR, privacy, delete data, forget</item>
                 <item name="customer.delete" xsi:type="string" translate="true">remove the account, GDPR</item>
                 <item name="data.find_customers" xsi:type="string" translate="true">list of customers, search customers, buyers, everyone who, newsletter list</item>
+                <item name="data.customer_segment" xsi:type="string" translate="true">segment membership, audience, repeat buyer, VIP, cohort</item>
             </argument>
             <argument name="fields" xsi:type="array">
                 <item name="MageOS\WorkflowsCustomer\Model\Rule\Condition\Customer\Combine" xsi:type="string" translate="true">first order, new customer, number of orders, regular customer, birthday, name</item>
