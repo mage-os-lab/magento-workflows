@@ -7,27 +7,36 @@
 -->
 <!--
 /**
- * Review trigger metadata (relocated from mage-os/workflows-triggers-core,
- * domain-packs S5). catalog.product.review_submitted is declared and published
- * by this module (etc/async_events.xml, Observer\ReviewSubmittedObserver).
- * review.status_changed (REV-T1) is declared and published by this module too
- * (Observer\ReviewStatusChangedObserver); both ride the reviewed product
- * (entity = catalog_product) so conditions evaluate the product.
+ * Both triggers run on the product of the review, so conditions check the
+ * product.
  */
 -->
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
     <!-- Catalog -->
     <trigger event="catalog.product.review_submitted" entity="catalog_product" label="Product Review Submitted" group="Catalog"
-             description="A customer submits a product review." translate="label group description">
+             description="Someone writes a product review. It can still wait for approval." translate="label group description">
+        <field name="review_status" label="Status of the review" sample="Pending" translate="label"/>
+        <field name="rating" label="Stars (1 to 5)" sample="4" translate="label"/>
         <field name="review_title" label="Review title" sample="Great bag" translate="label"/>
+        <field name="review_text" label="Review text" sample="Light, solid and it fits my laptop." translate="label"/>
         <field name="review_nickname" label="Reviewer" sample="Jane" translate="label"/>
+        <field name="customer_email" label="Customer email" sample="jane@example.com" translate="label"/>
+        <field name="customer_firstname" label="Customer first name" sample="Jane" translate="label"/>
+        <field name="customer_lastname" label="Customer last name" sample="Doe" translate="label"/>
+        <field name="customer_id" label="Customer ID (0 = guest)" sample="123" translate="label"/>
     </trigger>
     <trigger event="review.status_changed" entity="catalog_product" label="Review Status Changed" group="Catalog"
-             description="A product review is approved or rejected." translate="label group description">
+             description="An existing product review is approved, rejected or set back to pending." translate="label group description">
         <field name="from_status_label" label="Previous status" sample="Pending" translate="label"/>
         <field name="to_status_label" label="New status" sample="Approved" translate="label"/>
+        <field name="rating" label="Stars (1 to 5)" sample="4" translate="label"/>
         <field name="review_title" label="Review title" sample="Great bag" translate="label"/>
+        <field name="review_text" label="Review text" sample="Light, solid and it fits my laptop." translate="label"/>
         <field name="review_nickname" label="Reviewer" sample="Jane" translate="label"/>
+        <field name="customer_email" label="Customer email" sample="jane@example.com" translate="label"/>
+        <field name="customer_firstname" label="Customer first name" sample="Jane" translate="label"/>
+        <field name="customer_lastname" label="Customer last name" sample="Doe" translate="label"/>
+        <field name="customer_id" label="Customer ID (0 = guest)" sample="123" translate="label"/>
     </trigger>
 </triggers>

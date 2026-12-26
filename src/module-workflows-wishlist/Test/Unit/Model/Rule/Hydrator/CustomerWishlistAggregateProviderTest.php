@@ -33,7 +33,7 @@ class CustomerWishlistAggregateProviderTest extends TestCase
 
         $this->assertArrayHasKey('wishlist_items_count', $metadata);
         $this->assertSame('numeric', $metadata['wishlist_items_count']['input_type']);
-        $this->assertSame('Wishlist Items Count', $metadata['wishlist_items_count']['label']);
+        $this->assertSame('Number of Items on the Wish List', $metadata['wishlist_items_count']['label']);
     }
 
     public function testCountsAllWishlistItemsForTheCustomer(): void
