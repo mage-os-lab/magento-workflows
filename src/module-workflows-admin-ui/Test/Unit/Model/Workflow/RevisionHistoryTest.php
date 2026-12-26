@@ -170,6 +170,6 @@ class RevisionHistoryTest extends TestCase
             ['version' => 1, 'created_at' => null, 'definition' => '{}', 'conditions_serialized' => null],
         ]);
 
-        $this->assertSame('(unrenderable revision)', $entries[0]['sentence']);
+        $this->assertSame('This version could not be read.', $entries[0]['sentence']);
     }
 }

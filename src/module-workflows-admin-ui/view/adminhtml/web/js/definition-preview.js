@@ -1,19 +1,9 @@
 /**
- * "Refresh preview" for the workflow edit form's plain-language panel. Re-runs
- * the F2 validation pipeline over the UNSAVED definition/conditions in the form
- * and repaints the summary + findings, without saving. No live-keystroke JS.
+ * "Refresh preview" in the form: describes and checks what is in the form right now,
+ * without saving it.
  *
- * MUST stay a RequireJS module booted via data-mage-init, never an inline
- * <script> in the template. This panel is embedded in the form through a
- * ui_component <htmlContent> node, which means the block's rendered HTML is
- * serialized as a JSON string inside the form's
- * <script type="text/x-magento-init"> element. An inline </script> anywhere in
- * that HTML terminates the OUTER script tag at parse time: the remainder of the
- * component config spills into the document as text, Magento_Ui/js/core/app
- * never receives a valid config, and the entire form silently fails to
- * initialize — full-page loading mask, no fields, and typically no console
- * error at all, because the truncated remnant is inert text rather than broken
- * JS. Peer convention: conditions-slideout.js.
+ * Never put a script into the template instead: the panel is part of the JSON of the
+ * form, where a closing script tag would end the JSON, and the whole form stays empty.
  *
  * CSP-safe: no inline script, no eval, all config from data-* attributes;
  * server strings are set via text()/createTextNode, never innerHTML.
@@ -87,6 +77,7 @@ define([
                 url: refreshUrl,
                 type: 'POST',
                 dataType: 'json',
+                error: $.noop,
                 showLoader: true,
                 data: {
                     'form_key': formKey,
@@ -97,16 +88,10 @@ define([
                     'entity_type': fieldValue('entity_type')
                 }
             }).done(function (response) {
-                if (!response || !response.success) {
-                    setPreviewText((response && response.error) || labels.failed);
-                    renderMessages([]);
-
-                    return;
-                }
                 setPreviewText(response.plain_language || '');
                 renderMessages(response.messages);
-            }).fail(function () {
-                setPreviewText(labels.failed);
+            }).fail(function (xhr) {
+                setPreviewText((xhr.responseJSON || {}).error || labels.failed);
                 renderMessages([]);
             });
         });
