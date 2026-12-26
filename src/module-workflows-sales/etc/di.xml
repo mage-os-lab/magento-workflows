@@ -267,6 +267,7 @@
         <arguments>
             <argument name="resources" xsi:type="array">
                 <item name="sales_order" xsi:type="string">Magento_Sales::actions_view</item>
+                <item name="deleted_order" xsi:type="string">Magento_Sales::actions_view</item>
                 <item name="invoice" xsi:type="string">Magento_Sales::sales_invoice</item>
                 <item name="creditmemo" xsi:type="string">Magento_Sales::sales_creditmemo</item>
                 <item name="shipment" xsi:type="string">Magento_Sales::shipment</item>
@@ -380,9 +381,17 @@
             <argument name="labelField" xsi:type="string">name</argument>
         </arguments>
     </virtualType>
+    <type name="MageOS\Workflows\Model\Trigger\TriggerSettings">
+        <arguments>
+            <argument name="forms" xsi:type="array">
+                <item name="sales.order.deleted" xsi:type="object">MageOS\WorkflowsSales\Model\Trigger\DeletedOrderExample</item>
+            </argument>
+        </arguments>
+    </type>
     <type name="MageOS\Workflows\Model\Webapi\EntityTypeMetadataProvider">
         <arguments>
             <argument name="entityTypes" xsi:type="array">
+                <item name="deleted_order" xsi:type="string">Deleted order</item>
                 <item name="salesrule" xsi:type="string">Cart Price Rule</item>
                 <item name="salesrule_coupon" xsi:type="string">Coupon</item>
             </argument>
@@ -432,6 +441,7 @@
             <argument name="triggers" xsi:type="array">
                 <item name="sales.order.created" xsi:type="string" translate="true">new order, order placed, order comes in, order received, a customer orders, someone buys, bought, purchase, sale, sold, checkout</item>
                 <item name="sales.order.updated" xsi:type="string" translate="true">order changed, order edited</item>
+                <item name="sales.order.deleted" xsi:type="string" translate="true">order removed, order erased, order deletion</item>
                 <item name="sales.order.status_changed" xsi:type="string" translate="true">order progress, new status, processing, complete</item>
                 <item name="sales.order.paid" xsi:type="string" translate="true">payment received, money received, paid in full, payment</item>
                 <item name="sales.order.cancelled" xsi:type="string" translate="true">order cancelled, order called off, void</item>
@@ -462,6 +472,7 @@
         <arguments>
             <argument name="checks" xsi:type="array">
                 <item name="on_hold" xsi:type="object">MageOS\WorkflowsSales\Model\Validation\OnHoldCheck</item>
+                <item name="deleted_order" xsi:type="object">MageOS\WorkflowsSales\Model\Validation\DeletedOrderCheck</item>
             </argument>
         </arguments>
     </type>

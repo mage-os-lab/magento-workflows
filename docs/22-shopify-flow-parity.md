@@ -13,7 +13,7 @@ These counts describe examples a merchant can look up. They do not measure featu
 
 | Type | Listed | Match | Partial | None |
 |---|---:|---:|---:|---:|
-| Triggers | 84 | 48 | 8 | 28 |
+| Triggers | 84 | 49 | 8 | 27 |
 | Actions including connectors | 115 | 69 | 19 | 27 |
 
 ## Triggers
@@ -44,6 +44,7 @@ These counts describe examples a merchant can look up. They do not measure featu
 | Metaobject entry created | Partial | CMS Page Created and CMS Block Created cover content records. |
 | Order canceled | Match | Order Canceled |
 | Order created | Match | Order Created |
+| Order deleted | Match | [Order Deleted](05-triggers.md#order-deletion) provides the internal ID after an extension deletes the order through Magento. |
 | Order fulfilled | Match | Order Shipped |
 | Order paid | Match | Order Paid |
 | Order risk analyzed | Partial | Order Suspected Fraud covers the flagged outcome. |
@@ -95,7 +96,6 @@ These counts describe examples a merchant can look up. They do not measure featu
 | Fulfillment order split | None | no fulfillment orders |
 | Inventory transfer completed | None | no transfer documents |
 | Inventory transfer ready to ship | None | no transfer documents |
-| Order deleted | None | orders cannot be deleted |
 | Selling plan group created | None | no subscriptions |
 | Selling plan group deleted | None | no subscriptions |
 | Selling plan group updated | None | no subscriptions |

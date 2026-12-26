@@ -22,7 +22,8 @@ import { Panel } from './Panel';
 /** Try the workflow with a real record. Nothing is changed or sent. */
 export function TestPanel({ doc, api, recent, variables, describe, testing, onRun, onSelect, onClose }: { doc: Doc; api: Api; recent: RecentRecord[]; variables: Variable[]; describe: (id: string) => Described; testing: Testing; onRun: () => void; onSelect: (id: string) => void; onClose: () => void }): JSX.Element {
   const { record, values, result, isRunning } = testing;
-  const hasRecord = doc.meta.entityType !== 'none';
+  const example = api.testExample(doc);
+  const hasRecord = !example && doc.meta.entityType !== 'none';
   // The result is below the form, which can fill a small window
   const outcome = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -69,7 +70,9 @@ export function TestPanel({ doc, api, recent, variables, describe, testing, onRu
         </>
       }
     >
-      <p className="wfe-panel__intro">{t('Runs through the workflow with real data and shows what would happen. Nothing in your shop is changed, and nobody gets a message.')}</p>
+      <p className="wfe-panel__intro">
+        {example ? <>{example} {t('No messages are sent.')}</> : t('Runs through the workflow with real data and shows what would happen. Nothing in your shop is changed, and nobody gets a message.')}
+      </p>
       {hasRecord && <RecordPicker label={t('Test with')} doc={doc} api={api} recent={recent} record={record} takesNewest onRecord={testing.setRecord} />}
       {used.map(field)}
       {rest.length > 0 && (

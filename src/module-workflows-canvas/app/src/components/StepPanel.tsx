@@ -191,7 +191,7 @@ function StepForm(props: Props): JSX.Element {
                     label={t('Wait until')}
                     placeholder={t('Search, for example “order paid”')}
                     chosen={String(settings.event ?? '')}
-                    groups={triggerChoices(config.triggers.filter((tr) => tr.entity === doc.meta.entityType || doc.meta.entityType === ''), config)}
+                    groups={triggerChoices(config.triggers.filter((tr) => !tr.exampleOnly && (tr.entity === doc.meta.entityType || doc.meta.entityType === '')), config)}
                     onPick={(event) => {
                       onClose();
                       set('event', event);

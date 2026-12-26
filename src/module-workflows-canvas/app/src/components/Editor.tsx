@@ -681,7 +681,7 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
     return '';
   };
   const commands: Command[] = [];
-  if (isOn && grants.run && endpoints.runNow && mounted.executionId === null) {
+  if (isOn && grants.run && endpoints.runNow && mounted.executionId === null && !api.testExample(doc)) {
     commands.push({ label: t('Run now'), icon: 'bolt', run: () => setSide('run') });
   }
   if (id > 0 && showRuns) {

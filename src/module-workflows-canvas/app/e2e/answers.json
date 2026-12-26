@@ -739,7 +739,8 @@
      }
     ],
     "summary": "{threshold} or fewer left",
-    "summaryOne": "1 or fewer left"
+    "summaryOne": "1 or fewer left",
+    "exampleOnly": "This preview uses example order ID 123. No order is deleted."
    }
   ],
   "secrets": [

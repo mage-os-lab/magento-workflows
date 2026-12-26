@@ -36,6 +36,7 @@ export function useTesting(api: Api, doc: Doc): Testing {
   }, [doc.graph, doc.conditions, entityType, triggerRef, triggerType, record, values]);
   useEffect(() => {
     setRecord(null);
+    setValues({});
   }, [entityType, triggerRef, triggerType]);
 
   const run = async (): Promise<void> => {
