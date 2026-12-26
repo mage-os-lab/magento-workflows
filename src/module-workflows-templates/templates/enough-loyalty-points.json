@@ -1,0 +1,67 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "enough-loyalty-points",
+        "title": "Tell customers when they have enough points",
+        "description": "When a customer reaches the number of loyalty points you choose, they get an email that invites them to use them.",
+        "category": "Sell more",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "loyalty.points_added"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsLoyalty"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "points",
+                "label": "Number of points",
+                "type": "number",
+                "min": 1,
+                "default": "500",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Tell customers when they have enough points",
+        "entity_type": "customer",
+        "trigger_type": "event",
+        "trigger_ref": "loyalty.points_added",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.points_before\",\"operator\":\"<\",\"value\":\"%param.points%\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.points_after\",\"operator\":\">=\",\"value\":\"%param.points%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tell_customer",
+            "steps": {
+                "tell_customer": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ trigger.email }}",
+                        "content": "text",
+                        "subject": "You have {{ trigger.points_after }} points",
+                        "body": "Hello {{ trigger.firstname }},\n\nThank you for shopping with us. You have collected {{ trigger.points_after }} points.\n\nYou can use them for your next order: log in and enter them in the cart. The discount is taken off right away.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_customer": {
+                        "title": "Email the customer"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

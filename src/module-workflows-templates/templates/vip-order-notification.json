@@ -2,48 +2,70 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "vip-order-notification",
-        "title": "VIP order notification",
-        "description": "Tags an internal comment and alerts admin the moment a known VIP customer group places an order.",
-        "category": "Notifications & internal alerts",
-        "version": "1.0.0",
+        "title": "Get a message when a VIP customer orders",
+        "description": "When a customer from your VIP group places an order, you get a message in the admin and the order gets a comment.",
+        "category": "Look after customers",
+        "version": "2.0.0",
         "requires": {
-            "schema": 4,
-            "triggers": ["sales.order.created"],
-            "actions": ["order.add_comment", "notify.admin"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "order.add_comment",
+                "notify.admin"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
         },
         "parameters": [
-            {"key": "vip_group_id", "label": "VIP customer group ID", "type": "entity:customer_group", "required": true}
+            {
+                "key": "vip_group_id",
+                "label": "VIP customer group",
+                "type": "entity:customer_group",
+                "required": true
+            }
         ]
     },
     "workflow": {
-        "name": "VIP order notification",
+        "name": "Get a message when a VIP customer orders",
         "entity_type": "sales_order",
         "trigger_type": "event",
         "trigger_ref": "sales.order.created",
-        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"customer_group_id\",\"operator\":\"==\",\"value\":\"%param.vip_group_id%\"}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"customer_group_id\",\"operator\":\"==\",\"value\":\"%param.vip_group_id%\"}]}",
         "definition": {
-            "schema": 4,
-            "entry": "tag_comment",
+            "schema": 5,
+            "entry": "add_note",
             "steps": {
-                "tag_comment": {
+                "add_note": {
                     "type": "action",
                     "action": "order.add_comment",
                     "config": {
-                        "comment": "VIP customer order -- priority handling requested.",
+                        "comment": "VIP customer. Please pack this order first.",
                         "is_visible_on_front": false
                     },
-                    "next": "notify_manager"
+                    "next": "tell_team"
                 },
-                "notify_manager": {
+                "tell_team": {
                     "type": "action",
                     "action": "notify.admin",
                     "config": {
-                        "title": "VIP order placed",
-                        "description": "Order {{ trigger.increment_id }} (total {{ trigger.grand_total }}) placed by a VIP customer."
+                        "title": "VIP order {{ trigger.increment_id }}",
+                        "description": "{{ trigger.customer_firstname }} {{ trigger.customer_lastname }} has placed an order for {{ trigger.grand_total }}."
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "add_note": {
+                        "title": "Note it on the order"
+                    },
+                    "tell_team": {
+                        "title": "Show a message in the admin"
+                    }
                 }
             }
         },

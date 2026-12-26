@@ -1,0 +1,80 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "tag-new-customers",
+        "title": "Tag new customers for a while",
+        "description": "A new account gets the tag \"New customer\". After 30 days, or the time you choose, it is removed again.",
+        "category": "Look after customers",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "customer.created"
+            ],
+            "actions": [
+                "customer.add_tags",
+                "customer.remove_tags"
+            ],
+            "modules": [
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsTags"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "duration",
+                "label": "How long is a customer new?",
+                "type": "duration",
+                "default": "P30D",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Tag new customers for a while",
+        "entity_type": "customer",
+        "trigger_type": "event",
+        "trigger_ref": "customer.created",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "tag_customer",
+            "steps": {
+                "tag_customer": {
+                    "type": "action",
+                    "action": "customer.add_tags",
+                    "config": {
+                        "tags": "New customer"
+                    },
+                    "next": "wait"
+                },
+                "wait": {
+                    "type": "delay",
+                    "config": {
+                        "duration": "%param.duration%"
+                    },
+                    "next": "remove_tag"
+                },
+                "remove_tag": {
+                    "type": "action",
+                    "action": "customer.remove_tags",
+                    "config": {
+                        "tags": "New customer"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tag_customer": {
+                        "title": "Tag the customer"
+                    },
+                    "remove_tag": {
+                        "title": "Remove the tag again"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

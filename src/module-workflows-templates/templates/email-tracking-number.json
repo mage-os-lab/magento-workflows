@@ -1,0 +1,56 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "email-tracking-number",
+        "title": "Email the tracking number",
+        "description": "When you add a tracking number to a shipment, the customer gets an email with it. Useful if you ship first and add the number later.",
+        "category": "Ship on time",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.shipment.tracking_added"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
+        }
+    },
+    "workflow": {
+        "name": "Email the tracking number",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.shipment.tracking_added",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.track_number\",\"operator\":\"!empty\",\"value\":\"\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tell_customer",
+            "steps": {
+                "tell_customer": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ trigger.customer_email }}",
+                        "content": "text",
+                        "subject": "Your order {{ trigger.increment_id }} is on its way",
+                        "body": "Hello {{ trigger.customer_firstname }},\n\nYour order {{ trigger.increment_id }} is on its way to you.\n\nTracking number: {{ trigger.track_number }} ({{ trigger.title }})\n\nYou can follow the parcel on the website of the carrier.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_customer": {
+                        "title": "Email the customer"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

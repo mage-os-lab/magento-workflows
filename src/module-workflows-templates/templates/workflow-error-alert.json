@@ -1,0 +1,65 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "workflow-error-alert",
+        "title": "Get an email when a workflow fails",
+        "description": "When a workflow stops with an error, you get an email with the reason and a link to the run.",
+        "category": "Keep the shop tidy",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "workflow.failed"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsTriggersCore"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get an email when a workflow fails",
+        "entity_type": "none",
+        "trigger_type": "event",
+        "trigger_ref": "workflow.failed",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Workflow failed: {{ trigger.failed_workflow_name }}",
+                        "body": "The workflow \"{{ trigger.failed_workflow_name }}\" has stopped with an error:\n\n{{ trigger.error }}\n\nOpen the run to see what happened and to try it again:\n\n{{ trigger.run_url | button: \"Open the run\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

@@ -1,0 +1,86 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "check-different-countries",
+        "title": "Check orders that ship to another country",
+        "description": "If an order above the amount you choose ships to another country than the billing address, it is put on hold. Your team gets an email to check it.",
+        "category": "Stop risky orders",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "order.hold",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "amount",
+                "label": "Hold orders above",
+                "type": "number",
+                "min": 0,
+                "default": "100",
+                "required": true,
+                "kind": "money"
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Check orders that ship to another country",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">\",\"value\":\"%param.amount%\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.shipping_country\",\"operator\":\"!empty\",\"value\":\"\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.shipping_country\",\"operator\":\"!=\",\"value\":\"{{ trigger.billing_country }}\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "hold_order",
+            "steps": {
+                "hold_order": {
+                    "type": "action",
+                    "action": "order.hold",
+                    "config": {
+                        "reason": "The billing and the shipping address are in different countries. Please check it before shipping."
+                    },
+                    "next": "tell_team"
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Please check order {{ trigger.increment_id }}",
+                        "body": "Order {{ trigger.increment_id }} for {{ trigger.grand_total }} is on hold. The billing and the shipping address are in different countries.\n\nCustomer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}\nBilling address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}\nShipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}\nPayment method: {{ trigger.payment_method }}\n\nIf everything looks fine, open the order and release it.\n\n{{ workflow.record_url | button: \"Open the order\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "hold_order": {
+                        "title": "Put the order on hold"
+                    },
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

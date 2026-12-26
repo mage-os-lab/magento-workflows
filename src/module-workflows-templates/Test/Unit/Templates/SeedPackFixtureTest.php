@@ -7,44 +7,32 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsTemplates\Test\Unit\Templates;
 
+use Magento\Framework\App\ProductMetadataInterface;
+use Magento\Framework\AuthorizationInterface;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Module\Dir\Reader as ModuleDirReader;
+use Magento\Framework\Module\Manager as ModuleManager;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Definition\StepNames;
-use MageOS\Workflows\Model\DryRun\DryRunRequest;
-use MageOS\Workflows\Model\DryRun\DryRunService;
-use MageOS\Workflows\Model\DryRun\FanOutTracePreview;
-use MageOS\Workflows\Model\DryRun\SimulatedChanges;
-use MageOS\Workflows\Model\DryRun\Walker;
-use MageOS\Workflows\Model\Engine\DelayCalculator;
-use MageOS\Workflows\Model\Engine\LoopItems;
-use MageOS\Workflows\Model\Engine\WebsiteScope;
 use MageOS\Workflows\Model\Import\ImportResult;
 use MageOS\Workflows\Model\Import\WorkflowImporter;
-use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
-use MageOS\Workflows\Model\Lookup\EntityLookupPool;
-use MageOS\Workflows\Model\Lookup\RecordUrls;
-use MageOS\Workflows\Model\Lookup\TriggerRecordsPool;
 use MageOS\Workflows\Model\Option\EntityOptionSourceRegistry;
 use MageOS\Workflows\Model\Option\OptionSourcePool;
-use MageOS\Workflows\Model\Relation\RelationContext;
 use MageOS\Workflows\Model\Relation\RelationPool;
 use MageOS\Workflows\Model\Rule\AttributeClassifier;
 use MageOS\Workflows\Model\Rule\ConditionTypeResolver;
-use MageOS\Workflows\Model\Secrets\SecretMask;
 use MageOS\Workflows\Model\Template\BundledTemplateSource;
 use MageOS\Workflows\Model\Template\CompatibilityChecker;
 use MageOS\Workflows\Model\Template\InstallProvenance;
 use MageOS\Workflows\Model\Template\ParameterEngine;
-use MageOS\Workflows\Model\Template\TemplateInstallRequest;
 use MageOS\Workflows\Model\Template\TemplateInstaller;
-use MageOS\Workflows\Model\Text\ShopFormats;
+use MageOS\Workflows\Model\Template\TemplateInstallRequest;
 use MageOS\Workflows\Model\Trigger\SnapshotShapeProvider;
-use MageOS\Workflows\Model\Trigger\TriggerPayload;
-use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 use MageOS\Workflows\Model\Validation\Check\ActionAuthorizationCheck;
 use MageOS\Workflows\Model\Validation\Check\ActionCodesCheck;
-use MageOS\Workflows\Model\Validation\Check\ConditionTypesCheck;
 use MageOS\Workflows\Model\Validation\Check\ConditionsShapeCheck;
+use MageOS\Workflows\Model\Validation\Check\ConditionTypesCheck;
 use MageOS\Workflows\Model\Validation\Check\FanOutAlignmentCheck;
 use MageOS\Workflows\Model\Validation\Check\GraphCheck;
 use MageOS\Workflows\Model\Validation\Check\ProfileCheck;
@@ -53,483 +41,308 @@ use MageOS\Workflows\Model\Validation\Check\StructuralCheck;
 use MageOS\Workflows\Model\Validation\ValidationContext;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 use MageOS\Workflows\Model\Validation\WorkflowValidator;
-use MageOS\Workflows\Model\Variable\ReadableValue;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
-use MageOS\Workflows\Model\Variable\VariableCatalog;
+use MageOS\Workflows\Test\Unit\PackageLocator;
 use MageOS\Workflows\Test\Unit\Stub\StubAction;
-use MageOS\Workflows\Test\Unit\Stub\StubBackendUrl;
-use MageOS\Workflows\Test\Unit\Stub\StubConditionEvaluator;
-use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
-use MageOS\Workflows\Test\Unit\Stub\StubRecordAccess;
-use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
 use MageOS\Workflows\Test\Unit\Stub\StubSecretReferences;
-use MageOS\Workflows\Test\Unit\Stub\StubSimulateableAction;
-use MageOS\Workflows\Test\Unit\Stub\StubSimulationContextFactory;
-use MageOS\Workflows\Test\Unit\Stub\StubStoreManager;
-use MageOS\Workflows\Test\Unit\Stub\StubStores;
 use MageOS\Workflows\Test\Unit\Stub\StubTemplateTexts;
-use MageOS\Workflows\Test\Unit\Stub\StubTimezone;
 use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
-use MageOS\Workflows\Test\Unit\Stub\StubVariableResolver;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
-use Magento\Framework\App\ProductMetadataInterface;
-use Magento\Framework\AuthorizationInterface;
-use Magento\Framework\Exception\LocalizedException;
-use Magento\Framework\Module\Dir\Reader as ModuleDirReader;
-use Magento\Framework\Module\Manager as ModuleManager;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * 06 stage 5 CI fixture test: the "honesty mechanism" the README asks every
- * shipped template to carry (src/module-workflows-templates/templates/
- * README.md "CI fixture test"). Loops over every templates/*.json (the
- * standalone runner does not support @dataProvider) and for each one:
- *
- *  1. Parses via the real BundledTemplateSource (fake ModuleDirReader
- *     pointed at this module's own templates/ dir) -- the same source/parse
- *     path the gallery uses -- and asserts the envelope's template/workflow
- *     split and format tag.
- *  2. Runs the real CompatibilityChecker against a real ActionPool (every
- *     action code shipped in module-workflows-actions-core) and a real
- *     TriggerRegistry (every event in module-workflows-triggers-core's
- *     workflow_triggers.xml), with every module present and an Enterprise+B2B
- *     edition so even the deliberately edition-gated template reports
- *     compatible in this environment.
- *  3. Runs the real TemplateInstaller (ParameterEngine + a fake importer that
- *     performs the exact structural-envelope-assert + WorkflowValidator pass
- *     the real WorkflowImporter runs, using the real 9-check validator pool
- *     in di.xml order) with representative parameter values for every
- *     required parameter (declared defaults cover the rest): asserts the
- *     lifted envelope has no leftover %param.*% tokens and the real validator
- *     reports zero errors.
- *  4. For every template whose definition contains a branch/switch/wait step
- *     (the ones actually exercising a decision), runs a DryRunService smoke:
- *     the synthetic walk must not error.
- *
- * A second test pins the parameter *type* contract published in
- * spec/workflow-template.schema.json ($defs/parameter) and restated in
- * templates/README.md "Parameter type contract". No JSON-Schema validator
- * ships in this repo, so this is the de-facto schema gate for the pack.
+ * What a template needs to be shown and installed, without a shop. What the
+ * templates really do is tried in a shop by dev/tests/shop/templates.php.
  */
 class SeedPackFixtureTest extends TestCase
 {
-    /**
-     * The closed `type` enum from spec/workflow-template.schema.json
-     * ($defs/parameter/properties/type). Anything outside this list must match
-     * ENTITY_TYPE_PATTERN instead.
-     */
-    private const ALLOWED_PARAM_TYPES = ['string', 'number', 'url', 'duration', 'select', 'secret'];
-
-    /** The schema's alternative branch for entity-backed parameter types. */
-    private const ENTITY_TYPE_PATTERN = '/^entity:[a-z0-9_]+$/';
-
-    /** Every action code registered in module-workflows-actions-core/etc/di.xml. */
-    private const ALL_ACTION_CODES = [
-        'order.add_comment', 'order.change_status', 'order.hold', 'order.unhold',
-        'order.create_invoice', 'order.create_shipment', 'order.create_creditmemo', 'order.cancel',
-        'customer.assign_group', 'customer.set_attribute', 'customer.newsletter', 'customer.anonymize',
-        'product.set_attribute', 'product.set_status', 'product.set_stock',
-        'product.set_categories', 'product.set_special_price',
-        'marketing.generate_coupon',
-        'notify.email', 'notify.webhook', 'notify.admin',
-        'flow.set_variable',
+    /** The groups of the gallery. Other packs may add more. */
+    private const CATEGORIES = [
+        'Sell more', 'Get paid', 'Stop risky orders', 'Ship on time', 'Look after customers', 'Handle reviews',
+        'Manage stock', 'Keep products in order', 'See your numbers', 'Keep the shop tidy', 'Handle returns',
+        'Sell to companies',
     ];
 
-    /** Every event registered in module-workflows-triggers-core/etc/workflow_triggers.xml. */
-    private const ALL_TRIGGER_EVENTS = [
-        'sales.order.created' => 'sales_order',
-        'sales.order.updated' => 'sales_order',
-        'sales.order.status_changed' => 'sales_order',
-        'sales.invoice.created' => 'sales_order',
-        'sales.shipment.created' => 'sales_order',
-        'sales.creditmemo.created' => 'sales_order',
-        'customer.created' => 'customer',
-        'customer.updated' => 'customer',
-        'customer.group_changed' => 'customer',
-        'catalog.product.review_submitted' => 'catalog_product',
-        'inventory.stock_threshold_crossed' => 'catalog_product',
-        'quote.abandoned' => 'quote',
+    /** Answers for questions without a default. "entity:..." ones get a number. */
+    private const ANSWERS = [
+        'email' => 'team@example.com, boss@example.com',
+        'url' => 'https://example.com/hook',
+        'secret' => 'signing_key',
+        'string' => 'text',
+        'number' => '1',
+        'duration' => 'P1D',
     ];
 
-    /**
-     * Representative values for the parameters this pack declares `required`
-     * with no default -- everything else falls through to its declared
-     * default, exactly as a real install-with-defaults would.
-     *
-     * @var array<string, array<string, string>>
-     */
-    private const REQUIRED_PARAM_VALUES = [
-        'abandoned-cart-recovery-coupon' => ['coupon_rule_id' => '7'],
-        'high-value-order-fraud-hold' => [
-            'fraud_webhook_url' => 'https://fraud.example.test/score',
-            'fraud_signing_secret' => 'fraud_hmac_key',
-        ],
-        'vip-auto-group-assignment' => ['vip_group_id' => '5'],
-        'new-customer-welcome-series' => ['incentive_rule_id' => '3'],
-        'stock-threshold-supplier-webhook' => [
-            'supplier_webhook_url' => 'https://supplier.example.test/reorder',
-            'supplier_signing_secret' => 'supplier_hmac_key',
-        ],
-        'product-review-triage' => ['reward_rule_id' => '9'],
-        'vip-order-notification' => ['vip_group_id' => '42'],
-    ];
+    /** Settings that people read */
+    private const TEXTS = ['subject', 'body', 'title', 'description', 'reason', 'comment', 'message', 'prompt', 'question'];
 
-    /** Template codes whose definition contains a branch/switch/wait decision, worth a dry-run smoke. */
-    private const DRY_RUN_CANDIDATES = [
-        'abandoned-cart-recovery-coupon',
-        'high-value-order-fraud-hold',
-        'guest-order-registration-invite',
-        'product-review-triage',
-        'order-stuck-in-processing-escalation',
-    ];
+    /** The editor has words for them */
+    private const NAMED_FILTERS = ['default', 'lines', 'table', 'button', 'link', 'map', 'join'];
 
-    public function testEverySeedTemplatePassesTheFullPipeline(): void
+    /** @var array<string, array<string, mixed>> */
+    private array $templates = [];
+
+    /** @var array<string, string> what a pack offers ("a:notify.email", "t:sales.order.created") => module */
+    private array $modules = [];
+
+    public function setUp(): void
     {
-        $source = $this->bundledSource();
-        $summaries = $source->list();
-
-        $codes = array_map(static fn ($s) => $s->getCode(), $summaries);
-        sort($codes);
-        $this->assertTrue(count($codes) >= 12, 'The seed pack must ship at least 12 templates.');
-        $this->assertTrue(count($codes) <= 15, 'The seed pack should ship at most 15 templates.');
-        $this->assertSame($codes, array_values(array_unique($codes)), 'Template codes must be unique.');
-
-        $compatibilityChecker = $this->compatibilityChecker();
-        $validator = $this->fullWorkflowValidator();
-
-        $sawWait = false;
-        $sawSwitch = false;
-
-        foreach ($summaries as $summary) {
-            $code = $summary->getCode();
-
-            // 1. Parsed via the real bundled source: format tag + template/workflow split.
-            $raw = json_decode($source->get($code), true);
-            $this->assertTrue(is_array($raw), "$code: envelope must decode to an object");
-            $this->assertSame('mageos-workflow-template/1', $raw['format'] ?? null, "$code: format tag");
-            $this->assertTrue(is_array($raw['template'] ?? null), "$code: template node");
-            $this->assertTrue(is_array($raw['workflow'] ?? null), "$code: workflow node");
-            $this->assertTrue(($raw['template']['code'] ?? '') !== '', "$code: template.code");
-            $this->assertTrue(
-                preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/', (string) $raw['template']['code']) === 1,
-                "$code: code must be kebab-case"
-            );
-            $this->assertTrue(
-                count($raw['template']['parameters'] ?? []) <= 3,
-                "$code: templates must declare at most 3 parameters"
-            );
-            foreach (['name', 'entity_type', 'trigger_type', 'trigger_ref', 'definition'] as $field) {
-                $this->assertArrayHasKey($field, $raw['workflow'], "$code: workflow.$field required");
+        foreach (glob(dirname(__DIR__, 3) . '/templates/*.json') ?: [] as $file) {
+            $this->templates[basename($file, '.json')] = json_decode((string) file_get_contents($file), true);
+        }
+        foreach (PackageLocator::globInPackages('etc/module.xml') as $file) {
+            $module = (string) simplexml_load_string((string) file_get_contents($file))->module['name'];
+            $offers = [
+                'a:' => ['di.xml', '/<item name="([a-z_]+\.[a-z_]+)" xsi:type="object">/'],
+                't:' => ['workflow_triggers.xml', '/<trigger event="([^"]+)"/'],
+            ];
+            foreach ($offers as $kind => [$name, $pattern]) {
+                $path = dirname($file) . '/' . $name;
+                preg_match_all($pattern, is_file($path) ? (string) file_get_contents($path) : '', $matches);
+                foreach ($matches[1] as $code) {
+                    $this->modules[$kind . $code] ??= $module;
+                }
             }
+        }
+        if (!PackageLocator::isRepository()) {
+            // An install doesn't have every package, and no scenarios
+            $this->templates = array_filter($this->templates, static fn (array $envelope): bool => !array_diff(
+                $envelope['template']['requires']['modules'],
+                array_keys(PackageLocator::packageRoots())
+            ));
+        }
+    }
 
-            // 2. Real CompatibilityChecker against the real (fully populated) pools.
-            $compat = $compatibilityChecker->check($summary);
-            $this->assertTrue(
-                $compat->isCompatible(),
-                sprintf('%s: expected compatible, got: %s', $code, implode(' ', $compat->getMessages()))
-            );
+    public function testEveryTemplateReadsWell(): void
+    {
+        $this->assertTrue(count($this->templates) >= 40, 'The gallery lost templates.');
+        $titles = [];
+        foreach ($this->templates as $file => $envelope) {
+            $template = $envelope['template'];
+            $this->assertSame($file, $template['code'], "$file: the code is the name of the file");
+            $this->assertTrue(preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/', $file) === 1, "$file: lower case and hyphens");
+            $this->assertTrue(in_array($template['category'], self::CATEGORIES, true), "$file: unknown group");
+            $this->assertTrue(preg_match('/^\d+\.\d+\.\d+$/', $template['version']) === 1, "$file: version");
+            $this->assertTrue(strlen($template['title']) <= 60, "$file: title too long for a card");
+            $this->assertTrue(strlen($template['description']) <= 160, "$file: description too long for a card");
+            $this->assertSame($template['title'], $envelope['workflow']['name'], "$file: another name");
+            $texts = (string) json_encode($envelope, JSON_UNESCAPED_UNICODE);
+            $this->assertFalse(str_contains($texts, '—'), "$file: em dash");
+            $this->assertTrue(count($template['parameters'] ?? []) <= 3, "$file: asks more than 3 questions");
+            $titles[] = $template['title'];
+            foreach ($envelope['workflow']['definition']['steps'] as $key => $step) {
+                // "Wait 3 days" says it all
+                $hasTitle = isset($envelope['workflow']['definition']['ui']['nodes'][$key]['title']);
+                $this->assertTrue($hasTitle || $step['type'] === 'delay', "$file: the step $key has no title");
+            }
+        }
+        $this->assertSame($titles, array_values(array_unique($titles)), 'Two templates have the same title.');
+    }
 
-            // 3. TemplateInstaller: default-substituted install, lifted envelope
-            //    passes the real validator with zero leftover tokens.
-            $importer = $this->recordingImporter($validator);
-            $installer = new TemplateInstaller(
-                $source,
-                $compatibilityChecker,
-                new ParameterEngine(new OptionSourcePool(), new EntityOptionSourceRegistry()),
-                $importer,
-                $this->noopProvenance(),
-                $this->noopSecrets(),
-                new NullLogger(),
-                new StubSecretReferences(),
-                new StubTemplateTexts()
-            );
+    /**
+     * Merchants change these texts. In the editor they are sentences with labels in them.
+     */
+    public function testNoTextLooksLikeAProgram(): void
+    {
+        foreach ($this->templates as $code => $envelope) {
+            foreach ($envelope['workflow']['definition']['steps'] as $key => $step) {
+                $config = $step['config'] ?? [];
+                $this->assertStringNotContainsString('{%', (string) json_encode($config), "$code, $key");
+                if (($step['action'] ?? '') === 'notify.email') {
+                    $this->assertTrue($config['with_layout'] ?? false, "$code, $key: without the design of the shop");
+                    $isLower = preg_match('/^(Hello|Good \w+)[^\n]*,\n\n[a-z]/', $config['body']) === 1;
+                    $this->assertFalse($isLower, "$code, $key: the first sentence starts with a small letter");
+                }
+                $isForPeople = ($step['action'] ?? '') !== 'notify.webhook';
+                foreach ($isForPeople ? array_intersect_key($config, array_flip(self::TEXTS)) : [] as $name => $text) {
+                    preg_match_all('/\{\{.*?\}\}/', $text, $values);
+                    foreach ($values[0] as $value) {
+                        // A SKU or a date in quotes isn't a filter
+                        preg_match_all('/\|\s*(\w+)/', (string) preg_replace('/"[^"]*"|\'[^\']*\'/', '', $value), $filters);
+                        $unknown = array_diff($filters[1], self::NAMED_FILTERS);
+                        $this->assertSame([], array_values($unknown), "$code, $key, $name: $value");
+                        $this->assertStringNotContainsString('currency_code', $value, "$code: prices have a currency");
+                    }
+                }
+            }
+        }
+    }
 
-            $paramValues = self::REQUIRED_PARAM_VALUES[$code] ?? [];
-            $result = $installer->install(new TemplateInstallRequest(
+    public function testEveryQuestionCanBeAnswered(): void
+    {
+        foreach ($this->templates as $code => $envelope) {
+            foreach ($envelope['template']['parameters'] ?? [] as $parameter) {
+                $where = $code . ', ' . $parameter['key'];
+                $type = $parameter['type'];
+                $isEntity = preg_match('/^entity:[a-z0-9_]+$/', $type) === 1;
+                $isKnown = $isEntity || isset(self::ANSWERS[$type]) || $type === 'select';
+                $this->assertTrue($isKnown, "$where: unknown type $type");
+                $unknown = array_diff(array_keys($parameter), [
+                    'key', 'label', 'type', 'default', 'required', 'note',
+                    'min', 'max', 'step', 'kind', 'options', 'options_search',
+                ]);
+                $this->assertSame([], array_values($unknown), "$where: unknown settings");
+                $this->assertTrue(($parameter['label'] ?? '') !== '', "$where: no label");
+                $this->assertTrue(is_string($parameter['default'] ?? ''), "$where: a default is always text");
+                $isLater = $type !== 'entity:coupon_rule' || !$parameter['required'];
+                $this->assertTrue($isLater, "$where: a discount can be chosen later");
+                foreach (['min', 'max', 'step'] as $bound) {
+                    $this->assertTrue(!isset($parameter[$bound]) || $type === 'number', "$where: $bound is for numbers");
+                }
+            }
+        }
+    }
+
+    public function testEveryTemplateSaysWhatItNeeds(): void
+    {
+        foreach ($this->templates as $code => $envelope) {
+            $requires = $envelope['template']['requires'];
+            $workflow = $envelope['workflow'];
+            $steps = $workflow['definition']['steps'];
+            $actions = array_values(array_unique(array_column($steps, 'action')));
+            $triggers = $workflow['trigger_type'] === 'event' ? [$workflow['trigger_ref']] : [];
+            foreach ($steps as $step) {
+                if ($step['type'] === 'wait') {
+                    $triggers[] = $step['config']['event'];
+                }
+            }
+            $this->assertSame($actions, $requires['actions'], "$code: actions");
+            $this->assertSame(array_values(array_unique($triggers)), $requires['triggers'] ?? [], "$code: triggers");
+            $this->assertSame($workflow['definition']['schema'], $requires['schema'], "$code: schema");
+
+            $needed = $workflow['trigger_type'] === 'schedule' ? ['MageOS_WorkflowsScheduler'] : [];
+            if (in_array('approval', array_column($steps, 'type'), true)) {
+                $needed[] = 'MageOS_WorkflowsApprovals';
+            }
+            // The classes of the conditions
+            preg_match_all('/MageOS\\\\+(Workflows\w*)\\\\+Model/', (string) json_encode($workflow), $classes);
+            foreach ($classes[1] as $package) {
+                $needed[] = 'MageOS_' . $package;
+            }
+            foreach ([...preg_filter('/^/', 'a:', $actions), ...preg_filter('/^/', 't:', $triggers)] as $offer) {
+                $this->assertArrayHasKey($offer, $this->modules, "$code: nobody offers $offer");
+                $needed[] = $this->modules[$offer];
+            }
+            $missing = array_diff(array_unique($needed), $requires['modules'], ['MageOS_Workflows']);
+            $this->assertSame([], array_values($missing), "$code: modules");
+        }
+    }
+
+    public function testEveryTemplateInstalls(): void
+    {
+        $source = $this->source();
+        $checker = $this->compatibilityChecker();
+        $importer = $this->recordingImporter($this->workflowValidator());
+        $installer = new TemplateInstaller(
+            $source,
+            $checker,
+            new ParameterEngine(new OptionSourcePool(), new EntityOptionSourceRegistry()),
+            $importer,
+            $this->noopProvenance(),
+            $this->noopSecrets(),
+            new NullLogger(),
+            new StubSecretReferences(),
+            new StubTemplateTexts()
+        );
+        $listed = [];
+        foreach ($source->list() as $template) {
+            $listed[$template->getCode()] = $template;
+        }
+        $this->assertSame([], array_keys(array_diff_key($this->templates, $listed)), 'Not in the gallery');
+        foreach (array_intersect_key($listed, $this->templates) as $code => $template) {
+            preg_match_all('/MageOS(?:\\\\+\w+)+/', (string) json_encode($this->templates[$code]), $classes);
+            foreach ($classes[0] as $class) {
+                if (!class_exists((string) preg_replace('/\\\\+/', '\\\\', $class))) {
+                    continue 2; // its extension isn't installed
+                }
+            }
+            $messages = $checker->check($template)->getMessages();
+            $this->assertSame([], $messages, $code . ': ' . implode(' ', $messages));
+
+            $answers = [];
+            foreach ($template->getParameters() as $parameter) {
+                if (!isset($parameter['default'])) {
+                    $answers[$parameter['key']] = self::ANSWERS[$parameter['type']] ?? '1';
+                }
+            }
+            $importer->calls = [];
+            $installer->install(new TemplateInstallRequest(
                 $code,
-                $paramValues,
+                $answers,
                 WorkflowInterface::STATUS_DISABLED,
                 ValidationContext::MODE_ADMIN_CONTEXT,
-                'test.fixture',
+                'test',
                 []
             ));
-
-            $this->assertNotNull($result->getWorkflow(), "$code: install must return a workflow");
-            $this->assertCount(1, $importer->calls, "$code: exactly one import call");
-            $envelope = $importer->calls[0]['envelope'];
-            $this->assertSame(WorkflowImporter::FORMAT, $envelope['format'], "$code: lifted envelope format tag");
-            $encoded = (string) json_encode($envelope);
-            $this->assertTrue(!str_contains($encoded, '%param.'), "$code: no leftover %param.*% tokens");
-
-            $definitionArray = $envelope['definition'];
-            foreach ($definitionArray['steps'] ?? [] as $step) {
-                if (($step['type'] ?? null) === 'wait') {
-                    $sawWait = true;
-                }
-                if (($step['type'] ?? null) === 'switch') {
-                    $sawSwitch = true;
-                }
-            }
-
-            // 4. DryRunService smoke for the decision-bearing templates.
-            if (in_array($code, self::DRY_RUN_CANDIDATES, true)) {
-                $this->assertDryRunSmoke($code, $envelope);
-            }
-        }
-
-        $this->assertTrue($sawWait, 'At least one seed template must showcase a schema-2 wait step.');
-        $this->assertTrue($sawSwitch, 'At least one seed template must showcase a schema-3 switch step.');
-    }
-
-    /**
-     * The parameter-type contract, pinned per spec/workflow-template.schema.json
-     * ($defs/parameter) and templates/README.md "Parameter type contract":
-     *
-     *  - `type` is a CLOSED set -- one of ALLOWED_PARAM_TYPES, or an
-     *    `entity:<alias>` source matching ENTITY_TYPE_PATTERN. A typo'd or
-     *    invented type would otherwise ship silently (no JSON-Schema validator
-     *    runs in CI), and the install form would fall back to a bare text input.
-     *  - `optional` was REMOVED from the schema; `required` is the only flag
-     *    read. A leftover `optional` key is now an additionalProperties
-     *    violation, so no shipped template may carry one.
-     *  - `min`/`max`/`step` are numbers (step > 0) and only carry meaning for
-     *    `number` parameters; `note` is localizedText like `label`.
-     *  - Values stay strings end to end, so a `number` default is still a JSON
-     *    string ("50", not 50) -- the token is substituted into JSON text.
-     */
-    public function testEveryDeclaredParameterTypeIsInTheClosedSchemaSet(): void
-    {
-        $source = $this->bundledSource();
-        $seenTypes = [];
-
-        foreach ($source->list() as $summary) {
-            $code = $summary->getCode();
-            $raw = json_decode($source->get($code), true);
-            $parameters = $raw['template']['parameters'] ?? [];
-
-            foreach ($parameters as $index => $parameter) {
-                $where = sprintf('%s: parameter #%d (%s)', $code, $index, $parameter['key'] ?? '?');
-
-                $this->assertArrayHasKey('type', $parameter, "$where: must declare a type");
-                $type = $parameter['type'];
-                $this->assertTrue(is_string($type), "$where: type must be a string");
-                $seenTypes[$type] = true;
-
+            $envelope = (string) json_encode($importer->calls[0]['envelope']);
+            $this->assertFalse(str_contains($envelope, '%param.'), "$code: an answer is missing");
+            foreach ($answers as $key => $answer) {
                 $this->assertTrue(
-                    in_array($type, self::ALLOWED_PARAM_TYPES, true)
-                        || preg_match(self::ENTITY_TYPE_PATTERN, $type) === 1,
-                    sprintf(
-                        '%s: type "%s" is outside the closed schema set (%s, or entity:<alias>)',
-                        $where,
-                        $type,
-                        implode('|', self::ALLOWED_PARAM_TYPES)
-                    )
+                    str_contains($envelope, trim((string) json_encode($answer), '"')),
+                    "$code: asks for $key, but doesn't use it"
                 );
-
-                $this->assertFalse(
-                    array_key_exists('optional', $parameter),
-                    "$where: `optional` was removed from the schema -- use `required`"
-                );
-
-                foreach (['min', 'max', 'step'] as $bound) {
-                    if (!array_key_exists($bound, $parameter)) {
-                        continue;
-                    }
-                    $this->assertTrue(
-                        is_int($parameter[$bound]) || is_float($parameter[$bound]),
-                        "$where: `$bound` must be a number"
-                    );
-                    $this->assertSame(
-                        'number',
-                        $type,
-                        "$where: `$bound` only carries meaning on a `number` parameter"
-                    );
-                }
-                if (array_key_exists('step', $parameter)) {
-                    $this->assertTrue($parameter['step'] > 0, "$where: `step` must be greater than zero");
-                }
-
-                if (array_key_exists('note', $parameter)) {
-                    $this->assertTrue(
-                        $this->isLocalizedText($parameter['note']),
-                        "$where: `note` must be a non-empty string or a {locale: string} map"
-                    );
-                }
-
-                if (array_key_exists('default', $parameter)) {
-                    $this->assertTrue(
-                        is_string($parameter['default']),
-                        "$where: defaults stay JSON strings -- values are strings end to end"
-                    );
-                }
-                if ($type === 'number' && array_key_exists('default', $parameter)) {
-                    $this->assertTrue(
-                        is_numeric($parameter['default']),
-                        "$where: a `number` default must be numeric"
-                    );
-                }
-                if ($type === 'url' && array_key_exists('default', $parameter)) {
-                    $this->assertTrue(
-                        $this->isHttpUrl((string) $parameter['default']),
-                        "$where: a `url` default must be an absolute http/https URL"
-                    );
-                }
             }
-        }
-
-        // The pack is meant to exercise the widget matrix, not just text inputs.
-        foreach (['number', 'url', 'duration', 'secret', 'entity:salesrule', 'entity:customer_group'] as $expected) {
-            $this->assertArrayHasKey(
-                $expected,
-                $seenTypes,
-                sprintf('The seed pack should still showcase the "%s" parameter type.', $expected)
-            );
         }
     }
 
     /**
-     * Mirrors the schema's REQUIRED_PARAM_VALUES contract: the representative
-     * values this test installs with must themselves satisfy the newly typed
-     * parameters, or the fixture would be proving the wrong thing. (The
-     * engine's `entity:*` existence check is inert here -- this test builds a
-     * bare `new ParameterEngine()` with no option-source pool -- so only the
-     * number/url/duration checks are exercised.)
+     * dev/tests/shop/templates.php creates matching and other records and
+     * looks at what happened
      */
-    public function testRepresentativeParamValuesSatisfyTheDeclaredTypes(): void
+    public function testEveryTemplateIsTriedInAShop(): void
     {
-        $source = $this->bundledSource();
-
-        foreach ($source->list() as $summary) {
-            $code = $summary->getCode();
-            $raw = json_decode($source->get($code), true);
-            $values = self::REQUIRED_PARAM_VALUES[$code] ?? [];
-
-            $declared = [];
-            foreach ($raw['template']['parameters'] ?? [] as $parameter) {
-                $declared[(string) $parameter['key']] = $parameter;
-            }
-
-            foreach ($values as $key => $value) {
-                $this->assertArrayHasKey($key, $declared, "$code: fixture value for undeclared parameter $key");
-                $type = (string) $declared[$key]['type'];
-                $where = "$code.$key ($type)";
-
-                if ($type === 'number') {
-                    $this->assertTrue(is_numeric($value), "$where: fixture value must be numeric");
-                    if (isset($declared[$key]['min'])) {
-                        $this->assertTrue($value + 0 >= $declared[$key]['min'], "$where: below declared min");
-                    }
-                    if (isset($declared[$key]['max'])) {
-                        $this->assertTrue($value + 0 <= $declared[$key]['max'], "$where: above declared max");
-                    }
-                }
-                if ($type === 'url') {
-                    $this->assertTrue($this->isHttpUrl($value), "$where: fixture value must be an http/https URL");
-                }
-                if ($type === 'duration') {
-                    $this->assertTrue($this->isIsoDuration($value), "$where: fixture value must be ISO-8601");
-                }
-            }
-
-            // Every required parameter without a default must have a fixture value.
-            foreach ($declared as $key => $parameter) {
-                if (($parameter['required'] ?? false) === true && !array_key_exists('default', $parameter)) {
-                    $this->assertArrayHasKey($key, $values, "$code: required parameter $key needs a fixture value");
-                }
-            }
+        if (!PackageLocator::isRepository()) {
+            $this->markTestSkipped('The scenarios are only in the repository.');
         }
+        $scenarios = [];
+        foreach (glob(dirname(__DIR__, 5) . '/dev/tests/shop/templates/*.php') ?: [] as $file) {
+            $scenarios += require $file;
+        }
+        $this->assertSame([], array_keys(array_diff_key($this->templates, $scenarios)), 'Templates without a scenario');
+        $this->assertSame([], array_keys(array_diff_key($scenarios, $this->templates)), 'Scenarios without a template');
     }
 
-    private function isLocalizedText(mixed $value): bool
+    private function source(): BundledTemplateSource
     {
-        if (is_string($value)) {
-            return $value !== '';
-        }
-        if (!is_array($value) || $value === []) {
-            return false;
-        }
-        foreach ($value as $locale => $text) {
-            if (!is_string($locale) || preg_match('/^[a-z]{2}(_[A-Z]{2})?$/', $locale) !== 1) {
-                return false;
-            }
-            if (!is_string($text) || $text === '') {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private function isHttpUrl(string $value): bool
-    {
-        if (filter_var($value, FILTER_VALIDATE_URL) === false) {
-            return false;
-        }
-        $scheme = strtolower((string) parse_url($value, PHP_URL_SCHEME));
-        return $scheme === 'http' || $scheme === 'https';
-    }
-
-    private function isIsoDuration(string $value): bool
-    {
-        try {
-            new \DateInterval($value);
-            return true;
-        } catch (\Exception) {
-            return false;
-        }
-    }
-
-    private function bundledSource(): BundledTemplateSource
-    {
-        $base = dirname(__DIR__, 3);
-        $reader = new class ($base) extends ModuleDirReader {
+        $reader = new class (dirname(__DIR__, 3)) extends ModuleDirReader {
             public function __construct(private readonly string $base)
             {
             }
 
             public function getModuleDir($type, $moduleName)
             {
-                return $moduleName === 'MageOS_WorkflowsTemplates' ? $this->base : '';
+                return $this->base;
             }
         };
-
         return new BundledTemplateSource($reader, ['mageos' => 'MageOS_WorkflowsTemplates']);
+    }
+
+    private function actionPool(): ActionPool
+    {
+        $codes = $this->offers('a:');
+        return new ActionPool(array_combine($codes, array_map(
+            static fn (string $code): StubAction => new StubAction($code, $code),
+            $codes
+        )));
+    }
+
+    private function triggerRegistry(): StubTriggerRegistry
+    {
+        return new StubTriggerRegistry(array_fill_keys($this->offers('t:'), []));
+    }
+
+    /**
+     * @return string[]
+     */
+    private function offers(string $prefix): array
+    {
+        $keys = preg_grep('/^' . $prefix . '/', array_keys($this->modules)) ?: [];
+        return array_values(array_map(static fn (string $key): string => substr($key, 2), $keys));
     }
 
     private function compatibilityChecker(): CompatibilityChecker
     {
-        $pool = new ActionPool(array_combine(
-            self::ALL_ACTION_CODES,
-            array_map(static fn (string $code): StubAction => new StubAction($code, $code), self::ALL_ACTION_CODES)
-        ));
-
-        $triggers = self::ALL_TRIGGER_EVENTS;
-        $registry = new class ($triggers) extends TriggerRegistry {
-            /** @param array<string, string> $triggers event => entity */
-            public function __construct(private readonly array $triggers)
-            {
-            }
-
-            public function getByEvent(string $event): ?array
-            {
-                return isset($this->triggers[$event])
-                    ? ['event' => $event, 'entity' => $this->triggers[$event], 'label' => $event]
-                    : null;
-            }
-
-            public function getAll(): array
-            {
-                $all = [];
-                foreach ($this->triggers as $event => $entity) {
-                    $all[$event] = ['event' => $event, 'entity' => $entity, 'label' => $event];
-                }
-                return $all;
-            }
-        };
-
-        // Every module present; Enterprise + B2B so even the deliberately
-        // edition-gated b2b-net-terms-payment-reminder template reports
-        // compatible in this fully-populated environment.
         $moduleManager = new class extends ModuleManager {
             public function __construct()
             {
@@ -540,11 +353,10 @@ class SeedPackFixtureTest extends TestCase
                 return true;
             }
         };
-
         $metadata = new class implements ProductMetadataInterface {
             public function getEdition()
             {
-                return 'Enterprise';
+                return 'Community';
             }
 
             public function getVersion()
@@ -557,46 +369,23 @@ class SeedPackFixtureTest extends TestCase
                 return 'Mage-OS';
             }
         };
-
-        return new CompatibilityChecker($pool, $registry, $moduleManager, $metadata);
+        return new CompatibilityChecker($this->actionPool(), $this->triggerRegistry(), $moduleManager, $metadata);
     }
 
-    /**
-     * The real 9-check pool, in the exact order registered in
-     * src/module-workflows/etc/di.xml.
-     */
-    private function fullWorkflowValidator(): WorkflowValidator
+    private function workflowValidator(): WorkflowValidator
     {
-        $pool = new ActionPool(array_combine(
-            self::ALL_ACTION_CODES,
-            array_map(static fn (string $code): StubAction => new StubAction($code, $code), self::ALL_ACTION_CODES)
-        ));
-        $triggers = self::ALL_TRIGGER_EVENTS;
-        $triggerRegistry = new class ($triggers) extends TriggerRegistry {
-            /** @param array<string, string> $triggers */
-            public function __construct(private readonly array $triggers)
-            {
-            }
-
-            public function getByEvent(string $event): ?array
-            {
-                return isset($this->triggers[$event])
-                    ? ['event' => $event, 'entity' => $this->triggers[$event], 'label' => $event]
-                    : null;
-            }
-        };
-
-        return new WorkflowValidator(new StepNames($pool, $triggerRegistry), [
-            'structural' => new StructuralCheck(),
-            'graph' => new GraphCheck(),
-            'profile' => new ProfileCheck($pool, new AttributeClassifier(), new SnapshotShapeProvider()),
-            'action_codes' => new ActionCodesCheck($pool),
-            'action_authorization' => new ActionAuthorizationCheck($pool, $this->permissiveAuthorization()),
-            'conditions_shape' => new ConditionsShapeCheck(),
+        $actions = $this->actionPool();
+        return new WorkflowValidator(new StepNames($actions, new StubTriggerRegistry()), [
+            new StructuralCheck(),
+            new GraphCheck(),
+            new ProfileCheck($actions, new AttributeClassifier(), new SnapshotShapeProvider()),
+            new ActionCodesCheck($actions),
+            new ActionAuthorizationCheck($actions, $this->permissiveAuthorization()),
+            new ConditionsShapeCheck(),
             // No rename map: shipped templates must use the current class names
-            'condition_types' => new ConditionTypesCheck(new ConditionTypeResolver()),
-            'relation_conditions' => new RelationConditionsCheck(),
-            'fan_out_alignment' => new FanOutAlignmentCheck(new RelationPool([]), $triggerRegistry),
+            new ConditionTypesCheck(new ConditionTypeResolver()),
+            new RelationConditionsCheck(),
+            new FanOutAlignmentCheck(new RelationPool([]), $this->triggerRegistry()),
         ]);
     }
 
@@ -611,11 +400,7 @@ class SeedPackFixtureTest extends TestCase
     }
 
     /**
-     * A fake WorkflowImporter that performs the SAME structural-assert +
-     * WorkflowValidator pass the real WorkflowImporter runs (Model/Import/
-     * WorkflowImporter.php import()), against the real 9-check validator
-     * pool -- without needing the generated WorkflowFactory/repository this
-     * standalone environment cannot construct.
+     * Checks like the real importer, but stores nothing
      */
     private function recordingImporter(WorkflowValidator $validator): WorkflowImporter
     {
@@ -695,124 +480,5 @@ class SeedPackFixtureTest extends TestCase
                 return [];
             }
         };
-    }
-
-    /**
-     * @param array<string, mixed> $envelope the lifted mageos-workflow-export/1 envelope
-     */
-    private function assertDryRunSmoke(string $code, array $envelope): void
-    {
-        $definitionJson = (string) json_encode($envelope['definition']);
-        $conditionsSerialized = is_string($envelope['conditions_serialized'] ?? null)
-            ? $envelope['conditions_serialized']
-            : null;
-        $entityType = (string) $envelope['entity_type'];
-
-        $actionCodes = [];
-        foreach ($envelope['definition']['steps'] ?? [] as $step) {
-            if (($step['type'] ?? null) === 'action') {
-                $actionCodes[] = (string) $step['action'];
-            }
-        }
-        $actions = [];
-        foreach (array_unique($actionCodes) as $actionCode) {
-            $actions[$actionCode] = new StubSimulateableAction($actionCode);
-        }
-        $pool = new ActionPool($actions);
-
-        $triggerPayload = [
-            'entity_id' => 1,
-            'store_id' => 0,
-            'customer_email' => 'shopper@example.test',
-            'grand_total' => '150.00',
-            'increment_id' => '100000001',
-            'sku' => 'TEST-SKU',
-            'rating' => 5,
-            'to_status' => 'processing',
-        ];
-
-        $validator = new WorkflowValidator(new StepNames($pool, new StubTriggerRegistry()), [
-            new StructuralCheck(),
-            new GraphCheck(),
-            new ActionCodesCheck($pool),
-            new ConditionsShapeCheck(),
-        ]);
-        $walker = new Walker(
-            new StubConditionEvaluator([]),
-            new StubHydrationProvider([]),
-            new StubVariableResolver(),
-            $pool,
-            new DelayCalculator(),
-            new StubScopeConfig(['general/locale/timezone' => 'UTC']),
-            new LoopItems(new StubScopeConfig()),
-            new StubTriggerRegistry(),
-            new SimulatedChanges(),
-            new StubTimezone(),
-            new StubRecordAccess(),
-            new SecretMask()
-        );
-        $dryRunService = new DryRunService(
-            $validator,
-            new StubConditionEvaluator([]),
-            new StubHydrationProvider([]),
-            $walker,
-            new StubSimulationContextFactory(),
-            new FanOutTracePreview(
-                new RelationPool([]),
-                new RelationContext(
-                    new RelationPool([]),
-                    new StubStoreManager(),
-                    new StubScopeConfig([]),
-                    new NullLogger()
-                ),
-                new StubHydrationProvider([]),
-                new StubScopeConfig([])
-            ),
-            new VariableCatalog(
-                new StubTriggerRegistry(),
-                new TriggerPayload(new StubTriggerRegistry(), new StubHydrationProvider([]), new StubRecordAccess()),
-                $pool,
-                new LoopItems(new StubScopeConfig()),
-                new ReadableValue(new ActionPool()),
-                new ShopFormats(new StubTimezone(), new StubScopeConfig(), new StubStores()),
-                new RecordUrls(new StubBackendUrl())
-            ),
-            new StubRecordAccess(),
-            new WebsiteScope(new StubStoreManager()),
-            new class extends WorkflowLifecycle {
-                public function __construct()
-                {
-                }
-
-                public function assertMayTest(array $fields, int $workflowId): void
-                {
-                    (new StubSecretReferences())->assertMayChange($fields);
-                }
-            },
-            new TriggerRecordsPool(
-                new EntityLookupPool(new StubRecordAccess(), []),
-                new StubRecordAccess(),
-                []
-            ),
-            new SimulatedChanges()
-        );
-
-        $trace = $dryRunService->run(new DryRunRequest(
-            $definitionJson,
-            $conditionsSerialized,
-            $entityType,
-            null,
-            $triggerPayload,
-            1,
-            $code
-        ));
-
-        $this->assertFalse(
-            $trace->hasErrors(),
-            sprintf('%s: dry-run smoke must not error: %s', $code, implode(' ', array_map(
-                static fn ($m) => $m->getMessage(),
-                $trace->getValidation()
-            )))
-        );
     }
 }

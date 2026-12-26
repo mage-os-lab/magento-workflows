@@ -1,0 +1,63 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "tag-large-orders",
+        "title": "Tag large orders",
+        "description": "Orders from a certain amount on get the tag \"Large order\", so your team spots them in the order list.",
+        "category": "Ship on time",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "order.add_tags"
+            ],
+            "modules": [
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsTags"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "amount",
+                "label": "Smallest total of a large order",
+                "type": "number",
+                "min": 0,
+                "default": "500",
+                "required": true,
+                "kind": "money"
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Tag large orders",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"%param.amount%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tag_order",
+            "steps": {
+                "tag_order": {
+                    "type": "action",
+                    "action": "order.add_tags",
+                    "config": {
+                        "tags": "Large order"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tag_order": {
+                        "title": "Tag the order"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

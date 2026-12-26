@@ -1,0 +1,141 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "approve-large-orders",
+        "title": "Ask before large orders are processed",
+        "description": "Orders above your limit wait on hold until somebody says yes or no. A no cancels the order and tells the customer why. A reminder goes out every two days.",
+        "category": "Stop risky orders",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "order.hold",
+                "order.unhold",
+                "order.cancel",
+                "notify.email",
+                "notify.admin"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsApprovals",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "amount",
+                "label": "Ask about orders above",
+                "type": "number",
+                "min": 0,
+                "default": "1000",
+                "required": true,
+                "kind": "money"
+            },
+            {
+                "key": "email",
+                "label": "Who decides?",
+                "type": "email",
+                "required": true,
+                "note": "Gets an email with the question. Separate several addresses with commas. In the step, \"Who decides\" can also be one person or a role."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Ask before large orders are processed",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">\",\"value\":\"%param.amount%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "hold_order",
+            "steps": {
+                "hold_order": {
+                    "type": "action",
+                    "action": "order.hold",
+                    "config": {
+                        "reason": "Large order. Waiting for a decision."
+                    },
+                    "next": "ask"
+                },
+                "ask": {
+                    "type": "approval",
+                    "config": {
+                        "title": "Process order {{ trigger.increment_id }} for {{ trigger.grand_total }}?",
+                        "instructions": "Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}\nBilling address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}\nShipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}\nPayment method: {{ trigger.payment_method }}\n\n{{ trigger.items | lines: \"[qty] × [name] ([sku])\" }}\n\n{{ trigger.totals | lines }}\n\nIf you say no, the order is canceled. Your note goes to the customer as the reason, so write it to them.",
+                        "timeout": "P7D",
+                        "notify_emails": [
+                            "%param.email%"
+                        ],
+                        "remind_every": "P2D",
+                        "reject_needs_note": true
+                    },
+                    "on_approved": "release",
+                    "on_rejected": "cancel_order",
+                    "on_timeout": "tell_team"
+                },
+                "release": {
+                    "type": "action",
+                    "action": "order.unhold",
+                    "config": {},
+                    "next": null
+                },
+                "cancel_order": {
+                    "type": "action",
+                    "action": "order.cancel",
+                    "config": {
+                        "reason": "Not approved."
+                    },
+                    "next": "tell_customer"
+                },
+                "tell_customer": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ trigger.customer_email }}",
+                        "content": "text",
+                        "subject": "We have canceled your order {{ trigger.increment_id }}",
+                        "body": "Hello {{ trigger.customer_firstname }},\n\nWe are sorry, but we can't accept your order {{ trigger.increment_id }} and have canceled it.\n\n{{ steps.ask.note }}\n\nDo you have a question? Just reply to this email.",
+                        "with_layout": true
+                    },
+                    "next": null
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.admin",
+                    "config": {
+                        "title": "Order {{ trigger.increment_id }} still waits for a decision",
+                        "description": "Nobody has decided about the order for {{ trigger.grand_total }} within a week. It is still on hold. Release it or cancel it."
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "hold_order": {
+                        "title": "Put the order on hold"
+                    },
+                    "ask": {
+                        "title": "Ask for a decision"
+                    },
+                    "release": {
+                        "title": "Release the order"
+                    },
+                    "cancel_order": {
+                        "title": "Cancel the order"
+                    },
+                    "tell_customer": {
+                        "title": "Tell the customer why"
+                    },
+                    "tell_team": {
+                        "title": "Show a message in the admin"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

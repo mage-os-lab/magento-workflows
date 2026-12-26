@@ -1,0 +1,95 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "price-change-check",
+        "title": "Catch price mistakes early",
+        "description": "Get an email when the price of a product changes more than you expect. A typo or a wrong import is found before customers see it.",
+        "category": "Keep products in order",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "catalog.product.price_changed"
+            ],
+            "actions": [
+                "flow.calculate",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCatalog"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "percent",
+                "label": "Smallest change you want to know about, in percent",
+                "type": "number",
+                "min": 1,
+                "default": "30",
+                "required": true
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Catch price mistakes early",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "catalog.product.price_changed",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.from_price\",\"operator\":\">\",\"value\":\"0\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "work_out_percent",
+            "steps": {
+                "work_out_percent": {
+                    "type": "action",
+                    "action": "flow.calculate",
+                    "config": {
+                        "expression": "abs({{ trigger.to_price }} - {{ trigger.from_price }}) / {{ trigger.from_price }} * 100",
+                        "decimals": 0
+                    },
+                    "next": "check_percent"
+                },
+                "check_percent": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.work_out_percent.value\",\"operator\":\">=\",\"value\":\"%param.percent%\"}]}",
+                    "on_true": "tell_team",
+                    "on_false": null
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Price changed by {{ steps.work_out_percent.value }}%: {{ trigger.name }}",
+                        "body": "The price of \"{{ trigger.name }}\" ({{ trigger.sku }}) has changed by {{ steps.work_out_percent.value }}%.\n\nBefore: {{ trigger.from_price }}\nNow: {{ trigger.to_price }}\n\nIf this is a mistake, correct the price in the admin.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "work_out_percent": {
+                        "title": "Work out the percentage"
+                    },
+                    "check_percent": {
+                        "title": "A big change?"
+                    },
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

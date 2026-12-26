@@ -1,0 +1,88 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "newsletter-welcome-coupon",
+        "title": "Welcome new newsletter subscribers",
+        "description": "Everybody who subscribes to your newsletter gets a welcome email with a coupon. Whoever unsubscribes and comes back gets no second one.",
+        "category": "Sell more",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "newsletter.subscription_changed"
+            ],
+            "actions": [
+                "marketing.generate_coupon",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsNewsletter",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "coupon_rule_id",
+                "label": "Discount",
+                "type": "entity:coupon_rule",
+                "required": false,
+                "note": "What the code is worth. You can also choose it later."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Welcome new newsletter subscribers",
+        "entity_type": "newsletter_subscriber",
+        "trigger_type": "event",
+        "trigger_ref": "newsletter.subscription_changed",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsNewsletter\\\\Model\\\\Rule\\\\Condition\\\\Subscriber\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsNewsletter\\\\Model\\\\Rule\\\\Condition\\\\Subscriber\\\\Attribute\",\"attribute\":\"subscriber_status\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.from_status_label\",\"operator\":\"!=\",\"value\":\"Unsubscribed\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "create_coupon",
+            "steps": {
+                "create_coupon": {
+                    "type": "action",
+                    "action": "marketing.generate_coupon",
+                    "config": {
+                        "rule_id": "%param.coupon_rule_id%",
+                        "once_per": "{{ trigger.subscriber_email }}"
+                    },
+                    "next": "check_coupon"
+                },
+                "check_coupon": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsNewsletter\\\\Model\\\\Rule\\\\Condition\\\\Subscriber\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.create_coupon.coupon_code\",\"operator\":\"!empty\",\"value\":\"\"}]}",
+                    "on_true": "send_welcome",
+                    "on_false": null
+                },
+                "send_welcome": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ trigger.subscriber_email }}",
+                        "content": "text",
+                        "subject": "Welcome, and a coupon for you",
+                        "body": "Hello,\n\nThank you for subscribing to our newsletter. As a welcome, here is a code for your next order:\n\n{{ steps.create_coupon.coupon_code }}\n\nEnter it in the cart. We hope you find something you like!\n\nYou get this email because you subscribed to our newsletter. {{ trigger.unsubscribe_url | link: \"Unsubscribe\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "create_coupon": {
+                        "title": "Create a coupon code"
+                    },
+                    "check_coupon": {
+                        "title": "First code for this customer?"
+                    },
+                    "send_welcome": {
+                        "title": "Email the coupon"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

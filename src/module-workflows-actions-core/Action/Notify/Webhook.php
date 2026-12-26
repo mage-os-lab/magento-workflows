@@ -15,6 +15,7 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\ScopeInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Api\BatchCapableActionInterface;
+use MageOS\Workflows\Api\ConfigFieldTypesInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Action\AbstractAction;
@@ -61,7 +62,10 @@ use Psr\Http\Message\UriInterface;
  * merged into steps.<key> for conditions and VALUE interpolation only — the
  * engine never resolves action codes or attribute codes from step output.
  */
-class Webhook extends AbstractAction implements SimulateableActionInterface, BatchCapableActionInterface
+class Webhook extends AbstractAction implements
+    SimulateableActionInterface,
+    BatchCapableActionInterface,
+    ConfigFieldTypesInterface
 {
     public const SIGNATURE_HEADER = 'X-MageOS-Webhook-Signature';
 
@@ -91,6 +95,16 @@ class Webhook extends AbstractAction implements SimulateableActionInterface, Bat
     public function getCode(): string
     {
         return 'notify.webhook';
+    }
+
+    /**
+     * Preserve JSON types when filling a request body with values from the shop.
+     *
+     * @return array<string,string>
+     */
+    public function getConfigFieldTypes(): array
+    {
+        return ['body' => self::JSON];
     }
 
     public function supportsBatch(): bool

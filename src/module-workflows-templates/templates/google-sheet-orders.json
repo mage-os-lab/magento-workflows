@@ -1,0 +1,62 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "google-sheet-orders",
+        "title": "Keep a list of your orders in Google Sheets",
+        "description": "Every new order becomes a row in your sheet, with date, country, total and coupon code.",
+        "category": "See your numbers",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "sheet.add_row"
+            ],
+            "modules": [
+                "MageOS_WorkflowsGoogleSheets",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "sheet",
+                "label": "Google Sheet",
+                "type": "entity:google_sheet",
+                "required": true,
+                "note": "Paste the link of your Google Sheet and choose a tab. An empty tab is best: the first entry writes the names of the columns."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Keep a list of your orders in Google Sheets",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "add_row",
+            "steps": {
+                "add_row": {
+                    "type": "action",
+                    "action": "sheet.add_row",
+                    "config": {
+                        "sheet": "%param.sheet%",
+                        "values": "Order = {{ trigger.increment_id }}\nDate = {{ trigger.created_at | date: 'Y-m-d H:i' }}\nCountry = {{ trigger.billing_country }}\nProducts = {{ trigger.total_qty_ordered | round }}\nCoupon code = {{ trigger.coupon_code }}\nTotal = {{ trigger.grand_total | round: 2 }}\nCurrency = {{ trigger.order_currency_code }}"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "add_row": {
+                        "title": "Add the order to the sheet"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

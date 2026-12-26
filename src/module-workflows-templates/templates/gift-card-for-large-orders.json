@@ -1,0 +1,100 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "gift-card-for-large-orders",
+        "title": "Thank customers for large orders with a gift card",
+        "description": "Some time after a large order was paid, the customer gets a gift card by email. Refunded orders get none.",
+        "category": "Look after customers",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.paid"
+            ],
+            "actions": [
+                "gift_card.issue"
+            ],
+            "modules": [
+                "MageOS_WorkflowsGiftCard",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "min_total",
+                "label": "Smallest order worth a gift card",
+                "type": "number",
+                "min": 1,
+                "default": "200",
+                "required": true,
+                "kind": "money"
+            },
+            {
+                "key": "gift_amount",
+                "label": "Amount of the gift card",
+                "type": "number",
+                "min": 1,
+                "default": "10",
+                "required": true,
+                "kind": "money",
+                "note": "In the base currency of your shop."
+            },
+            {
+                "key": "wait",
+                "label": "Time between the payment and the gift card",
+                "type": "duration",
+                "default": "P14D",
+                "required": true,
+                "note": "Choose more than the time customers have to return an order."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Thank customers for large orders with a gift card",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.paid",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.base_grand_total\",\"operator\":\">=\",\"value\":\"%param.min_total%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "wait",
+            "steps": {
+                "wait": {
+                    "type": "delay",
+                    "config": {
+                        "duration": "%param.wait%"
+                    },
+                    "next": "check_order"
+                },
+                "check_order": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"state\",\"operator\":\"!=\",\"value\":\"canceled\"},{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"state\",\"operator\":\"!=\",\"value\":\"closed\"}]}",
+                    "on_true": "send_gift_card",
+                    "on_false": null
+                },
+                "send_gift_card": {
+                    "type": "action",
+                    "action": "gift_card.issue",
+                    "config": {
+                        "amount": "%param.gift_amount%",
+                        "recipient_email": "{{ trigger.customer_email }}",
+                        "recipient_name": "{{ trigger.customer_firstname }}",
+                        "message": "Thank you for your large order! Treat yourself to something nice."
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "check_order": {
+                        "title": "Not refunded?"
+                    },
+                    "send_gift_card": {
+                        "title": "Send the gift card"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

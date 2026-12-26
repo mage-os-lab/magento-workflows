@@ -1,0 +1,75 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "remove-order-tag-later",
+        "title": "Remove an order tag after a few days",
+        "description": "A tag such as \"Call back\" disappears from the order by itself, so your team only sees current ones.",
+        "category": "Keep the shop tidy",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.tag_added"
+            ],
+            "actions": [
+                "order.remove_tags"
+            ],
+            "modules": [
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsTags"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "tag",
+                "label": "Which tag?",
+                "type": "string",
+                "default": "Call back",
+                "required": true
+            },
+            {
+                "key": "duration",
+                "label": "How long does the tag stay?",
+                "type": "duration",
+                "default": "P7D",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Remove an order tag after a few days",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.tag_added",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.tag\",\"operator\":\"==\",\"value\":\"%param.tag%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "wait",
+            "steps": {
+                "wait": {
+                    "type": "delay",
+                    "config": {
+                        "duration": "%param.duration%"
+                    },
+                    "next": "remove_tag"
+                },
+                "remove_tag": {
+                    "type": "action",
+                    "action": "order.remove_tags",
+                    "config": {
+                        "tags": "{{ trigger.tag }}"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "remove_tag": {
+                        "title": "Remove the tag"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

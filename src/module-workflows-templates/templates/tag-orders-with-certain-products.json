@@ -1,0 +1,69 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "tag-orders-with-certain-products",
+        "title": "Tag orders with certain products",
+        "description": "Orders with one of the products you choose get a tag, for example for fragile goods or gifts.",
+        "category": "Ship on time",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "order.add_tags"
+            ],
+            "modules": [
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsTags"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "skus",
+                "label": "SKUs of the products",
+                "type": "string",
+                "required": true,
+                "note": "Separate several SKUs with commas."
+            },
+            {
+                "key": "tag",
+                "label": "Tag for the order",
+                "type": "string",
+                "default": "Fragile",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Tag orders with certain products",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\ItemsFound\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Attribute\",\"attribute\":\"sku\",\"operator\":\"()\",\"value\":\"%param.skus%\"}]}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tag_order",
+            "steps": {
+                "tag_order": {
+                    "type": "action",
+                    "action": "order.add_tags",
+                    "config": {
+                        "tags": "%param.tag%"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tag_order": {
+                        "title": "Tag the order"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

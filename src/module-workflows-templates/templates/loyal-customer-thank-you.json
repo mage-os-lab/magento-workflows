@@ -1,0 +1,89 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "loyal-customer-thank-you",
+        "title": "Thank customers for their fifth order",
+        "description": "Thank newsletter subscribers for their fifth order with a coupon for the next one.",
+        "category": "Look after customers",
+        "version": "2.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "marketing.generate_coupon",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsNewsletter",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "order_number",
+                "label": "Which order to celebrate",
+                "type": "number",
+                "min": 2,
+                "step": 1,
+                "default": "5",
+                "required": true
+            },
+            {
+                "key": "coupon_rule_id",
+                "label": "Discount",
+                "type": "entity:coupon_rule",
+                "required": false,
+                "note": "What the code is worth. You can also choose it later."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Thank customers for their fifth order",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"orders_count\",\"operator\":\"==\",\"value\":\"%param.order_number%\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"}]}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "create_coupon",
+            "steps": {
+                "create_coupon": {
+                    "type": "action",
+                    "action": "marketing.generate_coupon",
+                    "config": {
+                        "rule_id": "%param.coupon_rule_id%"
+                    },
+                    "next": "thank_customer"
+                },
+                "thank_customer": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ trigger.customer_email }}",
+                        "content": "text",
+                        "subject": "Thank you for your loyalty",
+                        "body": "Hello {{ trigger.customer_firstname }},\n\nYou have just placed order number %param.order_number% with us. Thank you for coming back again and again!\n\nWith this code you pay less on your next order:\n\n{{ steps.create_coupon.coupon_code }}\n\nEnter it in the cart before you order.",
+                        "with_layout": true,
+                        "subscribers_only": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "create_coupon": {
+                        "title": "Create a coupon code"
+                    },
+                    "thank_customer": {
+                        "title": "Email a thank-you"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

@@ -1,0 +1,65 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "new-business-customer-alert",
+        "title": "Get an email about new business customers",
+        "description": "When somebody registers with a VAT number, your team gets an email. You can then put them into the right customer group.",
+        "category": "Look after customers",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "customer.created"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get an email about new business customers",
+        "entity_type": "customer",
+        "trigger_type": "event",
+        "trigger_ref": "customer.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.taxvat\",\"operator\":\"!empty\",\"value\":\"\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "New business customer: {{ trigger.firstname }} {{ trigger.lastname }}",
+                        "body": "{{ trigger.firstname }} {{ trigger.lastname }} has created a customer account with a VAT number.\n\nEmail: {{ trigger.email }}\nVAT number: {{ trigger.taxvat }}\n\nPlease check the number and choose the right customer group in the admin.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

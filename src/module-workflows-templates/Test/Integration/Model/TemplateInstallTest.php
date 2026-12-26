@@ -29,73 +29,27 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Plan #28 (docs/20-integration-test-plan.md §7): every bundled template
- * installs against the real DB via the real install path
- * (TemplateInstaller — the same service TemplateInstallCommand and the admin
- * gallery both call). Every installed workflow is saved through
- * WorkflowRepositoryInterface, so it also transits ValidateWorkflowOnSave —
- * a template drifting from the live validator fails loudly here.
+ * Every template installs with the real container and database, the way the
+ * gallery and the command line do it. What the workflows do then is tried by
+ * dev/tests/shop/templates.php.
  *
- * DIVERGENCE from the plan text ("all 14 bundled templates install"): the
- * pack ships 14 templates, but "b2b-net-terms-payment-reminder" declares
- * requires.edition=b2b (CompatibilityChecker::checkEdition). A Mage-OS /
- * Magento Open Source CI install reports ProductMetadataInterface::getEdition()
- * as "Community", which is NOT commerce, so the real CompatibilityChecker
- * reports it incompatible on exactly the platform this suite runs against.
- * That is correct, by-design gating, not a bug — this test pins 13/14
- * installing and the 14th being cleanly refused, rather than asserting all
- * 14 install (see testEditionGatedTemplateIsIncompatibleOnThisInstall).
- *
- * Re-install: InstallProvenance's own docblock and
- * docs/discovery/implementation/06-template-gallery.md §Provenance are
- * explicit that this is "fork-on-install; no upgrade path — documented".
- * The plan prose's "re-install is idempotent (no duplicate workflows)" is
- * the stale side of that disagreement; this test pins the documented
- * fork-on-install contract (testReinstallForksANewWorkflowRatherThanUpdating).
+ * Installing a template again makes a second workflow, it never changes the
+ * first one.
  *
  * @magentoDbIsolation enabled
  */
 class TemplateInstallTest extends TestCase
 {
-    /**
-     * Every template code EXCEPT the edition-gated one, with representative
-     * values for parameters the pack declares `required` with no default
-     * (mirrors module-workflows-templates/Test/Unit/Templates/SeedPackFixtureTest
-     * REQUIRED_PARAM_VALUES — the same fixtures, install-tested for real here).
-     *
-     * @var array<string, array<string, string>>
-     */
-    private const INSTALLABLE_TEMPLATE_PARAMS = [
-        'abandoned-cart-recovery-coupon' => ['coupon_rule_id' => self::RULE_ID_PLACEHOLDER],
-        'gdpr-anonymize-on-request' => [],
-        'guest-order-registration-invite' => [],
-        'high-value-order-fraud-hold' => [
-            'fraud_webhook_url' => 'https://fraud.example.test/score',
-            'fraud_signing_secret' => 'fraud_hmac_key',
-        ],
-        'new-customer-welcome-series' => ['incentive_rule_id' => self::RULE_ID_PLACEHOLDER],
-        'order-stuck-in-processing-escalation' => [],
-        'post-purchase-review-request' => [],
-        'product-review-triage' => ['reward_rule_id' => self::RULE_ID_PLACEHOLDER],
-        'refund-follow-up' => [],
-        'stock-threshold-supplier-webhook' => [
-            'supplier_webhook_url' => 'https://supplier.example.test/reorder',
-            'supplier_signing_secret' => 'supplier_hmac_key',
-        ],
-        'unpaid-order-cleanup-sweep' => [],
-        'vip-auto-group-assignment' => ['vip_group_id' => '2'],
-        'vip-order-notification' => ['vip_group_id' => '3'],
+    /** Answers for questions without a default, by their type */
+    private const ANSWERS = [
+        'email' => 'team@example.com',
+        'url' => 'https://example.com/hook',
+        'secret' => 'signing_key',
+        'string' => 'gear/bags.html',
+        'entity:customer_group' => '2',
+        'entity:category' => '2',
+        'entity:return_reason' => 'wrong_product_description',
     ];
-
-    /**
-     * Sentinel replaced at install time with the id of a cart price rule
-     * created in the test database — ParameterEngine live-validates
-     * entity:salesrule parameters against existing records, and a fresh
-     * integration DB ships none.
-     */
-    private const RULE_ID_PLACEHOLDER = '%live_rule_id%';
-
-    private const EDITION_GATED_TEMPLATE = 'b2b-net-terms-payment-reminder';
 
     private TemplateSourceInterface $templateSource;
     private TemplateInstaller $templateInstaller;
@@ -117,11 +71,8 @@ class TemplateInstallTest extends TestCase
         $this->resourceConnection = $objectManager->get(ResourceConnection::class);
         $this->secretsProvider = $objectManager->get(SecretsProviderInterface::class);
 
-        // Pre-seed the two secrets templates reference by key name (secret-typed
-        // parameters carry the KEY, never the value; the value must already
-        // exist server-side per the CLI/gallery contract).
-        $this->secretsProvider->set('fraud_hmac_key', 'test-fraud-secret');
-        $this->secretsProvider->set('supplier_hmac_key', 'test-supplier-secret');
+        // A question for a key stores only its name, the value must exist already
+        $this->secretsProvider->set('signing_key', 'test-signing-secret');
     }
 
     protected function tearDown(): void
@@ -155,25 +106,9 @@ class TemplateInstallTest extends TestCase
     }
 
     /**
-     * The bundled pack ships exactly the 14 templates the discovery doc and
-     * README both cite; catches an accidental addition/removal early.
-     */
-    public function testBundledSourceListsFourteenTemplates(): void
-    {
-        $summaries = $this->templateSource->list();
-        $codes = array_map(static fn ($s) => $s->getCode(), $summaries);
-        sort($codes);
-
-        $expected = array_merge(array_keys(self::INSTALLABLE_TEMPLATE_PARAMS), [self::EDITION_GATED_TEMPLATE]);
-        sort($expected);
-
-        $this->assertSame($expected, $codes);
-    }
-
-    /**
-     * Every installable template: real install path, saved workflow passes
-     * live validation (it went through the repository), created disabled, and
-     * a mageos_workflow_template_install row is written.
+     * Every template: real install path, saved workflow passes live validation
+     * (it went through the repository), created disabled, and a
+     * mageos_workflow_template_install row is written.
      *
      * Drives the admin-gallery install path (MODE_ADMIN_CONTEXT), so it runs in
      * the adminhtml area with a full-permission admin authenticated — the
@@ -182,16 +117,28 @@ class TemplateInstallTest extends TestCase
      * @magentoAppArea adminhtml
      * @magentoAppIsolation enabled
      */
-    public function testEveryInstallableTemplateInstallsAndValidatesLive(): void
+    public function testEveryTemplateInstallsAndValidatesLive(): void
     {
         $this->loginFullAdmin();
 
-        $ruleId = (string) $this->createCartPriceRule();
-        foreach (self::INSTALLABLE_TEMPLATE_PARAMS as $code => $params) {
-            $params = array_map(
-                static fn (string $v): string => $v === self::RULE_ID_PLACEHOLDER ? $ruleId : $v,
-                $params
-            );
+        $answers = self::ANSWERS + ['entity:coupon_rule' => (string) $this->createCartPriceRule()];
+        foreach ($this->templateSource->list() as $summary) {
+            $code = $summary->getCode();
+            $reasons = $this->compatibilityChecker->check($summary)->getMessages();
+            if (str_contains(implode(' ', $reasons), 'extension')) {
+                continue; // an optional package is missing in this shop
+            }
+            $this->assertSame([], $reasons, $code);
+            $types = array_column($summary->getParameters(), 'type');
+            if (array_intersect(['entity:google_sheet', 'entity:slack_channel'], $types)) {
+                continue; // needs a connected account
+            }
+            $params = [];
+            foreach ($summary->getParameters() as $parameter) {
+                if (!isset($parameter['default'])) {
+                    $params[$parameter['key']] = $answers[$parameter['type']];
+                }
+            }
             $result = $this->templateInstaller->install(new TemplateInstallRequest(
                 $code,
                 $params,
@@ -223,43 +170,32 @@ class TemplateInstallTest extends TestCase
             // Parameters snapshot never carries secret values, only key names.
             $paramSnapshot = json_decode((string) $row['parameters'], true);
             foreach ($paramSnapshot as $value) {
-                $this->assertStringNotContainsString('test-fraud-secret', (string) $value);
-                $this->assertStringNotContainsString('test-supplier-secret', (string) $value);
+                $this->assertStringNotContainsString('test-signing-secret', (string) $value);
             }
         }
     }
 
     /**
-     * The edition-gated template is refused cleanly (no partial writes) on a
-     * Community/Mage-OS install rather than silently installing —
-     * CompatibilityChecker is the real gate, not a doc-only claim.
+     * Nobody has to choose a discount before they have seen the workflow
+     *
+     * @magentoAppArea adminhtml
+     * @magentoAppIsolation enabled
      */
-    public function testEditionGatedTemplateIsIncompatibleOnThisInstall(): void
+    public function testAQuestionLeftOpenIsMissingUntilTheWorkflowGoesLive(): void
     {
-        $summaries = $this->templateSource->list();
-        $summary = null;
-        foreach ($summaries as $candidate) {
-            if ($candidate->getCode() === self::EDITION_GATED_TEMPLATE) {
-                $summary = $candidate;
-                break;
-            }
-        }
-        $this->assertNotNull($summary, 'b2b-net-terms-payment-reminder must be present in the bundled pack');
+        $this->loginFullAdmin();
+        $result = $this->templateInstaller->install(new TemplateInstallRequest('birthday-coupon'));
+        $workflow = $this->workflowRepository->getById((int) $result->getWorkflow()->getWorkflowId());
 
-        $compat = $this->compatibilityChecker->check($summary);
-        $this->assertFalse(
-            $compat->isCompatible(),
-            'Expected requires.edition=b2b to be incompatible on a Community/Mage-OS install'
-        );
-
-        $this->expectException(LocalizedException::class);
-        $this->templateInstaller->install(new TemplateInstallRequest(self::EDITION_GATED_TEMPLATE));
+        $this->expectException(\Magento\Framework\Exception\LocalizedException::class);
+        $this->expectExceptionMessage('Discount');
+        $this->workflowRepository->save($workflow->setStatus(WorkflowInterface::STATUS_ENABLED));
     }
 
     /**
      * Installing the same template twice creates two independent workflows
      * and two provenance rows (fork-on-install; no update-in-place / upgrade
-     * path — see class docblock for the plan-vs-implementation note).
+     * path).
      *
      * Drives the admin-gallery install path (MODE_ADMIN_CONTEXT default), so it
      * runs in the adminhtml area with a full-permission admin authenticated so
