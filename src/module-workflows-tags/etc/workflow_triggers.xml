@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <entity type="sales_order" label="Order" translate="label">
+        <field name="tags" label="Tags" sample="VIP, Gift wrap" translate="label"/>
+    </entity>
+    <entity type="customer" label="Customer" translate="label">
+        <field name="tags" label="Tags" sample="VIP, Gift wrap" translate="label"/>
+    </entity>
+    <entity type="catalog_product" label="Product" translate="label">
+        <field name="tags" label="Tags" sample="VIP, Gift wrap" translate="label"/>
+    </entity>
+
+    <trigger event="sales.order.tag_added" entity="sales_order" label="Order Tag Added" group="Sales"
+             description="An order gets a tag, from your team or from a workflow. Runs once for each tag." translate="label group description">
+        <field name="tag" label="Added tag" sample="VIP" translate="label"/>
+    </trigger>
+    <trigger event="sales.order.tag_removed" entity="sales_order" label="Order Tag Removed" group="Sales"
+             description="An order loses a tag. Runs once for each tag." translate="label group description">
+        <field name="tag" label="Removed tag" sample="VIP" translate="label"/>
+    </trigger>
+    <trigger event="customer.tag_added" entity="customer" label="Customer Tag Added" group="Customer"
+             description="A customer gets a tag, from your team or from a workflow. Runs once for each tag." translate="label group description">
+        <field name="tag" label="Added tag" sample="VIP" translate="label"/>
+    </trigger>
+    <trigger event="customer.tag_removed" entity="customer" label="Customer Tag Removed" group="Customer"
+             description="A customer loses a tag. Runs once for each tag." translate="label group description">
+        <field name="tag" label="Removed tag" sample="VIP" translate="label"/>
+    </trigger>
+    <trigger event="catalog.product.tag_added" entity="catalog_product" label="Product Tag Added" group="Catalog"
+             description="A product gets a tag, from your team or from a workflow. Runs once for each tag." translate="label group description">
+        <field name="tag" label="Added tag" sample="VIP" translate="label"/>
+    </trigger>
+    <trigger event="catalog.product.tag_removed" entity="catalog_product" label="Product Tag Removed" group="Catalog"
+             description="A product loses a tag. Runs once for each tag." translate="label group description">
+        <field name="tag" label="Removed tag" sample="VIP" translate="label"/>
+    </trigger>
+</triggers>
