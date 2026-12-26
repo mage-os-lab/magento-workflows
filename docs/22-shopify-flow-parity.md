@@ -14,7 +14,7 @@ These counts describe examples a merchant can look up. They do not measure featu
 | Type | Listed | Match | Partial | None |
 |---|---:|---:|---:|---:|
 | Triggers | 84 | 47 | 9 | 28 |
-| Actions including connectors | 115 | 68 | 20 | 27 |
+| Actions including connectors | 115 | 69 | 19 | 27 |
 
 ## Triggers
 
@@ -113,7 +113,7 @@ These counts describe examples a merchant can look up. They do not measure featu
 | Cancel order | Match | Cancel Order |
 | Capture payment | Match | Create Invoice, capture online |
 | Hold fulfillment order | Partial | Hold Order applies to the whole order. |
-| Look up customer in segment | Partial | Combine customer group and order history conditions. |
+| Look up customer in segment | Match | [Check Customer Segment](07-actions.md#check-a-customer-segment) returns a yes/no answer about a saved set of customer and order conditions. The available filters differ from Shopify. |
 | Mark fulfillment order as fulfilled | Match | Create Shipment |
 | Mark order as paid | Match | Create Invoice, capture offline |
 | Publish product | Partial | Enable a product in Magento. Check visibility and website assignment separately. |
