@@ -3,54 +3,101 @@
  * See LICENSE.txt for license details.
  */
 
-import type { NodeMeta } from './conditionTree';
+import { attributeTypes, kindOf, type AttributeMeta, type NodeMeta } from './conditionTree';
+import { loadNodeMeta } from './conditionsClient';
+import { variableKind } from './flow/variables';
+import { t } from './i18n';
+import type { NumberKind } from './numbers';
+import type { MountConfig } from './types';
 
 /**
- * Attribute code → merchant label registry for condition summaries.
- *
- * Node faces and the trigger card render compact condition summaries at
- * mount, long before any condition editor opens — but the friendly labels
- * ("Grand Total", not `grand_total`) live in the lazily-fetched condition
- * metadata. The editor/viewer fetch the entity root's metadata once (cached
- * by conditionsClient anyway), feed the label map here, and re-render;
- * until then — and forever on installs where the fetch fails — summaries
- * degrade to the raw attribute codes, never to broken UI.
- *
- * Module-level registry on the i18n `t()` precedent: summaries are produced
- * deep inside pure graph code where threading a label map through every call
- * site would couple the whole graph model to the metadata transport.
+ * Names for what conditions store as codes: "Customer Group is General", not
+ * "customer_group_id is 1". The names come from the shop's condition classes.
+ * Card texts are made deep inside plain functions, so this is a registry like
+ * t(). Until something is loaded the codes are shown.
  */
-let labels: Record<string, string> = {};
+let names: Record<string, string> = {};
+let values: Record<string, Record<string, string>> = {};
+let comparisons: Record<string, Record<string, string>> = {};
+let numbers: Record<string, NumberKind> = {};
 
-export function setConditionAttributeLabels(map: Record<string, string>): void {
-  labels = map;
+/** Two kinds of records can both have a "status". */
+const keyOf = (scope: string, type: string, code: string): string => `${scope}/${type}|${code}`;
+
+export function resetConditionLabels(): void {
+  names = {};
+  values = {};
+  comparisons = {};
+  numbers = {};
 }
 
-/** Test seam / page-session reset. */
-export function resetConditionAttributeLabels(): void {
-  labels = {};
+export function addConditionLabels(scope: string, meta: NodeMeta): void {
+  for (const relation of meta.relations ?? []) {
+    names[keyOf(scope, meta.type, relation.value)] = relation.label;
+  }
+  if (kindOf(meta) !== 'leaf') {
+    return;
+  }
+  for (const [code, attribute] of Object.entries(meta.attributes ?? {})) {
+    const key = keyOf(scope, meta.type, code);
+    names[key] = attribute.label;
+    values[key] = Object.fromEntries((attribute.value_options ?? []).map((o) => [String(o.value), o.label]));
+    if (['tags', 'date'].includes(attribute.input_type ?? '')) {
+      // "()" means "is one of" for other fields, and ">" is "is more than"
+      comparisons[key] = Object.fromEntries((attribute.operators ?? []).map((o) => [o.value, o.label]));
+    }
+    if (attribute.input_type === 'numeric') {
+      numbers[key] = kindOfNumber(attribute);
+    }
+    if (attribute.input_type === 'boolean') {
+      values[key] = { 1: t('Yes'), 0: t('No') };
+    }
+  }
 }
 
-export function conditionAttributeLabel(code: string): string {
-  return labels[code] ?? code;
+/** The name of a field or related record, or null when it isn't known. */
+export function conditionName(scope: string, type: string, code: string): string | null {
+  return names[keyOf(scope, type, code)] ?? null;
+}
+
+export function conditionValue(scope: string, type: string, code: string, value: string): string {
+  // "Any other value" is known by its path. What it can be is known from the record's own condition.
+  const field = /^trigger\.([\w.]+)$/.exec(code)?.[1].replace(/\./g, '_');
+  const same = field === undefined ? undefined : Object.keys(values).find((key) => key.startsWith('/') && key.endsWith(`|${field}`));
+  return values[keyOf(scope, type, code)]?.[value] ?? values[same ?? '']?.[value] ?? value;
+}
+
+export const kindOfNumber = (field: AttributeMeta | undefined): NumberKind => (field?.kind === 'money' ? 'money' : 'number');
+
+/** Whether a field is an amount or another number, null for everything else and as long as nobody knows. */
+export function numberKind(scope: string, type: string, code: string): NumberKind | null {
+  const kind = type.endsWith('\\CompareValue') ? variableKind(code) : undefined;
+  return numbers[keyOf(scope, type, code)] ?? (kind === 'money' || kind === 'number' ? kind : null);
+}
+
+/** How a list or a date is compared, such as "contains any of", or null for the usual words. */
+export function conditionComparison(scope: string, type: string, code: string, operator: string): string | null {
+  return comparisons[keyOf(scope, type, code)]?.[operator] ?? null;
 }
 
 /**
- * Harvest `FQCN|attribute` composite options from a combine's "Add condition"
- * groups: their labels are exactly the per-attribute merchant labels.
+ * Load the names for these conditions. They are cached and shared with the
+ * condition editor. One request at a time: the server handles those of one
+ * session in turn, and refuses them when too many are waiting.
  */
-export function buildAttributeLabelMap(meta: NodeMeta | null): Record<string, string> {
-  const map: Record<string, string> = {};
-  for (const group of meta?.new_children ?? []) {
-    for (const option of group.options ?? []) {
-      const pipe = option.value.indexOf('|');
-      if (pipe > 0) {
-        const code = option.value.slice(pipe + 1);
-        if (code !== '' && map[code] === undefined) {
-          map[code] = option.label;
+export async function loadConditionLabels(config: MountConfig, used: Array<{ scope: string; entity: string; type: string }>): Promise<void> {
+  for (const { scope, entity, type } of used) {
+    const meta = await loadNodeMeta(config, entity, type);
+    if (meta) {
+      addConditionLabels(scope, meta);
+    }
+    if (meta?.compares_variable) {
+      for (const own of attributeTypes(await loadNodeMeta(config, entity, ''))) {
+        const fields = await loadNodeMeta(config, entity, own);
+        if (fields) {
+          addConditionLabels('', fields);
         }
       }
     }
   }
-  return map;
 }
