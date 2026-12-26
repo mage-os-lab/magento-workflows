@@ -6,8 +6,8 @@
 import { readPayloadFields } from '../approvalFields';
 import { t } from '../i18n';
 import { groupBy } from '../listEdit';
-import { actionOf } from '../steps';
-import type { Graph, MountConfig, PaletteAction } from '../types';
+import { actionOf, countsOnly, outputSettings } from '../steps';
+import type { Graph, MountConfig, PaletteAction, StepNode } from '../types';
 import { findStep, once, reachableFrom, readingOrder, START, targetAt, type Point } from './flow';
 import { ask } from './http';
 
@@ -223,11 +223,14 @@ function resultsOf(graph: Graph, id: string, config: MountConfig, titleOf: (step
         : [];
   return [
     ...own.map(([name, label]) => variable(`steps.${id}.${name}`, label, titleOf(id))),
-    ...outputs(action).map(([name, label]) => ({
-      ...variable(`steps.${id}.${name}`, label, titleOf(id)),
-      type: name === 'items' ? ('list' as const) : ('text' as const),
-      columns: name === 'items' ? columnsOfData(action, record) : undefined,
-    })),
+    ...outputs(action, step).map(([name, label]): Variable => {
+      const list = name === 'items' && step?.action !== 'data.sales_figures';
+      return {
+        ...variable(`steps.${id}.${name}`, label, titleOf(id)),
+        type: list ? 'list' : 'text',
+        columns: list ? columnsOfData(action, record) : undefined,
+      };
+    }),
   ];
 }
 
@@ -238,8 +241,8 @@ export function withLikelyList(graph: Graph, loopId: string, config: MountConfig
     .filter((id) => before.includes(id))
     .reverse()
     .find((id) => {
-      const code = graph.nodes.find((n) => n.id === id)?.data.step.action;
-      return Object.keys(actionOf(config, code)?.itemFields ?? {}).length > 0;
+      const step = findStep(graph, id)?.data.step;
+      return !countsOnly(step?.action, step?.config) && Object.keys(actionOf(config, step?.action)?.itemFields ?? {}).length > 0;
     });
   const lists = variables.filter((v) => v.type === 'list' && v.kind !== 'record' && v.common);
   const list = source !== undefined ? `steps.${source}.items` : lists.length === 1 ? lists[0].path : null;
@@ -304,8 +307,9 @@ function listVariable(
     return known;
   }
   const match = /^steps\.([^.]+)\.items$/.exec(path);
-  const code = graph.nodes.find((n) => n.id === match?.[1])?.data.step.action;
-  return { columns: columnsOfData(actionOf(config, code), variables) };
+  const step = match && findStep(graph, match[1])?.data.step;
+  if (step && countsOnly(step.action, step.config)) return undefined;
+  return { columns: columnsOfData(actionOf(config, step?.action), variables) };
 }
 
 /** "Get data" steps say what one entry looks like in their metadata. */
@@ -317,8 +321,13 @@ function columnsOfData(action: PaletteAction | undefined, variables: Variable[])
   return action ? variables.filter((v) => v.common && /^trigger\.\w+$/.test(v.path)).map((v) => v.path.slice(8)) : [];
 }
 
-function outputs(action: PaletteAction | undefined): Array<[string, string]> {
-  return Object.entries(action?.outputFields ?? {});
+function outputs(action?: PaletteAction, step?: StepNode): Array<[string, string]> {
+  const fields = Object.entries(action?.outputFields ?? {});
+  if (countsOnly(step?.action, step?.config)) return fields.filter(([name]) => name === 'count');
+  if (step?.action === 'data.sales_figures' && !outputSettings(step).comparison) {
+    return fields.filter(([name]) => !name.startsWith('comparison_') && !name.includes('_change'));
+  }
+  return fields;
 }
 
 function variable(path: string, label: string, group: string): Variable {
