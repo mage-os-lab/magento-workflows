@@ -283,10 +283,14 @@
         "vault_payment_token_save_after::mageos_workflows_saved_payment_method": "MageOS\\WorkflowsCustomer\\Observer\\SavedPaymentMethodObserver",
         "vault_payment_token_save_before::mageos_workflows_saved_payment_method": "MageOS\\WorkflowsCustomer\\Observer\\SavedPaymentMethodObserver",
         "website_delete_before::mageos_workflows_turn_off_without_website": "MageOS\\Workflows\\Observer\\TurnOffWithoutWebsite",
+        "workflow_execution_failed::mageos_workflows_error_email": "MageOS\\WorkflowsAdminUi\\Observer\\SendErrorEmail",
         "workflow_execution_failed::mageos_workflows_tell_about_problem": "MageOS\\Workflows\\Observer\\TellAboutProblem",
         "workflow_execution_failed::mageos_workflows_workflow_failed": "MageOS\\WorkflowsTriggersCore\\Observer\\WorkflowFailedObserver",
+        "workflow_execution_items_failed::mageos_workflows_error_email": "MageOS\\WorkflowsAdminUi\\Observer\\SendErrorEmail",
         "workflow_execution_items_failed::mageos_workflows_tell_about_problem": "MageOS\\Workflows\\Observer\\TellAboutProblem",
+        "workflow_retry_started::mageos_workflows_error_email": "MageOS\\WorkflowsAdminUi\\Observer\\SendErrorEmail",
         "workflow_retry_started::mageos_workflows_tell_about_problem": "MageOS\\Workflows\\Observer\\TellAboutProblem",
+        "workflow_suspended::mageos_workflows_error_email": "MageOS\\WorkflowsAdminUi\\Observer\\SendErrorEmail",
         "workflow_suspended::mageos_workflows_tell_about_problem": "MageOS\\Workflows\\Observer\\TellAboutProblem"
     },
     "leaf_conditions": {

@@ -8,14 +8,23 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
     <menu>
+        <!-- The parent permission of all workflow permissions, so everyone who may do something here sees the group -->
+        <add id="MageOS_Workflows::automation" title="Automation" module="MageOS_WorkflowsAdminUi"
+             sortOrder="60" parent="Magento_Backend::marketing" resource="MageOS_Workflows::workflows"/>
         <add id="MageOS_Workflows::workflow_index" title="Workflows" module="MageOS_WorkflowsAdminUi"
-             sortOrder="65" parent="Magento_Backend::marketing" action="mageos_workflows/workflow/index"
+             sortOrder="10" parent="MageOS_Workflows::automation" action="mageos_workflows/workflow/index"
              resource="MageOS_Workflows::view"/>
-        <add id="MageOS_Workflows::execution_index" title="Workflow Executions" module="MageOS_WorkflowsAdminUi"
-             sortOrder="66" parent="Magento_Backend::marketing" action="mageos_workflows/execution/index"
+        <add id="MageOS_Workflows::execution_index" title="Runs" module="MageOS_WorkflowsAdminUi"
+             sortOrder="20" parent="MageOS_Workflows::automation" action="mageos_workflows/execution/index"
              resource="MageOS_Workflows::view"/>
-        <add id="MageOS_Workflows::template_index" title="Workflow Templates" module="MageOS_WorkflowsAdminUi"
-             sortOrder="67" parent="Magento_Backend::marketing" action="mageos_workflows/template/index"
+        <add id="MageOS_Workflows::template_index" title="Templates" module="MageOS_WorkflowsAdminUi"
+             sortOrder="40" parent="MageOS_Workflows::automation" action="mageos_workflows/template/index"
              resource="MageOS_Workflows::manage"/>
+        <add id="MageOS_Workflows::connection_index" title="Connections" module="MageOS_WorkflowsAdminUi"
+             sortOrder="50" parent="MageOS_Workflows::automation" action="mageos_workflows/connection/index"
+             resource="MageOS_Workflows::secrets"/>
+        <add id="MageOS_Workflows::settings" title="Settings" module="MageOS_WorkflowsAdminUi"
+             sortOrder="60" parent="MageOS_Workflows::automation"
+             action="adminhtml/system_config/edit/section/mageos_workflows" resource="Magento_Config::config"/>
     </menu>
 </config>

@@ -12,33 +12,17 @@
             <item name="provider" xsi:type="string">mageos_workflows_form.mageos_workflows_form_data_source</item>
         </item>
         <item name="label" xsi:type="string" translate="true">General Information</item>
-        <!-- The form template must match the layout builder. This form declares no
-             <settings><layout>, so Structure::generate() builds it with the GENERIC
-             layout — but the default form template (templates/form/default) binds
-             its content to "{name}.areas", a component only the TABS layout builder
-             creates (Magento\Ui\Component\Layout\Tabs::initAreas). With the default
-             template and no tabs layout, the knockout scope waits forever for a
-             component that never registers: the loading mask never hides, not a
-             single field renders, and there is no console error. The collapsible
-             template binds "{name}.{name}" — the node the generic layout DOES
-             create — and renders each fieldset as a collapsible section
-             (cms_page_form is the core reference for this exact pattern). -->
+        <!-- The default template only works with tabs. Without them the page keeps loading forever. -->
         <item name="template" xsi:type="string">templates/form/collapsible</item>
     </argument>
     <settings>
-        <!-- Toolbar buttons belong to the uiComponent, not to a Widget\Form\Container
-             block. Magento_Ui/js/form/adapter binds the form's save/reset handlers to
-             the literal selectors '#save' and '#reset' (Magento_Ui/js/form/adapter/buttons),
-             and Magento\Ui\Component\Control\Container is what emits those ids. The
-             previous container-block Save carried no id and targeted '#edit_form' — a
-             legacy adminhtml form id a uiComponent form never renders — so clicking it
-             did nothing at all. -->
+        <!-- The buttons have to be declared here to get the IDs that Magento_Ui/js/form/adapter
+             looks for -->
         <buttons>
             <button name="back" class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Edit\BackButton"/>
             <button name="delete" class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Edit\DeleteButton"/>
             <button name="dry_run" class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Edit\DryRunButton"/>
             <button name="run_now" class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Edit\RunNowButton"/>
-            <button name="visual_editor" class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Edit\VisualEditorButton"/>
             <button name="save" class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Edit\SaveButton"/>
         </buttons>
         <namespace>mageos_workflows_form</namespace>
@@ -59,11 +43,7 @@
                 <item name="component" xsi:type="string">Magento_Ui/js/form/provider</item>
             </item>
         </argument>
-        <!-- Without this the form has nowhere to POST. Magento_Ui/js/form/provider
-             builds its client's save url from the top-level `submit_url` of the
-             provider component, which only <settings><submitUrl> sets. A nested
-             `config` item (what was here before) never reaches it, so the client
-             posted to the literal string "undefined" and every save 404'd. -->
+        <!-- Only a submitUrl in the settings reaches Magento_Ui/js/form/provider -->
         <settings>
             <submitUrl path="mageos_workflows/workflow/save"/>
         </settings>
@@ -92,7 +72,7 @@
                 <label translate="true">Status</label>
                 <dataType>text</dataType>
                 <dataScope>status</dataScope>
-                <notice translate="true">Shadow mode evaluates conditions on live traffic and logs would-be action effects without mutating anything.</notice>
+                <notice translate="true">A trial run checks real records and shows what it would do, but changes and sends nothing.</notice>
             </settings>
             <formElements>
                 <select>
@@ -104,7 +84,7 @@
         </field>
         <field name="entity_type" formElement="select" sortOrder="30">
             <settings>
-                <label translate="true">Entity Type</label>
+                <label translate="true">Works with</label>
                 <dataType>text</dataType>
                 <validation>
                     <rule name="required-entry" xsi:type="boolean">true</rule>
@@ -120,7 +100,7 @@
         </field>
         <field name="trigger_type" formElement="select" sortOrder="40">
             <settings>
-                <label translate="true">Trigger Type</label>
+                <label translate="true">Kind of start</label>
                 <dataType>text</dataType>
                 <validation>
                     <rule name="required-entry" xsi:type="boolean">true</rule>
@@ -136,9 +116,9 @@
         </field>
         <field name="trigger_ref" formElement="select" sortOrder="50">
             <settings>
-                <label translate="true">Trigger</label>
+                <label translate="true">Starts when</label>
                 <dataType>text</dataType>
-                <notice translate="true">Populated from registered event triggers. For schedule-type workflows, use a cron expression here instead; manual triggers ignore this field.</notice>
+                <notice translate="true">For a schedule, enter a cron expression such as "0 9 * * 1" for Monday at 9.</notice>
             </settings>
             <formElements>
                 <select>
@@ -150,10 +130,10 @@
         </field>
         <field name="website_ids" formElement="multiselect" sortOrder="60">
             <settings>
-                <label translate="true">Website Scope</label>
+                <label translate="true">Websites</label>
                 <dataType>text</dataType>
                 <dataScope>website_ids</dataScope>
-                <notice translate="true">The dispatcher resolves the triggering entity's store to a website and skips this workflow if it doesn't match.</notice>
+                <notice translate="true">The workflow only runs for these websites. Choose none for all.</notice>
             </settings>
             <formElements>
                 <multiselect>
@@ -165,9 +145,9 @@
         </field>
         <field name="loop_guard_depth" formElement="input" sortOrder="70">
             <settings>
-                <label translate="true">Loop Guard Depth</label>
+                <label translate="true">Loop Protection</label>
                 <dataType>number</dataType>
-                <notice translate="true">Maximum re-dispatch depth before a self-triggered chain is suppressed (default 1).</notice>
+                <notice translate="true">How often this workflow can run when workflows start each other. With 1 it never starts itself again.</notice>
                 <validation>
                     <rule name="validate-digits" xsi:type="boolean">true</rule>
                     <rule name="validate-greater-than-zero" xsi:type="boolean">true</rule>
@@ -175,24 +155,18 @@
             </settings>
         </field>
     </fieldset>
-    <!-- Trigger-level fan-out (F1). Leaving the relation empty keeps today's
-         behavior: one execution per triggering entity. Choosing a relation
-         makes the workflow run once PER RELATED ENTITY of the trigger — the
-         plain-language preview leads with that per-target phrasing and the cap.
-         Save-time alignment (trigger source == relation source, relation
-         target == workflow entity type; schedule-type rejected) is enforced by
-         FanOutAlignmentCheck. -->
+    <!-- FanOutAlignmentCheck refuses a relation that doesn't fit the trigger -->
     <fieldset name="fan_out">
         <settings>
-            <label translate="true">Fan-Out (run per related entity)</label>
+            <label translate="true">Run for Related Records</label>
             <collapsible>true</collapsible>
             <opened>false</opened>
         </settings>
         <field name="fan_out_relation" formElement="select" sortOrder="10">
             <settings>
-                <label translate="true">Fan Out Over Relation</label>
+                <label translate="true">Related Records</label>
                 <dataType>text</dataType>
-                <notice translate="true">When set, one triggering event runs the workflow once for EACH related entity (e.g. "for each open order of that customer"), up to the cap. The workflow's Entity Type must be the relation's target, and the trigger's entity must be the relation's source. Like a manual mass-run, this may run against many entities per trigger.</notice>
+                <notice translate="true">One event then starts a run for each of these records, such as every open order of the customer. The trigger has to be about the first kind of record, the workflow about the second.</notice>
             </settings>
             <formElements>
                 <select>
@@ -204,9 +178,9 @@
         </field>
         <field name="fan_out_cap" formElement="input" sortOrder="20">
             <settings>
-                <label translate="true">Fan-Out Cap</label>
+                <label translate="true">Runs per Event</label>
                 <dataType>number</dataType>
-                <notice translate="true">Maximum related entities to fan out to per trigger. Clamped to the global Fan-Out Cap (Stores → Configuration → Workflows → Guards). Leave blank to use the global cap. Excess targets are dropped with an admin-visible marker.</notice>
+                <notice translate="true">One event starts at most this many runs. Leave it empty for the limit in the settings of the shop.</notice>
                 <validation>
                     <rule name="validate-digits" xsi:type="boolean">true</rule>
                 </validation>
@@ -220,41 +194,34 @@
         </settings>
         <field name="conditions_serialized" formElement="textarea" sortOrder="10">
             <settings>
-                <label translate="true">Conditions</label>
+                <label translate="true">Conditions (JSON)</label>
                 <dataType>text</dataType>
-                <notice translate="true">A serialized condition tree (same shape as salesrule/catalogrule). Use "Edit conditions…" for the slide-out editor, or edit the JSON directly here. Leave blank for "always run".</notice>
+                <notice translate="true">For developers, see docs/06-conditions.md. Leave this empty to run always. With the package mage-os/workflows-canvas you choose the conditions from a list instead.</notice>
             </settings>
         </field>
-        <!-- Shared condition slide-out (E1 seam). The textarea above is retained
-             as the "edit as JSON" fallback; the slide-out posts the serialized
-             tree to the shared Conditions controller. The stock rule widget is
-             deferred (E1 spike verdict, docs/11-admin-ui.md) — the slide-out is
-             the JSON editor until a full install can host the widget. -->
-        <htmlContent name="conditions_editor" sortOrder="20">
-            <argument name="block" xsi:type="object">MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\ConditionsEditor</argument>
-        </htmlContent>
     </fieldset>
     <fieldset name="actions">
         <settings>
-            <label translate="true">Actions</label>
+            <label translate="true">Steps</label>
             <collapsible>true</collapsible>
         </settings>
         <field name="definition" formElement="textarea" sortOrder="10">
             <settings>
-                <label translate="true">Definition (JSON)</label>
+                <label translate="true">Steps (JSON)</label>
                 <dataType>text</dataType>
-                <notice translate="true">v1 fallback editor: the raw step-graph JSON (schema, steps, entry -- see docs/04-definition-format.md). Validated on save against the definition schema and against your ACL for every action referenced. A dynamicRows/metadata-driven step builder is a stretch goal.</notice>
+                <notice translate="true">For developers, see docs/04-definition-format.md. With the package mage-os/workflows-canvas you build the steps in a picture instead.</notice>
                 <validation>
                     <rule name="required-entry" xsi:type="boolean">true</rule>
                 </validation>
             </settings>
         </field>
-        <!-- Plain-language preview + save-time validation findings (implementation plan 01,
-             stage 3). Server-rendered from the saved definition on load; the block's
-             "Refresh preview" button re-runs the F2 pipeline over the unsaved textarea
-             content via the admin Preview controller. -->
         <htmlContent name="definition_preview" sortOrder="20">
             <argument name="block" xsi:type="object">MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\DefinitionPreview</argument>
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="template" xsi:type="string">MageOS_WorkflowsAdminUi/form/html-content</item>
+                </item>
+            </argument>
         </htmlContent>
     </fieldset>
     <!-- Embedded executions listing, filtered to the current workflow: the workflow_id from
@@ -263,7 +230,7 @@
          pattern). Hidden on the new-workflow form via DataProvider::getMeta(). -->
     <fieldset name="execution_log" sortOrder="40">
         <settings>
-            <label translate="true">Execution Log</label>
+            <label translate="true">Runs</label>
             <collapsible>true</collapsible>
             <opened>false</opened>
         </settings>
@@ -274,12 +241,6 @@
                     <imports>false</imports>
                 </dataLinks>
                 <externalProvider>mageos_workflow_executions_listing.mageos_workflow_executions_listing_data_source</externalProvider>
-                <!-- No <selectionsProvider>: the executions listing is read-only and
-                     declares no selectionsColumn, so the old pointer at
-                     ...mageos_workflow_executions_columns.ids named a component that
-                     never registers. insert-listing.js null-checks it rather than
-                     throwing, so it was dead config rather than a hang — but it would
-                     silently swallow any future massaction wiring. -->
                 <autoRender>true</autoRender>
                 <dataScope>workflow_executions</dataScope>
                 <ns>mageos_workflow_executions_listing</ns>
