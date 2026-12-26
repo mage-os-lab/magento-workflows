@@ -61,6 +61,11 @@ class ShopCatalogStub extends ShopCatalog
         return $this->hasApprovals;
     }
 
+    public function triggerSummary(array $workflow): ?string
+    {
+        return null;
+    }
+
     public function getTriggerForm(string $event): array
     {
         return $event === 'order.created' ? [['name' => 'days', 'label' => 'Days']] : [];

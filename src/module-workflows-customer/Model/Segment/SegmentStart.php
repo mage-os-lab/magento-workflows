@@ -50,7 +50,8 @@ class SegmentStart implements TriggerSourceInterface, TriggerSuggestionInterface
 For joining or entering a segment use {"type":"event","ref":"customer.segment_joined","record":"customer"}.
 For leaving use customer.segment_left. Both are supported, including for a named segment. One run per change.
 Existing members do not start runs on activation. A customer who leaves and returns can qualify again.
-Do not substitute account changes, another lookup or a schedule. Do not promise once per lifetime.
+Do not substitute account changes, another lookup or a schedule. Never promise once per lifetime in the
+title, summary or message. Name the event, for example "Email the team when a buyer joins the segment".
 The merchant chooses a saved segment or reviews a new one locally. Omit trigger.config. Never pick an ID.
 If the merchant described the criteria, also suggest them outside the workflow in the top-level JSON field
 "trigger_suggestion":{"segment":{"match":"all","rules":[{"field":"orders","operator":"gte","value":"2"}]}}.
@@ -100,7 +101,7 @@ TEXT;
                 'label' => (string) __('Customer segment'),
                 'required' => true,
                 'help' => (string) __(
-                    'Checked every five minutes. The first check records current members silently. A customer who leaves and returns can qualify again.'
+                    'Membership is checked every five minutes. Changes that reverse between checks can be missed.'
                 ),
             ]],
             'summary' => $summary,
