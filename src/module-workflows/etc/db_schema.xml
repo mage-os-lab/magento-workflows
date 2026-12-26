@@ -40,6 +40,8 @@
                 comment="Who Last Turned It On (admin username, 'api' or 'system'); null on rows older than this column"/>
         <column xsi:type="int" name="enabled_by_id" unsigned="true" nullable="true"
                 comment="Admin User ID Of That Person; no foreign key, so the health check notices when they leave"/>
+        <column xsi:type="int" name="enabled_by_integration_id" unsigned="true" nullable="true"
+                comment="Integration ID When Turned On Through The API"/>
         <column xsi:type="timestamp" name="error_notified_at" on_update="false" nullable="true"
                 comment="Last Error Email; empty again after a change of the workflow"/>
         <column xsi:type="timestamp" name="error_told_at" on_update="false" nullable="true"
