@@ -52,6 +52,8 @@ export interface MetaOption {
  */
 export interface RelationOption extends MetaOption {
   cardinality?: string;
+  /** What can be checked on this kind of record. */
+  new_children?: MetaOptionGroup[];
 }
 
 /** One grouped block of the "Add condition" menu (`new_children`). */
@@ -69,6 +71,10 @@ export interface AttributeMeta {
   value_element: string;
   operators: MetaOption[];
   value_options?: MetaOption[];
+  /** "money" for amounts */
+  kind?: string;
+  /** What the field means, where its name doesn't say it */
+  help?: string;
 }
 
 /** The four node classifications the server reports. */
@@ -85,7 +91,7 @@ export interface NodeMeta {
   aggregators?: MetaOption[];
   /**
    * The related-entity match modes (MATCH_ANY|ALL|NONE) and the node's OWN
-   * value select — TRUE/FALSE for a plain combine, EXISTS/NOT EXISTS for a
+   * value select — nothing for a plain combine, EXISTS/NOT EXISTS for a
    * relation node, FOUND/NOT FOUND for an items subtree — read server-side from
    * the node's loadValueOptions(). Empty/absent falls back to the values pinned
    * in the PHP classes, so the builder works against either shape.
@@ -101,6 +107,12 @@ export interface NodeMeta {
   input_type?: string | null;
   value_element?: string | null;
   operators?: MetaOption[];
+  /** The attribute is the path of any variable, for example "item.qty_ordered". */
+  compares_variable?: boolean;
+  /** Comparisons that need no value, for example "is empty". */
+  operators_without_value?: string[];
+  /** The comparisons that make sense for a kind of value, see Variable.kind. */
+  operators_by_kind?: Record<string, MetaOption[]>;
 }
 
 /**
@@ -126,49 +138,16 @@ export interface ConditionNode {
 
 export interface ParsedTree {
   root: ConditionNode | null;
-  /** Human-readable parse failure; the raw text is never discarded by callers. */
-  error: string | null;
+  /** The text isn't a tree. Nobody may throw it away. */
+  damaged: boolean;
 }
 
 // The fallback label tables below are FUNCTIONS rather than module constants
 // so their labels resolve through t() after the phrase map is installed at
 // mount; the option VALUES are the server's machine codes and never change.
 
-/** Fallback aggregators when metadata is unavailable (core rule semantics). */
-export function fallbackAggregators(): MetaOption[] {
-  return [
-    { value: 'all', label: t('ALL') },
-    { value: 'any', label: t('ANY') },
-  ];
-}
-
-/** TRUE/FALSE combine value select (core rule widget wording). */
-export function combineValueOptions(): MetaOption[] {
-  return [
-    { value: '1', label: t('TRUE') },
-    { value: '0', label: t('FALSE') },
-  ];
-}
-
-/** RelatedEntity\Combine::EXISTS / ::NOT_EXISTS. */
-export function existsOptions(): MetaOption[] {
-  return [
-    { value: '1', label: t('EXISTS') },
-    { value: '0', label: t('NOT EXISTS') },
-  ];
-}
-
-/** RelatedEntity\Combine::MATCH_ANY / MATCH_ALL / MATCH_NONE. */
-export function matchModeOptions(): MetaOption[] {
-  return [
-    { value: 'any', label: t('ANY of them matches') },
-    { value: 'all', label: t('ALL of them match') },
-    { value: 'none', label: t('NONE of them matches') },
-  ];
-}
-
 /**
- * Core AbstractCondition::getDefaultOperatorOptions() wording, used ONLY when
+ * The wording of Operators::getLabels() in the engine, used ONLY when
  * an attribute has no server metadata (unknown/third-party attribute) so the
  * operator still renders as a labelled select instead of a bare code.
  */
@@ -176,10 +155,10 @@ export function fallbackOperators(): MetaOption[] {
   return [
     { value: '==', label: t('is') },
     { value: '!=', label: t('is not') },
-    { value: '>=', label: t('equals or greater than') },
-    { value: '>', label: t('greater than') },
-    { value: '<=', label: t('equals or less than') },
-    { value: '<', label: t('less than') },
+    { value: '>', label: t('is more than') },
+    { value: '<', label: t('is less than') },
+    { value: '>=', label: t('is at least') },
+    { value: '<=', label: t('is at most') },
     { value: '{}', label: t('contains') },
     { value: '!{}', label: t('does not contain') },
     { value: '()', label: t('is one of') },
@@ -197,13 +176,13 @@ export function booleanValueOptions(): MetaOption[] {
 
 /** The relative-date hint shown on date attributes (RELATIVE_DATE_PATTERN). */
 export function relativeDateHint(): string {
-  return t('A date (YYYY-MM-DD) or a relative expression like "-30 days" / "+2 hours", resolved at evaluation time.');
+  return t('A date like 2026-01-31, or “-30 days” for 30 days ago.');
 }
 
 let sequence = 0;
 
 /** A fresh client-side node id. Deliberately not derived from the content. */
-export function nextNodeId(): string {
+function nextNodeId(): string {
   sequence += 1;
   return `c${sequence}`;
 }
@@ -232,28 +211,27 @@ export function kindOf(meta: NodeMeta | null | undefined): ConditionKind | 'unkn
 
 /**
  * Parse a serialized tree. Empty/blank input is the "always run" tree (null
- * root, no error). Anything that is not decodable JSON, or decodes to something
- * other than an object, is reported as an error — the caller keeps the raw text
- * (the JSON tab still shows it) and nothing is destroyed.
+ * root). Anything that isn't a JSON object is damaged, and the caller keeps the
+ * text.
  */
 export function parseConditionTree(raw: string | null | undefined): ParsedTree {
   if (typeof raw !== 'string' || raw.trim() === '') {
-    return { root: null, error: null };
+    return { root: null, damaged: false };
   }
   let decoded: unknown;
   try {
     decoded = JSON.parse(raw);
   } catch {
-    return { root: null, error: t('Conditions must be valid JSON (a serialized condition tree).') };
+    return { root: null, damaged: true };
   }
   if (!isPlainObject(decoded)) {
-    return { root: null, error: t('A condition tree must be a JSON object.') };
+    return { root: null, damaged: true };
   }
-  return { root: toNode(decoded), error: null };
+  return { root: toNode(decoded), damaged: false };
 }
 
 /** Build an editable node from a decoded source value, losslessly. */
-export function toNode(source: unknown): ConditionNode {
+function toNode(source: unknown): ConditionNode {
   if (!isPlainObject(source)) {
     // Not a condition object at all (string, number, array...). Preserve it.
     return { id: nextNodeId(), props: {}, children: null, verbatim: source };
@@ -271,7 +249,7 @@ export function toNode(source: unknown): ConditionNode {
 }
 
 /** Node -> the plain object that goes on the wire (`conditions` last). */
-export function serializeNode(node: ConditionNode): unknown {
+function serializeNode(node: ConditionNode): unknown {
   if ('verbatim' in node) {
     return node.verbatim;
   }
@@ -291,6 +269,11 @@ export function isEmptyTree(root: ConditionNode | null): boolean {
     return true;
   }
   return root.synthetic === true && (root.children?.length ?? 0) === 0;
+}
+
+/** A group without conditions: it matches everything, so it checks nothing. */
+export function isBlankTree(root: ConditionNode | null): boolean {
+  return root === null || (root.children !== null && root.children.every((c) => 'relation' in c.props ? false : isBlankTree(c)) && !('relation' in root.props));
 }
 
 /**
@@ -334,23 +317,6 @@ export function collectNodeTypes(root: ConditionNode | null): string[] {
     walk(root);
   }
   return seen;
-}
-
-/** Depth-first lookup by client id. */
-export function findNode(root: ConditionNode | null, id: string): ConditionNode | null {
-  if (!root) {
-    return null;
-  }
-  if (root.id === id) {
-    return root;
-  }
-  for (const child of root.children ?? []) {
-    const hit = findNode(child, id);
-    if (hit) {
-      return hit;
-    }
-  }
-  return null;
 }
 
 /** Immutably replace one node via an updater. Untouched branches keep identity. */
@@ -454,8 +420,14 @@ export function inferKind(spec: string): ConditionKind {
 }
 
 /** First option value, or a fallback when the list is absent/empty. */
-export function firstOptionValue(options: MetaOption[] | undefined, fallback: string): string {
+function firstOptionValue(options: MetaOption[] | undefined, fallback: string): string {
   return options && options.length > 0 ? options[0].value : fallback;
+}
+
+/** An amount or a date is hardly ever compared for being exactly the same. */
+function usualOperator(inputType: string | null | undefined, operators: MetaOption[] | undefined, fallback: string): string {
+  const usual = { numeric: '>=', date: '>' }[inputType ?? ''];
+  return operators?.find((o) => o.value === usual)?.value ?? firstOptionValue(operators, fallback);
 }
 
 /**
@@ -531,11 +503,17 @@ export function buildNode(spec: string, meta: NodeMeta | null): ConditionNode {
     props: {
       type,
       attribute: code,
-      operator: firstOptionValue(operators, '=='),
+      operator: usualOperator(attributeMeta?.input_type, operators, '=='),
       value: '',
     },
     children: null,
   };
+}
+
+/** The kinds of conditions for the fields of the record itself, for example of the order. */
+export function attributeTypes(root: NodeMeta | null | undefined): string[] {
+  const offered = (root?.new_children ?? []).flatMap((group) => group.options.map((o) => splitTypeSpec(o.value)));
+  return [...new Set(offered.filter((o) => o.attribute).map((o) => o.type))];
 }
 
 /**
@@ -551,16 +529,22 @@ export function applyAttributeChange(
 ): ConditionNode {
   const operators = attributeMeta?.operators ?? [];
   const current = propString(node, 'operator');
-  const keepOperator = operators.length === 0 || operators.some((o) => o.value === current);
+  // "is" was only where it started
+  const keepOperator = operators.length === 0 || (current !== '==' && operators.some((o) => o.value === current));
   return {
     ...node,
     props: {
       ...node.props,
       attribute,
-      operator: keepOperator ? current : firstOptionValue(operators, current),
+      operator: keepOperator ? current : usualOperator(attributeMeta?.input_type, operators, current),
       value: '',
     },
   };
+}
+
+/** The name of a value the shop doesn't have (any more). */
+export function notOffered(value: string): string {
+  return `${value} ${t('(not offered)')}`;
 }
 
 /**
@@ -572,7 +556,7 @@ export function optionsWithCurrent(options: MetaOption[], current: string): Meta
   if (current === '' || options.some((o) => o.value === current)) {
     return options;
   }
-  return [...options, { value: current, label: `${current} ${t('(not offered)')}` }];
+  return [...options, { value: current, label: notOffered(current) }];
 }
 
 /**
@@ -595,11 +579,6 @@ export function optionSections(
     }
   }
   return sections;
-}
-
-/** Pretty-print a node for the read-only unknown-node view (a text node only). */
-export function nodeToPrettyJson(node: ConditionNode): string {
-  return JSON.stringify(serializeNode(node), null, 2);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
