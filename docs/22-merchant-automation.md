@@ -35,6 +35,10 @@ Pick a reviewer and try a threshold of 750. In the same currency, an order for 7
 should pass through and one for 750.01 should wait for a decision. **Rejection cancels
 the order and emails the customer.** Check both outcomes with test orders.
 
+Keep the order ID when another system needs to remove a reference after a record is
+[deleted](05-triggers.md#order-deletion). Cancellation keeps the order in the shop.
+Check that canceling a test order leaves the reference in place.
+
 ## What should purchasing check on Monday?
 
 Open [Get a weekly reorder list](../src/module-workflows-templates/CATALOG.md#manage-stock).
