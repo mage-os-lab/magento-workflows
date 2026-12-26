@@ -4,6 +4,7 @@
  */
 
 import type { Box } from './drag';
+import { CARD_W } from './tidy';
 
 /**
  * Where the flow is on the screen. List and form lie over the canvas, so the
@@ -42,7 +43,7 @@ export function wholeFlow(flow: Box, free: Box): Viewport {
   return {
     zoom,
     x: centered(flow, free, zoom),
-    y: free.top + MARGIN + spare(flow, free, zoom) / 3 - flow.top * zoom,
+    y: openingY(flow, free, zoom),
   };
 }
 
@@ -55,7 +56,7 @@ export function opening(flow: Box, free: Box, start: Box, form: number): Viewpor
   return {
     zoom,
     x: openingX(flow, free, start, form, zoom),
-    y: free.top + MARGIN + spare(flow, free, zoom) / 3 - flow.top * zoom,
+    y: openingY(flow, free, zoom),
   };
 }
 
@@ -77,7 +78,12 @@ export function openingX(flow: Box, free: Box, start: Box, form: number, zoom: n
 
 const centered = (flow: Box, free: Box, zoom: number): number => middle(free.left, free.right) - middle(flow.left, flow.right) * zoom;
 
-const spare = (flow: Box, free: Box, zoom: number): number => Math.max(0, free.bottom - free.top - 2 * MARGIN - (flow.bottom - flow.top) * zoom);
+/** Show a short flow in full. When a tall flow is already open, keep the current step in sight. */
+export function openingY(flow: Box, free: Box, zoom: number, current?: number): number {
+  const spare = free.bottom - free.top - 2 * MARGIN - (flow.bottom - flow.top) * zoom;
+  if (spare < 0 && current !== undefined) return current;
+  return free.top + MARGIN + Math.max(0, spare) / 3 - flow.top * zoom;
+}
 
 /** The next usual size, around the middle of what can be seen. */
 export function zoomed({ x, y, zoom }: Viewport, free: Box, direction: 1 | -1 | 0): Viewport {
@@ -169,6 +175,10 @@ export function freeArea(canvas: HTMLElement): Box & { canvasWidth: number } {
   canvas.parentElement?.querySelectorAll(':scope > :is(.wfe-library, .wfe-panel)').forEach((element) => {
     const box = element.getBoundingClientRect();
     if (box.width === 0 || getComputedStyle(element).opacity === '0') {
+      return;
+    }
+    // On a phone the list is a temporary overlay. Pushing the cards into the gap would clip them.
+    if (element.classList.contains('wfe-library') && all.width - box.width < CARD_W + 2 * SIDE) {
       return;
     }
     if (box.width > all.width * 0.8) {

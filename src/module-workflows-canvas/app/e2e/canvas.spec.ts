@@ -486,6 +486,51 @@ test('a short workflow leaves room for the form and recentres when the screen ch
   await expect.poll(centre).toBeCloseTo((1024 - 400) / 2, 0);
 });
 
+test('closing a step on a phone leaves the workflow visible when returning to a wide screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1352, height: 870 });
+  await editor.openSteps({ s1: hold() });
+  const action = editor.card('Hold Order');
+  const panel = page.locator('.wfe-panel');
+  const start = editor.card('Order Created');
+  const list = page.locator('.wfe-library');
+  const centre = async (): Promise<number> => {
+    const box = (await action.boundingBox())!;
+    return box.x + box.width / 2;
+  };
+  await expect(list).toBeVisible();
+  await action.click();
+  await expect(panel).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 774 });
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(list).toBeHidden();
+  await action.click();
+  await page.setViewportSize({ width: 320, height: 670 });
+  await expect.poll(centre).toBeCloseTo(160, 0);
+  await page.setViewportSize({ width: 1352, height: 870 });
+  await expect.poll(centre).toBeCloseTo((1352 - 400) / 2, 0);
+  const top = (await page.locator('.wfe-canvas').boundingBox())!.y;
+  await expect.poll(async () => (await start.boundingBox())!.y).toBeGreaterThan(top + 16);
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(list).toBeVisible();
+});
+
+test('opening the step list on a phone preserves the desktop preference', async ({ page }) => {
+  await page.setViewportSize({ width: 1352, height: 870 });
+  await editor.openSteps({ s1: hold() });
+  await page.getByRole('button', { name: 'Hide list' }).click();
+  await page.setViewportSize({ width: 390, height: 774 });
+  const left = async (): Promise<number> => (await editor.card('Hold Order').boundingBox())!.x;
+  await expect.poll(left).toBeCloseTo((390 - 288) / 2, 0);
+  await page.locator('.wfe-tools').getByRole('button', { name: 'Steps' }).click();
+  await expect(page.locator('.wfe-library')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await left()).toBeCloseTo((390 - 288) / 2, 0);
+  await page.setViewportSize({ width: 1352, height: 870 });
+  await expect(page.locator('.wfe-library')).toBeHidden();
+  await expect(page.locator('.wfe-tools').getByRole('button', { name: 'Steps' })).toBeVisible();
+  await expect.poll(left).toBeCloseTo((1352 - 288) / 2, 0);
+});
+
 test('resizing respects the merchant’s pan and zoom', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await editor.openSteps({ s1: hold() });
@@ -502,6 +547,40 @@ test('resizing respects the merchant’s pan and zoom', async ({ page }) => {
   await page.waitForTimeout(300);
   expect((await card.boundingBox())!.x).toBeCloseTo(chosen.x);
   await expect(page.locator('.wfe-tools .is-zoom')).toHaveText('110%');
+});
+
+test('returning to a long workflow keeps the selected step in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 774 });
+  const steps = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`s${i + 1}`, comment(`Step ${i + 1}`, i < 19 ? `s${i + 2}` : null)]));
+  await editor.openSteps(steps);
+  await page.getByRole('button', { name: 'Find', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Find in this workflow' }).fill('Step 17');
+  const found = editor.card('Step 17');
+  await expect(found).toBeInViewport({ ratio: 0.99 });
+  await page.keyboard.press('Escape');
+  await found.click();
+  await expect(page.locator('.wfe-panel')).toBeVisible();
+  await page.setViewportSize({ width: 1352, height: 870 });
+  await expect.poll(async () => (await found.boundingBox())!.x).toBeGreaterThan(200);
+  await expect(found).toBeInViewport({ ratio: 0.99 });
+  await expect(editor.card('Order Created')).not.toBeInViewport();
+  await expect(page.locator('.wfe-tools .is-zoom')).toHaveText('90%');
+});
+
+test('a taller window preserves an intentional vertical pan', async ({ page }) => {
+  await page.setViewportSize({ width: 1352, height: 810 });
+  await editor.openSteps({ s1: hold() });
+  const start = editor.card('Order Created');
+  const top = async (): Promise<number> => (await start.boundingBox())!.y;
+  const before = await top();
+  await page.mouse.move(900, 300);
+  await page.mouse.wheel(0, 90);
+  await expect.poll(top).toBeLessThan(before - 10);
+  await page.waitForTimeout(300);
+  const chosen = await top();
+  await page.setViewportSize({ width: 1352, height: 1030 });
+  await page.waitForTimeout(300);
+  expect(await top()).toBeCloseTo(chosen);
 });
 
 for (const width of [1024, 1180, 1280, 1440]) {
