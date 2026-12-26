@@ -24,6 +24,12 @@ use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 class Catalog
 {
     private const LIMIT = 8;
+    public const STATES = [
+        'on' => Workflow::STATUS_ENABLED,
+        'off' => Workflow::STATUS_DISABLED,
+        'trial' => Workflow::STATUS_SHADOW,
+        'suspended' => Workflow::STATUS_SUSPENDED,
+    ];
 
     /**
      * @param ResourceConnection $resource
@@ -52,38 +58,55 @@ class Catalog
      *
      * @param int|null $id
      * @param string $query
+     * @param string|null $state
      * @return array<string, mixed>
      */
-    public function find(?int $id, string $query): array
+    public function find(?int $id, string $query, ?string $state = null): array
     {
         $db = $this->resource->getConnection();
         $select = $db->select()->from(
-            $this->resource->getTableName('mageos_workflow'),
-            ['workflow_id', 'name', 'status', 'trigger_type']
+            ['w' => $this->resource->getTableName('mageos_workflow')],
+            ['workflow_id', 'name', 'status', 'trigger_type', 'version']
+        )->joinLeft(
+            ['d' => $this->resource->getTableName('mageos_workflow_draft')],
+            'd.workflow_id = w.workflow_id',
+            ['draft_id' => 'workflow_id']
         );
         if ($id !== null) {
-            $select->where('workflow_id = ?', $id);
+            $select->where('w.workflow_id = ?', $id);
         } elseif ($query !== '') {
-            $select->where('LOCATE(?, name) > 0', $query);
+            $select->where('LOCATE(?, w.name) > 0', $query);
         }
-        $rows = $db->fetchAll($select->order('workflow_id DESC')->limit(self::LIMIT + 1));
+        if ($state === 'draft') {
+            $select->where('d.workflow_id IS NOT NULL');
+        } elseif ($state !== null) {
+            if (!isset(self::STATES[$state])) {
+                return ['error' => 'Unknown workflow state.'];
+            }
+            $select->where('w.status = ?', self::STATES[$state]);
+        }
+        $rows = $db->fetchAll($select->order('w.workflow_id DESC')->limit(self::LIMIT + 1));
         $items = [];
         foreach (array_slice($rows, 0, self::LIMIT) as $row) {
             $url = $this->editor->get((int) $row['workflow_id']);
             $items[] = [
                 'workflow_id' => (int) $row['workflow_id'],
                 'name' => (string) $row['name'],
-                'state' => match ((int) $row['status']) {
-                    Workflow::STATUS_ENABLED => 'on',
-                    Workflow::STATUS_DISABLED => 'off',
-                    Workflow::STATUS_SHADOW => 'trial',
-                    Workflow::STATUS_SUSPENDED => 'off after errors',
-                    default => 'unknown',
-                },
+                'state' => self::state((int) $row['status']),
+                'version' => (int) $row['version'],
+                'has_draft' => $row['draft_id'] !== null,
                 'start' => (string) $row['trigger_type'],
             ] + ($url === '' ? [] : ['admin_url' => $url]);
         }
         return $this->result($items, count($rows), 'mageos_workflows/workflow/index');
+    }
+
+    /**
+     * Keep activation separate from having unpublished changes.
+     */
+    public static function state(int $status): string
+    {
+        return array_search($status, self::STATES, true) ?: 'unknown';
     }
 
     /**
@@ -93,13 +116,15 @@ class Catalog
      * @param string|null $status
      * @param string|null $period
      * @param string $mode
+     * @param string $query
      * @return array<string, mixed>
      */
     public function runs(
         ?int $id,
         ?string $status,
         ?string $period = null,
-        string $mode = Run::MODE_LIVE
+        string $mode = Run::MODE_LIVE,
+        string $query = ''
     ): array {
         $db = $this->resource->getConnection();
         $select = $db->select()->from(
@@ -126,6 +151,20 @@ class Catalog
             $bounds = RunPeriod::bounds($period, new \DateTimeImmutable('now', $zone));
             $select->where('e.triggered_at >= ?', $bounds['from'])->where('e.triggered_at < ?', $bounds['before']);
             $range['period'] = $bounds['label'];
+        }
+        if ($id === null && $query !== '') {
+            // A name that never matches must not walk the entire execution history.
+            $ids = $db->fetchCol($db->select()
+                ->from($this->resource->getTableName('mageos_workflow'), ['workflow_id'])
+                ->where('LOCATE(?, name) > 0', $query)
+                ->limit(self::LIMIT + 1));
+            if (!$ids) {
+                return $range + $this->result([], 0, 'mageos_workflows/execution/index');
+            }
+            if (count($ids) > self::LIMIT) {
+                return ['error' => 'Several workflows match. Use find and ask for a more specific name or ID.'];
+            }
+            $select->where('e.workflow_id IN (?)', $ids);
         }
         $rows = $db->fetchAll($select->order('e.execution_id DESC')->limit(self::LIMIT + 1));
         $items = [];
