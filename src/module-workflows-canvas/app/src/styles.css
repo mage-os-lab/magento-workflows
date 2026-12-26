@@ -354,9 +354,16 @@ h1.wfe-name { display: block; font-size: 16px; overflow: hidden; text-overflow: 
 .wfe-measure > .wfe-card { height: auto; }
 .wfe-measure > .wfe-note { align-items: start; }
 /* From far away only the name counts */
-[data-far] .wfe-card { align-items: center; padding: 4px 12px; }
+[data-far] .wfe-card { align-items: center; container: wfe-compact / size; padding: 4px 12px; }
 [data-far] :is(.wfe-card__kind, .wfe-card__text, .wfe-card__more, .wfe-card__note) { display: none; }
 [data-far] .wfe-card__title { font-size: 22px; line-height: 26px; }
+/* Use the space the description left behind, one full line at a time. */
+@container wfe-compact (min-height: 78px) {
+    .wfe-card__title { -webkit-line-clamp: 3; }
+}
+@container wfe-compact (min-height: 104px) {
+    .wfe-card__title { -webkit-line-clamp: 4; }
+}
 [data-far] :is(.wfe-card__icon, .wfe-card__mark, .wfe-card__tools) { zoom: 1.4; }
 [data-far] .wfe-card__issue { font-size: 0; padding: 3px; zoom: 1.6; }
 [data-far] .wfe-label { font-size: 20px; margin-top: -4px; }

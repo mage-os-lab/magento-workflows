@@ -24,6 +24,15 @@ describe('the view', () => {
     expect(wide.right * zoom + x).toBeCloseTo(1200 - 32);
   });
 
+  it('uses the available width on a phone while leaving space beside both paths', () => {
+    const branch = { left: -272, top: 0, right: 144, bottom: 610 };
+    const phone = { left: 0, top: 0, right: 390, bottom: 684 };
+    const { zoom, x, y } = wholeFlow(branch, phone);
+    expect(branch.left * zoom + x).toBeCloseTo(16);
+    expect(branch.right * zoom + x).toBeCloseTo(374);
+    expect(branch.bottom * zoom + y).toBeLessThan(phone.bottom);
+  });
+
   it('opens with text that can be read and the start on top', () => {
     const start = { left: -144, top: 0, right: 144, bottom: 88 };
     const { zoom, x, y } = opening(tall, free, start, 0);

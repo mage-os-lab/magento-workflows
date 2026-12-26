@@ -30,16 +30,18 @@ export const MAX_ZOOM = 1.5;
 
 const middle = (from: number, to: number): number => (from + to) / 2;
 
+export const narrow = (free: Box): boolean => free.right - free.left <= 480;
+
 /** The zoom at which the whole flow can be seen. */
-export function fitZoom(flow: Box, free: Box): number {
-  const width = free.right - free.left - 2 * MARGIN;
+export function fitZoom(flow: Box, free: Box, side = MARGIN): number {
+  const width = free.right - free.left - 2 * side;
   const height = free.bottom - free.top - 2 * MARGIN;
   return Math.min(1, Math.max(0.01, Math.min(width / (flow.right - flow.left), height / (flow.bottom - flow.top))));
 }
 
 /** The whole flow, as small as it takes. */
 export function wholeFlow(flow: Box, free: Box): Viewport {
-  const zoom = fitZoom(flow, free);
+  const zoom = fitZoom(flow, free, narrow(free) ? SIDE : MARGIN);
   return {
     zoom,
     x: centered(flow, free, zoom),

@@ -67,7 +67,7 @@ import { FindBar, type Search } from './FindBar';
 import { Icon } from './icons';
 import { cardHeights, noteHeights, useFonts } from './cardSize';
 import { usePlaceChoice, type Choice } from './usePlaceChoice';
-import { useView } from './useView';
+import { useView, type TemplateView } from './useView';
 
 /** What a menu was opened for: a card, a line or "+", or the empty canvas. */
 export type MenuTarget = { id: string } | { point: Point } | { note: () => void; fit: () => void };
@@ -80,6 +80,7 @@ interface Props {
   active: string | null;
   overlay: RunOverlay | null;
   readOnly: boolean;
+  templateView: TemplateView;
   onSelect: (ids: string[], open: boolean) => void;
   onAdd: (point: Point, element: HTMLElement | { x: number; y: number }) => void;
   whyNotMove: (ids: string[]) => WhyNot;
@@ -164,16 +165,18 @@ export function FlowCanvas(props: Props): JSX.Element {
   const noteSizes = useSame(useMemo(() => noteHeights(notes), [notes, fonts]));
   const lines = useMemo(() => [...Object.values(boxes.ends), ...lineBoxes(graph, layout, boxes.cards)], [graph, layout, boxes]);
   const noteBoxes = useSame(useMemo(() => placeNotes(notes, noteSizes, boxes.cards, lines, held), [notes, noteSizes, boxes, lines, held]));
+  const templateSteps = props.templateView === 'steps';
   const { bounds, content } = useMemo(() => {
     const body = unite([...Object.values(boxes.cards), ...Object.values(layout.loops).map((box) => around(box, box)), ...Object.values(noteBoxes)]);
     const ends = Object.values(boxes.ends);
-    if (ends.length === 0) return { bounds: body, content: body };
+    // The template preview has no add buttons or run markers on unused paths.
+    if (templateSteps || ends.length === 0) return { bounds: body, content: body };
     // Keep room for path names when zooming to fit. On phones, prioritise the cards and + controls.
     const paths = unite(ends);
     const inset = (PATH_LABEL_WIDTH - (readOnly ? SIZES.end.width : SIZES.add.width)) / 2;
     const content = unite([body, { ...paths, left: paths.left + inset, right: paths.right - inset }]);
     return { bounds: unite([body, paths]), content };
-  }, [boxes, layout, noteBoxes, readOnly]);
+  }, [boxes, layout, noteBoxes, readOnly, templateSteps]);
 
   // ---- cards, lines and everything between ---------------------------------
   /** What belongs to a card glides along with it. */
@@ -353,7 +356,7 @@ export function FlowCanvas(props: Props): JSX.Element {
   useEffect(() => {
     settled.current = shown.join();
   }, [shown]);
-  const view = useView(canvas, bounds, content, boxes.cards, boxes.cards[START], focus);
+  const view = useView(canvas, bounds, content, boxes.cards, boxes.cards[START], focus, props.templateView);
   useEffect(() => {
     seen.current = new Set(order);
   }, [order]);

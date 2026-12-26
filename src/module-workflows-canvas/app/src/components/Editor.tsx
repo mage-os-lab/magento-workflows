@@ -889,6 +889,7 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
           active={adding ? pointKey(adding.point) : null}
           overlay={overlay}
           readOnly={locked}
+          templateView={preview && side === null ? (stepsOnly ? 'steps' : 'setup') : null}
           onSelect={select}
           onAdd={(point, anchor) => setAdding((a) => (a && pointKey(a.point) === pointKey(point) ? null : { point, anchor }))}
           whyNotMove={steps.whyNotMove}

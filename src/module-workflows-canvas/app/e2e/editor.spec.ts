@@ -572,6 +572,61 @@ test('a template asks for what is missing before it is used', async ({ page }) =
   await expect(page.getByRole('link', { name: 'All workflows' })).toHaveAttribute('href', '/__list');
 });
 
+test('View steps fits a branching template on a phone until the merchant zooms', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const title = 'Explain why the order is waiting for a manual check';
+  const steps = {
+    s1: { type: 'action', action: 'order.add_comment', config: { comment: 'Please check the total before passing the order on to the warehouse for shipping.' }, next: 's2' },
+    s2: {
+      type: 'branch', on_true: 's3', on_false: null,
+      conditions_serialized: JSON.stringify({
+        type: 'Combine', aggregator: 'all', value: '1',
+        conditions: [{ type: 'Attribute', attribute: 'grand_total', operator: '>', value: '500' }],
+      }),
+    },
+    s3: { type: 'action', action: 'order.hold', config: {}, next: null },
+  };
+  await editor.open({
+    template: {
+      code: 'hold', version: '1.0.0', title: 'Check large orders', description: 'Hold orders over 500.', questions: [],
+      workflow: {
+        name: 'Check', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created',
+        definition: { schema: 5, entry: 's1', steps, ui: { nodes: { s1: { x: 0, y: 0, title } } } },
+      },
+    },
+  });
+  const show = page.getByRole('button', { name: 'View steps', exact: true });
+  await show.click();
+  const cards = page.locator('.wfe-card');
+  await expect(cards).toHaveCount(4);
+  const clipped = () => cards.evaluateAll((elements) => {
+    const { left, right, top } = document.querySelector('.wfe-canvas')!.getBoundingClientRect();
+    const bottom = document.querySelector('.wfe-tools')!.getBoundingClientRect().top;
+    return elements.filter((card) => {
+      const box = card.getBoundingClientRect();
+      return box.left < left + 8 || box.right > right - 8 || box.top < top + 8 || box.bottom > bottom - 8;
+    }).map((card) => card.textContent);
+  });
+  await expect.poll(clipped).toEqual([]);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(clipped).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect.poll(clipped).toEqual([]);
+  const name = page.locator('[data-far] .wfe-card__title', { hasText: title });
+  await expect(name).toBeVisible();
+  expect(await name.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+
+  const zoom = page.locator('.wfe-tools .is-zoom');
+  await expect(zoom).not.toHaveText('100%');
+  await zoom.click();
+  await expect(zoom).toHaveText('100%');
+  await page.getByRole('button', { name: 'Show setup', exact: true }).click();
+  await show.click();
+  await expect(editor.card('Hold Order')).toBeVisible();
+  await expect(zoom).toHaveText('100%');
+  expect(editor.posted).toHaveLength(0);
+});
+
 test('a template works without a discount, and the step says what it lacks', async ({ page }) => {
   const step = (text: string): object => ({ s1: { type: 'action', action: 'order.add_comment', config: { comment: '%param.text%' }, next: 's2' }, s2: { type: 'action', action: 'order.add_comment', config: { comment: text }, next: null } });
   const template = (text: string): object => ({
