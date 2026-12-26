@@ -54,6 +54,12 @@ class TemplatePageTest extends AbstractBackendController
         $this->useTemplateRequiringSlack();
         $this->dispatch('backend/mageos_workflows/template/index');
 
+        $page = (string) $this->getResponse()->getBody();
+        self::assertStringContainsString('data-ready="no"', $page);
+        self::assertStringContainsString('data-start="schedule"', $page);
+        self::assertStringContainsString('data-role="ready"', $page);
+        self::assertStringContainsString('data-topic="Other"', $page);
+        self::assertStringNotContainsString('private-schedule-data', $page);
         self::assertMatchesRegularExpression(
             '~Needs a Slack workspace\. None is connected yet\.\s*<a href="[^"]+/connection/index/[^"]*">Set it up</a>~',
             $this->getResponse()->getBody()
@@ -88,7 +94,7 @@ class TemplatePageTest extends AbstractBackendController
             'description' => 'Post a message when an order arrives.',
             'version' => '1.0.0',
             'requires' => ['actions' => ['notify.slack']],
-        ])]);
+        ], ['trigger_type' => 'schedule', 'trigger_ref' => 'private-schedule-data'])]);
         $this->_objectManager->addSharedInstance($source, TemplateSourceInterface::class, true);
     }
 

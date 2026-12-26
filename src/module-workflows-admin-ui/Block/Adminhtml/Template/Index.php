@@ -64,7 +64,8 @@ class Index extends Template
     {
         $topics = array_fill_keys(self::TOPICS, []);
         foreach ($this->templateSource->list() as $summary) {
-            $topics[$summary->getCategory()][] = $summary;
+            $category = trim($summary->getCategory());
+            $topics[$category !== '' ? $category : (string) __('Other')][] = $summary;
         }
         $topics = array_filter($topics);
         foreach ($topics as &$summaries) {
@@ -90,6 +91,15 @@ class Index extends Template
     public function getNeeds(TemplateSummary $summary): array
     {
         return $this->isCompatible($summary) ? $this->templateNeeds->get($summary) : [];
+    }
+
+    /**
+     * @param TemplateSummary[] $templates
+     * @return array<string, array<int, array{text: string, path: string}>>
+     */
+    public function getGalleryNeeds(array $templates): array
+    {
+        return $this->templateNeeds->getForTemplates(array_filter($templates, [$this, 'isCompatible']));
     }
 
     /**
