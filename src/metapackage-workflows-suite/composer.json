@@ -32,6 +32,7 @@
         "mage-os/workflows-tags": "*"
     },
     "suggest": {
+        "mage-os/module-tags-graph-ql": "Read and change tags, order fields and customer notes through the admin GraphQL API",
         "mage-os/workflows-mago": "Connect the MAGO admin assistant, draft workflows and inspect runs using the shop's AI configuration",
         "mage-os/workflows-ai": "Draft workflows and add AI steps using MageOS AI Base",
         "mage-os/workflows-msi": "Use multi-source inventory events and pickup locations",

@@ -22,7 +22,7 @@
                               sortOrder="40"/>
                     <resource id="MageOS_Tags::order_fields" title="Change the Custom Fields of Orders"
                               translate="title" sortOrder="50"/>
-                    <resource id="MageOS_Tags::customer_note" title="Read and Change Customer Notes over the REST API"
+                    <resource id="MageOS_Tags::customer_note" title="Read and Change Customer Notes via APIs"
                               translate="title" sortOrder="60"/>
                 </resource>
             </resource>

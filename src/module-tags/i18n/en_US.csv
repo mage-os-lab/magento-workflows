@@ -50,7 +50,7 @@
 "Orders: %1, customers: %2, products: %3. They lose the tag for good.","Orders: %1, customers: %2, products: %3. They lose the tag for good."
 "Press Enter to add","Press Enter to add"
 "Products","Products"
-"Read and Change Customer Notes over the REST API","Read and Change Customer Notes over the REST API"
+"Read and Change Customer Notes via APIs","Read and Change Customer Notes via APIs"
 "Remove","Remove"
 "Remove ""%1""?","Remove ""%1""?"
 "Remove %1","Remove %1"
