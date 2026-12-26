@@ -22,6 +22,7 @@ use MageOS\Workflows\Model\Action\OnceGuard;
 use MageOS\Workflows\Model\Action\StoreScope;
 use MageOS\WorkflowsWebapi\Model\ApiCaller;
 use MageOS\WorkflowsWebapi\Model\Integrations;
+use MageOS\WorkflowsWebapi\Model\OwnerAccess;
 use MageOS\WorkflowsWebapi\Model\Route;
 use MageOS\WorkflowsWebapi\Model\Routes;
 use Psr\Log\LoggerInterface;
@@ -46,7 +47,8 @@ class CallApi extends AbstractAction implements
         private readonly ApiCaller $apiCaller,
         private readonly StoreScope $storeScope,
         private readonly OnceGuard $onceGuard,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly OwnerAccess $owner
     ) {
     }
 
@@ -107,7 +109,8 @@ class CallApi extends AbstractAction implements
                 'required' => true,
                 'options_search' => ['source' => 'api_integrations', 'min_chars' => 0],
                 'help' => (string)__(
-                    'An active integration from System > Integrations. Give it only the permissions this step needs.'
+                    'Choose an active integration from System > Integrations. It and the workflow owner must both '
+                    . 'have permission for this call when it runs.'
                 ),
             ],
             [
@@ -159,7 +162,11 @@ class CallApi extends AbstractAction implements
         try {
             $route = $this->getRoute((string)$this->stringConfig($config, 'route'));
             $integrationId = (int)$this->stringConfig($config, 'integration_id');
-            $this->checkPermissions($route, $integrationId, $this->boolConfig($config, 'allow_full_access'));
+            $integration = $this->checkPermissions(
+                $route,
+                $integrationId,
+                $this->boolConfig($config, 'allow_full_access')
+            );
             $values = $this->parseValues($route, $this->stringConfig($config, 'params') ?? '');
             $data = $this->parseData($route, $this->stringConfig($config, 'body') ?? '');
             $storeId = $this->storeScope->resolve($config, $ctx, '0');
@@ -172,10 +179,16 @@ class CallApi extends AbstractAction implements
                     'Call %1 %2 as "%3"',
                     $route->method,
                     $route->getAddress($values),
-                    $this->integrations->getActive()[$integrationId]
+                    $integration
                 ),
                 ['response' => []]
             );
+        }
+
+        try {
+            $roleId = $this->owner->check($ctx->getExecution()->getWorkflowId(), $route);
+        } catch (LocalizedException $e) {
+            return ActionResult::failure($e->getMessage());
         }
 
         // A call that saves something must not run again when the queue delivers the step twice
@@ -184,7 +197,10 @@ class CallApi extends AbstractAction implements
             return ActionResult::skipped((string)__('This call was already made.'));
         }
         try {
-            $answer = $this->apiCaller->call($route, $integrationId, $values, $data, $storeId);
+            $answer = $this->owner->run(
+                $roleId,
+                fn () => $this->apiCaller->call($route, $integrationId, $values, $data, $storeId)
+            );
         } catch (\Throwable $e) {
             $result = $this->toFailure($e);
             if ($isGuarded && $result->isRetryable()) {
@@ -207,10 +223,10 @@ class CallApi extends AbstractAction implements
     /**
      * @throws LocalizedException
      */
-    private function checkPermissions(Route $route, int $integrationId, bool $allowFullAccess): void
+    private function checkPermissions(Route $route, int $integrationId, bool $allowFullAccess): string
     {
         $this->integrations->refresh();
-        $name = $this->integrations->getActive()[$integrationId] ?? null;
+        $name = $this->integrations->getActiveName($integrationId);
         if ($name === null) {
             throw new LocalizedException(__('The integration doesn\'t exist or isn\'t active.'));
         }
@@ -226,6 +242,7 @@ class CallApi extends AbstractAction implements
                 implode(', ', $route->resources)
             ));
         }
+        return $name;
     }
 
     /**

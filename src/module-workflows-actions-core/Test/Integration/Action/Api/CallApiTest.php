@@ -13,6 +13,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Integration\Api\IntegrationServiceInterface;
 use Magento\Integration\Model\Integration;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 use MageOS\WorkflowsWebapi\Action\Api\CallApi;
 
@@ -24,6 +25,23 @@ use MageOS\WorkflowsWebapi\Action\Api\CallApi;
  */
 class CallApiTest extends ActionTestCase
 {
+    use WorkflowEngineTestTrait;
+
+    private int $workflowId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->workflowId = $this->insertWorkflowRow([
+            'enabled_by_integration_id' => $this->createIntegration([
+                'MageOS_Workflows::enable',
+                'Magento_Catalog::catalog',
+                'Magento_Catalog::products',
+                'Magento_Backend::store',
+            ]),
+        ]);
+    }
+
     /**
      * @magentoDataFixture Magento/Catalog/_files/product_simple.php
      */
@@ -109,7 +127,8 @@ class CallApiTest extends ActionTestCase
         array $config = []
     ): ActionResultInterface {
         // a new run each time: a step sends the same call only once
-        return $this->resolve(CallApi::class)->execute($this->buildContext(1, 1, 's1', uniqid('', true)), $config + [
+        $ctx = $this->buildContext(1, 1, 's1', uniqid('', true), workflow: ['id' => $this->workflowId]);
+        return $this->resolve(CallApi::class)->execute($ctx, $config + [
             'route' => $route,
             'integration_id' => (string)$integrationId,
             'params' => $params,

@@ -30,13 +30,14 @@
         </arguments>
     </type>
 
-    <!-- The queue has no user. During a call the permissions of the integration count. -->
+    <!-- A background call requires both the workflow owner and the integration. -->
     <type name="Magento\Framework\AuthorizationInterface">
         <plugin name="mageos_workflows_api_call" type="MageOS\WorkflowsWebapi\Plugin\UseIntegrationPermissions"/>
     </type>
     <type name="MageOS\WorkflowsWebapi\Plugin\UseIntegrationPermissions">
         <arguments>
             <argument name="integrations" xsi:type="object">MageOS\WorkflowsWebapi\Model\Integrations\Proxy</argument>
+            <argument name="owner" xsi:type="object">MageOS\WorkflowsWebapi\Model\OwnerAccess\Proxy</argument>
         </arguments>
     </type>
     <!-- A copy of its own, so that asking for an integration doesn't change what the person who is logged in may do -->
@@ -50,6 +51,20 @@
         <arguments>
             <argument name="aclBuilder" xsi:type="object">MageOS\WorkflowsWebapi\Model\AclBuilder</argument>
             <argument name="policy" xsi:type="object">MageOS\WorkflowsWebapi\Model\AclPolicy</argument>
+        </arguments>
+    </type>
+
+    <!-- Loading an owner's role must not change the ACL of the integration or the admin session. -->
+    <virtualType name="MageOS\WorkflowsWebapi\Model\OwnerAclBuilder" type="Magento\Framework\Acl\Builder"/>
+    <virtualType name="MageOS\WorkflowsWebapi\Model\OwnerAclPolicy" type="Magento\Framework\Authorization\Policy\Acl">
+        <arguments>
+            <argument name="aclBuilder" xsi:type="object">MageOS\WorkflowsWebapi\Model\OwnerAclBuilder</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\WorkflowsWebapi\Model\OwnerAccess">
+        <arguments>
+            <argument name="aclBuilder" xsi:type="object">MageOS\WorkflowsWebapi\Model\OwnerAclBuilder</argument>
+            <argument name="policy" xsi:type="object">MageOS\WorkflowsWebapi\Model\OwnerAclPolicy</argument>
         </arguments>
     </type>
 
