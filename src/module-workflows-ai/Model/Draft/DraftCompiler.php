@@ -85,6 +85,28 @@ class DraftCompiler
             if ($step === null && $found === []) {
                 $found[] = 'is not a step. Keys have letters, digits and "_" only, steps are objects.';
             }
+            if (($step['action'] ?? '') === 'product.assign_websites'
+                && $this->catalog->canChooseWebsiteTarget()
+                && $step !== ($current?->getSteps()[$key] ?? null)
+            ) {
+                $config = (array) ($step['config'] ?? []);
+                if ($current === null && empty($config['website_ids'])) {
+                    // A step without a destination cannot promise a listing on a named channel.
+                    unset($titles[$key]);
+                }
+                // compileConfig fills in defaults. Check the original answer too:
+                // a missing target on a variant event would change the parent.
+                $selected = $given[$key]['config']['target'] ?? $current?->getSteps()[$key]['config']['target'] ?? '';
+                $variantEvent = in_array($trigger['trigger_ref'], [
+                    'catalog.product.variant_added', 'catalog.product.variant_removed',
+                ], true);
+                $ambiguous = !$selected || !isset($config['target'])
+                    || ($config['target'] === 'variant' && !empty($config['sku']));
+                if ($variantEvent && $ambiguous) {
+                    $found[] = 'Specify target explicitly. Use target variant without sku for the changed variant, '
+                        . 'target product for the parent or an explicit SKU.';
+                }
+            }
             foreach ($found as $problem) {
                 $problems[] = sprintf('Step "%s": %s', $key, $problem);
             }

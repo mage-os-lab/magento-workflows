@@ -32,6 +32,9 @@ class AssignWebsites extends AbstractAction implements
     private const MODE_ADD = 'add';
     private const MODE_REMOVE = 'remove';
     private const MODE_REPLACE = 'replace';
+    private const PRODUCT = 'product';
+    private const VARIANT = 'variant';
+    private const WITH_VARIANTS = 'with_variants';
 
     public function __construct(
         private readonly ProductTarget $productTarget,
@@ -52,7 +55,7 @@ class AssignWebsites extends AbstractAction implements
 
     public function getDescription(): string
     {
-        return (string)__('Sells a product on more websites, or stops selling it on some.');
+        return (string)__('Choose where to list a product. Its status, visibility and stock stay the same.');
     }
 
     public function getGroup(): string
@@ -88,13 +91,24 @@ class AssignWebsites extends AbstractAction implements
                 ],
             ],
             [
+                'name' => 'target',
+                'label' => (string)__('Which product?'),
+                'type' => 'select',
+                'default' => self::PRODUCT,
+                'options' => [
+                    ['value' => self::PRODUCT, 'label' => (string)__('Product only')],
+                    ['value' => self::WITH_VARIANTS, 'label' => (string)__('Product and all its variants')],
+                    ['value' => self::VARIANT, 'label' => (string)__('Changed variant only')],
+                ],
+            ],
+            [
                 'name' => 'website_ids',
                 'label' => (string)__('Websites'),
                 'type' => 'multiselect',
                 'required' => true,
                 'options' => $this->websites->all(),
             ],
-            $this->productTarget->getField(),
+            $this->productTarget->getField() + ['depends' => ['target' => [self::PRODUCT, self::WITH_VARIANTS]]],
         ];
     }
 
@@ -111,6 +125,8 @@ class AssignWebsites extends AbstractAction implements
         return [
             'sku' => (string)__('Product SKU'),
             'website_ids' => (string)__('IDs of the websites the product is on now'),
+            'previous_website_ids' => (string)__('Website IDs before this step'),
+            'variants_added' => (string)__('Number of variants added to at least one website'),
         ];
     }
 
@@ -140,6 +156,13 @@ class AssignWebsites extends AbstractAction implements
         if (!in_array($mode, [self::MODE_ADD, self::MODE_REMOVE, self::MODE_REPLACE], true)) {
             return ActionResult::failure((string)__('"%1" is not possible here. Use add, remove or replace.', $mode));
         }
+        $target = (string) $this->stringConfig($config, 'target', self::PRODUCT);
+        if (!in_array($target, [self::PRODUCT, self::WITH_VARIANTS, self::VARIANT], true)) {
+            return ActionResult::failure((string) __('Choose which product to change.'));
+        }
+        if ($target === self::WITH_VARIANTS && $mode !== self::MODE_ADD) {
+            return ActionResult::failure((string) __('You can only include all variants when adding to websites.'));
+        }
         $names = array_column($this->websites->all(), 'label', 'value');
         foreach ($ids as $id) {
             if (!isset($names[$id])) {
@@ -147,7 +170,9 @@ class AssignWebsites extends AbstractAction implements
             }
         }
         try {
-            $product = $this->productTarget->resolve($config, $ctx);
+            $product = $target === self::VARIANT
+                ? $this->productTarget->changedVariant($ctx)
+                : $this->productTarget->resolve($config, $ctx);
         } catch (LocalizedException $e) {
             return ActionResult::failure($e->getMessage());
         }
@@ -161,24 +186,40 @@ class AssignWebsites extends AbstractAction implements
             self::MODE_REMOVE => array_values(array_intersect($current, $chosen)),
             self::MODE_REPLACE => array_values(array_diff($current, $chosen)),
         };
+        $missing = $target === self::WITH_VARIANTS ? $this->productWriter->missingVariants($product, $chosen) : [];
+        $count = $missing ? count(array_unique(array_merge(...array_values($missing)))) : 0;
         $output = [
             'sku' => $sku,
             'mode' => $mode,
+            'previous_website_ids' => $current,
             'website_ids' => array_values(array_diff(array_merge($current, $add), $remove)),
+            'variants_added' => $count,
         ];
+        if ($add === [] && $remove === [] && $missing === []) {
+            $message = (string) __('No change. %1 already has the selected website settings.', $sku);
+            return $simulate ? $this->simulated($message, $output) : ActionResult::skipped($message);
+        }
         if ($simulate) {
             $list = implode(', ', array_intersect_key($names, array_flip($chosen)));
-            return $this->simulated((string)match ($mode) {
+            $summary = match ($mode) {
                 self::MODE_ADD => __('Add product %1 to %2', $sku, $list),
                 self::MODE_REMOVE => __('Remove product %1 from %2', $sku, $list),
                 self::MODE_REPLACE => __('Put product %1 only on %2', $sku, $list),
-            }, $output);
-        }
-        if ($add === [] && $remove === []) {
-            return ActionResult::skipped((string)__('The websites of product %1 are already right.', $sku));
+            };
+            if ($count > 0) {
+                $summary = $count === 1
+                    ? __('List %1 on %2 with one more variant.', $sku, $list)
+                    : __('List %1 on %2 with %3 more variants.', $sku, $list, $count);
+            }
+            return $this->simulated((string) $summary, $output);
         }
         try {
-            $this->productWriter->changeWebsites($product, $add, $remove);
+            if ($missing) {
+                $this->productWriter->addVariants($product, $missing);
+            }
+            if ($add || $remove) {
+                $this->productWriter->changeWebsites($product, $add, $remove);
+            }
         } catch (\Exception $e) {
             return $this->saveFailed((string)__('The websites could not be saved: %1', $e->getMessage()), $e);
         }
