@@ -24,17 +24,16 @@ describe('readMountConfig', () => {
       executionId: 42,
       knownSchemaVersion: 3,
       grants: { manage: true, dryRun: false },
-      endpoints: { executionSteps: '/steps', dryRun: '/dry' },
+      endpoints: { executionSteps: '/steps' },
       formKey: 'abc',
       workflow: { id: 7, name: 'W', entityType: 'sales_order', triggerType: 'event', triggerRef: 'x', definition: null },
       actions: { 'order.add_comment': { label: 'Add Comment', group: 'Sales' } },
       workflowOptions: {
         entityTypes: [{ value: 'sales_order', label: 'Sales Order' }],
-        triggerTypes: [{ value: 'event', label: 'Event' }],
-        statuses: [{ value: '2', label: 'Enabled' }],
         websites: [{ value: '1', label: 'Main Website' }],
       },
       approvalsAvailable: true,
+      todo: ['Is ben@example.com right for this shop?'],
     });
     const config = readMountConfig(el);
     expect(config).not.toBeNull();
@@ -47,8 +46,9 @@ describe('readMountConfig', () => {
     expect(config?.workflowOptions.entityTypes).toEqual([
       { value: 'sales_order', label: 'Sales Order' },
     ]);
-    expect(config?.workflowOptions.statuses).toEqual([{ value: '2', label: 'Enabled' }]);
+    expect(config?.workflowOptions.websites).toEqual([{ value: '1', label: 'Main Website' }]);
     expect(config?.approvalsAvailable).toBe(true);
+    expect(config?.todo).toEqual(['Is ben@example.com right for this shop?']);
   });
 
   it('returns null for a missing element or attribute', () => {
@@ -77,8 +77,6 @@ describe('readMountConfig', () => {
     // Missing option lists degrade to empty lists, never undefined.
     expect(config?.workflowOptions).toEqual({
       entityTypes: [],
-      triggerTypes: [],
-      statuses: [],
       websites: [],
     });
   });

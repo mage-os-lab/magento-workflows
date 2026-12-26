@@ -36,22 +36,28 @@ export function readMountConfig(el: Element | null): MountConfig | null {
     grants: {
       manage: Boolean(c.grants?.manage),
       dryRun: Boolean(c.grants?.dryRun),
+      enable: Boolean(c.grants?.enable),
+      run: Boolean(c.grants?.run),
+      secrets: Boolean(c.grants?.secrets),
     },
     endpoints: {
       executionSteps: String(c.endpoints?.executionSteps ?? ''),
-      dryRun: String(c.endpoints?.dryRun ?? ''),
-      validate: String(c.endpoints?.validate ?? ''),
       options: String(c.endpoints?.options ?? ''),
       conditionMeta: String(c.endpoints?.conditionMeta ?? ''),
-      conditions: String(c.endpoints?.conditions ?? ''),
-      save: String(c.endpoints?.save ?? ''),
+      ...optionalEndpoints(c.endpoints),
     },
     formKey: String(c.formKey ?? ''),
+    ...(c.shop ? { shop: c.shop } : {}),
+    ...(c.numbers ? { numbers: c.numbers } : {}),
+    ...(c.user ? { user: String(c.user) } : {}),
+    ...(c.notices ? { notices: c.notices } : {}),
+    ...(c.suggestion ? { suggestion: c.suggestion } : {}),
+    run: c.run ?? null,
     workflow: c.workflow ?? null,
+    ...(Array.isArray(c.messages) ? { messages: c.messages } : {}),
+    template: c.template ?? null,
     workflowOptions: {
       entityTypes: optionList(c.workflowOptions?.entityTypes),
-      triggerTypes: optionList(c.workflowOptions?.triggerTypes),
-      statuses: optionList(c.workflowOptions?.statuses),
       websites: optionList(c.workflowOptions?.websites),
     },
     i18n:
@@ -60,10 +66,21 @@ export function readMountConfig(el: Element | null): MountConfig | null {
         : {},
     actions: c.actions ?? {},
     actionsMeta: Array.isArray(c.actionsMeta) ? c.actionsMeta : [],
+    ...(Array.isArray(c.actionsToRead) ? { actionsToRead: c.actionsToRead } : {}),
     triggers: Array.isArray(c.triggers) ? c.triggers : [],
     secrets: Array.isArray(c.secrets) ? c.secrets : [],
     approvalsAvailable: Boolean(c.approvalsAvailable),
+    ...(Array.isArray(c.todo) ? { todo: c.todo } : {}),
+    ...(Array.isArray(c.templates) ? { templates: c.templates } : {}),
+    ...(c.limits ? { limits: c.limits } : {}),
+    ...(c.emailActions ? { emailActions: c.emailActions } : {}),
+    ...(c.searchWords ? { searchWords: c.searchWords } : {}),
   };
+}
+
+/** An endpoint that isn't there hides its button. */
+function optionalEndpoints(raw: Partial<MountConfig['endpoints']> | undefined): Partial<MountConfig['endpoints']> {
+  return Object.fromEntries(Object.entries(raw ?? {}).filter(([, url]) => typeof url === 'string' && url !== ''));
 }
 
 function optionList(value: unknown): ConfigFieldOption[] {
