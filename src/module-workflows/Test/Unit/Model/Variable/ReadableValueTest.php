@@ -124,6 +124,10 @@ class ReadableValueTest extends TestCase
         $values = $this->readableValue();
         $kinds = [
             ['total', '1.0', [], ReadableValue::MONEY],
+            ['comparison_after_refunds', '1.0', ['currency' => 'EUR'], ReadableValue::MONEY],
+            ['after_refunds_change', '-5.00', [], ReadableValue::MONEY],
+            ['revenue_change', '10.00', [], ReadableValue::MONEY],
+            ['revenue_change_percent', '20.00', [], ReadableValue::NUMBER],
             ['row_total_incl_tax', '', [], ReadableValue::MONEY],
             ['to_price', '34', [], ReadableValue::MONEY],
             ['total_qty', '2.0000', [], ReadableValue::NUMBER],
