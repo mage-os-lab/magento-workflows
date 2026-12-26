@@ -67,6 +67,8 @@ All names start with `mageos_`.
 | **`workflows-customer`** | |
 | `workflow_birthday_flag` | Birthdays that already started workflows |
 | `workflow_segment` | Saved customer segment names and rules per website, with the original base currency |
+| `workflow_segment_watch` | Active segment, event, mode and last successful check of each watching workflow |
+| `workflow_segment_member` | Account IDs per watch and changes awaiting dispatch. Deleting the account or watch clears its rows |
 | `workflow_erasure` | Email addresses of deleted customers until the runs have forgotten them |
 | **`workflows-inventory`** | |
 | `workflow_stock_state` | Stock at the last look, to notice changes |

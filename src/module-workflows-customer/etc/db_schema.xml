@@ -29,6 +29,54 @@
                     referenceTable="store_website" referenceColumn="website_id" onDelete="CASCADE"/>
     </table>
 
+    <table name="mageos_workflow_segment_watch" resource="default" engine="innodb"
+           comment="Customer Segment Watched By An Active Workflow">
+        <column xsi:type="int" name="watch_id" unsigned="true" nullable="false" identity="true" comment="Subscription ID"/>
+        <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" comment="Workflow ID"/>
+        <column xsi:type="varchar" name="segment_code" nullable="false" length="32" comment="Segment Code"/>
+        <column xsi:type="varchar" name="event" nullable="false" length="32" comment="Membership Event"/>
+        <column xsi:type="smallint" name="workflow_status" unsigned="true" nullable="false" comment="Workflow Mode"/>
+        <column xsi:type="timestamp" name="checked_at" nullable="true" comment="Last Successful Check"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="watch_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="MAGEOS_WORKFLOW_SEGMENT_WATCH_WORKFLOW_ID">
+            <column name="workflow_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_SEGMENT_WATCH_WORKFLOW_ID"
+                    table="mageos_workflow_segment_watch" column="workflow_id"
+                    referenceTable="mageos_workflow" referenceColumn="workflow_id" onDelete="CASCADE"/>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_SEGMENT_WATCH_SEGMENT_CODE"
+                    table="mageos_workflow_segment_watch" column="segment_code"
+                    referenceTable="mageos_workflow_segment" referenceColumn="code" onDelete="CASCADE"/>
+    </table>
+
+    <table name="mageos_workflow_segment_member" resource="default" engine="innodb"
+           comment="Segment Membership And Pending Changes By Workflow">
+        <column xsi:type="bigint" name="member_id" unsigned="true" nullable="false" identity="true" comment="Membership ID"/>
+        <column xsi:type="int" name="watch_id" unsigned="true" nullable="false" comment="Subscription ID"/>
+        <column xsi:type="int" name="customer_id" unsigned="true" nullable="false" comment="Customer ID"/>
+        <column xsi:type="smallint" name="pending" unsigned="true" nullable="false" default="0" comment="Awaiting Delivery"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="member_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="MAGEOS_WORKFLOW_SEGMENT_MEMBER_WATCH_ID_CUSTOMER_ID">
+            <column name="watch_id"/>
+            <column name="customer_id"/>
+        </constraint>
+        <index referenceId="MAGEOS_WORKFLOW_SEGMENT_MEMBER_WATCH_ID_PENDING_MEMBER_ID" indexType="btree">
+            <column name="watch_id"/>
+            <column name="pending"/>
+            <column name="member_id"/>
+        </index>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_SEGMENT_MEMBER_WATCH_ID"
+                    table="mageos_workflow_segment_member" column="watch_id"
+                    referenceTable="mageos_workflow_segment_watch" referenceColumn="watch_id" onDelete="CASCADE"/>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_SEGMENT_MEMBER_CUSTOMER_ID"
+                    table="mageos_workflow_segment_member" column="customer_id"
+                    referenceTable="customer_entity" referenceColumn="entity_id" onDelete="CASCADE"/>
+    </table>
+
     <!-- Yearly dedupe watermark for BirthdayDetector (CUS-T3): one row per
          customer, birthday year and number of days, so customer.birthday_upcoming
          fires at most once per birthday and number. -->

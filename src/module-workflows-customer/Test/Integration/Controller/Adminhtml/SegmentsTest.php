@@ -91,8 +91,16 @@ class SegmentsTest extends AbstractBackendController
         $execution = $this->_objectManager->create(WorkflowExecution::class)
             ->setContext('{"workflow":{"entity_type":"none"}}')->setDefinitionSnapshot($definition);
         $access = $this->_objectManager->get(RunAccess::class);
+        $change = $this->_objectManager->create(WorkflowExecution::class)
+            ->setContext('{"workflow":{"entity_type":"customer"}}')
+            ->setDefinitionSnapshot('{"trigger_config":{"segment":"not-in-shop"},"steps":[]}');
+        $source = $this->_objectManager->get(\MageOS\WorkflowsCustomer\Model\Segment\SegmentStart::class);
+        $this->assertTrue($source->canFire('customer.segment_joined'));
+        $this->assertTrue($access->isAllowed($change));
         $this->assertTrue($access->isAllowed($execution));
         $this->deny($permission);
+        $this->assertFalse($source->canFire('customer.segment_joined'));
+        $this->assertFalse($access->isAllowed($change));
         $this->assertFalse($access->isAllowed($execution));
         $result = $this->_objectManager->get(WorkflowValidator::class)->validate(
             new ValidationSubject($definition, entityType: 'customer'),

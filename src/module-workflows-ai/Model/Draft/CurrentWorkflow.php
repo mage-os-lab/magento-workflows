@@ -122,8 +122,9 @@ class CurrentWorkflow
      */
     private function describeTrigger(): array
     {
-        $config = $this->getTriggerConfig();
-        unset($config['connection']);
+        // Only trigger settings explicitly offered for drafting can leave the shop.
+        $allowed = array_column($this->catalog->getTriggerForm((string) $this->fields['trigger_ref']), 'name');
+        $config = array_intersect_key($this->getTriggerConfig(), array_flip($allowed));
         return [
             'type' => $this->fields['trigger_type'],
             'ref' => json_decode((string) $this->fields['trigger_ref'], true) ?? $this->fields['trigger_ref'],

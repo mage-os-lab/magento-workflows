@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCustomer\Model\Segment;
 
 use Magento\Framework\Exception\LocalizedException;
+use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\Validation\Check\CheckInterface;
 use MageOS\Workflows\Model\Validation\ValidationContext;
 use MageOS\Workflows\Model\Validation\ValidationMessage;
@@ -28,10 +29,40 @@ class SegmentCheck implements CheckInterface
     public function check(ValidationSubject $subject, ValidationContext $context): array
     {
         $definition = $subject->getDefinition();
-        if (!$subject->isEnabled() || $definition === null) {
+        if ($definition === null) {
             return [];
         }
         $messages = [];
+        if (array_intersect(SegmentStart::EVENTS, $definition->getWaitEvents())) {
+            $messages[] = ValidationMessage::error(
+                'SEGMENT_WAIT',
+                (string) __('A segment change can start a workflow. It cannot resume a wait step.')
+            );
+        }
+        if ($subject->getTriggerType() === WorkflowInterface::TRIGGER_TYPE_EVENT
+            && in_array($subject->getTriggerRef(), SegmentStart::EVENTS, true)
+        ) {
+            $config = $definition->getTriggerConfig();
+            if ($subject->getEntityType() !== 'customer' || $subject->getFanOut()
+                || $context->getWorkflowKind() === ValidationContext::KIND_AGGREGATED
+                || array_diff_key($config, ['segment' => true])
+            ) {
+                $messages[] = ValidationMessage::error(
+                    'SEGMENT_START',
+                    (string) __('Start a separate run for each customer in the selected segment.')
+                );
+            }
+            try {
+                $this->access->resolve($config['segment'] ?? null, $subject->getWebsiteIds());
+            } catch (LocalizedException $error) {
+                $messages[] = $subject->isEnabled()
+                    ? ValidationMessage::error('SEGMENT_START', $error->getMessage(), field: 'segment')
+                    : ValidationMessage::warning('SEGMENT_START', $error->getMessage(), field: 'segment');
+            }
+        }
+        if (!$subject->isEnabled()) {
+            return $messages;
+        }
         foreach ($definition->getSteps() as $key => $step) {
             if (($step['action'] ?? '') !== 'data.customer_segment') {
                 continue;
