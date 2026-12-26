@@ -11,6 +11,11 @@
     min-height: 38px;
 }
 @media (max-width: 1023px) {
+    /* Magento positions a second toolbar over the list while scrolling. Once the controls
+       wrap, that copy can fill the whole viewport and intercept clicks on a run. */
+    .wf-compact-grid .sticky-header {
+        display: none !important;
+    }
     /* Scroll the table independently. Search, filters and paging stay within reach. */
     .wf-compact-grid .admin__data-grid-wrap {
         overflow-x: auto;
@@ -100,5 +105,32 @@
         min-width: 0;
         padding: 0;
         width: 100%;
+    }
+}
+@media (max-width: 760px) {
+    .wf-compact-admin .page-content:has(.wf-compact-grid) {
+        padding-inline: 14px;
+    }
+    .wf-compact-grid .admin__data-grid-header-row.row-gutter {
+        margin-inline: 0;
+        padding-inline: 0;
+    }
+    .wf-compact-grid .admin__current-filters-list {
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+    .wf-compact-grid .admin__data-grid-filters-actions-wrap {
+        margin-inline-start: 0;
+    }
+    .wf-compact-grid .admin__data-grid-header-row .admin__data-grid-actions-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+    .wf-compact-grid .admin__action-dropdown-wrap .admin__action-dropdown {
+        padding-inline-start: 10px;
+    }
+    .wf-compact-grid .admin__data-grid-pager-wrap .admin__control-support-text {
+        margin-inline-end: auto;
     }
 }
