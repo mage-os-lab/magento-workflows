@@ -60,6 +60,10 @@ to the person on duty. In a test shop, check that a failed run links to the righ
 and that a successful run sends no alert. Before retrying, look at which actions have
 already completed. Someone may already have received the message.
 
+For a supplier connection, choose [how to handle a failed request](07-actions.md#http-requests).
+A stock lookup can usually be repeated. When creating a purchase order, first establish how
+the supplier handles a duplicate request. A timeout alone cannot tell you whether it arrived.
+
 For more ideas, browse the [use cases](17-use-cases.md). Check the
 [limits](18-limitations.md) before relying on a workflow for a time-critical decision.
 
