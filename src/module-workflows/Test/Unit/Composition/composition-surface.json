@@ -1,5 +1,6 @@
 {
     "actions": {
+        "api.call": "MageOS\\WorkflowsWebapi\\Action\\Api\\CallApi",
         "category.set_attribute": "MageOS\\WorkflowsCatalog\\Action\\Category\\SetAttribute",
         "customer.add_tags": "MageOS\\WorkflowsTags\\Action\\AddCustomerTags",
         "customer.anonymize": "MageOS\\WorkflowsCustomer\\Action\\Customer\\Anonymize",
@@ -67,6 +68,8 @@
         "product.set_special_price": "MageOS\\WorkflowsCatalog\\Action\\Product\\SetSpecialPrice",
         "product.set_status": "MageOS\\WorkflowsCatalog\\Action\\Product\\SetStatus",
         "product.set_stock": "MageOS\\WorkflowsInventory\\Action\\Product\\SetStock",
+        "redirect.create": "MageOS\\WorkflowsUrlRewrite\\Action\\Redirect\\CreateRedirect",
+        "redirect.delete": "MageOS\\WorkflowsUrlRewrite\\Action\\Redirect\\DeleteRedirects",
         "review.set_status": "MageOS\\WorkflowsReview\\Action\\Review\\SetStatus",
         "variable.clear": "MageOS\\WorkflowsActionsCore\\Action\\Variable\\ClearCustomVariable",
         "variable.set": "MageOS\\WorkflowsActionsCore\\Action\\Variable\\SetCustomVariable"
@@ -74,6 +77,8 @@
     "combines": {
         "catalog_category": "MageOS\\WorkflowsCatalog\\Model\\Rule\\Condition\\Category\\Combine",
         "catalog_product": "MageOS\\WorkflowsCatalog\\Model\\Rule\\Condition\\Product\\Combine",
+        "cms_block": "MageOS\\WorkflowsCms\\Model\\Rule\\Condition\\Block\\Combine",
+        "cms_page": "MageOS\\WorkflowsCms\\Model\\Rule\\Condition\\Page\\Combine",
         "customer": "MageOS\\WorkflowsCustomer\\Model\\Rule\\Condition\\Customer\\Combine",
         "newsletter_subscriber": "MageOS\\WorkflowsNewsletter\\Model\\Rule\\Condition\\Subscriber\\Combine",
         "none": "MageOS\\Workflows\\Model\\Rule\\Condition\\NoRecord\\Combine",
@@ -93,6 +98,8 @@
     "hydrators": {
         "catalog_category": "MageOS\\WorkflowsCatalog\\Model\\CategorySource",
         "catalog_product": "MageOS\\WorkflowsCatalog\\Model\\Rule\\Hydrator\\ProductHydrator",
+        "cms_block": "MageOS\\WorkflowsCms\\Model\\BlockSource",
+        "cms_page": "MageOS\\WorkflowsCms\\Model\\PageSource",
         "customer": "MageOS\\WorkflowsCustomer\\Model\\Rule\\Hydrator\\CustomerHydrator",
         "newsletter_subscriber": "MageOS\\WorkflowsNewsletter\\Model\\Rule\\Hydrator\\SubscriberHydrator",
         "quote": "MageOS\\WorkflowsSales\\Model\\Rule\\Hydrator\\QuoteHydrator",
@@ -117,6 +124,8 @@
         "sales_order.tags": "MageOS\\WorkflowsTags\\Model\\Rule\\OrderTagsProvider"
     },
     "option_sources": {
+        "api_integrations": "MageOS\\WorkflowsWebapi\\Model\\Option\\IntegrationOptionSource",
+        "api_routes": "MageOS\\WorkflowsWebapi\\Model\\Option\\RouteOptionSource",
         "cart_price_rules": "MageOS\\WorkflowsSales\\Model\\Option\\CartPriceRuleOptionSource",
         "categories": "MageOS\\WorkflowsCatalog\\Model\\Option\\CategoryOptionSource",
         "category_attributes": "MageOS\\WorkflowsCatalog\\Model\\Option\\CategoryAttributeOptionSource",
@@ -145,6 +154,10 @@
         "catalog.product.updated": "catalog_product|Catalog",
         "catalog.product.variant_added": "catalog_product|Catalog",
         "catalog.product.variant_removed": "catalog_product|Catalog",
+        "cms.block.created": "cms_block|Content",
+        "cms.block.updated": "cms_block|Content",
+        "cms.page.created": "cms_page|Content",
+        "cms.page.updated": "cms_page|Content",
         "customer.address_changed": "customer|Customer",
         "customer.birthday_upcoming": "customer|Customer",
         "customer.confirmed": "customer|Customer",
