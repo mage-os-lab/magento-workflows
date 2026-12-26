@@ -114,66 +114,6 @@
     }
 }
 
-.mageos-overview {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-    list-style: none;
-    margin: 0 0 1.5rem;
-    padding: 0;
-
-    .message + & {
-        margin-top: 1.5rem;
-    }
-
-    li {
-        background: #fff;
-        border: 1px solid #d9d9d9;
-        border-radius: 1.2rem;
-
-        &:not(._none):hover {
-            border-color: #303030;
-        }
-    }
-
-    a,
-    span {
-        color: #303030;
-        display: block;
-        padding: 1rem 1.8rem;
-        text-decoration: none;
-    }
-
-    strong {
-        font-size: 1.8rem;
-        margin-right: .3rem;
-    }
-
-    ._failed:not(._none) strong {
-        color: #c5280c;
-    }
-
-    ._retrying strong {
-        color: #b35a00;
-    }
-
-    ._decision {
-        background: #d6e4ff;
-        border-color: #a9c6ff;
-    }
-}
-
-.mageos-overview-hint {
-    color: #616161;
-    margin: 0 0 1.5rem;
-}
-
-.mageos-welcome-actions {
-    display: flex;
-    gap: 1rem;
-    margin: 2rem 0 3rem !important;
-}
-
 .wf-gallery__cards + .mageos-workflow-note {
     margin-top: 1rem;
 }

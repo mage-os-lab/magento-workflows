@@ -6,14 +6,72 @@
  * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Index $block
  * @var \Magento\Framework\Escaper $escaper
  */
+$pause = $block->getPauseAction();
+$empty = (bool) $block->getData('is_empty');
 ?>
-<?php if ($block->canCreate()): ?>
-    <input type="file" id="mageos-workflow-import-file" accept=".json,application/json" hidden
-           aria-label="<?= $escaper->escapeHtmlAttr(__('Open a file')) ?>"
-           data-mage-init="<?= $escaper->escapeHtmlAttr((string) json_encode([
-               'MageOS_WorkflowsAdminUi/js/open-file' => [
-                   'url' => $block->getUrl('mageos_workflows/workflow/import'),
-                   'maxBytes' => \MageOS\WorkflowsAdminUi\Controller\Adminhtml\Workflow\Import::MAX_BYTES,
-               ],
-           ])) ?>">
-<?php endif; ?>
+<nav class="wf-home" aria-label="<?= $escaper->escapeHtmlAttr(__('Workflow shortcuts')) ?>">
+    <div class="wf-home__links">
+        <a href="<?= $escaper->escapeUrl($block->getUrl('mageos_workflows/execution/index')) ?>">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2"/></svg>
+            <?= $escaper->escapeHtml(__('Run history')) ?>
+        </a>
+        <a href="<?= $escaper->escapeUrl($block->getUrl('mageos_workflows/help/index')) ?>">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/>
+            </svg>
+            <span class="wf-home__guide"><?= $escaper->escapeHtml(__('How workflows work')) ?></span>
+            <span class="wf-home__guide-short"><?= $escaper->escapeHtml(__('Guide')) ?></span>
+        </a>
+        <?php if ($block->canCreate() || $pause || $block->canManageConnections()): ?>
+            <details class="wf-home__more" data-mage-init='{"MageOS_WorkflowsAdminUi/js/more-actions":{}}'>
+                <summary>
+                    <?= $escaper->escapeHtml(__('More')) ?>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <div>
+                    <?php if ($block->canCreate()): ?>
+                        <label class="wf-home__file">
+                            <?= $escaper->escapeHtml(__('Import a file')) ?>
+                            <input type="file" id="mageos-workflow-import-file" accept=".json,application/json"
+                                   data-mage-init="<?= $escaper->escapeHtmlAttr((string) json_encode([
+                                       'MageOS_WorkflowsAdminUi/js/open-file' => [
+                                           'url' => $block->getUrl('mageos_workflows/workflow/import'),
+                                           'maxBytes' => \MageOS\WorkflowsAdminUi\Controller\Adminhtml\Workflow\Import::MAX_BYTES,
+                                       ],
+                                   ])) ?>">
+                        </label>
+                    <?php endif; ?>
+                    <?php if ($block->canManageConnections()): ?>
+                        <a href="<?= $escaper->escapeUrl($block->getUrl('mageos_workflows/connection/index')) ?>">
+                            <?= $escaper->escapeHtml(__('Connections')) ?>
+                        </a>
+                    <?php endif; ?>
+                    <?php if ($pause): ?>
+                        <button type="button" class="wf-home__pause"
+                                data-mage-init="<?= $escaper->escapeHtmlAttr((string) json_encode($pause)) ?>">
+                            <?= $escaper->escapeHtml(__('Pause all')) ?>
+                        </button>
+                    <?php endif; ?>
+                </div>
+            </details>
+        <?php endif; ?>
+    </div>
+    <?php if ($block->canCreate() && !$empty): ?>
+        <div class="wf-home__actions">
+            <?= $block->getChildHtml('assistant') ?>
+            <a class="wf-home__button" href="<?= $escaper->escapeUrl($block->getUrl('mageos_workflows/template/index')) ?>">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                </svg>
+                <?= $escaper->escapeHtml(__('Browse templates')) ?>
+            </a>
+            <a class="wf-home__button wf-home__button--primary" href="<?= $escaper->escapeUrl($block->getCreateUrl()) ?>">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>
+                <?= $escaper->escapeHtml(__('Create workflow')) ?>
+            </a>
+        </div>
+    <?php elseif ($block->isReadOnly()): ?>
+        <span class="wf-home__readonly"><?= $escaper->escapeHtml(__('View only')) ?></span>
+    <?php endif; ?>
+</nav>
