@@ -104,7 +104,7 @@ class ApiCallCheck implements CheckInterface
 
     private function checkIntegration(int $integrationId, bool $allowFullAccess): ?string
     {
-        if (!isset($this->integrations->getActive()[$integrationId])) {
+        if ($this->integrations->getActiveName($integrationId) === null) {
             return (string)__('The integration of the API call doesn\'t exist or isn\'t active.');
         }
         if (!$allowFullAccess && $this->integrations->hasFullAccess($integrationId)) {

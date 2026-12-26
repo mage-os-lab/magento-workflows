@@ -17,6 +17,7 @@ use MageOS\Workflows\Test\Unit\Stub\StubStores;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsWebapi\Action\Api\CallApi;
 use MageOS\WorkflowsWebapi\Model\ApiCaller;
+use MageOS\WorkflowsWebapi\Model\OwnerAccess;
 use MageOS\WorkflowsWebapi\Model\Route;
 use MageOS\WorkflowsWebapi\Model\Routes;
 use MageOS\WorkflowsWebapi\Test\Unit\Stub\IntegrationsStub;
@@ -37,6 +38,7 @@ class CallApiTest extends TestCase
 
     private ApiCaller $caller;
     private CallApi $action;
+    private OwnerAccess $owner;
 
     public function setUp(): void
     {
@@ -55,13 +57,31 @@ class CallApiTest extends TestCase
                 return $this->answer instanceof \Throwable ? throw $this->answer : $this->answer;
             }
         };
+        $this->owner = new class extends OwnerAccess {
+            public bool $allowed = true;
+            public int $calls = 0;
+
+            public function __construct()
+            {
+            }
+
+            public function check(int $workflowId, Route $route): int
+            {
+                ++$this->calls;
+                if (!$this->allowed) {
+                    throw new LocalizedException(__('Access changed.'));
+                }
+                return 42;
+            }
+        };
         $this->action = new CallApi(
             new Routes(new WebapiConfigStub()),
             new IntegrationsStub(),
             $this->caller,
             new StoreScope(new StubStores()),
             new FakeOnceGuard(),
-            new NullLogger()
+            new NullLogger(),
+            $this->owner
         );
     }
 
@@ -177,6 +197,22 @@ class CallApiTest extends TestCase
 
         $this->assertSame('Call POST /V1/orders/a%2Fb/comments as "Orders"', $result->getOutput()['would']);
         $this->assertSame([], $this->caller->calls);
+        $this->assertSame(0, $this->owner->calls);
+    }
+
+    public function testAccessIsCheckedAgainBeforeClaimingAWrite(): void
+    {
+        $this->owner->allowed = false;
+        $failed = $this->execute(self::COMMENT);
+        $this->assertTrue($failed->isFailure());
+        $this->assertFalse($failed->isRetryable());
+        $this->assertSame([], $this->caller->calls);
+
+        $this->owner->allowed = true;
+        $this->assertTrue($this->execute(self::COMMENT)->isSuccess());
+        $this->owner->allowed = false;
+        $this->assertTrue($this->execute(self::READ)->isFailure());
+        $this->assertCount(1, $this->caller->calls);
     }
 
     /**

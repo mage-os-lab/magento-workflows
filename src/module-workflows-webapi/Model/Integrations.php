@@ -40,12 +40,27 @@ class Integrations
     {
         $names = [];
         $collection = $this->collectionFactory->create()
+            ->addFieldToSelect([Integration::ID, Integration::NAME])
             ->addFieldToFilter(Integration::STATUS, (string)Integration::STATUS_ACTIVE);
         foreach ($collection as $integration) {
             $names[(int)$integration->getId()] = (string)$integration->getData(Integration::NAME);
         }
         asort($names);
         return $names;
+    }
+
+    /**
+     * A running step only needs its own integration. Never fetch the whole list here.
+     */
+    public function getActiveName(int $integrationId): ?string
+    {
+        $integration = $this->collectionFactory->create()
+            ->addFieldToSelect([Integration::ID, Integration::NAME])
+            ->addFieldToFilter(Integration::ID, $integrationId)
+            ->addFieldToFilter(Integration::STATUS, (string) Integration::STATUS_ACTIVE)
+            ->getFirstItem();
+
+        return $integration->getId() ? (string) $integration->getData(Integration::NAME) : null;
     }
 
     public function hasFullAccess(int $integrationId): bool
@@ -63,6 +78,9 @@ class Integrations
             ->setUserFilter($integrationId, (string)UserContextInterface::USER_TYPE_INTEGRATION)
             ->getFirstItem()
             ->getId();
+        if (!$roleId) {
+            return false;
+        }
         // Newer versions of Magento only load the rules of the role that is asked for first
         if ($roleId !== $this->loadedRole) {
             $this->refresh();

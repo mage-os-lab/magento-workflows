@@ -25,6 +25,11 @@ class IntegrationsStub extends Integrations
         return [1 => 'Orders', 2 => 'Everything', 3 => 'Nothing'];
     }
 
+    public function getActiveName(int $integrationId): ?string
+    {
+        return $this->getActive()[$integrationId] ?? null;
+    }
+
     public function hasFullAccess(int $integrationId): bool
     {
         return $integrationId === 2;
