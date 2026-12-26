@@ -7,44 +7,113 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column;
 
+use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\UiComponent\ContextInterface;
 use Magento\Framework\View\Element\UiComponentFactory;
 use Magento\Ui\Component\Listing\Columns\Column;
+use MageOS\Workflows\Model\Execution\RunControl;
+use MageOS\WorkflowsAdminUi\Model\Execution\RunState;
 
 class ExecutionActions extends Column
 {
-    private const URL_VIEW = 'mageos_workflows/execution/view';
-
     public function __construct(
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,
         private readonly UrlInterface $urlBuilder,
+        private readonly AuthorizationInterface $authorization,
         array $components = [],
         array $data = []
     ) {
         parent::__construct($context, $uiComponentFactory, $components, $data);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function prepareDataSource(array $dataSource): array
     {
-        if (!isset($dataSource['data']['items'])) {
-            return $dataSource;
+        $canRun = $this->authorization->isAllowed('MageOS_Workflows::manual_run');
+        $canDecide = $this->authorization->isAllowed('MageOS_WorkflowsApprovals::approvals_decide');
+        foreach ($dataSource['data']['items'] ?? [] as $key => $item) {
+            $state = RunState::of((string) $item['status'], $item['waiting_for'] ?? null);
+            $dataSource['data']['items'][$key][$this->getData('name')] = $this->getActions(
+                (int) $item['execution_id'],
+                $state,
+                !empty($item['current_step']),
+                $canRun,
+                $canDecide
+            );
         }
+        return $dataSource;
+    }
 
-        $name = $this->getData('name');
-        foreach ($dataSource['data']['items'] as &$item) {
-            if (!isset($item['execution_id'])) {
-                continue;
-            }
-            $item[$name] = [
-                'view' => [
-                    'href' => $this->urlBuilder->getUrl(self::URL_VIEW, ['execution_id' => $item['execution_id']]),
-                    'label' => __('View'),
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function getActions(
+        int $executionId,
+        string $state,
+        bool $hasStep,
+        bool $canRun,
+        bool $canDecide
+    ): array {
+        $url = fn (string $action): string => $this->urlBuilder->getUrl(
+            'mageos_workflows/execution/' . $action,
+            ['execution_id' => $executionId]
+        );
+        $actions = ['view' => [
+            'href' => $url('view'),
+            'label' => $state === RunState::DECISION && $canDecide ? __('Decide') : __('View'),
+        ]];
+        if (!$canRun) {
+            return $actions;
+        }
+        $isOver = in_array($state, RunControl::RETRY_STATUSES, true);
+        if ($hasStep && ($isOver || $state === RunState::RETRYING)) {
+            $actions['resume'] = [
+                'href' => $url('resume'),
+                'label' => __('Try again now'),
+                'confirm' => [
+                    'title' => __('Try again now?'),
+                    'message' => __(
+                        'The run goes on at the step where it stopped, with the live version of the workflow. '
+                        . 'Steps that worked aren\'t repeated.'
+                    ),
+                    'yes' => __('Try again now'),
                 ],
+                'post' => true,
             ];
         }
-
-        return $dataSource;
+        if ($isOver) {
+            $actions['retry'] = [
+                'href' => $url('retry'),
+                'label' => __('Start over'),
+                'confirm' => [
+                    'title' => __('Start over?'),
+                    'message' => __(
+                        'The workflow starts at its first step with the data of the original run. '
+                        . 'Steps that worked run again, too. Emails or refunds could happen twice.'
+                    ),
+                    'yes' => __('Start over'),
+                ],
+                'post' => true,
+            ];
+        }
+        if (in_array($state, RunState::OPEN, true)) {
+            $actions['cancel'] = [
+                'href' => $url('cancel'),
+                'label' => __('Cancel run'),
+                'confirm' => [
+                    'title' => __('Cancel this run?'),
+                    'message' => __('The remaining steps won\'t run. What is done already stays.'),
+                    'yes' => __('Cancel the run'),
+                    'no' => __('Keep it running'),
+                    'danger' => true,
+                ],
+                'post' => true,
+            ];
+        }
+        return $actions;
     }
 }
