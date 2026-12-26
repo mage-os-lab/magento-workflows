@@ -155,6 +155,12 @@ Use **Only Orders That Match** to narrow the report to a store view or order sta
 respect the workflow's websites and use the same conditions. The first website sets the time zone,
 or the shop default for an unrestricted workflow. The first and last days are both included.
 
+Choose **Preview sales** to check the totals for the websites selected in the draft. The editor
+requests figures only when you ask. No workflow runs and no email is sent. **Larger view** opens
+the full table. Changing the dates or filters clears the result. If your filters use values from
+another step, use **Test** with a sample record instead. Previewing requires permission to manage
+and test workflows and view orders.
+
 | Compare with | Setting | Dates |
 | --- | --- | --- |
 | No comparison | `none` (default) | Return only the selected period |
