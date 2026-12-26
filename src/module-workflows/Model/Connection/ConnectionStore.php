@@ -29,6 +29,20 @@ class ConnectionStore
     }
 
     /**
+     * The gallery and Mago only need to know whether a service has a saved account.
+     */
+    public function hasType(string $type): bool
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $select = $connection->select()
+            ->from($this->getTable(), ['secret_id'])
+            ->where('type = ?', $type)
+            ->limit(1);
+
+        return $connection->fetchOne($select) !== false;
+    }
+
+    /**
      * @param string|null $type null for all
      * @return Connection[] by name
      */

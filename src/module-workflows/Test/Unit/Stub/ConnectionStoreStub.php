@@ -23,6 +23,11 @@ class ConnectionStoreStub extends ConnectionStore
     {
     }
 
+    public function hasType(string $type): bool
+    {
+        return in_array($type, array_column($this->rows, 'type'), true);
+    }
+
     public function getList(?string $type = null): array
     {
         ksort($this->rows);

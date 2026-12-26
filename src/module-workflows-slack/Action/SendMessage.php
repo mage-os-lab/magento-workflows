@@ -73,7 +73,7 @@ class SendMessage extends AbstractAction implements
      */
     public function getMissingSetup(): ?array
     {
-        return $this->connectionStore->getList(SlackConnection::CODE) !== [] ? null : [
+        return $this->connectionStore->hasType(SlackConnection::CODE) ? null : [
             'text' => (string) __('Needs a Slack workspace. None is connected yet.'),
             'path' => 'mageos_workflows/connection/index',
             'resource' => 'MageOS_Workflows::secrets',
