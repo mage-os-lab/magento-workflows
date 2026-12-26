@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { action, makeConfig } from './support';
 import { describeStep } from '../src/flow/describe';
 import { docFrom } from '../src/flow/doc';
-import { findSteps } from '../src/flow/find';
+import { stepFinder } from '../src/flow/find';
 import type { Definition, WorkflowMeta } from '../src/types';
 
 it('finds steps by everything they say, from top to bottom', () => {
@@ -21,7 +21,7 @@ it('finds steps by everything they say, from top to bottom', () => {
   } as unknown as Definition;
   const doc = docFrom(config, { ...(config.workflow as WorkflowMeta), definition });
   const cards = Object.fromEntries(doc.graph.nodes.map(({ id, data }) => [id, { ...describeStep(data.step, config), ...(doc.labels[id]?.title ? { title: doc.labels[id].title as string } : {}) }]));
-  const find = (query: string): string[] => findSteps(query, ['s1', 's2', 's3'], doc, cards, config);
+  const find = stepFinder(['s1', 's2', 's3'], doc, cards, config);
   expect(find('send email')).toEqual(['s1', 's2']); // also by the name it had before
   expect(find('THANK')).toEqual(['s1']);
   expect(find('ask jo')).toEqual(['s1']);
@@ -29,4 +29,11 @@ it('finds steps by everything they say, from top to bottom', () => {
   expect(find('spring')).toEqual(['s3']);
   expect(find('trigger')).toEqual([]); // nobody sees that
   expect(find('  ')).toEqual([]);
+  const revised = stepFinder(['s3', 's2', 's1'], { ...doc, notes: [
+    { ...doc.notes[0], text: 'Restock in autumn' }, { ...doc.notes[0], id: 'n2', text: 'Call Jo' },
+  ] }, cards, config);
+  expect(revised('spring')).toEqual([]);
+  expect(revised('autumn Jo')).toEqual(['s3']);
+  expect(revised('Jo')).toEqual(['s3', 's1']);
+  expect(find('autumn')).toEqual([]);
 });

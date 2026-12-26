@@ -39,7 +39,7 @@ import {
   targetAt,
   type Point,
 } from '../flow/flow';
-import { findSteps } from '../flow/find';
+import { stepFinder } from '../flow/find';
 import { keepOneStop } from '../flow/focus';
 import { prefersStill } from '../flow/motion';
 import { CARD_H, CARD_W, tidy, type XY } from '../flow/tidy';
@@ -95,8 +95,8 @@ interface Props {
   choice: Choice | null;
   onChoiceEnd: () => void;
   search: Search | null;
-  /** @param text null closes the search */
-  onSearch: (text: string | null) => void;
+  /** null closes the search */
+  onSearch: (request: Search | null) => void;
   /** Shows a step that was found. */
   onGoTo: (id: string) => void;
 }
@@ -125,8 +125,9 @@ export function FlowCanvas(props: Props): JSX.Element {
       return cards;
     }, [graph, meta, conditions, startConfig, labels, config]),
   );
-  const searched = props.search?.text ?? '';
-  const found = useSame(useMemo(() => findSteps(searched, [START, ...order], doc, described, config), [searched, order, doc, described, config]));
+  const searching = props.search !== null;
+  const find = useMemo(() => searching ? stepFinder([START, ...order], doc, described, config) : null, [searching, order, doc, described, config]);
+  const [found, setFound] = useState<string[]>([]);
   const fonts = useFonts();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const heights = useSame(useMemo(() => cardHeights(described), [described, fonts]));
@@ -183,8 +184,18 @@ export function FlowCanvas(props: Props): JSX.Element {
   const nodes = useSameItems(useMemo<Node[]>(() => {
     const moving = notes.find((note) => note.id === dragged?.id);
     const loose = moving && dragged ? noteAt(moving, around(dragged.at, { width: moving.width, height: noteSizes[moving.id] }), boxes.cards) : undefined;
-    const issuesOf = (id: string | null): Issue[] => (readOnly ? [] : issues.filter((i) => i.step === id && !i.quiet));
-    const card = (id: string, hasOutput: boolean): Node => ({
+    const problems = new Map<string, Issue[]>();
+    for (const issue of issues) {
+      if (!readOnly && !issue.quiet) {
+        const id = issue.step ?? START;
+        const group = problems.get(id) ?? [];
+        group.push(issue);
+        problems.set(id, group);
+      }
+    }
+    const selectedIds = new Set(selected);
+    const matches = new Set(found);
+    const card = (id: string, hasOutput: boolean, position: number): Node => ({
       id,
       type: 'card',
       position: positions[id] ?? { x: 0, y: 0 },
@@ -195,13 +206,13 @@ export function FlowCanvas(props: Props): JSX.Element {
       data: {
         described: described[id],
         hasOutput,
-        issues: issuesOf(id === START ? null : id),
-        selected: selected.includes(id),
-        position: order.indexOf(id) + 1,
+        issues: problems.get(id) ?? [],
+        selected: selectedIds.has(id),
+        position,
         note: doc.labels[id]?.note ?? '',
         mark: overlay?.marks[id]?.mark ?? null,
         markText: overlay?.marks[id]?.text ?? '',
-        isFound: found.includes(id),
+        isFound: matches.has(id),
         isHome: loose?.step === id,
         dimmed: overlay !== null && id !== START && overlay.marks[id] === undefined,
         isTrigger: id === START,
@@ -242,11 +253,11 @@ export function FlowCanvas(props: Props): JSX.Element {
         data: { note, height, link: home === null ? null : linkOf(around(at, { width: note.width, height }), around(positions[home], { width: CARD_W, height: heights[home] ?? CARD_H })) } satisfies NoteData,
       });
     }
-    list.push(card(START, true));
-    for (const id of order) {
+    list.push(card(START, true, 0));
+    for (const [index, id] of order.entries()) {
       const step = findStep(graph, id)?.data.step;
       if (step) {
-        list.push(card(id, edgeHandles(step).length > 0));
+        list.push(card(id, edgeHandles(step).length > 0, index + 1));
       }
     }
     if (readOnly) {
@@ -548,8 +559,9 @@ export function FlowCanvas(props: Props): JSX.Element {
   return (
     <CanvasContext.Provider value={actions}>
       <div className={classes('wfe-canvas', { 'is-locked': readOnly, 'is-connecting': connecting !== null })} ref={canvas} onContextMenu={openMenu} onFocus={onFocus} onDragStart={(e) => e.preventDefault()}>
-        {props.search && (
-          <FindBar search={props.search} hits={found} current={selected.length === 1 ? selected[0] : null} onSearch={props.onSearch} onGoTo={props.onGoTo} onClose={() => props.onSearch(null)} />
+        {props.search && find && (
+          <FindBar search={props.search} find={find} current={selected.length === 1 ? selected[0] : null} onHits={setFound} onGoTo={props.onGoTo}
+            onClose={() => { setFound([]); props.onSearch(null); }} />
         )}
         {props.choice && (
           <div className="wfe-choice" role="status">
@@ -569,7 +581,7 @@ export function FlowCanvas(props: Props): JSX.Element {
               <span>{t('Steps')}</span>
             </button>
           )}
-          <button type="button" aria-label={t('Find')} title={`${t('Find a step')} (${keyLabel('Ctrl+F')})`} onClick={() => props.onSearch(searched)}>
+          <button type="button" aria-label={t('Find')} title={`${t('Find a step')} (${keyLabel('Ctrl+F')})`} onClick={() => props.onSearch({})}>
             <Icon name="search" size={16} />
             <span className="wfe-tools__label">{t('Find')}</span>
           </button>
