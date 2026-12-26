@@ -155,7 +155,7 @@ class SalesFigures extends AbstractAction implements
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
         try {
-            $websiteIds = $this->search->getWorkflowWebsites((int) $ctx->getExecution()->getWorkflowId());
+            $websiteIds = $this->search->websitesFor($ctx);
             [$from, $to] = $this->getPeriod($config, $this->search->getTimezone($websiteIds));
             $comparison = SalesComparison::dates($config, $from, $to);
             $currency = (string) $this->scopeConfig->getValue(Currency::XML_PATH_CURRENCY_BASE);
