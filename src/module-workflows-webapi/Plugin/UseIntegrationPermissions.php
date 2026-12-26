@@ -10,7 +10,7 @@ namespace MageOS\WorkflowsWebapi\Plugin;
 use Magento\Framework\AuthorizationInterface;
 use MageOS\WorkflowsWebapi\Model\ActingIntegration;
 use MageOS\WorkflowsWebapi\Model\Integrations;
-use MageOS\WorkflowsWebapi\Model\OwnerAccess;
+use MageOS\WorkflowsWebapi\Model\OwnerPermissionInterface;
 
 /**
  * Services ask for more permissions than their route names, for example before
@@ -22,7 +22,7 @@ class UseIntegrationPermissions
     public function __construct(
         private readonly ActingIntegration $acting,
         private readonly Integrations $integrations,
-        private readonly OwnerAccess $owner
+        private readonly OwnerPermissionInterface $owner
     ) {
     }
 

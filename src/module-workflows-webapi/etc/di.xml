@@ -34,10 +34,12 @@
     <type name="Magento\Framework\AuthorizationInterface">
         <plugin name="mageos_workflows_api_call" type="MageOS\WorkflowsWebapi\Plugin\UseIntegrationPermissions"/>
     </type>
+    <preference for="MageOS\WorkflowsWebapi\Model\OwnerPermissionInterface"
+                type="MageOS\WorkflowsWebapi\Model\OwnerAccess"/>
     <type name="MageOS\WorkflowsWebapi\Plugin\UseIntegrationPermissions">
         <arguments>
             <argument name="integrations" xsi:type="object">MageOS\WorkflowsWebapi\Model\Integrations\Proxy</argument>
-            <argument name="owner" xsi:type="object">MageOS\WorkflowsWebapi\Model\OwnerAccess\Proxy</argument>
+            <argument name="owner" xsi:type="object">MageOS\WorkflowsWebapi\Model\OwnerPermissionInterface\Proxy</argument>
         </arguments>
     </type>
     <!-- A copy of its own, so that asking for an integration doesn't change what the person who is logged in may do -->
