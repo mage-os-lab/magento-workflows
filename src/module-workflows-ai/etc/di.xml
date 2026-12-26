@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="MageOS\Workflows\Model\Action\ActionPool">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="ai.generate_text" xsi:type="object">MageOS\WorkflowsAi\Action\GenerateText</item>
+                <item name="ai.ask" xsi:type="object">MageOS\WorkflowsAi\Action\AskAi</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Validation\WorkflowValidator">
+        <arguments>
+            <argument name="checks" xsi:type="array">
+                <item name="ai_provider" xsi:type="object">MageOS\WorkflowsAi\Model\Validation\ProviderCheck</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="ai" xsi:type="object">MageOS\WorkflowsAi\Model\EditorConfig</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\WorkflowsAi\Model\Provider">
+        <arguments>
+            <argument name="clientFactory" xsi:type="object">MageOS\AiBase\Api\AiClientFactoryInterface\Proxy</argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="ai.generate_text" xsi:type="string" translate="true">ChatGPT, Claude, write, draft, translate, summarize</item>
+                <item name="ai.ask" xsi:type="string" translate="true">ChatGPT, Claude, decide, classify, sort, check a text</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

@@ -1,0 +1,28 @@
+{
+    "name": "mage-os/workflows-ai",
+    "description": "Mage-OS Workflow Engine pack for AI: write texts and answer questions in workflows, and build workflows from a description",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "homepage": "https://github.com/mage-os-lab/magento-workflows",
+    "support": {
+        "issues": "https://github.com/mage-os-lab/magento-workflows/issues",
+        "source": "https://github.com/mage-os-lab/magento-workflows"
+    },
+    "require": {
+        "php": "~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "mage-os/workflows": "*",
+        "mage-os/workflows-admin-ui": "*",
+        "mage-os/module-ai-base": "^1.0",
+        "magento/framework": ">=103.0.8",
+        "magento/module-backend": "*",
+        "magento/module-config": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageOS\\WorkflowsAi\\": ""
+        }
+    }
+}
