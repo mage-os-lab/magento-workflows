@@ -147,6 +147,8 @@ export interface ConfigField {
   default_if_set?: Record<string, unknown>;
   options?: ConfigFieldOption[];
   options_search?: OptionsSearch;
+  /** Service account picker. Entries without an ID are advice, never saved options. */
+  connection?: string;
   help?: string;
   placeholder?: string;
   /** Show the field only when another one has one of these values. */
@@ -199,6 +201,8 @@ export interface PaletteAction {
   group: string;
   applicableEntities: string[];
   configForm: ConfigField[];
+  /** This action can describe its prerequisites when the step is opened. */
+  checkSetup?: boolean;
   /** One sentence that says what the action does. */
   description?: string | null;
   /** Values later steps can use: name -> label. */
@@ -320,6 +324,7 @@ export interface MountConfig {
     schedulePreview?: string;
     matchCount?: string;
     salesPreview?: string;
+    actionSetup?: string;
     segments?: string;
     secretSave?: string;
     /** Pages to link to. */

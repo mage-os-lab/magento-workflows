@@ -134,7 +134,7 @@ export function describeStep(step: StepNode, config: MountConfig, inLoop = false
       return {
         ...actionLook(code),
         kind: groupLabel(action?.group ?? known?.group ?? 'Flow'),
-        title: named?.title ?? action?.label ?? known?.label ?? t('Unknown step'),
+        title: named?.title ?? action?.label ?? known?.label ?? t('Unavailable step'),
         ...(code === 'data.customer_segment'
           ? { text: segmentLabel(config, settings.segment) }
           : action ? summarizeSettings(action, settings, named?.field) : { text: '' }),

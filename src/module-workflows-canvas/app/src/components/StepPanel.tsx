@@ -21,6 +21,7 @@ import { isShown, withDefaults, type Issue } from '../flow/issues';
 import { isLocked, lockedText } from '../flow/secrets';
 import { findStep } from '../flow/flow';
 import { enclosingLoops, variableLabel, type Variable } from '../flow/variables';
+import { ActionSetup } from './ActionSetup';
 import { ApprovalFields } from './ApprovalFields';
 import { ConditionsField } from './ConditionsField';
 import { EmailPreview, type EmailData } from './EmailPreview';
@@ -136,6 +137,9 @@ function StepForm(props: Props): JSX.Element {
       {locked && <Locked text={lockedText(label.title || described.title)} />}
       {forbidden && onTop.length === 0 && <Locked text={t('You don’t have the permission for this step, so you can’t change it.')} />}
       {action?.description && !countsOnly(step.action, settings) && <p className="wfe-panel__intro">{action.description}</p>}
+      {!readOnly && action?.checkSetup && config.grants.manage && config.endpoints.actionSetup && (
+        <ActionSetup key={node.id + ':' + action.code} step={action.code} url={config.endpoints.actionSetup} formKey={config.formKey} />
+      )}
 
       {fields.filter((field) => !field.advanced).map(setting)}
       {advanced.length > 0 && (
@@ -152,7 +156,15 @@ function StepForm(props: Props): JSX.Element {
         </p>
       )}
       {told && <p className="wfe-hint">{t('The customer reads “%1”. Whoever writes it is told so.').replace('%1', variableLabel(told.path))}</p>}
-      {node.data.degraded && <p className="wfe-hint">{t('Technical name:')} <code>{step.action}</code></p>}
+      {node.data.degraded && (
+        <>
+          {!props.readOnly && <p>{t('Keep this step in your draft to preserve its settings. Delete it only if you no longer need it.')}</p>}
+          <details className="wfe-step-details">
+            <summary>{t('Details for your administrator')}</summary>
+            <p>{t('Technical name:')} <code>{step.action}</code></p>
+          </details>
+        </>
+      )}
       {step.type === 'action' && !action && !node.data.degraded && <Locked text={t('You don’t have the permission for this step, so its settings aren’t shown.')} />}
       {step.type === 'action' && action && action.configForm.length === 0 && <p className="wfe-hint">{t('Nothing to set up here.')}</p>}
 

@@ -25,6 +25,33 @@ test.afterEach(() => expect(errors).toEqual([]));
 
 const chain = { s1: comment('one', 's2'), s2: hold('s3'), s3: comment('three', 's4'), s4: comment('four') };
 
+test('a summary near the wrap point fits its card at the same line breaks used to measure it', async () => {
+  const text = 'Please prepare this order for pickup.';
+  await editor.openSteps({ s1: comment(text) });
+  const result = await editor.card(text).evaluate((card) => {
+    const summary = card.querySelector('.wfe-card__text')!;
+    const room = document.createElement('div');
+    room.className = 'wfe wfe-measure';
+    const copy = summary.cloneNode(true) as HTMLElement;
+    copy.style.width = getComputedStyle(summary).width;
+    room.append(copy);
+    document.body.append(room);
+    const rendering = getComputedStyle(copy).textRendering;
+    const height = copy.offsetHeight;
+    room.remove();
+    return {
+      visible: getComputedStyle(summary).textRendering,
+      measured: rendering,
+      height,
+      actual: summary.clientHeight,
+      fits: summary.getBoundingClientRect().bottom < card.getBoundingClientRect().bottom,
+    };
+  });
+  expect(result.measured).toBe(result.visible);
+  expect(result.height).toBe(result.actual);
+  expect(result.fits).toBe(true);
+});
+
 test('clipboard commands follow the keyboard even if a browser targets an old selection', async () => {
   await editor.openSteps(chain);
   const card = editor.card('Hold Order');

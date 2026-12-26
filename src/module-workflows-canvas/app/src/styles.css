@@ -244,6 +244,7 @@ h1.wfe-name { display: block; font-size: 16px; overflow: hidden; text-overflow: 
 .wfe-menu { flex: 1; overflow-y: auto; padding: 6px; scrollbar-width: thin; }
 .wfe-menu__group { color: var(--muted); font-size: 12px; font-weight: 600; padding: 10px 10px 4px; }
 .wfe-menu__empty { align-items: flex-start; color: var(--muted); display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.wfe-menu__advice { background: var(--soft); color: var(--muted); max-height: 7em; overflow-y: auto; overflow-wrap: anywhere; padding: 8px 12px; }
 .wfe .wfe-menu__item { align-items: center; border-radius: 8px; color: inherit; cursor: pointer; display: flex; font-weight: 400; gap: 10px; padding: 7px 8px; text-decoration: none; width: 100%; }
 .wfe .wfe-menu__item:is(.is-current, :hover):not(:disabled, .is-blocked) { background: #f0f0f0; }
 .wfe .wfe-menu__item.is-blocked { cursor: default; opacity: .55; }
@@ -293,8 +294,9 @@ h1.wfe-name { display: block; font-size: 16px; overflow: hidden; text-overflow: 
 /* ---- canvas ---- */
 /* Clipped, so the browser can't scroll it when something in it gets the focus */
 .wfe-canvas, .wfe-canvas :is(.react-flow, .react-flow__renderer) { overflow: hidden; overflow: clip !important; }
-/* Letters keep their distance at every zoom, not only at 100% */
-.wfe-canvas { inset: 0; position: absolute; text-rendering: geometricPrecision; touch-action: none; }
+/* Use the same line breaks when measuring cards and displaying them at any zoom. */
+.wfe-canvas, .wfe-measure { text-rendering: geometricPrecision; }
+.wfe-canvas { inset: 0; position: absolute; touch-action: none; }
 /* The browser would drag selected text instead of a step or a line */
 .wfe-canvas, .wfe-library { -webkit-user-select: none; user-select: none; }
 .wfe-canvas :is(input, textarea), .wfe-library input { -webkit-user-select: text; user-select: text; }
@@ -489,9 +491,18 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
 .wfe-panel__body > * { flex: none; }
 .wfe-panel__foot { border-top: 1px solid var(--line); display: flex; justify-content: space-between; padding: 12px 16px; }
 .wfe-panel__intro { color: #454545; }
+.wfe-service-setup { align-items: start; background: var(--accent-soft); border-radius: 10px; color: var(--ink); display: grid; gap: 10px; grid-template-columns: auto minmax(0, 1fr); overflow-wrap: anywhere; padding: 12px 14px 6px; }
+.wfe-service-setup > svg { color: var(--accent); margin-top: 1px; }
+.wfe-service-setup.is-found { background: var(--good-soft); }
+.wfe-service-setup.is-found > svg { color: var(--good); }
+.wfe-service-setup__actions { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 2px; }
+.wfe-service-setup__actions .wfe-link { align-items: center; color: #184f98; display: inline-flex; min-height: 34px; }
+.wfe-step-details { background: var(--soft); border-radius: 10px; overflow-wrap: anywhere; padding: 10px 12px; }
+.wfe-step-details summary { cursor: pointer; display: list-item; font-weight: 500; list-style-position: inside; }
+.wfe-step-details p { margin-top: 8px; }
 .wfe-setup-notes { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .wfe-setup-notes > summary { cursor: pointer; font-weight: 500; line-height: 1.5; padding-block: 8px; }
-.wfe-setup-notes > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(.wfe-setup-notes, .wfe-step-details) > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wfe-setup-notes > ul { display: grid; gap: 6px; list-style: disc; margin: 0 0 6px; padding-left: 20px; }
 .wfe-panel__section { display: flex; flex-direction: column; gap: 12px; }
 .wfe-questions { display: flex; flex-direction: column; gap: 18px; }
