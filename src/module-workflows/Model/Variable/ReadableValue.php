@@ -36,7 +36,8 @@ class ReadableValue
     public const PICTURE = 'picture';
 
     private const MONEY_NAME = '/(^|_)(total|subtotal|price|amount|msrp|cost|fee|balance|revenue|turnover|sales|average'
-        . '|discounts?|tax|shipping|paid|due|invoiced|refunded|canceled|captured|avg_order_value|amount_[a-z]+)$/';
+        . '|discounts?|tax|shipping|paid|due|invoiced|refunded|canceled|captured|avg_order_value|amount_[a-z]+'
+        . '|after_refunds(?:_change)?|revenue_change)$/';
     private const NO_MONEY = '/(^|_)(qty|count|percent|weight|rate|points|days|free_shipping)(_|$)/';
     /** Their values can look like a number */
     private const TEXT_NAME = '/(^|_)(sku|name|code|id|ids|number|title|email|telephone|phone|postcode|zip|version)$/';
