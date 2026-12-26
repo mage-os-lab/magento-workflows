@@ -13,6 +13,7 @@ use MageOS\Workflows\Api\ActionInterface;
 use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\ReturnsRecordsInterface;
+use MageOS\Workflows\Model\Action\ActionPermissions;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Lookup\RecordAccess;
 use MageOS\Workflows\Model\Relation\RelationPool;
@@ -117,12 +118,12 @@ class RunAccess
      */
     private function mayReadResult(string $code, ActionInterface $action): bool
     {
-        $resource = $action instanceof ActionMetadataInterface
-            && ($action instanceof ReturnsRecordsInterface || str_starts_with($code, self::GET_DATA))
-            ? $action->getAclResource()
-            : null;
-
-        return $resource === null || $this->recordAccess->hasPermission($resource);
+        if (!$action instanceof ActionMetadataInterface
+            || (!$action instanceof ReturnsRecordsInterface && !str_starts_with($code, self::GET_DATA))
+        ) {
+            return true;
+        }
+        return ActionPermissions::allows($action, $action->getAclResource(), $this->recordAccess->hasPermission(...));
     }
 
     private function isEverythingAllowed(): bool

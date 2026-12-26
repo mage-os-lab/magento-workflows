@@ -91,7 +91,8 @@ class ValidateWorkflowOnSave
                 $workflow->getTriggerRef(),
                 $workflow->getEntityType(),
                 $workflow->getFanOut(),
-                $isEnabled
+                $isEnabled,
+                $workflow->getWebsiteIds()
             ),
             $this->resolveContext($workflow)
         );
@@ -176,6 +177,7 @@ class ValidateWorkflowOnSave
             || ($prior->getAggregation() ?? '') !== ($workflow->getAggregation() ?? '')
             || $prior->getTriggerType() !== $workflow->getTriggerType()
             || $prior->getTriggerRef() !== $workflow->getTriggerRef()
+            || $prior->getWebsiteIds() !== $workflow->getWebsiteIds()
             || $prior->getEntityType() !== $workflow->getEntityType();
     }
 

@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Model\Validation\Check;
 
 use Magento\Framework\AuthorizationInterface;
 use MageOS\Workflows\Api\ActionMetadataInterface;
+use MageOS\Workflows\Model\Action\ActionPermissions;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Validation\ValidationContext;
@@ -63,7 +64,7 @@ class ActionAuthorizationCheck implements CheckInterface
             $action = $this->actionPool->get($code);
             $resource = ($action instanceof ActionMetadataInterface ? $action->getAclResource() : null)
                 ?? self::DEFAULT_ACL_RESOURCE;
-            if (!$this->authorization->isAllowed($resource)) {
+            if (!ActionPermissions::allows($action, $resource, $this->authorization->isAllowed(...))) {
                 $messages[] = ValidationMessage::error(
                     self::CODE_ACTION_UNAUTHORIZED,
                     (string) __(
