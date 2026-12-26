@@ -757,6 +757,44 @@ test('Ctrl+F finds steps by name, own name and content', async ({ page }) => {
   await expect(bar).toContainText('1 of 1');
 });
 
+test('find, edit and find again at the end of 200 steps', async ({ page }) => {
+  const steps = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [
+    `s${i + 1}`, comment(`Dispatch label ${i + 1}`, i < 199 ? `s${i + 2}` : null),
+  ]));
+  await editor.openSteps(steps);
+  await editor.card('Order Created').focus();
+  await page.keyboard.press('Control+f');
+  const field = page.getByRole('textbox', { name: 'Find in this workflow' });
+  const bar = page.locator('.wfe-find');
+  await expect(field).toBeFocused();
+  await field.pressSequentially('dispatch');
+  await expect(bar).toContainText('1 of 200');
+  await expect(page.locator('.wfe-card.is-found')).toHaveCount(200);
+  await field.press('Shift+Enter');
+  await expect(bar).toContainText('200 of 200');
+  const last = editor.card('Dispatch label 200');
+  await expect(last).toBeInViewport({ ratio: 0.97 });
+  await page.locator('.wfe-tools').getByRole('button', { name: 'Find', exact: true }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('dispatch');
+  await page.keyboard.type('label 200');
+  await expect(bar).toContainText('1 of 1');
+  await expect(page.locator('.wfe-card.is-found')).toHaveCount(1);
+  await field.press('Escape');
+  await expect(last).toBeFocused();
+  await page.keyboard.press('Enter');
+  const commentField = page.getByRole('textbox', { name: 'Comment' });
+  await commentField.fill('Dispatch approved');
+  await commentField.press('Escape');
+  await expect(editor.card('Dispatch approved')).toBeFocused();
+  await page.keyboard.press('Control+f');
+  await field.fill('label 200');
+  await expect(bar).toContainText('Nothing found.');
+  await field.fill('approved');
+  await expect(bar).toContainText('1 of 1');
+  await expect(page.locator('.wfe-card.is-found')).toContainText('Dispatch approved');
+});
+
 test('notes find a free place, and an empty one goes away', async ({ page }) => {
   await editor.openSteps(chain);
   const notes = page.locator('.wfe-note');

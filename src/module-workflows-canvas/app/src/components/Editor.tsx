@@ -216,9 +216,9 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
     },
   });
   const { setGraph, blockedAt } = steps;
-  const searchFor = (text: string | null): void => {
-    setSearch(text === null ? null : { text });
-    if (text === null) {
+  const searchFor = (request: Search | null): void => {
+    setSearch(request);
+    if (request === null) {
       focusNext(selected[0] ?? START);
     }
   };
@@ -635,7 +635,7 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
   };
   useKeyboard({
     ...steps, graph, selected, locked, form: side === 'step', select, close, edit, add: addAt,
-    undo, redo, find: () => setSearch((s) => ({ text: s?.text ?? '' })), save: () => void saving.flush(), help: () => setHelp(true),
+    undo, redo, find: () => setSearch({}), save: () => void saving.flush(), help: () => setHelp(true),
   });
   const help: Command = { label: t('Keyboard shortcuts'), icon: 'keyboard', keys: '?', run: () => setHelp(true) };
   const openMenu = (target: MenuTarget, at: { x: number; y: number }): void => {
