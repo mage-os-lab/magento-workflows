@@ -197,6 +197,7 @@ class PhraseCatalog
             'Couldn’t get your email. Try again or enter it here.' => (string) __('Couldn’t get your email. Try again or enter it here.'),
             'Couldn’t load the sales figures. Try again.' => (string) __('Couldn’t load the sales figures. Try again.'),
             'Couldn’t save. Trying again…' => (string) __('Couldn’t save. Trying again…'),
+            'Count all matches' => (string) __('Count all matches'),
             'Count working days only' => (string) __('Count working days only'),
             'Counts working days only' => (string) __('Counts working days only'),
             'Create' => (string) __('Create'),

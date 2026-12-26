@@ -12,6 +12,7 @@ use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\PreviewsEmailInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
+use MageOS\Workflows\Model\Action\FindRecords;
 use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Engine\LoopItems;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
@@ -24,6 +25,8 @@ use MageOS\Workflows\Test\Unit\Stub\StubAction;
 use MageOS\Workflows\Test\Unit\Stub\StubBackendUrl;
 use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
 use MageOS\Workflows\Test\Unit\Stub\StubRecordAccess;
+use MageOS\Workflows\Test\Unit\Stub\StubRecordSearch;
+use MageOS\Workflows\Test\Unit\Stub\StubRecordSource;
 use MageOS\Workflows\Test\Unit\Stub\StubRecordsAction;
 use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
 use MageOS\Workflows\Test\Unit\Stub\StubStores;
@@ -85,6 +88,22 @@ class VariableCatalogTest extends TestCase
             new ShopFormats(new StubTimezone(), new StubScopeConfig(), new StubStores()),
             new RecordUrls(new StubBackendUrl())
         );
+    }
+
+    public function testCountOnlyOffersNoListOrFirstRecord(): void
+    {
+        $registry = new StubTriggerRegistry();
+        $payload = new TriggerPayload($registry, new StubHydrationProvider([]), new StubRecordAccess());
+        $search = new StubRecordSearch();
+        $action = new FindRecords($search, new StubRecordSource(), 'data.find_orders');
+        $catalog = $this->createCatalog($registry, $payload, new ActionPool([$action->getCode() => $action]));
+        $definition = Definition::fromArray(['schema' => 5, 'entry' => 'find', 'steps' => [
+            'find' => ['type' => 'action', 'action' => $action->getCode(), 'config' => ['result' => 'count'], 'next' => 'end'],
+            'end' => ['type' => 'stop'],
+        ]]);
+        $variables = $catalog->getStepVariables($definition, 'end', [], []);
+        $this->assertSame(['steps.find.count'], array_column($variables, 'path'));
+        $this->assertSame([], $search->lastSearch);
     }
 
     public function testNamesKnownFieldsAndListsTheRestByCode(): void

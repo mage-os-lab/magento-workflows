@@ -88,6 +88,19 @@ class SalesFiguresTest extends TestCase
         $this->assertSame('', $action->summarizeResult([]));
     }
 
+    public function testThePickerOffersOnlyFiguresTheSelectedReportProduces(): void
+    {
+        $action = (new \ReflectionClass(SalesFigures::class))->newInstanceWithoutConstructor();
+        $one = $action->getConfiguredOutputFields([]);
+        $this->assertSame($one, $action->getConfiguredOutputFields(['comparison' => 'none']));
+        $this->assertTrue(isset($one['items'], $one['revenue'], $one['after_refunds']));
+        $this->assertFalse(isset($one['comparison_from']));
+        $this->assertFalse(isset($one['revenue_change']));
+        $two = $action->getConfiguredOutputFields(['comparison' => 'previous_period']);
+        $this->assertSame($action->getOutputFields(), $two);
+        $this->assertTrue(isset($two['comparison_from'], $two['revenue_change'], $two['after_refunds_change']));
+    }
+
     public function testTodayIsADayOfTheWebsite(): void
     {
         $this->assertSame(

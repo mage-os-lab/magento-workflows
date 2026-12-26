@@ -9,7 +9,7 @@ import { composeDuration, durationUnits, humanizeDuration, longest, splitDuratio
 import { notOffered } from '../conditionTree';
 import { numberLabel, t } from '../i18n';
 import { shownNumber } from '../numbers';
-import { isTurnedOn } from '../steps';
+import { countsOnly, isTurnedOn } from '../steps';
 import type { ConfigField, ConfigFieldOption, MountConfig } from '../types';
 import { suggestUrl } from '../flow/api';
 import { isLeaving } from '../flow/attention';
@@ -227,7 +227,8 @@ export function SettingField({ field, value, config, variables: all, settings = 
               onChange={(v) => onChange(v ?? '')}
             />
             {!readOnly && field.entity?.startsWith('data.') && place !== 'data.sales_figures' && (
-              <MatchCount source={field.entity} conditions={unfinished(text, field.entity) ? null : text} limit={String(settings.limit ?? '')} config={config} />
+              <MatchCount key={countsOnly(place, settings) ? 'count' : 'records'} source={field.entity} conditions={unfinished(text, field.entity) ? null : text}
+                limit={countsOnly(place, settings) ? '' : String(settings.limit ?? '')} config={config} />
             )}
             {!readOnly && place === 'data.sales_figures' && <SalesPreview config={config} settings={settings} />}
           </>
