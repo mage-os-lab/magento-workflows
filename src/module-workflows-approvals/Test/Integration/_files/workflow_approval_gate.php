@@ -1,8 +1,7 @@
 <?php
 /**
- * Shared fixture (docs/20-integration-test-plan.md §2.4, suite #26): one
- * enabled, event-triggered sales_order workflow whose entry step is an
- * `approval` gate (schema 4) with stop-step edges on every branch
+ * Shared fixture: one enabled, event-triggered sales_order workflow whose entry
+ * step is an `approval` gate (schema 4) with stop-step edges on every branch
  * (on_approved / on_rejected / on_timeout). Created through the REAL repository
  * save path, so it also transits ValidateWorkflowOnSave / ApprovalCheck on
  * every use — a gate that stops validating is itself a finding.

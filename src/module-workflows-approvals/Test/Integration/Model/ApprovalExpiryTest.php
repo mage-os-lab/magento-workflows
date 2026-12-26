@@ -14,23 +14,9 @@ use MageOS\WorkflowsApprovals\Test\Integration\_files\ApprovalTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #26 (docs/20-integration-test-plan.md §6): the overdue/orphan
- * reconciliation backstop (ReconcileApprovals cron) against real MySQL. An open
- * task whose execution reached a terminal status is marked `orphaned`; one whose
- * live execution has walked OFF the gate is marked `expired`; a task whose
- * execution is still parked ON its gate is NEVER touched, whatever the SLA
- * clock. Every transition is guarded on status='open', so a task decided
- * microseconds earlier is never clobbered.
- *
- * DIVERGENCE PINNED (doc vs implementation): docs/20 describes this as an
- * "expiry cron" transitioning "overdue tasks (rewind timestamps)". The shipped
- * ReconcileApprovals (src/module-workflows-approvals/Cron/ReconcileApprovals.php)
- * is state-driven, not due_at/clock-driven — it never reads due_at. The real
- * SLA-timeout expiry runs through the engine's resume path
- * (ResumeConsumer::routeApprovalStep -> expireTask), pinned in
- * ApprovalLifecycleTest::testTimeoutExpiresTaskAndRoutesOnTimeout. This suite
- * therefore exercises the reconciliation semantics the code actually implements
- * and documents that the cron is not the timeout clock.
+ * The cron job that closes approvals nobody waits for any more. It looks at where
+ * the run is and not at the clock: when the time is up, ResumeConsumer closes the
+ * approval, see ApprovalLifecycleTest::testTimeoutExpiresTaskAndRoutesOnTimeout.
  *
  * @magentoAppArea adminhtml
  * @magentoAppIsolation enabled
@@ -102,8 +88,7 @@ class ApprovalExpiryTest extends TestCase
         $this->insertOpenTask($executionId, 'gate', $workflowId);
         // The gate is genuinely parked: waiting, current_step still ON the gate.
         $this->setExecutionState($executionId, WorkflowExecutionInterface::STATUS_WAITING, 'gate');
-        // Rewind the SLA clock well past the window — proves the cron is NOT
-        // due_at-driven (see the class docblock divergence note).
+        // The time is up, but closing it then isn't the job of this cron
         $this->rewindTimestamp(
             'mageos_workflow_approval',
             ApprovalInterface::DUE_AT,
@@ -119,6 +104,51 @@ class ApprovalExpiryTest extends TestCase
             $this->taskStatus($executionId),
             'A gate still parked on its own step is left open regardless of the SLA clock'
         );
+    }
+
+    public function testApprovalOfAStepThatJustStartsIsNeverTouched(): void
+    {
+        [$workflowId, $executionId] = $this->seedGateExecution();
+        $this->insertOpenTask($executionId, 'gate', $workflowId);
+        // The approval is there before the run is "waiting"
+        $this->setExecutionState($executionId, WorkflowExecutionInterface::STATUS_RUNNING, 'gate');
+
+        $this->reconcile();
+
+        $this->assertSame(ApprovalInterface::STATUS_OPEN, $this->taskStatus($executionId));
+    }
+
+    public function testManyOpenApprovalsDontHideTheOneToClose(): void
+    {
+        [$workflowId, $executionId] = $this->seedGateExecution();
+        $this->setExecutionState($executionId, WorkflowExecutionInterface::STATUS_WAITING, 'gate');
+        $waiting = $this->db()->fetchRow(
+            $this->db()->select()
+                ->from($this->table('mageos_workflow_execution'))
+                ->where('execution_id = ?', $executionId)
+        );
+        $executions = $approvals = [];
+        for ($id = $executionId + 1; $id <= $executionId + 500; $id++) {
+            $executions[] = ['execution_id' => $id, 'uuid' => $this->uuid()] + $waiting;
+            $approvals[] = [
+                'uuid' => $this->uuid(),
+                'execution_id' => $id,
+                'step_key' => 'gate',
+                'workflow_id' => $workflowId,
+                'entity_type' => 'sales_order',
+                'entity_id' => 4242,
+                'title' => 'Still open',
+            ];
+        }
+        $this->db()->insertMultiple($this->table('mageos_workflow_execution'), $executions);
+        $this->db()->insertMultiple($this->table('mageos_workflow_approval'), $approvals);
+        [$workflowId, $executionId] = $this->seedGateExecution();
+        $this->insertOpenTask($executionId, 'gate', $workflowId);
+        $this->setExecutionState($executionId, WorkflowExecutionInterface::STATUS_FAILED, 'gate');
+
+        $this->reconcile();
+
+        $this->assertSame(ApprovalInterface::STATUS_ORPHANED, $this->taskStatus($executionId));
     }
 
     public function testDecidedTaskIsNotRevertedByReconciliation(): void

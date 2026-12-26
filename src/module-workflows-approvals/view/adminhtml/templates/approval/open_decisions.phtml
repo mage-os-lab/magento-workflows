@@ -1,0 +1,27 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ *
+ * @var \MageOS\WorkflowsApprovals\Block\Adminhtml\Approval\OpenDecisions $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+?>
+<div class="message message-notice notice mageos-open-decisions"
+     data-mage-init="<?= $escaper->escapeHtmlAttr(
+         '{"MageOS_WorkflowsApprovals/js/ask-before-unhold": ' . $block->getUnholdConfig() . '}'
+     ) ?>"><div>
+    <?php foreach ($block->getDecisions() as $decision): ?>
+        <p>
+            <strong><?= $escaper->escapeHtml(__('Waits for a decision:')) ?></strong>
+            <?= $escaper->escapeHtml($decision['question']) ?>
+            <?= $escaper->escapeHtml($decision['assignee'] === ''
+                ? __('The workflow "%1" goes on after that.', $decision['workflow'])
+                : __('%2 decides, then the workflow "%1" goes on.', $decision['workflow'], $decision['assignee'])) ?>
+            <?php if ($decision['url'] !== ''): ?>
+                <a href="<?= $escaper->escapeUrl($decision['url']) ?>"><?=
+                    $escaper->escapeHtml(__('Open the question')) ?></a>
+            <?php endif; ?>
+        </p>
+    <?php endforeach; ?>
+</div></div>

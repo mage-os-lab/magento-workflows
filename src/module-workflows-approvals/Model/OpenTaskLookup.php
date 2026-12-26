@@ -12,10 +12,8 @@ use MageOS\WorkflowsApprovals\Api\ApprovalRepositoryInterface;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 
 /**
- * Finds the open approval task for one execution's currently-parked step — the
- * execution-view panel's render gate (docs/discovery/approval-gate.md §6): the
- * panel renders only when the parked step is an approval gate with a genuinely
- * open task, never for a plain wait/delay or an already-decided/expired one.
+ * The open approval of the step where a run waits. There is none when it waits
+ * for something else, or when somebody has decided already.
  */
 class OpenTaskLookup
 {
@@ -33,6 +31,6 @@ class OpenTaskLookup
         $criteria = $this->searchCriteriaBuilder->create();
 
         $results = $this->approvalRepository->getList($criteria)->getItems();
-        return $results[0] ?? null;
+        return reset($results) ?: null; // by ID, so there may be no 0
     }
 }

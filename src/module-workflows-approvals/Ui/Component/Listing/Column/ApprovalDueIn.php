@@ -10,12 +10,11 @@ namespace MageOS\WorkflowsApprovals\Ui\Component\Listing\Column;
 use Magento\Framework\View\Element\UiComponent\ContextInterface;
 use Magento\Framework\View\Element\UiComponentFactory;
 use Magento\Ui\Component\Listing\Columns\Column;
+use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 use MageOS\WorkflowsApprovals\Model\DueInFormatter;
 
 /**
- * "Due-in" column (docs/discovery/approval-gate.md §6): renders due_at as
- * time-remaining ("Due in 2h") or overdue ("Overdue by 3h") text, the grid's
- * SLA-at-a-glance column.
+ * How much time is left. Nothing is due any more once it was decided.
  */
 class ApprovalDueIn extends Column
 {
@@ -29,17 +28,17 @@ class ApprovalDueIn extends Column
         parent::__construct($context, $uiComponentFactory, $components, $data);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function prepareDataSource(array $dataSource): array
     {
-        if (!isset($dataSource['data']['items'])) {
-            return $dataSource;
+        foreach ($dataSource['data']['items'] ?? [] as $key => $item) {
+            $dataSource['data']['items'][$key][$this->getData('name')]
+                = $item['status'] === ApprovalInterface::STATUS_OPEN
+                    ? $this->dueInFormatter->format($item['due_at'])
+                    : '';
         }
-
-        $name = $this->getData('name');
-        foreach ($dataSource['data']['items'] as &$item) {
-            $item[$name] = $this->dueInFormatter->format($item['due_at'] ?? null);
-        }
-
         return $dataSource;
     }
 }

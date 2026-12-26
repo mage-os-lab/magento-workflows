@@ -5,12 +5,7 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!-- Approvals grid (docs/discovery/approval-gate.md §6). Default filter
-     status=open is applied by Controller/Adminhtml/Approval/Index via the
-     filters_modifier redirect (the same mechanism
-     MageOS\WorkflowsAdminExtension\ViewModel\GridStrip::getViewUrl uses to
-     deep-link a pre-filtered grid), not baked into this component, so the
-     filter stays visible and changeable in the toolbar. -->
+<!-- The approvals. Open ones first: "standardFilters" shows them as a filter that can be removed. -->
 <listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_components.xsd">
     <argument name="data" xsi:type="array">
@@ -26,7 +21,7 @@
     </settings>
     <dataSource name="mageos_workflow_approvals_listing_data_source">
         <argument name="dataProvider" xsi:type="configurableObject">
-            <argument name="class" xsi:type="string">Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider</argument>
+            <argument name="class" xsi:type="string">MageOS\WorkflowsAdminUi\Model\ListingDataProvider</argument>
             <argument name="name" xsi:type="string">mageos_workflow_approvals_listing_data_source</argument>
             <argument name="primaryFieldName" xsi:type="string">approval_id</argument>
             <argument name="requestFieldName" xsi:type="string">id</argument>
@@ -38,6 +33,8 @@
                          which no row here has, collapsing every record into one slot. -->
                     <item name="storageConfig" xsi:type="array">
                         <item name="indexField" xsi:type="string">approval_id</item>
+                        <!-- Others decide at the same time -->
+                        <item name="cacheRequests" xsi:type="boolean">false</item>
                     </item>
                 </item>
             </argument>
@@ -52,73 +49,181 @@
         <settings>
             <sticky>true</sticky>
         </settings>
-        <bookmark name="bookmarks"/>
+        <bookmark name="bookmarks" class="MageOS\WorkflowsAdminUi\Ui\Component\Bookmark">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="standardFilters" xsi:type="array">
+                        <item name="status" xsi:type="string">open</item>
+                    </item>
+                </item>
+            </argument>
+        </bookmark>
         <columnsControls name="columns_controls"/>
-        <filters name="listing_filters"/>
-        <massaction name="listing_massaction">
+        <filterSearch name="fulltext">
+            <settings>
+                <placeholder translate="true">Question, order number or email</placeholder>
+            </settings>
+        </filterSearch>
+        <filters name="listing_filters">
+            <settings>
+                <templates>
+                    <filters>
+                        <select>
+                            <param name="component" xsi:type="string">Magento_Ui/js/form/element/ui-select</param>
+                            <param name="template" xsi:type="string">ui/grid/filters/elements/ui-select</param>
+                        </select>
+                    </filters>
+                </templates>
+            </settings>
+        </filters>
+        <massaction name="listing_massaction" class="MageOS\WorkflowsAdminUi\Ui\Component\MassAction"
+                    component="MageOS_WorkflowsAdminUi/js/grid/massactions">
             <action name="approve">
+                <argument name="data" xsi:type="array">
+                    <item name="config" xsi:type="array">
+                        <item name="aclResource" xsi:type="string">MageOS_WorkflowsApprovals::approvals_decide</item>
+                        <item name="confirm" xsi:type="array">
+                            <item name="titleOne" xsi:type="string" translate="true">Approve 1 request?</item>
+                            <item name="messageOne" xsi:type="string" translate="true">The workflow goes on right away.</item>
+                            <item name="yes" xsi:type="string" translate="true">Approve</item>
+                            <item name="fields" xsi:type="array">
+                                <item name="note" xsi:type="array">
+                                    <item name="name" xsi:type="string">note</item>
+                                    <item name="label" xsi:type="string" translate="true">Note for the customer or the next steps</item>
+                                    <item name="hint" xsi:type="string" translate="true">Goes out wherever a workflow passes the note on, for example by email to the customer.</item>
+                                </item>
+                                <item name="internal_note" xsi:type="array">
+                                    <item name="name" xsi:type="string">internal_note</item>
+                                    <item name="label" xsi:type="string" translate="true">Internal note</item>
+                                    <item name="hint" xsi:type="string" translate="true">Only your team reads it, with the run and in the comments of the order.</item>
+                                </item>
+                            </item>
+                        </item>
+                    </item>
+                </argument>
                 <settings>
                     <url path="mageos_workflows_approvals/approval/massApprove"/>
                     <type>approve</type>
                     <label translate="true">Approve</label>
                     <confirm>
-                        <title translate="true">Approve Task(s)</title>
-                        <message translate="true">Are you sure you want to approve the selected task(s)? Only tasks whose gate allows bulk decisions will be approved; the rest are skipped and reported.</message>
+                        <title translate="true">Approve %1 requests?</title>
+                        <message translate="true">The workflows go on right away. What can't be decided together with others is left out.</message>
                     </confirm>
                 </settings>
             </action>
             <action name="reject">
+                <argument name="data" xsi:type="array">
+                    <item name="config" xsi:type="array">
+                        <item name="aclResource" xsi:type="string">MageOS_WorkflowsApprovals::approvals_decide</item>
+                        <item name="confirm" xsi:type="array">
+                            <item name="titleOne" xsi:type="string" translate="true">Reject 1 request?</item>
+                            <item name="messageOne" xsi:type="string" translate="true">The workflow goes on right away.</item>
+                            <item name="yes" xsi:type="string" translate="true">Reject</item>
+                            <item name="fields" xsi:type="array">
+                                <item name="note" xsi:type="array">
+                                    <item name="name" xsi:type="string">note</item>
+                                    <item name="label" xsi:type="string" translate="true">Note for the customer or the next steps</item>
+                                    <item name="hint" xsi:type="string" translate="true">Goes out wherever a workflow passes the note on, for example by email to the customer.</item>
+                                </item>
+                                <item name="internal_note" xsi:type="array">
+                                    <item name="name" xsi:type="string">internal_note</item>
+                                    <item name="label" xsi:type="string" translate="true">Internal note</item>
+                                    <item name="hint" xsi:type="string" translate="true">Only your team reads it, with the run and in the comments of the order.</item>
+                                </item>
+                            </item>
+                        </item>
+                    </item>
+                </argument>
                 <settings>
                     <url path="mageos_workflows_approvals/approval/massReject"/>
                     <type>reject</type>
                     <label translate="true">Reject</label>
                     <confirm>
-                        <title translate="true">Reject Task(s)</title>
-                        <message translate="true">Are you sure you want to reject the selected task(s)? Only tasks whose gate allows bulk decisions will be rejected; the rest are skipped and reported.</message>
+                        <title translate="true">Reject %1 requests?</title>
+                        <message translate="true">The workflows go on right away. What can't be decided together with others is left out.</message>
                     </confirm>
                 </settings>
             </action>
         </massaction>
-        <paging name="listing_paging"/>
+        <paging name="listing_paging">
+            <settings>
+                <totalTmpl>MageOS_WorkflowsAdminUi/grid/total</totalTmpl>
+            </settings>
+        </paging>
     </listingToolbar>
+    <container name="address" component="MageOS_WorkflowsAdminUi/js/grid/address">
+        <argument name="data" xsi:type="array">
+            <item name="config" xsi:type="array">
+                <item name="hasStandardFilters" xsi:type="boolean">true</item>
+            </item>
+        </argument>
+    </container>
     <columns name="mageos_workflow_approvals_columns">
-        <selectionsColumn name="ids">
+        <argument name="data" xsi:type="array">
+            <item name="config" xsi:type="array">
+                <item name="template" xsi:type="string">MageOS_WorkflowsAdminUi/grid/listing</item>
+                <item name="emptyText" xsi:type="string" translate="true">Nothing to decide</item>
+            </item>
+        </argument>
+        <settings>
+            <childDefaults>
+                <param name="fieldAction" xsi:type="array">
+                    <item name="provider" xsi:type="string">mageos_workflow_approvals_listing.mageos_workflow_approvals_listing.mageos_workflow_approvals_columns.actions</item>
+                    <item name="target" xsi:type="string">applyAction</item>
+                    <item name="params" xsi:type="array">
+                        <item name="0" xsi:type="string">view</item>
+                        <item name="1" xsi:type="string">${ $.$data.rowIndex }</item>
+                    </item>
+                </param>
+            </childDefaults>
+        </settings>
+        <selectionsColumn name="ids" sortOrder="10">
             <settings>
                 <indexField>approval_id</indexField>
             </settings>
         </selectionsColumn>
-        <column name="approval_id">
+        <column name="approval_id" sortOrder="20">
             <settings>
                 <filter>textRange</filter>
                 <sorting>desc</sorting>
+                <visible>false</visible>
                 <label translate="true">ID</label>
             </settings>
         </column>
-        <column name="title">
+        <column name="title" component="MageOS_WorkflowsAdminUi/js/grid/columns/link" sortOrder="30">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="urlField" xsi:type="string">decision_url</item>
+                </item>
+            </argument>
             <settings>
                 <filter>text</filter>
-                <label translate="true">Title</label>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/link</bodyTmpl>
+                <label translate="true">Question</label>
             </settings>
         </column>
-        <column name="workflow_id" class="MageOS\WorkflowsApprovals\Ui\Component\Listing\Column\ApprovalWorkflow">
+        <column name="entity_id" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\ExecutionEntity"
+                component="MageOS_WorkflowsAdminUi/js/grid/columns/link" sortOrder="40">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="urlField" xsi:type="string">record_url</item>
+                </item>
+            </argument>
             <settings>
-                <filter>textRange</filter>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/link</bodyTmpl>
+                <sortable>false</sortable>
+                <label translate="true">For</label>
+            </settings>
+        </column>
+        <column name="workflow_id" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\ExecutionWorkflow" sortOrder="50">
+            <settings>
+                <options class="MageOS\WorkflowsAdminUi\Model\Source\Workflow"/>
+                <filter>select</filter>
+                <dataType>select</dataType>
                 <label translate="true">Workflow</label>
             </settings>
         </column>
-        <column name="entity_id" class="MageOS\WorkflowsApprovals\Ui\Component\Listing\Column\ApprovalEntity">
-            <settings>
-                <filter>textRange</filter>
-                <label translate="true">Entity</label>
-            </settings>
-        </column>
-        <column name="due_at" class="MageOS\WorkflowsApprovals\Ui\Component\Listing\Column\ApprovalDueIn">
-            <settings>
-                <filter>dateRange</filter>
-                <label translate="true">Due In</label>
-            </settings>
-        </column>
-        <column name="status" component="Magento_Ui/js/grid/columns/select">
+        <column name="status" component="Magento_Ui/js/grid/columns/select" sortOrder="60">
             <settings>
                 <options class="MageOS\WorkflowsApprovals\Model\Source\ApprovalStatus"/>
                 <filter>select</filter>
@@ -126,17 +231,61 @@
                 <label translate="true">Status</label>
             </settings>
         </column>
-        <column name="assignee_role">
+        <column name="due_at" class="MageOS\WorkflowsApprovals\Ui\Component\Listing\Column\ApprovalDueIn" sortOrder="70">
             <settings>
-                <filter>text</filter>
-                <label translate="true">Assignee Role</label>
+                <filter>dateRange</filter>
+                <label translate="true">Due</label>
             </settings>
         </column>
-        <actionsColumn name="actions" class="MageOS\WorkflowsApprovals\Ui\Component\Listing\Column\ApprovalActions">
+        <column name="assignee_role" class="MageOS\WorkflowsApprovals\Ui\Component\Listing\Column\ApprovalDecider" sortOrder="80">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Who decides</label>
+            </settings>
+        </column>
+        <column name="created_at" class="Magento\Ui\Component\Listing\Columns\Date"
+                component="Magento_Ui/js/grid/columns/date" sortOrder="90">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <visible>false</visible>
+                <label translate="true">Asked</label>
+            </settings>
+        </column>
+        <column name="decided_by" component="MageOS_WorkflowsAdminUi/js/grid/columns/link" sortOrder="100">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="noteField" xsi:type="string">decided_at_text</item>
+                </item>
+            </argument>
+            <settings>
+                <filter>text</filter>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/link</bodyTmpl>
+                <sortable>false</sortable>
+                <label translate="true">Decided by</label>
+            </settings>
+        </column>
+        <column name="decided_at" class="Magento\Ui\Component\Listing\Columns\Date"
+                component="Magento_Ui/js/grid/columns/date" sortOrder="110">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <visible>false</visible>
+                <label translate="true">Decided on</label>
+            </settings>
+        </column>
+        <column name="notes" sortOrder="120">
+            <settings>
+                <sortable>false</sortable>
+                <label translate="true">Note</label>
+            </settings>
+        </column>
+        <actionsColumn name="actions" class="MageOS\WorkflowsApprovals\Ui\Component\Listing\Column\ApprovalActions"
+                       component="MageOS_WorkflowsAdminUi/js/grid/columns/actions" sortOrder="200">
             <settings>
                 <indexField>approval_id</indexField>
                 <sortable>false</sortable>
-                <filter>false</filter>
+                <label translate="true">Actions</label>
             </settings>
         </actionsColumn>
     </columns>

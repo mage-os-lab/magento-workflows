@@ -16,8 +16,7 @@ use MageOS\WorkflowsApprovals\Controller\Adminhtml\Approval\View;
 use PHPUnit\Framework\TestCase;
 
 /**
- * ACL contract (docs/discovery/approval-gate.md §5, §6): viewing
- * (Index/View) is gated ::approvals_view; deciding (Decide, both mass
+ * ACL contract (docs/09-scope-acl-observability.md): viewing (Index/View) is gated ::approvals_view; deciding (Decide, both mass
  * controllers) is gated ::approvals_decide — deliberately NOT implied by
  * ::manage, and viewing is deliberately a separate, lesser grant from
  * deciding. Controllers have heavy Action\Context constructors, so
@@ -46,17 +45,6 @@ class ApprovalAclTest extends TestCase
                 $controller . ' must be gated by approvals_decide'
             );
         }
-    }
-
-    public function testDefaultGridFilterIsStatusOpen(): void
-    {
-        // Nested under _query on purpose: as a bare route param the nested array
-        // is dropped by Magento\Framework\Url (is_scalar guard), the redirect
-        // target arrives without filters_modifier, and Index::execute() loops.
-        $this->assertSame(
-            ['_query' => ['filters_modifier' => ['status' => ['condition_type' => 'eq', 'value' => 'open']]]],
-            Index::defaultFilterParams()
-        );
     }
 
     public function testMassApproveAndRejectDecideDifferentDecisions(): void

@@ -11,7 +11,7 @@ use Magento\Framework\MessageQueue\PublisherInterface;
 
 /**
  * Capturing publisher; optionally throws to exercise the publish-failure
- * rollback (docs/discovery/approval-gate.md §4).
+ * rollback.
  */
 class RecordingPublisher implements PublisherInterface
 {

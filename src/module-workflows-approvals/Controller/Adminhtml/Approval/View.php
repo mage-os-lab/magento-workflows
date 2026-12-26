@@ -15,25 +15,28 @@ use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Registry;
 use Magento\Framework\View\Result\PageFactory;
+use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\WorkflowsApprovals\Api\ApprovalRepositoryInterface;
 
 /**
- * Decision view (docs/discovery/approval-gate.md §6): title, instructions,
- * entity summary + link, the execution timeline so far, note field, and (when
- * declared) the generated payload_fields form. Viewing is gated
- * ::approvals_view; the Approve/Reject buttons rendered inside
- * Block\Adminhtml\Approval\DecisionPanel are separately hidden unless the
- * viewer also holds ::approvals_decide (checked there via AuthorizationInterface,
- * not by this controller's ACL — viewing and deciding are different grants, §5).
+ * The page of a run, with its question and the buttons on top
  */
 class View extends Action implements HttpGetActionInterface
 {
     public const ADMIN_RESOURCE = 'MageOS_WorkflowsApprovals::approvals_view';
 
+    /**
+     * Emails and notifications link here, and they can't know the URL key of the reader's session
+     *
+     * @var string[]
+     */
+    protected $_publicActions = ['view'];
+
     public function __construct(
         Action\Context $context,
         private readonly PageFactory $resultPageFactory,
         private readonly ApprovalRepositoryInterface $approvalRepository,
+        private readonly WorkflowExecutionRepositoryInterface $executionRepository,
         private readonly Registry $coreRegistry
     ) {
         parent::__construct($context);
@@ -41,26 +44,23 @@ class View extends Action implements HttpGetActionInterface
 
     public function execute(): ResultInterface
     {
-        $uuid = (string) $this->getRequest()->getParam('uuid');
-
         try {
-            $approval = $uuid !== '' ? $this->approvalRepository->getByUuid($uuid) : null;
-        } catch (NoSuchEntityException $e) {
-            $approval = null;
-        }
-
-        if ($approval === null) {
-            $this->messageManager->addErrorMessage(__('This approval task no longer exists.'));
+            $approval = $this->approvalRepository->getByUuid((string) $this->getRequest()->getParam('uuid'));
+            $execution = $this->executionRepository->getById($approval->getExecutionId());
+        } catch (NoSuchEntityException) {
+            $this->messageManager->addErrorMessage(
+                __('This approval no longer exists. Old runs are deleted after a while.')
+            );
             /** @var Redirect $resultRedirect */
             $resultRedirect = $this->resultFactory->create(ResultFactory::TYPE_REDIRECT);
             return $resultRedirect->setPath('mageos_workflows_approvals/approval/index');
         }
-
         $this->coreRegistry->register('mageos_current_approval', $approval);
+        $this->coreRegistry->register('mageos_current_execution', $execution);
 
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_WorkflowsApprovals::approval_index');
-        $resultPage->getConfig()->getTitle()->prepend(__('Approval: %1', $approval->getTitle()));
+        $resultPage->getConfig()->getTitle()->prepend(__('Approval'));
         return $resultPage;
     }
 }
