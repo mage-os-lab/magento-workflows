@@ -138,14 +138,18 @@ class AiActionsTest extends TestCase
         $this->assertStringContainsString('you may not use AI steps', $output['would']);
     }
 
-    public function testTheFormSaysWhereTheDataGoesOrWhatIsMissing(): void
+    public function testTheFormKeepsPrivacyAdviceWhenTheProviderIsAddedInAnotherTab(): void
     {
         $provider = new ProviderStub();
         $this->assertStringContainsString('sent to your AI', (new AskAi($provider))->getConfigForm()[0]['help']);
         $provider->isAvailable = false;
-        $this->assertStringContainsString('No AI provider', (new AskAi($provider))->getConfigForm()[0]['help']);
+        $action = new AskAi($provider);
+        $this->assertStringContainsString('sent to your AI', $action->getConfigForm()[0]['help']);
+        $this->assertNotNull($action->getMissingSetup());
         // Providers are added there, the settings of the workflows only choose one
-        $this->assertStringContainsString('section/mageos_ai', (new AskAi($provider))->getMissingSetup()['path']);
+        $this->assertStringContainsString('section/mageos_ai', $action->getMissingSetup()['path']);
+        $provider->isAvailable = true;
+        $this->assertNull($action->getMissingSetup());
     }
 
     /**
