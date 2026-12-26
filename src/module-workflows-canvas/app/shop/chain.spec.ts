@@ -88,8 +88,26 @@ test('an order starts a workflow, one that doesn’t match its condition does no
   // Follow the order back to the exact run, then check its conditions and result on a phone.
   await page.goto('backend/mageos_workflows/execution/index/');
   const record = `a[href*="/sales/order/view/order_id/${large}/"]`;
-  const row = page.locator('.wf-runs-grid .data-row').filter({ has: page.locator(record), hasText: 'Mark large orders' }).first();
-  await row.getByRole('link', { name: 'View', exact: true }).click();
+  const match = { has: page.locator(record), hasText: 'Mark large orders' };
+  const row = page.locator('.wf-runs-grid .data-row').filter(match).first();
+  await expect(row).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 740 });
+  const card = page.locator('.wf-run-card').filter(match).first();
+  await expect(card.locator('.mageos-run-status')).toHaveText('Done');
+  await expect(card.locator('[data-column="note"]')).toContainText('Add Order Comment');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const selector = card.getByRole('checkbox', { name: /Select run/ });
+  await card.locator('.data-grid-checkbox-cell-inner').click();
+  await expect(selector).toBeChecked();
+  await page.locator('.wf-run-switch').getByRole('button', { name: 'Table' }).click();
+  await expect(row.locator('[data-action="select-row"]')).toBeChecked();
+  await page.locator('.wf-run-switch').getByRole('button', { name: 'Cards' }).click();
+  await expect(selector).toBeChecked();
+  await card.locator('.data-grid-checkbox-cell-inner').click();
+  await expect(selector).not.toBeChecked();
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('history-320.png') });
+  await card.getByRole('link', { name: 'View', exact: true }).click();
   const run = page.locator('#mageos-run');
   await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
   await expect(run.locator('.mageos-run-summary').locator(record)).toBeVisible();
