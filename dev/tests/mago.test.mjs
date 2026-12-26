@@ -180,6 +180,42 @@ test('render text without a link for unrelated screens, other shops and write ac
     assert.equal(rows[0].value[1].value[0].value, items[0].title);
 });
 
+test('capability results only open the connections list and AI provider settings in this admin', () => {
+    const connections = adminPath + 'mageos_workflows/connection/index/';
+    const ai = adminPath + 'admin/system_config/edit/section/mageos_ai/';
+    const links = [
+        connections, ai + 'key/' + 'a'.repeat(64) + '/',
+        connections + 'delete/', connections + '?id=8', adminPath + 'mageos_workflows/connection/save/',
+        ai.replace('mageos_ai', 'general'), 'https://other.example' + ai, ai + 'extra/1/'
+    ];
+    const items = links.map(href => ({kind: 'action', title: 'Send a message', setup: 'needs_setup', href}));
+    const rows = widgets().workflowCapabilities({items});
+    assert.equal(rows[0].href, location.origin + links[0]);
+    assert.equal(rows[1].href, location.origin + links[1]);
+    assert.equal(rows[0].value[1].value[2].value, 'Open setup');
+    assert.equal(rows[2].value[1].value[2].value, 'Setup required');
+    assert.ok(rows.slice(2).every(row => row.tag === 'div' && !row.href));
+    assert.equal(widgets().workflowResults({kind: 'template', items})[0].tag, 'div');
+    assert.equal(widgets().workflowRequest({start: 'Start', href: connections})[3], null);
+});
+
+test('distinguish starts from actions and make clear what was checked', () => {
+    const items = [
+        {title: 'Back in stock', kind: 'trigger'},
+        {title: 'Send a message', kind: 'action', setup: 'saved_untested'},
+        {title: 'Add a row', kind: 'action', setup: 'ask_admin', href: adminPath + 'mageos_workflows/connection/index/'},
+        {title: 'Step', kind: 'action', href: editor},
+        {title: 'No setup check', kind: 'action'}
+    ];
+    const rows = widgets().workflowCapabilities({items});
+    assert.ok(rows.every(row => row.tag === 'div' && !row.href));
+    assert.equal(rows[0].value[0].ariaLabel, 'Trigger');
+    assert.equal(rows[1].value[0].ariaLabel, 'Action');
+    assert.equal(rows[1].value[1].value[2].value, 'Settings saved. No live test was run.');
+    assert.equal(rows[2].value[1].value[2].value, 'Ask your administrator to set this up.');
+    assert.equal(rows[4].value[1].value[2], null);
+});
+
 test('the guide asks before sending, preserving text the merchant already entered', () => {
     let events = 0, focused = false, expanded = false;
     const input = {

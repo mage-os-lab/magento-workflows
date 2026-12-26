@@ -37,13 +37,15 @@ class Workflows implements
      * @param DraftRequest $requests
      * @param Overview $overview
      * @param RunGuide $runGuide
+     * @param Capabilities $capabilities
      */
     public function __construct(
         private readonly AuthorizationInterface $authorization,
         private readonly Catalog $catalog,
         private readonly DraftRequest $requests,
         private readonly Overview $overview,
-        private readonly RunGuide $runGuide
+        private readonly RunGuide $runGuide,
+        private readonly Capabilities $capabilities
     ) {
     }
 
@@ -77,6 +79,11 @@ class Workflows implements
     public function getStatusMessage(string $action, array $input): string
     {
         return (string) match ($action) {
+            'capabilities' => match ($input['kind'] ?? null) {
+                'trigger' => __('Checking workflow triggers…'),
+                'action' => __('Checking workflow actions…'),
+                default => __('Checking workflow triggers and actions…'),
+            },
             'templates' => __('Finding templates for this shop…'),
             'runs' => __('Checking recent workflow runs…'),
             'explain_run' => __('Checking the run and its progress…'),
@@ -91,8 +98,8 @@ class Workflows implements
      */
     public function getDescription(): string
     {
-        return 'Find and explain store workflows, check recent runs, explain one run, find templates or prepare a '
-            . 'workflow in the visual editor. For requests to automate something use draft, even without a template. '
+        return 'Check available workflow triggers, actions and connections, find and explain workflows or runs, '
+            . 'find templates or prepare a workflow in the visual editor. Use draft to create or change a rule. '
             . 'Never saves, activates or runs anything.';
     }
 
@@ -101,7 +108,9 @@ class Workflows implements
      */
     public function getUpfrontGuidance(): string
     {
-        return 'To create a new automation for future events (including putting orders on hold), use workflows draft '
+        return 'For what this shop can automate, available triggers, actions or connector setup, use workflows '
+            . 'capabilities once per topic. Use templates only when asked for examples of ready-made workflows. '
+            . 'To create a new automation for future events (including putting orders on hold), use workflows draft '
             . 'alone. Do not fetch records or change shop settings. Pass only the requested business rules, in '
             . 'the merchant’s own words. Do not invent status codes, prices, currencies or extra actions.';
     }
@@ -111,7 +120,17 @@ class Workflows implements
      */
     public function getInstructions(): string
     {
-        return 'Answer in the merchant’s language. For find, templates and runs use the workflowResults widget, '
+        return 'Answer in the merchant’s language. For capabilities, use the matching trigger_count and action_count '
+            . 'for the requested kind only. Always use workflowCapabilities for matches. For each item copy kind, '
+            . 'capability as title, setup if present and admin_url as href. Write a short description in detail '
+            . 'in the language of the question. Keep the titles as they appear in the admin. '
+            . 'When more is true these are examples. Narrow the query for details. No match means unavailable to '
+            . 'this role under that term. For an unavailable marketplace say a connector is needed. '
+            . 'Copy setup exactly when present. Keep it out of detail. For saved_untested, only the settings '
+            . 'are saved. Say a live test is still needed. Never promise it works or is ready. '
+            . 'For needs_setup, link the admin_url if present. For ask_admin, ask an administrator. '
+            . 'Missing setup field means unchecked. '
+            . 'For find, templates and runs use the workflowResults widget, '
             . 'one row per requested match. Copy each matching admin_url once as href. Omit missing links. '
             . 'Use the workflow name, template title or "Run #N" as title. For runs put the workflow name, '
             . 'status and started_local in detail. Label dry runs as tests. Default to live runs. '
@@ -174,14 +193,22 @@ class Workflows implements
             'properties' => [
                 'action' => [
                     'type' => 'string',
-                    'enum' => ['find', 'explain', 'runs', 'explain_run', 'templates', 'draft'],
-                    'description' => 'find existing workflows, explain what a workflow does, runs for recent '
+                    'enum' => ['find', 'explain', 'runs', 'explain_run', 'capabilities', 'templates', 'draft'],
+                    'description' => 'capabilities for what this shop can automate and connector setup, '
+                        . 'find existing workflows, explain what a workflow does, runs for recent '
                         . 'activity, explain_run for one run and next steps, templates for ideas, draft to create or edit.',
                 ],
                 'query' => [
                     'type' => 'string',
-                    'description' => 'For find or runs, part of a workflow name. For templates, a few search words.',
+                    'description' => 'For capabilities, one subject in English such as inventory or Slack, '
+                        . 'without words like workflow or trigger. Omit for an overview. For find or runs, '
+                        . 'part of a workflow name. For templates, a few search words.',
                     'maxLength' => 100,
+                ],
+                'kind' => [
+                    'type' => 'string',
+                    'enum' => ['trigger', 'action'],
+                    'description' => 'Only for capabilities. Use trigger for starts, action for steps, omit for both.',
                 ],
                 'state' => [
                     'type' => 'string',
@@ -252,6 +279,11 @@ class Workflows implements
             'more' => [PiiClass::PUBLIC],
             // From installed packages, never from a saved workflow or an order.
             'template' => [PiiClass::PUBLIC],
+            'kind' => [PiiClass::PUBLIC],
+            'trigger_count' => [PiiClass::PUBLIC],
+            'action_count' => [PiiClass::PUBLIC],
+            'capability' => [PiiClass::PUBLIC],
+            'setup' => [PiiClass::PUBLIC],
             'description' => [PiiClass::PUBLIC],
             'expires_in_minutes' => [PiiClass::PUBLIC],
             'new_workflow' => [PiiClass::PUBLIC],
@@ -289,6 +321,20 @@ class Workflows implements
             }
         }
         $query = is_string($params['query'] ?? null) ? mb_substr(trim($params['query']), 0, 100) : '';
+        $kind = $params['kind'] ?? null;
+        if ($kind !== null
+            && (!in_array($kind, ['trigger', 'action'], true) || ($params['action'] ?? '') !== 'capabilities')
+        ) {
+            return ['error' => 'Use kind only with capabilities. Choose trigger or action.'];
+        }
+        if (($params['action'] ?? null) === 'capabilities') {
+            if ($id !== null || !is_string($params['query'] ?? '')
+                || isset($params['status']) || isset($params['state']) || isset($params['period']) || isset($params['mode'])
+            ) {
+                return ['error' => 'For capabilities use only an optional kind and a search word.'];
+            }
+            return $this->capabilities->search($query, $kind);
+        }
         $state = $params['state'] ?? null;
         if ($state !== null && (!is_string($state) || ($params['action'] ?? null) !== 'find')) {
             return ['error' => 'Use state only when finding workflows. Use status for runs.'];

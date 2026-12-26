@@ -21,6 +21,7 @@
                 <item name="workflowOverview" xsi:type="string"><![CDATA[{"type":"workflowOverview","title":"name","state":"off","summaries":["draft_summary"],"href":"admin_url"} — for workflows explain. In summaries include each returned published_summary and draft_summary token exactly once. Use only returned tokens, never field names or invented text.]]></item>
                 <item name="workflowRequest" xsi:type="string"><![CDATA[{"type":"workflowRequest","start":"Order placed","condition":"Order total exceeds 500","action":"Hold the order for review","href":"admin_url"} — for workflows draft, show the requested rule before opening the editor. Omit absent conditions. Copy href exactly from the draft result.]]></item>
                 <item name="workflowResults" xsi:type="string"><![CDATA[{"type":"workflowResults","kind":"template","items":[{"title":"Email on low stock","detail":"Notify your team","href":"admin_url"}]} — workflows tool matches. Kind is template, workflow or run. Use the exact title, relevant state or date, and only the corresponding admin_url. Omit unknown fields.]]></item>
+                <item name="workflowCapabilities" xsi:type="string"><![CDATA[{"type":"workflowCapabilities","items":[{"kind":"trigger","title":"Order Created","detail":"When an order comes in"},{"kind":"action","title":"Send Slack Message","detail":"Write to a channel","setup":"saved_untested"}]} — for workflows capabilities. Copy the returned kind, capability as title, setup if present, admin_url as href if present. Write detail in the merchant's language. Omit unknown fields.]]></item>
             </argument>
         </arguments>
     </type>
@@ -44,6 +45,7 @@
             <argument name="requests" xsi:type="object">MageOS\WorkflowsMago\Model\DraftRequest\Proxy</argument>
             <argument name="overview" xsi:type="object">MageOS\WorkflowsMago\Model\Overview\Proxy</argument>
             <argument name="runGuide" xsi:type="object">MageOS\WorkflowsMago\Model\RunGuide\Proxy</argument>
+            <argument name="capabilities" xsi:type="object">MageOS\WorkflowsMago\Model\Capabilities\Proxy</argument>
         </arguments>
     </type>
     <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">

@@ -8,6 +8,7 @@ define(['mage/translate'], function ($t) {
     // Only the read and edit screens returned by the tool. A suggestion opens the editor for review.
     var route = /\/(?:mageos_workflows_canvas\/canvas\/(?:edit|view)|mageos_workflows\/(?:workflow\/(?:index|edit)|execution\/(?:index|view)|template\/(?:index|view)))(?:\/|$)/;
     var request = /\/mageos_workflows_canvas\/canvas\/edit\/(?:[^?#]*\/)?suggestion\/[a-f0-9]{32}(?:\/|$)/;
+    var setup = /\/(?:mageos_workflows\/connection\/index|admin\/system_config\/edit\/section\/mageos_ai)(?:\/key\/[a-z0-9]+)?\/?$/;
 
     function text(value) {
         return typeof value === 'string' ? value.trim() : '';
@@ -26,7 +27,7 @@ define(['mage/translate'], function ($t) {
 
                 if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
                     event.shiftKey || event.altKey || link.hasAttribute('download') ||
-                    (link.target && link.target !== '_self') || !destination(link.href, false)) {
+                    (link.target && link.target !== '_self') || !destination(link.href, false, true)) {
                     return;
                 }
                 panel = document.getElementById('mago-chat');
@@ -38,7 +39,7 @@ define(['mage/translate'], function ($t) {
             });
         }
 
-        function destination(raw, isRequest) {
+        function destination(raw, isRequest, allowSetup) {
             var href = ui.safeHref(text(raw)),
                 adminPath = window.MAGO_CONFIG && window.MAGO_CONFIG.adminPath,
                 url, match;
@@ -51,7 +52,7 @@ define(['mage/translate'], function ($t) {
             } catch (e) {
                 return null;
             }
-            match = route.exec(url.pathname);
+            match = route.exec(url.pathname) || (allowSetup && setup.exec(url.pathname));
             if (url.origin !== window.location.origin || url.username || url.password || url.search || !match ||
                 url.pathname.slice(0, match.index + 1) !== adminPath ||
                 (isRequest && !request.test(url.pathname))) {
@@ -196,7 +197,30 @@ define(['mage/translate'], function ($t) {
             ]);
         });
 
-        ui.register('workflowResults', function (opts) {
+        function entryIcon(kind, fallback) {
+            var trigger = kind === 'trigger', symbol;
+
+            if (!trigger && kind !== 'action') {
+                return el('span', 'wf-answer-symbol wf-answer-entry', ui.icon(fallback, 16));
+            }
+            symbol = el('span', 'wf-answer-symbol ' + (trigger ? 'wf-answer-start' : 'wf-answer-action'),
+                ui.icon(trigger ? 'flag' : 'wrench', 16));
+            symbol.role = 'img';
+            symbol.ariaLabel = symbol.title = trigger ? $t('Trigger') : $t('Action');
+            return symbol;
+        }
+
+        function setupLabel(value, href) {
+            if (value === 'saved_untested') {
+                return $t('Settings saved. No live test was run.');
+            }
+            if (value === 'needs_setup') {
+                return href ? $t('Open setup') : $t('Setup required');
+            }
+            return value === 'ask_admin' ? $t('Ask your administrator to set this up.') : '';
+        }
+
+        function results(opts, capabilities) {
             var rows = Array.isArray(opts.items) ? opts.items.slice(0, 8) : [],
                 icon = opts.kind === 'run' ? 'barChart' : opts.kind === 'template' ? 'sparkle' : 'list',
                 nodes = [];
@@ -204,22 +228,27 @@ define(['mage/translate'], function ($t) {
             rows.forEach(function (item) {
                 var title = item && text(item.title),
                     detail = item && (text(item.detail) || text(item.meta) || text(item.subtitle)),
-                    href, id, run, row;
+                    href, id, run, row, status;
 
                 if (!title) {
                     return;
                 }
-                href = destination(item.href, false);
+                href = destination(item.href, false, capabilities && item.kind === 'action' && item.setup === 'needs_setup');
+                if (capabilities && href && !setup.test(new URL(href).pathname)) {
+                    href = null;
+                }
+                status = capabilities && item.kind === 'action' && setupLabel(item.setup, href);
                 id = workflowId(href);
                 run = runId(href);
                 if (id && !new RegExp('#' + id + '\\b').test(title + ' ' + detail)) {
                     detail = '#' + id + (detail ? ' · ' + detail : '');
                 }
                 row = el(href ? 'a' : 'div', 'wf-answer-row', [
-                    el('span', 'wf-answer-symbol wf-answer-entry', ui.icon(icon, 16)),
+                    entryIcon(capabilities && item.kind, icon),
                     el('span', 'wf-answer-content', [
                         el('strong', '', rowTitle(title, detail, href)),
-                        detail ? el('span', 'wf-answer-help', detail) : null
+                        detail ? el('span', 'wf-answer-help', detail) : null,
+                        status ? el('strong', 'wf-answer-help', status) : null
                     ]),
                     href ? ui.icon('chevronRight', 16) : null
                 ]);
@@ -237,6 +266,14 @@ define(['mage/translate'], function ($t) {
                 nodes.push(el('div', 'wf-answer-more wf-answer-help', $t('More results match. Try a narrower search.')));
             }
             return nodes.length ? ui.card('wf-answer wf-answer-list is-flush', nodes) : null;
+        }
+
+        ui.register('workflowCapabilities', function (opts) {
+            return results(opts, true);
+        });
+
+        ui.register('workflowResults', function (opts) {
+            return results(opts, false);
         });
 
         return ui;
