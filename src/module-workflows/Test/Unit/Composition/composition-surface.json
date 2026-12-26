@@ -126,6 +126,8 @@
     "option_sources": {
         "api_integrations": "MageOS\\WorkflowsWebapi\\Model\\Option\\IntegrationOptionSource",
         "api_routes": "MageOS\\WorkflowsWebapi\\Model\\Option\\RouteOptionSource",
+        "approval_people": "MageOS\\WorkflowsApprovals\\Model\\Option\\People",
+        "approval_roles": "MageOS\\WorkflowsApprovals\\Model\\Option\\Roles",
         "cart_price_rules": "MageOS\\WorkflowsSales\\Model\\Option\\CartPriceRuleOptionSource",
         "categories": "MageOS\\WorkflowsCatalog\\Model\\Option\\CategoryOptionSource",
         "category_attributes": "MageOS\\WorkflowsCatalog\\Model\\Option\\CategoryAttributeOptionSource",

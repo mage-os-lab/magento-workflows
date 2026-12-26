@@ -17,7 +17,7 @@ use MageOS\WorkflowsApprovals\Test\Unit\Stub\FakeApproval;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The execution-view panel's render gate (docs/discovery/approval-gate.md §6):
+ * The execution-view panel's render gate:
  * finds the open task for one execution's parked step.
  */
 class OpenTaskLookupTest extends TestCase
@@ -173,7 +173,8 @@ class OpenTaskLookupTest extends TestCase
     public function testReturnsFirstOpenTaskFound(): void
     {
         $task = (new FakeApproval())->setUuid('u-1')->setExecutionId(10)->setStepKey('gate');
-        $lookup = new OpenTaskLookup($this->repository([$task]), $this->searchCriteriaBuilder());
+        // A collection has the IDs of its rows as keys
+        $lookup = new OpenTaskLookup($this->repository([31 => $task]), $this->searchCriteriaBuilder());
 
         $found = $lookup->findOpenTask(10, 'gate');
 
