@@ -13,7 +13,6 @@ import type { EdgeMap, StepNode } from './types';
  * these exact edge names.
  *
  *   action/delay => { next }
- *   foreach      => { body, next }
  *   branch       => { on_true, on_false }
  *   wait         => { on_event, on_timeout }
  *   switch       => { 'case:<key>': …, …, default }
@@ -28,10 +27,10 @@ export function getStepEdges(step: StepNode): EdgeMap {
     case 'action':
     case 'delay':
       return { next: edge(step.next) };
-    case 'foreach':
-      return { body: edge(step.body), next: edge(step.next) };
     case 'branch':
       return { on_true: edge(step.on_true), on_false: edge(step.on_false) };
+    case 'foreach':
+      return { body: edge(step.body), next: edge(step.next) };
     case 'wait':
       return { on_event: edge(step.on_event), on_timeout: edge(step.on_timeout) };
     case 'approval':
@@ -56,11 +55,7 @@ export function getStepEdges(step: StepNode): EdgeMap {
   }
 }
 
-/**
- * The set of handle names a step type exposes, ignoring current targets — the
- * "connect rules" table the editor (Phase B) gates on. For switch the handles
- * are data-dependent (one per case + default), so the node is required.
- */
+/** The names of all ways out of a step, whether they lead anywhere or not. */
 export function edgeHandles(step: StepNode): string[] {
   return Object.keys(getStepEdges(step));
 }
@@ -69,28 +64,43 @@ export function edgeHandles(step: StepNode): string[] {
  * Human label for an edge name, for edge rendering. Resolved through t() at
  * call time (the phrase map is installed before anything renders); the EDGE
  * NAMES themselves are machine values and never translated.
+ *
+ * @param step knows how somebody called its paths
  */
-export function edgeLabel(edgeName: string): string {
+export function edgeLabel(edgeName: string, step?: StepNode): string {
   switch (edgeName) {
     case 'next':
       return '';
     case 'body':
       return t('For each item');
     case 'on_true':
-      return t('yes');
+      return t('Yes');
     case 'on_false':
-      return t('no');
+      return t('No');
     case 'on_event':
-      return t('on event');
+      return t('It happened');
     case 'on_timeout':
-      return t('on timeout');
+      return t('Time is up');
     case 'on_approved':
-      return t('approved');
+      return t('Approved');
     case 'on_rejected':
-      return t('rejected');
+      return t('Rejected');
     case 'default':
-      return t('default');
+      return t('Everything else');
     default:
-      return edgeName.startsWith('case:') ? edgeName.slice('case:'.length) : edgeName;
+      return edgeName.startsWith('case:') ? pathName(edgeName.slice('case:'.length), step) : edgeName;
   }
+}
+
+function pathName(key: string, step: StepNode | undefined): string {
+  return caseName(key, step?.cases?.find((c) => c.key === key)?.label);
+}
+
+/** Paths are stored by a key without spaces. "case_2" is one without a name. */
+export function caseName(key: string, label?: string | null): string {
+  if (label) {
+    return label;
+  }
+  const numbered = /^(?:case|path)_(\d+)$/.exec(key);
+  return numbered ? `${t('Path')} ${numbered[1]}` : key.replace(/_/g, ' ');
 }

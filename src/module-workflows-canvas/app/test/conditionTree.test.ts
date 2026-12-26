@@ -13,7 +13,6 @@ import {
   buildNode,
   collectNodeTypes,
   emptyTree,
-  findNode,
   inferKind,
   isEmptyTree,
   nodeDefaultAttributeMeta,
@@ -70,13 +69,14 @@ const realTrees = [...harvestTrees(TEMPLATES_DIR), ...harvestTrees(SPEC_FIXTURES
 describe('conditionTree — round-trips every real condition tree in the repo', () => {
   it('discovers the fixture trees (guards against an empty glob)', () => {
     expect(realTrees.length).toBeGreaterThan(5);
-    expect(realTrees.some((t) => t.tree.includes('MageOS\\\\Workflows\\\\Model\\\\Rule'))).toBe(true);
+    // Templates and example files
+    expect(new Set(realTrees.map((t) => t.tree.includes('WorkflowsSales'))).size).toBe(2);
   });
 
   for (const { file, path, tree } of realTrees) {
     it(`parse -> serialize is lossless for ${file}${path}`, () => {
       const parsed = parseConditionTree(tree);
-      expect(parsed.error).toBeNull();
+      expect(parsed.damaged).toBe(false);
       const out = serializeTree(parsed.root);
       expect(out).not.toBeNull();
       // Content identity...
@@ -93,19 +93,19 @@ describe('conditionTree — parsing', () => {
     for (const raw of [null, undefined, '', '   ']) {
       const parsed = parseConditionTree(raw);
       expect(parsed.root).toBeNull();
-      expect(parsed.error).toBeNull();
+      expect(parsed.damaged).toBe(false);
     }
   });
 
   it('reports undecodable JSON without discarding anything', () => {
     const parsed = parseConditionTree('{"type":');
     expect(parsed.root).toBeNull();
-    expect(parsed.error).toMatch(/valid JSON/);
+    expect(parsed.damaged).toBe(true);
   });
 
   it('reports a non-object tree', () => {
-    expect(parseConditionTree('[1,2]').error).toMatch(/JSON object/);
-    expect(parseConditionTree('"x"').error).toMatch(/JSON object/);
+    expect(parseConditionTree('[1,2]').damaged).toBe(true);
+    expect(parseConditionTree('"x"').damaged).toBe(true);
   });
 
   it('parses a bare LEAF root (templates ship these — not every root is a combine)', () => {
@@ -139,8 +139,8 @@ describe('conditionTree — preserves what it does not understand', () => {
   });
 
   it('round-trips an unknown node type, its unknown keys and non-object entries', () => {
-    const { root, error } = parseConditionTree(thirdParty);
-    expect(error).toBeNull();
+    const { root, damaged } = parseConditionTree(thirdParty);
+    expect(damaged).toBe(false);
     expect(serializeTree(root)).toBe(JSON.stringify(JSON.parse(thirdParty)));
   });
 
@@ -224,7 +224,7 @@ describe('conditionTree — mutations', () => {
     const { root } = parseConditionTree(tree);
     const nested = root!.children![1].children![0];
     const next = setNodeProp(root!, nested.id, 'value', '10');
-    expect(propString(findNode(next, nested.id)!, 'value')).toBe('10');
+    expect(propString(next.children![1].children![0], 'value')).toBe('10');
     // Sibling identity is preserved (no needless re-render / remount).
     expect(next.children![0]).toBe(root!.children![0]);
   });

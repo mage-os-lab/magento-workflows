@@ -1,23 +1,13 @@
 /**
- * The immutable list primitives the row-based config editors share (switch
- * cases, approval payload fields, approval notify emails). Framework-free and
- * total: an out-of-range index is a no-op that returns the SAME array, so a
- * stale click from a row that has since been removed or reordered can never
- * scramble the list or throw.
- *
- * Same contract as graphOps: never mutate the input, always hand back the next
- * value (the caller commits it).
- *
- * Copyright (c) Mage-OS. Licensed under OSL-3.0.
- * See LICENSE.txt for license details.
+ * Lists with rows that can be added, removed and moved. The input is never
+ * changed. An index outside of the list changes nothing: a late click on a row
+ * that is gone must not hit another one.
  */
 
-/** Whether an index addresses a real element of the list. */
 export function inRange(list: readonly unknown[], index: number): boolean {
   return Number.isInteger(index) && index >= 0 && index < list.length;
 }
 
-/** The list without its `index`th element. */
 export function removeAt<T>(list: readonly T[], index: number): T[] {
   if (!inRange(list, index)) {
     return list as T[];
@@ -25,7 +15,6 @@ export function removeAt<T>(list: readonly T[], index: number): T[] {
   return [...list.slice(0, index), ...list.slice(index + 1)];
 }
 
-/** The list with its `index`th element replaced. */
 export function replaceAt<T>(list: readonly T[], index: number, value: T): T[] {
   if (!inRange(list, index)) {
     return list as T[];
@@ -33,11 +22,7 @@ export function replaceAt<T>(list: readonly T[], index: number, value: T): T[] {
   return list.map((item, i) => (i === index ? value : item));
 }
 
-/**
- * The list with the `index`th element moved by `delta` positions (-1 = up).
- * A move that would leave the list is a no-op — the caller renders the
- * corresponding button disabled, and this is the belt to that braces.
- */
+/** @param delta -1 is up */
 export function moveItem<T>(list: readonly T[], index: number, delta: number): T[] {
   const target = index + delta;
   if (!inRange(list, index) || !inRange(list, target) || delta === 0) {
@@ -47,4 +32,19 @@ export function moveItem<T>(list: readonly T[], index: number, delta: number): T
   const [moved] = next.splice(index, 1);
   next.splice(target, 0, moved);
   return next;
+}
+
+/** In the order of the first item of each group. */
+export function groupBy<T>(items: T[], key: (item: T) => string): Array<[string, T[]]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const name = key(item);
+    const group = groups.get(name);
+    if (group) {
+      group.push(item);
+    } else {
+      groups.set(name, [item]);
+    }
+  }
+  return [...groups];
 }

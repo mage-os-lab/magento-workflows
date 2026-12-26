@@ -1,17 +1,9 @@
 /**
- * Canvas i18n. Magento's translation pipeline stays authoritative: the server
- * builds a phrase map from `__()` calls (Model/I18n/PhraseCatalog, injected by
- * Mount.php into the bootstrap config as `i18n`), and the client only LOOKS UP
- * — calling t with an English phrase returns the server's translation, or the
- * phrase unchanged when the map has no row (identity in en_US, in tests, and
- * for any phrase the catalog missed).
- *
- * Contract with dev/tools/i18n-collect-phrases.php: every call site passes ONE
- * static string literal, which is exactly what the collector scans for (and
- * why this comment spells no example call out). Dynamic fragments stay outside
- * the call. PhraseCatalog.php must list every phrase used here so the map is
- * complete; the collector regenerates i18n/en_US.csv from both sides of that
- * seam.
+ * Texts, numbers and dates in the language of the admin. Magento translates:
+ * `npm run phrases` writes every text passed to t() into
+ * Model/I18n/PhraseCatalog.php, and the page brings along what is different
+ * from English. It only finds plain strings, so nothing is put together inside
+ * the call.
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.
@@ -19,13 +11,39 @@
 
 let translations: Record<string, string> = {};
 
-/** Install the server-provided phrase map. Called once at mount. */
+/** Before anything is drawn. */
 export function setTranslations(map: Record<string, string>): void {
-  translations = map && typeof map === 'object' ? map : {};
+  translations = map;
 }
 
-/** Translate one phrase; a missing/empty row falls back to the English text. */
 export function t(phrase: string): string {
-  const translated = translations[phrase];
-  return typeof translated === 'string' && translated !== '' ? translated : phrase;
+  return translations[phrase] || phrase;
+}
+
+/** The phrase for one, or the one for more with the number in place of %1. */
+export function plural(count: number, one: string, more: string): string {
+  return count === 1 ? one : more.replace('%1', numberLabel(count));
+}
+
+/** Numbers and dates are written like on the rest of the page. */
+const locale = (): string | undefined => document.documentElement.lang || undefined;
+
+export function numberLabel(value: number): string {
+  return new Intl.NumberFormat(locale()).format(value);
+}
+
+export const percentLabel = (share: number): string => new Intl.NumberFormat(locale(), { style: 'percent' }).format(share);
+
+let timezone: string | undefined;
+
+/** Times are those of the shop, on every page and whatever the clock of the computer says. */
+export function setTimezone(name: string | undefined): void {
+  timezone = name;
+}
+
+/** Dates of the server in the merchant's own way. "2026-12-25 09:00" is the time of the shop already, "2026-12-25T09:00:00Z" is UTC. */
+export function dateLabel(value: string, parts: Intl.DateTimeFormatOptions): string {
+  const isUniversal = /(Z|[+-]\d\d:?\d\d)$/.test(value);
+  const date = new Date(isUniversal ? value : `${value.replace(' ', 'T')}${value.length > 10 ? 'Z' : ''}`);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(locale(), { ...parts, timeZone: isUniversal ? timezone : 'UTC' }).format(date);
 }

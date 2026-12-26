@@ -1,0 +1,434 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+import { useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { parseMultiValue, serializeMultiValue } from '../multiValue';
+import { composeDuration, durationUnits, humanizeDuration, longest, splitDuration, timeSpan, type DurationUnit } from '../duration';
+import { notOffered } from '../conditionTree';
+import { numberLabel, t } from '../i18n';
+import { shownNumber } from '../numbers';
+import { isTurnedOn } from '../steps';
+import type { ConfigField, ConfigFieldOption, MountConfig } from '../types';
+import { suggestUrl } from '../flow/api';
+import { isLeaving } from '../flow/attention';
+import { parseColumns } from '../flow/columns';
+import { send } from '../flow/http';
+import { numberOf, takesEmail, unfinished } from '../flow/issues';
+import { variableLabel, type Variable } from '../flow/variables';
+import { ColumnsField } from './ColumnsField';
+import { ConditionsField } from './ConditionsField';
+import { Form, labelled, useField } from './FormState';
+import { NumberInput, selectAll } from './NumberInput';
+import { FEW, OptionPicker, PickButton } from './PickButton';
+import { showOpened } from './showOpened';
+import { SearchField } from './SearchField';
+import { SecretField } from './SecretField';
+import { TagsInput } from './TagsInput';
+import { TokenInput, VariableMenu } from './TokenInput';
+
+/** The inputs of the side panel. */
+
+export function Field({
+  label,
+  name,
+  required = false,
+  help,
+  error,
+  group = false,
+  children,
+}: {
+  label: string;
+  /** What issues call this field, see Issue.field */
+  name?: string;
+  required?: boolean;
+  help?: ReactNode;
+  error?: string | null;
+  /** Several inputs belong to the label. */
+  group?: boolean;
+  /** Gets the id for labelled() */
+  children: (id: string) => ReactNode;
+}): JSX.Element {
+  const id = useId();
+  const { problem, watch } = useField(name);
+  // Next to the label nothing below has to make room for it
+  const short = error || problem?.atField;
+  return (
+    <div className={`wfe-field${short || problem ? ' is-invalid' : ''}${problem?.blocking === false && !error ? ' is-hint' : ''}`} data-field={name} {...watch} {...(group ? { role: 'group', ...labelled(id) } : {})}>
+      <span className="wfe-field__label">
+        <span id={id}>{label}</span>
+        {short ? (
+          <small id={`${id}-note`} className="is-error" role="alert">
+            {short}
+          </small>
+        ) : (
+          !required && <small id={problem ? undefined : `${id}-note`}>{t('optional')}</small>
+        )}
+      </span>
+      {children(id)}
+      {help && (
+        <span id={`${id}-help`} className="wfe-hint">
+          {help}
+        </span>
+      )}
+      {!short && problem && <Problem id={`${id}-note`} text={problem.text} />}
+    </div>
+  );
+}
+
+/** Below a field, for what needs a whole sentence. */
+export function Problem({ id, text }: { id?: string; text: string }): JSX.Element {
+  return (
+    <span id={id} className="wfe-hint is-error" role="alert">
+      {text}
+    </span>
+  );
+}
+
+export function Toggle({ label, name, help, checked, readOnly, onChange }: { label: string; name?: string; help?: string; checked: boolean; readOnly: boolean; onChange: (v: boolean) => void }): JSX.Element {
+  const { problem, watch } = useField(name);
+  if (readOnly) {
+    // A switch that doesn't react looks broken
+    return (
+      <Field label={label} name={name} required group>
+        {() => <p>{checked ? t('Yes') : t('No')}</p>}
+      </Field>
+    );
+  }
+  return (
+    <label className={`wfe-toggle${problem ? ' is-invalid' : ''}`} data-field={name} {...watch}>
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {label}
+        {problem && (
+          <small className="is-error" role="alert">
+            {problem.atField ?? problem.text}
+          </small>
+        )}
+        {help && <span className="wfe-hint">{help}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** What few people need, open as soon as something in it is filled in or wrong. */
+export function MoreSettings({ names, isUsed, children }: { names: string[]; isUsed: boolean; children: ReactNode }): JSX.Element {
+  const { problemOf } = useContext(Form);
+  const isWrong = names.some((name) => problemOf(name) !== undefined);
+  const [wasWrong, setWasWrong] = useState(false);
+  const [isOpen, setOpen] = useState(isUsed);
+  if (isWrong !== wasWrong) {
+    setWasWrong(isWrong);
+    setOpen(isOpen || isWrong);
+  }
+  return (
+    <details
+      className="wfe-details is-fields"
+      open={isOpen}
+      onToggle={(e) => {
+        setOpen(e.currentTarget.open);
+        showOpened(e);
+      }}
+    >
+      <summary>{t('More settings')}</summary>
+      {children}
+    </details>
+  );
+}
+
+export interface FieldProps {
+  field: ConfigField;
+  value: unknown;
+  config: MountConfig;
+  variables: Variable[];
+  /** The other settings, for fields that depend on them. */
+  settings?: Record<string, unknown>;
+  error?: string | null;
+  /** Code of the action the setting belongs to. */
+  place?: string;
+  readOnly: boolean;
+  onChange: (value: unknown) => void;
+}
+
+const isEmailAddress = ({ path }: Variable): boolean => /(^|[._])email$/.test(path);
+
+/** One setting of an action, drawn by its declared type. */
+export function SettingField({ field, value, config, variables: all, settings = {}, error, place = '', readOnly, onChange }: FieldProps): JSX.Element {
+  // A password has no business in an email
+  const known = field.secrets ? all : all.filter((v) => !v.secret);
+  const variables = takesEmail(field) ? [...known.filter(isEmailAddress), ...known.filter((v) => !isEmailAddress(v))] : known;
+  const list = variables.find((v) => v.path === settings[String(field.list)]);
+  const help = field.help ?? field.notice;
+  // An example shows what to write, never the code behind a value
+  const placeholder = field.placeholder?.replace(/\{[{%].*?[%}]\}/g, '…');
+  const text = String(value ?? '');
+  if (field.type === 'boolean') {
+    return <Toggle name={field.name} label={field.label} help={help} checked={isTurnedOn(value)} readOnly={readOnly} onChange={onChange} />;
+  }
+  if (field.type === 'conditions') {
+    return (
+      <Field label={field.label} required={field.required} help={help} group>
+        {() => (
+          <>
+            <ConditionsField
+              name={field.name}
+              value={text === '' ? null : text}
+              entityType={field.entity ?? 'sales_order'}
+              config={config}
+              variables={variables}
+              readOnly={readOnly}
+              onChange={(v) => onChange(v ?? '')}
+            />
+            {!readOnly && field.entity?.startsWith('data.') && <MatchCount source={field.entity} conditions={unfinished(text, field.entity) ? null : text} limit={String(settings.limit ?? '')} config={config} />}
+          </>
+        )}
+      </Field>
+    );
+  }
+  if (field.type === 'duration') {
+    return <DurationField name={field.name} label={field.label} help={help} value={text} readOnly={readOnly} onChange={onChange} />;
+  }
+  const pairs = field.columns ? parseColumns(text) : null;
+  if (field.columns && pairs !== null) {
+    return (
+      <Field label={field.label} name={field.name} required={field.required} group>
+        {() => (
+          <ColumnsField
+            values={pairs}
+            source={field.columns?.source ?? ''}
+            of={String(settings[field.columns?.of ?? ''] ?? '')}
+            config={config}
+            variables={variables}
+            readOnly={readOnly}
+            onChange={onChange}
+          />
+        )}
+      </Field>
+    );
+  }
+  const options = (field.options ?? []).map((o) => ({ value: String(o.value), label: String(o.label) }));
+  // Clearing such a list would only bring the default back
+  const isRequired = field.required || (options.length > 0 && String(field.default ?? '') !== '');
+  return (
+    <Field label={field.label} name={field.name} required={isRequired} help={help} error={error} group={field.type === 'multiselect'}>
+      {(id) => {
+        if (field.options_search) {
+          return <SearchField id={id} field={field} multi={field.type === 'multiselect'} value={text} config={config} readOnly={readOnly} onChange={onChange} />;
+        }
+        if (field.type === 'multiselect') {
+          return <CheckList options={options} value={value} readOnly={readOnly} onChange={onChange} />;
+        }
+        if (field.type === 'secret') {
+          return <SecretField id={id} value={text} byName={field.stores === 'name'} required={field.required} config={config} readOnly={readOnly} onChange={onChange} />;
+        }
+        if (field.type === 'select' || options.length > 0) {
+          return <Choice id={id} options={options} value={text} required={isRequired} readOnly={readOnly} onChange={onChange} />;
+        }
+        if (field.type === 'variable') {
+          return <VariableField id={id} value={text} variables={variables} accepts={field.accepts} readOnly={readOnly} onChange={onChange} />;
+        }
+        if (field.type === 'list_field') {
+          return <ListField id={id} value={text} isChosen={String(settings[String(field.list)] ?? '') !== ''} list={list} placeholder={placeholder} readOnly={readOnly} onChange={onChange} />;
+        }
+        const number = numberOf(field);
+        if (number !== null) {
+          return <NumberInput id={id} value={text} kind={number} variables={field.type === 'number' ? [] : variables} placeholder={placeholder && shownNumber(placeholder, number)} readOnly={readOnly} onChange={onChange} />;
+        }
+        if (field.type === 'tags') {
+          return <TagsInput labelledBy={id} value={value} variables={variables.filter((v) => v.type === 'text')} suggestUrl={suggestUrl(config, place, field.name)} readOnly={readOnly} onChange={onChange} />;
+        }
+        return (
+          <TokenInput
+            value={text}
+            variables={variables.filter((v) => field.type === 'textarea' || v.type === 'text')}
+            multiline={field.type === 'textarea'}
+            forPeople={field.content === 'message' || (field.type === 'textarea' && [undefined, 'html'].includes(field.content))}
+            labelledBy={id}
+            placeholder={placeholder}
+            readOnly={readOnly}
+            onChange={onChange}
+          />
+        );
+      }}
+    </Field>
+  );
+}
+
+/** How many records a search finds right now. Until that is known its line is there already, so that nothing below moves. */
+function MatchCount({ source, conditions, limit, config }: { source: string; conditions: string | null; /** How many the step takes */ limit: string; config: MountConfig }): JSX.Element | null {
+  const waiting = `${t('Matches right now:')} …`;
+  const url = config.endpoints.matchCount;
+  const [{ text, warning }, setAnswer] = useState<{ text: string | null; warning?: string | null }>({ text: url ? waiting : null });
+  const websites = config.workflow?.websiteIds;
+  const { formKey } = config;
+  useEffect(() => {
+    if (!url || conditions === null) {
+      return undefined;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      send<{ count?: number | null; more?: boolean; message?: string | null; warning?: string | null }>({ formKey }, url, { entity: source, conditions, limit, website_ids: (websites ?? []).map(String) }).then(
+        ({ body: { count, more, message, error, warning } }) => {
+          if (current) {
+            setAnswer({ text: typeof count === 'number' ? `${t('Matches right now:')} ${numberLabel(count)}${more ? '+' : ''}` : (message ?? error ?? null), warning });
+          }
+        },
+        () => current && setAnswer({ text: null }),
+      );
+    }, 500);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [url, source, conditions, limit, websites, formKey]);
+  return text === null ? null : (
+    <p className="wfe-matches" role="status">
+      {text}
+      {warning && <span className="is-warning">{warning}</span>}
+    </p>
+  );
+}
+
+export function Choice({ id, options, value, required = false, readOnly, onChange }: { id: string; options: ConfigFieldOption[]; value: string; required?: boolean; readOnly: boolean; onChange: (v: string) => void }): JSX.Element {
+  const known = value === '' || options.some((o) => o.value === value);
+  if (options.length > FEW) {
+    return <OptionPicker label={t('Choose')} labelledBy={id} options={options} value={value} required={required} readOnly={readOnly} onChange={onChange} />;
+  }
+  return (
+    <select {...labelled(id)} value={value} disabled={readOnly} onChange={(e) => onChange(e.target.value)}>
+      {(!required || value === '') && !options.some((o) => o.value === '') && (
+        <option value="">{required ? t('Please choose') : t('None')}</option>
+      )}
+      {!known && <option value={value}>{value.includes('{{') ? value : notOffered(value)}</option>}
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function CheckList({ options, value, readOnly, onChange }: { options: ConfigFieldOption[]; value: unknown; readOnly: boolean; onChange: (v: string) => void }): JSX.Element {
+  const chosen = parseMultiValue(value);
+  return (
+    <div className="wfe-checklist">
+      {options.map((o) => (
+        <label key={o.value}>
+          <input
+            type="checkbox"
+            checked={chosen.includes(o.value)}
+            disabled={readOnly}
+            onChange={(e) => onChange(serializeMultiValue(e.target.checked ? [...chosen, o.value] : chosen.filter((c) => c !== o.value)))}
+          />
+          {o.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export function VariableField({ id, value, variables, accepts, readOnly, onChange }: { id: string; value: string; variables: Variable[]; accepts?: 'list' | 'text'; readOnly: boolean; onChange: (v: string) => void }): JSX.Element {
+  const known = variables.find((v) => v.path === value);
+  return (
+    <PickButton labelledBy={id} text={value === '' ? t('Please choose') : (known?.label ?? variableLabel(value))} readOnly={readOnly}>
+      {({ onClose, ...list }) => (
+        <VariableMenu
+          {...list}
+          variables={variables}
+          accepts={accepts}
+          onPick={(path) => {
+            onClose();
+            onChange(path);
+          }}
+          onClose={onClose}
+        />
+      )}
+    </PickButton>
+  );
+}
+
+/** One field of the entries of a list, for example the row total of the order items. */
+function ListField({ id, value, isChosen, list, placeholder, readOnly, onChange }: { id: string; value: string; isChosen: boolean; list?: Variable; placeholder?: string; readOnly: boolean; onChange: (v: string) => void }): JSX.Element {
+  const columns = list?.columns ?? [];
+  if (!isChosen && value === '') {
+    return <p className="wfe-hint">{t('First choose the list above.')}</p>;
+  }
+  if (columns.length === 0) {
+    return <input type="text" {...labelled(id)} value={value} placeholder={placeholder} disabled={readOnly} onChange={(e) => onChange(e.target.value)} />;
+  }
+  const options = columns.map((c) => ({ value: c, label: list?.column_labels?.[c] ?? variableLabel(c) }));
+  return <Choice id={id} options={options.sort((a, b) => a.label.localeCompare(b.label))} value={value} readOnly={readOnly} onChange={onChange} />;
+}
+
+/** "2 days". Durations the two inputs can't show stay as they are until changed. */
+export function DurationField({
+  label,
+  name,
+  help,
+  value,
+  days,
+  workingDays = false,
+  readOnly,
+  onChange,
+}: {
+  label: string;
+  name?: string;
+  help?: string;
+  value: string;
+  /** How long it may be. */
+  days?: number;
+  workingDays?: boolean;
+  readOnly: boolean;
+  onChange: (v: string) => void;
+}): JSX.Element {
+  const parts = splitDuration(value);
+  const [amount, setAmount] = useState(parts ? String(parts.amount) : '');
+  const [unit, setUnit] = useState<DurationUnit>(parts?.unit ?? 'days');
+  // A month from an older workflow has no unit here
+  const older = parts === null && value !== '' ? t('Set to %1.').replace('%1', humanizeDuration(value)) : undefined;
+  const most = days === undefined ? Infinity : longest(unit, days, workingDays);
+  const isTooMuch = Number(amount) > most;
+  /** In days, nobody knows how much 8760 hours are. */
+  const limit = days === undefined ? '' : String(longest('days', days, workingDays));
+  useEffect(() => {
+    if (parts && composeDuration(amount, unit) !== value && !(isTooMuch && value === composeDuration(limit, 'days'))) {
+      setAmount(String(parts.amount));
+      setUnit(parts.unit);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  const change = (a: string, u: DurationUnit): void => {
+    setAmount(a);
+    setUnit(u);
+    const next = days !== undefined && Number(a) > longest(u, days, workingDays) ? composeDuration(limit, 'days') : composeDuration(a, u);
+    if (next !== null) {
+      onChange(next);
+    }
+  };
+  /** Nobody has to correct the number: it goes to the limit, or back to the last one that was possible. */
+  const correct = (): void => {
+    if (isTooMuch) {
+      change(limit, 'days');
+    } else if (parts && composeDuration(amount, unit) === null) {
+      change(String(parts.amount), parts.unit);
+    }
+  };
+  return (
+    <Field label={label} name={name} required group help={older ?? help} error={isTooMuch ? t('At most %1').replace('%1', timeSpan(Number(limit), 'days')) : null}>
+      {(id) => (
+        <div className="wfe-duration" onBlur={(e) => isLeaving(e) && correct()}>
+          <input type="number" min={1} max={Number.isFinite(most) ? most : undefined} step={1} aria-labelledby={id} value={amount} disabled={readOnly} onFocus={selectAll} onChange={(e) => change(e.target.value, unit)} />
+          <select aria-label={t('Unit')} value={unit} disabled={readOnly} onChange={(e) => change(amount, e.target.value as DurationUnit)}>
+            {durationUnits(amount).map((u) => (
+              <option key={u.value} value={u.value}>
+                {u.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </Field>
+  );
+}

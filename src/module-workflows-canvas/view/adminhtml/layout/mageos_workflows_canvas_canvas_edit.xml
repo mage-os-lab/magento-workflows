@@ -5,10 +5,6 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!--
-  Editor page (::manage). Renders the same CSP-safe mount as the viewer; the
-  React bundle enables editing affordances from grants.manage.
--->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       layout="admin-1column"
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">

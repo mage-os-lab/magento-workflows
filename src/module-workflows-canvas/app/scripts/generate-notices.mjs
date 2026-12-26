@@ -3,8 +3,7 @@
  *
  * The canvas ships a prebuilt bundle (view/adminhtml/web/js/dist/canvas.js) with
  * every dependency inlined, so those dependencies' licenses are redistributed
- * with this package and their notices have to travel with it — elkjs is
- * EPL-2.0, which also requires a source-availability statement. Attribution
+ * with this package and their notices have to travel with it. Attribution
  * therefore has to be regenerated whenever the lockfile moves, which is why
  * this is a script and not a hand-maintained file.
  *
@@ -31,7 +30,6 @@ const REPOS = {
   '@xyflow/react': 'https://github.com/xyflow/xyflow',
   '@xyflow/system': 'https://github.com/xyflow/xyflow',
   classcat: 'https://github.com/jorgebucaran/classcat',
-  elkjs: 'https://github.com/kieler/elkjs',
   'js-tokens': 'https://github.com/lydell/js-tokens',
   'loose-envify': 'https://github.com/zertosh/loose-envify',
   react: 'https://github.com/facebook/react',
@@ -95,7 +93,6 @@ if (!packages.length) {
   throw new Error('no production dependencies found — run npm ci first');
 }
 
-const elk = packages.find((p) => p.name === 'elkjs');
 const out = [];
 out.push('Third-party notices', '===================', '');
 out.push(
@@ -140,26 +137,6 @@ for (const p of packages) {
   );
 }
 out.push('', '');
-
-if (elk) {
-  out.push(
-    'Source availability (Eclipse Public License 2.0, section 3.2)',
-    '------------------------------------------------------------',
-    ''
-  );
-  out.push(
-    ...fill(
-      `elkjs ${elk.version} is EPL-2.0 licensed and is distributed here in ` +
-        'minified (object code) form inside canvas.js. Its complete corresponding ' +
-        `source code is publicly available from the upstream project at ${elk.repo} ` +
-        `and from the npm registry as elkjs@${elk.version} ` +
-        `(npm pack elkjs@${elk.version}). Mage-OS distributes elkjs unmodified; no ` +
-        'changes were made to it.'
-    ),
-    '',
-    ''
-  );
-}
 
 out.push('License texts', '-------------', '');
 out.push(

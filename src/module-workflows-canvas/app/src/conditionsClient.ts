@@ -3,283 +3,100 @@
  * See LICENSE.txt for license details.
  */
 
-import { t } from './i18n';
-import type { MountConfig, ValidationMessage } from './types';
-import type { NodeMeta } from './conditionTree';
+import type { MountConfig } from './types';
+import { splitTypeSpec, type NodeMeta } from './conditionTree';
+import { ask } from './flow/http';
 
 /**
- * The two condition endpoints the builder talks to. Same-origin, session-authed
- * admin JSON — exactly the posture of the options proxy and the validate proxy
- * (docs/discovery/canvas.md §3): no third-party host, no eval, form key on the
- * write.
+ * What the shop's condition classes can check. GET data/conditionMeta describes
+ * one kind of condition: its fields, comparisons, value lists and what can be
+ * added below it. Conditions of other extensions show up without any change
+ * here. Cached until the page is left.
  *
- *  - GET  `conditionMeta`  (mageos_workflows/data/conditionMeta, ::view)
- *    Lazily describes ONE node type: its kind, its "Add condition" menu, its
- *    attributes and their operators/value elements. The server interrogates the
- *    real condition classes, so third-party condition packs and DI pools show
- *    up here with no client change. Cached per entity type + node type for the
- *    page session — a node type's metadata cannot change under us.
- *
- *  - POST `conditions`     (mageos_workflows/workflow/conditions, ::manage)
- *    The pre-existing shared apply/validate endpoint (Conditions.php): it
- *    shape-checks the tree through the same F2 pipeline a save runs and ECHOES
- *    the normalized tree, which is what the editor commits. Unreachable (session
- *    expired, offline dev, no route) degrades to committing the locally
- *    serialized tree with a warning — the save path re-validates regardless, so
- *    the round-trip is an authoring aid, never the only gate.
+ * A workflow can still contain conditions of an extension that was switched
+ * off. The shop knows nothing about them, so it isn't asked.
  */
 
-export interface ConditionMetaResult {
-  ok: boolean;
-  /** The entity's root combine FQCN, as reported by the endpoint. */
-  root: string | null;
-  node: NodeMeta | null;
-  /** Server/transport error text; rendered as a text node when present. */
-  error: string | null;
-}
+/** By record and kind of condition, "" is the group everything starts with. Null: the shop doesn't have it. */
+const answers = new Map<string, Record<string, NodeMeta | null>>();
+const pending = new Map<string, Promise<NodeMeta | null>>();
 
-interface ConditionMetaBody {
-  success?: boolean;
-  root?: string;
-  node?: NodeMeta;
-  error?: string;
-}
-
-const metaCache = new Map<string, ConditionMetaResult>();
-const inFlight = new Map<string, Promise<ConditionMetaResult>>();
-
-/** Cache identity: entity type + node type ('' = the entity root). */
-export function metaCacheKey(entityType: string, nodeType: string | null): string {
-  // \u0000 separator: cannot collide with real entity/node type strings.
-  return `${entityType}\u0000${nodeType ?? ''}`;
-}
-
-/** Test seam / page-session reset. */
 export function resetConditionMetaCache(): void {
-  metaCache.clear();
-  inFlight.clear();
+  answers.clear();
+  pending.clear();
 }
 
-/** Already-resolved metadata for a node type, without triggering a fetch. */
-export function cachedNodeMeta(
-  entityType: string,
-  nodeType: string | null,
-): ConditionMetaResult | null {
-  return metaCache.get(metaCacheKey(entityType, nodeType)) ?? null;
+/** Everything the shop has said about the conditions of a record so far. */
+export function knownNodeMetas(entityType: string): Record<string, NodeMeta | null> {
+  return answers.get(entityType) ?? {};
+}
+
+/** Whether the shop has this kind of record, or this step that gets data. */
+export function hasConditions(config: MountConfig, entityType: string): boolean {
+  return entityType.startsWith('data.') ? entityType in config.actions : config.workflowOptions.entityTypes.some((o) => o.value === entityType);
 }
 
 /**
- * Fetch (and cache) metadata for one node type. Concurrent requests for the
- * same key share one in-flight promise, so a tree with ten leaves of the same
- * class issues one request.
- *
- * Caching policy: definitive answers are cached for the page session — success,
- * and 4xx rejections (an unknown class or unregistered entity type will not
- * change until a reload). TRANSIENT failures (network errors, 5xx, a non-JSON
- * body) are NOT cached: caching them made one blip permanently kill every
- * "Add condition" control until a full page reload, with no way to retry.
+ * What a kind of condition can check, or null when the shop doesn't have it.
+ * Fails when there is no answer, so nobody takes a lost connection for a
+ * condition that is gone.
  */
-export async function loadNodeMeta(
-  config: MountConfig,
-  entityType: string,
-  nodeType: string | null,
-  fetchImpl: typeof fetch = fetch,
-): Promise<ConditionMetaResult> {
-  const key = metaCacheKey(entityType, nodeType);
-  const cached = metaCache.get(key);
-  if (cached) {
-    return cached;
+export async function loadNodeMeta(config: MountConfig, entityType: string, type: string): Promise<NodeMeta | null> {
+  if (!hasConditions(config, entityType) || (type !== '' && !(await isOffered(config, entityType, type)))) {
+    return null;
   }
-  const pending = inFlight.get(key);
-  if (pending) {
-    return pending;
+  return fetchNodeMeta(config, entityType, type);
+}
+
+/** Looks through the menus, from the top down. Usually they are loaded already. */
+async function isOffered(config: MountConfig, entityType: string, type: string): Promise<boolean> {
+  // Not in the menu any more, but existing workflows use it
+  if (type.endsWith('\\TriggerData')) {
+    return true;
   }
+  const root = await fetchNodeMeta(config, entityType, '');
+  if (root?.type === type) {
+    return true;
+  }
+  const offers = (meta: NodeMeta | null): Array<{ type: string; attribute: string | null }> =>
+    [...(meta?.new_children ?? []), ...(meta?.relations ?? []).flatMap((r) => r.new_children ?? [])].flatMap((g) => g.options.map((o) => splitTypeSpec(o.value)));
+  if (Object.values(knownNodeMetas(entityType)).some((meta) => offers(meta).some((offer) => offer.type === type))) {
+    return true;
+  }
+  const seen = new Set<string>();
+  const queue = offers(root);
+  for (let offer = queue.shift(); offer !== undefined; offer = queue.shift()) {
+    if (offer.type === type) {
+      return true;
+    }
+    // Only groups have a menu of their own
+    if (offer.attribute === null && !seen.has(offer.type)) {
+      seen.add(offer.type);
+      queue.push(...offers(await fetchNodeMeta(config, entityType, offer.type)));
+    }
+  }
+  return false;
+}
 
-  const request = requestNodeMeta(config, entityType, nodeType, fetchImpl)
-    .then(({ result, cacheable }) => {
-      if (cacheable) {
-        metaCache.set(key, result);
-      }
-      inFlight.delete(key);
-      return result;
-    })
-    .catch(() => {
-      const result: ConditionMetaResult = {
-        ok: false,
-        root: null,
-        node: null,
-        error: t('Condition metadata could not be loaded.'),
-      };
-      // Network failure: transient by definition — never cached.
-      inFlight.delete(key);
-      return result;
-    });
-
-  inFlight.set(key, request);
+/** Ten conditions of one kind ask once. An answer is kept until the page is left, also a "no". */
+async function fetchNodeMeta(config: MountConfig, entityType: string, type: string): Promise<NodeMeta | null> {
+  const known = knownNodeMetas(entityType);
+  if (type in known) {
+    return known[type];
+  }
+  const key = `${entityType} ${type}`;
+  const request = pending.get(key) ?? requestNodeMeta(config, entityType, type).finally(() => pending.delete(key));
+  pending.set(key, request);
   return request;
 }
 
-async function requestNodeMeta(
-  config: MountConfig,
-  entityType: string,
-  nodeType: string | null,
-  fetchImpl: typeof fetch,
-): Promise<{ result: ConditionMetaResult; cacheable: boolean }> {
-  const params = new URLSearchParams();
-  params.set('entity_type', entityType);
-  if (nodeType !== null && nodeType !== '') {
-    params.set('node_type', nodeType);
+async function requestNodeMeta(config: MountConfig, entityType: string, type: string): Promise<NodeMeta | null> {
+  const { status, body } = await ask<{ node?: NodeMeta }>(config.endpoints.conditionMeta, { entity_type: entityType, ...(type === '' ? {} : { node_type: type }) });
+  const node = body.node ?? null;
+  // 4xx: the shop doesn't know it. Everything else may be over in a moment
+  if (node === null && (status < 400 || status >= 500)) {
+    throw new Error(body.error);
   }
-  const url = `${config.endpoints.conditionMeta}?${params.toString()}`;
-  const res = await fetchImpl(url, {
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  });
-  let body: ConditionMetaBody | null = null;
-  try {
-    body = (await res.json()) as ConditionMetaBody;
-  } catch {
-    body = null;
-  }
-  if (!body || body.success !== true || !body.node) {
-    return {
-      result: {
-        ok: false,
-        root: typeof body?.root === 'string' ? body.root : null,
-        node: null,
-        error:
-          typeof body?.error === 'string' && body.error !== ''
-            ? body.error
-            : `${t('Condition metadata is unavailable.')} (${res.status})`,
-      },
-      // A 4xx verdict is definitive (unknown class, unregistered entity type);
-      // everything else — 5xx, auth redirects, non-JSON — may heal on retry.
-      cacheable: body !== null && res.status >= 400 && res.status < 500,
-    };
-  }
-  return {
-    result: {
-      ok: true,
-      root: typeof body.root === 'string' ? body.root : null,
-      node: body.node,
-      error: null,
-    },
-    cacheable: true,
-  };
-}
-
-/** What the apply round-trip decided. */
-export type ApplyOutcome = 'committed' | 'invalid' | 'offline';
-
-export interface ConditionApplyResult {
-  outcome: ApplyOutcome;
-  /**
-   * For 'committed': the server's normalized tree (what to store). For
-   * 'offline': the locally serialized tree. For 'invalid': null — nothing is
-   * committed.
-   */
-  conditionsSerialized: string | null;
-  /** Server findings (errors AND warnings), rendered inline as text nodes. */
-  messages: ValidationMessage[];
-  /** Non-blocking notice, e.g. the offline fallback explanation. */
-  warning: string | null;
-  /** Blocking error text when the server refused the tree outright. */
-  error: string | null;
-}
-
-interface ConditionsBody {
-  success?: boolean;
-  valid?: boolean;
-  conditions_serialized?: string | null;
-  messages?: ValidationMessage[];
-  error?: string;
-}
-
-/**
- * The offline-fallback notice. A function (not a module constant) so the text
- * resolves through t() after the phrase map is installed at mount.
- */
-export function offlineWarning(): string {
-  return t('The condition validator could not be reached, so the tree was applied unvalidated. It is re-validated when the workflow is saved.');
-}
-
-/**
- * POST the serialized tree to the shared `conditions` endpoint and decide what
- * the editor should commit. Pure with respect to the DOM; `fetchImpl` is the
- * test seam (mirrors postValidate).
- */
-export async function applyConditions(
-  config: MountConfig,
-  conditionsSerialized: string | null,
-  fetchImpl: typeof fetch = fetch,
-): Promise<ConditionApplyResult> {
-  const form = new URLSearchParams();
-  form.set('form_key', config.formKey);
-  // '' is the endpoint's own "always run" spelling (normalize() -> null).
-  form.set('conditions_serialized', conditionsSerialized ?? '');
-  form.set('entity_type', config.workflow?.entityType ?? '');
-  form.set('trigger_type', config.workflow?.triggerType ?? '');
-  form.set('trigger_ref', config.workflow?.triggerRef ?? '');
-
-  let body: ConditionsBody | null = null;
-  try {
-    const res = await fetchImpl(config.endpoints.conditions, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json',
-      },
-      body: form.toString(),
-    });
-    // A 400 from this controller still carries a JSON verdict, so the body is
-    // read regardless of res.ok; only an unparseable body is "unreachable".
-    body = (await res.json()) as ConditionsBody;
-  } catch {
-    body = null;
-  }
-
-  if (!body || typeof body.success !== 'boolean') {
-    return {
-      outcome: 'offline',
-      conditionsSerialized,
-      messages: [],
-      warning: offlineWarning(),
-      error: null,
-    };
-  }
-
-  const messages = Array.isArray(body.messages) ? body.messages : [];
-
-  if (body.success !== true) {
-    return {
-      outcome: 'invalid',
-      conditionsSerialized: null,
-      messages,
-      warning: null,
-      error: typeof body.error === 'string' && body.error !== ''
-        ? body.error
-        : t('The conditions could not be validated.'),
-    };
-  }
-
-  if (body.valid !== true) {
-    return {
-      outcome: 'invalid',
-      conditionsSerialized: null,
-      messages,
-      warning: null,
-      error: typeof body.error === 'string' && body.error !== '' ? body.error : null,
-    };
-  }
-
-  return {
-    outcome: 'committed',
-    // The ECHOED normalized tree is authoritative; null means "always run".
-    conditionsSerialized:
-      typeof body.conditions_serialized === 'string' ? body.conditions_serialized : null,
-    messages,
-    warning: null,
-    error: null,
-  };
+  answers.set(entityType, { ...knownNodeMetas(entityType), [type]: node, ...(node === null ? {} : { [node.type]: node }) });
+  return node;
 }

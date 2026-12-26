@@ -3,8 +3,8 @@
  * See LICENSE.txt for license details.
  */
 
-import { getStepEdges, edgeLabel } from './edges';
-import { isDegraded, nodeSummary } from './nodeSummary';
+import { getStepEdges } from './edges';
+import { isDegraded } from './steps';
 import type {
   Definition,
   Graph,
@@ -12,19 +12,17 @@ import type {
   GraphNode,
   MountConfig,
   StepNode,
-  UiBlock,
 } from './types';
 
 /**
- * The one "clever" owned piece: definition JSON <-> {nodes, edges}. Rules
- * (docs/discovery/canvas.md §7):
+ * The one "clever" owned piece: definition JSON <-> {nodes, edges}. Rules:
  *   - version gate: schema > known => read-only (never a lossy edit-save);
- *   - `ui` block read on load, written on layout change; nothing else outside
- *     schema is preserved (no unknown-field passthrough on save);
+ *   - nothing outside the schema is preserved (no unknown-field passthrough on
+ *     save); the `ui` block belongs to flow/doc.ts;
  *   - the edge model mirrors Definition::getStepEdges exactly.
  */
 
-const EDGE_KEYS = [
+export const EDGE_KEYS = [
   'next',
   'body',
   'on_true',
@@ -40,36 +38,14 @@ export function isReadOnly(schema: number, knownSchemaVersion: number): boolean 
   return schema > knownSchemaVersion;
 }
 
-/** The engine may know how to run a loop before this canvas can edit its body. */
-export function needsViewer(definition: Definition, knownSchemaVersion: number): boolean {
-  return isReadOnly(definition.schema, knownSchemaVersion) ||
-    Object.values(definition.steps ?? {}).some((step) => step.type === 'foreach');
-}
-
-/**
- * Definition -> graph. Positions come from the `ui` block when present; a step
- * with no ui position gets {0,0} and is expected to be auto-laid-out (elkjs)
- * before render.
- */
+/** Definition -> graph. flow/tidy.ts decides where the steps are drawn. */
 export function toGraph(definition: Definition, config: MountConfig): Graph {
   const steps = definition.steps ?? {};
-  const uiNodes = definition.ui?.nodes ?? {};
 
-  const nodes: GraphNode[] = Object.entries(steps).map(([stepKey, step]) => {
-    const pos = uiNodes[stepKey];
-    const degraded = isDegraded(step, config.actions);
-    return {
-      id: stepKey,
-      type: degraded ? 'degraded' : step.type,
-      position: { x: Number(pos?.x ?? 0), y: Number(pos?.y ?? 0) },
-      data: {
-        stepKey,
-        step,
-        isEntry: definition.entry === stepKey,
-        degraded,
-        summary: nodeSummary(step, config.actions),
-      },
-    };
+  const nodes: GraphNode[] = Object.entries(steps).map(([stepKey, stored]) => {
+    // PHP writes empty settings as []. There, "sort" would find a function.
+    const step = Array.isArray(stored.config) ? { ...stored, config: {} } : stored;
+    return { id: stepKey, data: { step, degraded: isDegraded(step, config.actions) } };
   });
 
   const edges: GraphEdge[] = [];
@@ -81,7 +57,6 @@ export function toGraph(definition: Definition, config: MountConfig): Graph {
           source: stepKey,
           target,
           sourceHandle: edgeName,
-          label: edgeLabel(edgeName),
         });
       }
     }
@@ -91,26 +66,18 @@ export function toGraph(definition: Definition, config: MountConfig): Graph {
     nodes,
     edges,
     schema: definition.schema,
-    readOnly: needsViewer(definition, config.knownSchemaVersion),
+    readOnly: isReadOnly(definition.schema, config.knownSchemaVersion),
     entry: definition.entry ?? null,
   };
 }
 
 /**
  * Graph -> definition. Reconstructs each step from its preserved node data,
- * overwriting only the edge fields from the current graph edges, then writes
- * layout into `ui`. Emits EXACTLY {schema, steps, entry(, ui)} — the same three
- * (+ui) keys the server re-emits; any field the schema does not declare is
- * dropped, never silently carried into a lossy save.
+ * overwriting only the edge fields from the current graph edges. Emits EXACTLY
+ * {schema, steps, entry}, the keys the server re-emits; any field the schema
+ * does not declare is dropped, never silently carried into a lossy save.
  */
-export interface ToDefinitionOptions {
-  /** Node positions to persist into `ui` (a manual move / auto-layout result). */
-  positions?: Record<string, { x: number; y: number }>;
-  /** The source definition's `ui`, so non-node keys (e.g. `canvas`) survive. */
-  existingUi?: UiBlock;
-}
-
-export function toDefinition(graph: Graph, options: ToDefinitionOptions = {}): Definition {
+export function toDefinition(graph: Graph): Definition {
   const outgoing = new Map<string, GraphEdge[]>();
   for (const e of graph.edges) {
     const list = outgoing.get(e.source) ?? [];
@@ -123,28 +90,22 @@ export function toDefinition(graph: Graph, options: ToDefinitionOptions = {}): D
     steps[node.id] = rebuildStep(node.data.step, outgoing.get(node.id) ?? []);
   }
 
-  const definition: Definition = {
-    schema: graph.schema,
-    entry: graph.entry,
-    steps,
-  };
-
-  const ui = buildUi(graph, options.positions, options.existingUi);
-  if (ui) {
-    definition.ui = ui;
-  }
-  return definition;
+  return { schema: requiredSchema(graph), entry: graph.entry, steps };
 }
 
-/**
- * Deep-clone a step and set its edge fields from the graph edges. For switch,
- * case targets are written back into the matching case by key; the `default`
- * edge and the simple edge fields (including approval's on_approved /
- * on_rejected / on_timeout) are set directly. Non-edge fields (config,
- * conditions_serialized, revalidate_entity, action, …) survive untouched.
- */
+/** Newer step types need a newer document version. */
+const SCHEMA_OF: Partial<Record<string, number>> = { wait: 2, switch: 3, approval: 4, foreach: 5 };
+
+function requiredSchema(graph: Graph): number {
+  return graph.nodes.reduce(
+    (schema, n) => Math.max(schema, SCHEMA_OF[n.data.step.type] ?? 1),
+    graph.schema,
+  );
+}
+
+/** The step as it's stored: where it leads to comes from the lines, everything else stays as it is. */
 function rebuildStep(original: StepNode, edges: GraphEdge[]): StepNode {
-  const step: StepNode = structuredCloneSafe(original);
+  const step: StepNode = structuredClone(original);
   const byHandle = new Map(edges.map((e) => [e.sourceHandle, e.target]));
 
   // Simple + branch + wait + approval + switch-default edges.
@@ -172,10 +133,8 @@ function rebuildStep(original: StepNode, edges: GraphEdge[]): StepNode {
   if (step.type === 'switch' && Array.isArray(step.cases)) {
     step.cases = step.cases.map((c) => {
       const target = byHandle.get(`case:${c.key}`);
-      if (target !== undefined) {
-        return { ...c, next: target };
-      }
-      return c;
+      // An edge that was removed must not come back from the stored case
+      return target === undefined && (c.next ?? null) === null ? c : { ...c, next: target ?? null };
     });
   }
 
@@ -184,47 +143,4 @@ function rebuildStep(original: StepNode, edges: GraphEdge[]): StepNode {
 
 function originalHadEdge(step: StepNode, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(step, key);
-}
-
-/**
- * Build the `ui` block from node positions, merging over any pre-existing ui
- * (non-node keys like `canvas` are preserved). Returns undefined when there is
- * nothing to persist so a layout-free definition stays ui-free.
- */
-export function buildUi(
-  graph: Graph,
-  positions?: Record<string, { x: number; y: number }>,
-  existing?: UiBlock,
-): UiBlock | undefined {
-  // Prefer explicit positions (a manual move / auto-layout result); else use
-  // whatever the nodes already carry.
-  const source = positions ?? Object.fromEntries(graph.nodes.map((n) => [n.id, n.position]));
-
-  const nodes: Record<string, { x: number; y: number } & Record<string, unknown>> = {
-    ...(existing?.nodes ?? {}),
-  };
-  let touched = false;
-  for (const [id, pos] of Object.entries(source)) {
-    if (pos && (pos.x !== 0 || pos.y !== 0 || nodes[id])) {
-      nodes[id] = { ...(nodes[id] ?? {}), x: pos.x, y: pos.y };
-      touched = true;
-    }
-  }
-
-  if (!touched && !existing) {
-    return undefined;
-  }
-
-  const ui: UiBlock = { ...(existing ?? {}) };
-  if (Object.keys(nodes).length) {
-    ui.nodes = nodes;
-  }
-  return ui;
-}
-
-function structuredCloneSafe<T>(value: T): T {
-  if (typeof structuredClone === 'function') {
-    return structuredClone(value);
-  }
-  return JSON.parse(JSON.stringify(value)) as T;
 }

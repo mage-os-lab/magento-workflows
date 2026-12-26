@@ -1,0 +1,80 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+import { blankCase } from './switchCases';
+import type { ConfigField, Graph, MountConfig, PaletteAction, StepNode, StepType } from './types';
+
+let nodeSeq = 0;
+
+/** A collision-resistant new step key: s<n> not already used in the graph. */
+export function nextStepKey(graph: Graph): string {
+  const used = new Set(graph.nodes.map((n) => n.id));
+  do {
+    nodeSeq += 1;
+  } while (used.has(`s${nodeSeq}`));
+  return `s${nodeSeq}`;
+}
+
+/** What a step looks like right after it was added. */
+export function blankStep(type: StepType, action?: string): StepNode {
+  switch (type) {
+    case 'action':
+      return { type: 'action', action: action ?? '', config: {}, next: null };
+    case 'delay':
+      return { type: 'delay', config: { duration: 'PT1H' }, next: null };
+    case 'branch':
+      return { type: 'branch', conditions_serialized: null, on_true: null, on_false: null };
+    case 'wait':
+      return {
+        type: 'wait',
+        config: { event: '', timeout: 'P1D' },
+        on_event: null,
+        on_timeout: null,
+      };
+    case 'switch':
+      return { type: 'switch', cases: [blankCase('case_1'), blankCase('case_2')], default: null };
+    case 'foreach':
+      return { type: 'foreach', list: '', body: null, next: null };
+    case 'approval':
+      return {
+        type: 'approval',
+        config: { title: '', timeout: 'P7D' },
+        on_approved: null,
+        on_rejected: null,
+        on_timeout: null,
+      };
+    case 'stop':
+    default:
+      return { type: 'stop' };
+  }
+}
+
+/** What an action says about itself, also one that this person may only look at. */
+export function actionOf(config: MountConfig, code: string | undefined): PaletteAction | undefined {
+  return config.actionsMeta.find((a) => a.code === code) ?? config.actionsToRead?.find((a) => a.code === code);
+}
+
+export function mayUse(config: MountConfig, step: StepNode): boolean {
+  return step.type !== 'action' || !(config.actionsToRead ?? []).some((a) => a.code === step.action);
+}
+
+/** The settings of an action, none for other steps. */
+export function formOf(config: MountConfig, code: string | undefined): ConfigField[] {
+  return actionOf(config, code)?.configForm ?? [];
+}
+
+/** Whether a switch is on. Templates and older workflows store it as a text. */
+export function isTurnedOn(value: unknown): boolean {
+  return !['', '0', 'false'].includes(String(value ?? ''));
+}
+
+/** Whether an action node references a code the server did not register. */
+export function isDegraded(step: StepNode, actions: MountConfig['actions']): boolean {
+  if (step.type !== 'action') {
+    return false;
+  }
+  const code = String(step.action ?? '');
+  return code === '' || !(code in actions);
+}

@@ -1,10 +1,10 @@
 <?php
 /**
- * Shared fixture (docs/20-integration-test-plan.md §2.4, suite #27): one
- * enabled, event-triggered sales_order workflow with a single linear action
- * step and a root condition tree, created through the REAL repository save path.
- * The canvas Data (mount) payload bootstraps the editor from a workflow like
- * this; the fixture gives the mount test a persisted workflow to load.
+ * Shared fixture: one enabled, event-triggered sales_order workflow with a
+ * single linear action step and a root condition tree, created through the REAL
+ * repository save path. The canvas Data (mount) payload bootstraps the editor
+ * from a workflow like this; the fixture gives the mount test a persisted
+ * workflow to load.
  *
  * Reference from tests as:
  *

@@ -13,38 +13,43 @@ use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Data\OptionSourceInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Module\Manager as ModuleManager;
+use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Api\ActionMetadataProviderInterface;
 use MageOS\Workflows\Api\Data\ActionMetadataItemInterface;
+use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
+use MageOS\Workflows\Api\DescribesActionInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
+use MageOS\Workflows\Api\ReturnsRecordsInterface;
 use MageOS\Workflows\Api\SecretMetadataProviderInterface;
 use MageOS\Workflows\Api\TriggerMetadataProviderInterface;
+use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Editor\EditorConfigPool;
+use MageOS\Workflows\Model\Execution\RunControl;
+use MageOS\Workflows\Model\Lifecycle\Author;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
+use MageOS\Workflows\Model\Secrets\SecretReferences;
+use MageOS\Workflows\Model\Text\ShopFormats;
+use MageOS\Workflows\Model\Trigger\TriggerNotes;
+use MageOS\Workflows\Model\Webapi\ActionMetadataProvider;
+use MageOS\Workflows\Model\Trigger\TriggerSettings;
+use MageOS\Workflows\Model\Validation\ValidationMessage;
+use MageOS\WorkflowsAdminUi\Model\Execution\RecordLinks;
+use MageOS\WorkflowsAdminUi\Model\Option\CreateForms;
+use MageOS\WorkflowsAdminUi\Model\OptionLabel;
+use MageOS\WorkflowsAdminUi\Model\Source\ExecutionStatus;
 use MageOS\WorkflowsCanvas\Model\I18n\PhraseCatalog;
+use MageOS\WorkflowsCanvas\Model\TemplateSetup;
 
 /**
- * Builds the bootstrap config for the React canvas and exposes it as a single
- * JSON string. The template writes it into ONE data-* attribute on the mount
- * div — there is no inline <script>, no server-generated JS (CSP: Magento 2.4.7
- * admin ships Content-Security-Policy; a self-hosted IIFE bundle with no inline
- * script and no eval passes).
+ * The data the editor starts with, as JSON in an attribute of its element. Without an inline
+ * script, because of the Content Security Policy.
  *
- * Everything the read-only viewer needs to draw the graph is bootstrapped here
- * server-side (definition, action labels, trigger/entity labels, ACL grants,
- * the known schema version). Interactive overlays (execution steps, dry-run)
- * are fetched at runtime from same-origin, session-authed admin JSON endpoints
- * whose URLs are also in the config — never from a third-party origin.
- *
- * `approvalsAvailable` is bootstrapped the same way: Module\Manager reports
- * whether MageOS_WorkflowsApprovals is enabled, so the palette can gate the
- * "Approval gate" node the same way the server's save-time ApprovalCheck
- * (APPROVAL_MODULE_MISSING) gates authoring it — an enabled addon is what
- * binds the ApprovalTaskManagerInterface preference that check keys off, so
- * the two signals agree. Module presence is probed through the framework's
- * Module\Manager (not a DI seam) because neither optional package may depend
- * on the other, and the addon's di.xml cannot safely reference a canvas class
- * that may not be installed (docs/discovery/approval-gate.md §7: "renders
- * only when both optional packages are present").
+ * It has everything that is needed to draw the workflow. The steps of a run and
+ * what only some forms need are fetched later from admin controllers.
  */
 class Mount extends Template
 {
@@ -55,140 +60,214 @@ class Mount extends Template
         private readonly TriggerMetadataProviderInterface $triggerMetadataProvider,
         private readonly SecretMetadataProviderInterface $secretMetadataProvider,
         private readonly AuthorizationInterface $authorization,
-        // Framework class, so this adds no module dependency: canvas keeps
-        // depending only inward on module-workflows (docs/discovery/canvas.md
-        // §1). Used solely to probe whether the optional approvals addon is
-        // enabled — see the class docblock for why this is a module-presence
-        // check rather than a nullable DI seam.
         private readonly ModuleManager $moduleManager,
-        // Option lists for the canvas' workflow-settings panel. Typed to the
-        // framework's OptionSourceInterface and bound in etc/adminhtml/di.xml
-        // to the EXACT sources the classic admin form's selects use, so the two
-        // authoring surfaces can never offer a different set of choices.
+        // The same lists as in the form, see etc/adminhtml/di.xml
         private readonly OptionSourceInterface $entityTypeSource,
-        private readonly OptionSourceInterface $triggerTypeSource,
-        private readonly OptionSourceInterface $statusSource,
         private readonly OptionSourceInterface $websiteSource,
-        // The canvas UI phrase map (English phrase => __() translation), so the
-        // React bundle renders translated text while Magento's translation
-        // pipeline stays the single authority (no client-side locale files).
         private readonly PhraseCatalog $phraseCatalog,
+        private readonly WorkflowExecutionRepositoryInterface $executionRepository,
+        private readonly WorkflowLifecycle $lifecycle,
+        private readonly ActionPool $actionPool,
+        private readonly TemplateSetup $templateSetup,
+        private readonly ShopFormats $shopFormats,
+        private readonly EditorConfigPool $editorConfigPool,
+        private readonly RecordLinks $recordLinks,
+        private readonly TriggerNotes $triggerNotes,
+        private readonly CreateForms $createForms,
+        private readonly RunControl $runControl,
+        private readonly Author $author,
+        private readonly TriggerSettings $triggerSettings,
         array $data = []
     ) {
         parent::__construct($context, $data);
     }
 
     /**
-     * The bootstrap config, JSON-encoded. Consumed by the bundle's mount-config
-     * reader; see app/src/mount.ts.
+     * Read by app/src/mountConfig.ts.
      */
     public function getConfigJson(): string
     {
-        $workflowId = (int) $this->getRequest()->getParam('workflow_id');
         $executionId = (int) $this->getRequest()->getParam('execution_id');
+        $execution = $this->loadExecution($executionId);
+        $workflowId = $execution?->getWorkflowId() ?? (int) $this->getRequest()->getParam('workflow_id');
         $workflow = $this->loadWorkflow($workflowId);
-        $entityType = $workflow !== null ? (string) $workflow->getEntityType() : null;
+        $template = (string) $this->getRequest()->getParam('template');
+        $mayUseSecrets = $this->authorization->isAllowed(SecretReferences::ACL);
 
         $config = [
             'workflowId' => $workflowId ?: null,
             'executionId' => $executionId ?: null,
-            // The highest schema version this engine understands. The mapping
-            // layer refuses to edit a document declaring a higher schema
-            // (read-only gate) — mirrors the server's enforced version list.
+            'template' => !$workflowId && $template !== '' ? $this->templateSetup->get($template) : null,
+            // The app only shows workflows of a newer version
             'knownSchemaVersion' => Definition::SCHEMA_VERSION,
             'grants' => [
                 'manage' => $this->authorization->isAllowed('MageOS_Workflows::manage'),
                 'dryRun' => $this->authorization->isAllowed('MageOS_Workflows::dry_run'),
+                'enable' => $this->authorization->isAllowed('MageOS_Workflows::enable'),
+                'run' => $this->authorization->isAllowed('MageOS_Workflows::manual_run'),
+                'secrets' => $mayUseSecrets,
             ],
-            'endpoints' => [
-                'executionSteps' => $this->getUrl('mageos_workflows_canvas/data/executionSteps'),
-                'dryRun' => $this->getUrl('mageos_workflows_canvas/data/dryRun'),
-                // Same-origin admin JSON validate proxy (::manage, form key).
-                'validate' => $this->getUrl('mageos_workflows_canvas/data/validate'),
-                // Same-origin admin JSON option-source proxy (::view). Owned by
-                // admin-ui, whose install form uses the same feed — one route,
-                // not a per-surface copy of the same delegation.
-                'options' => $this->getUrl('mageos_workflows/data/options'),
-                // Every value a step can use, with labels and samples (::view;
-                // real sample data needs ::dry_run).
-                'variables' => $this->getUrl('mageos_workflows/data/variables'),
-                // Same-origin admin JSON condition-metadata feed (::view), also
-                // owned by admin-ui: the condition builder is metadata-driven,
-                // so the server's condition classes (and any third-party class
-                // registered in their DI pools) stay the single authority over
-                // what the tree editor can offer.
-                'conditionMeta' => $this->getUrl('mageos_workflows/data/conditionMeta'),
-                // The EXISTING shared condition apply target (::manage, form
-                // key) the classic form's slide-out already posts to: the canvas
-                // slide-out posts the serialized tree here and commits the
-                // normalized tree the controller echoes back (E1 seam,
-                // docs/11-admin-ui.md).
-                'conditions' => $this->getUrl('mageos_workflows/workflow/conditions'),
-                // The EXISTING admin Save controller — the canvas has no save
-                // path of its own (docs/discovery/canvas.md §4).
-                'save' => $this->getUrl('mageos_workflows/workflow/save'),
-            ],
+            'endpoints' => $this->endpoints($workflowId, $executionId, $mayUseSecrets),
             'formKey' => $this->getFormKey(),
+            // Examples of dates and prices look like in the shop
+            'shop' => $this->shopFormats->get(0)->toArray()
+                + ['oneCurrency' => $this->shopFormats->hasOneCurrency()],
+            // Tells own changes in another window from those of others
+            'user' => $this->author->getName(),
             'workflow' => null,
-            // Always emitted: editing a saved workflow needs the same lists the
-            // new-workflow settings panel does.
             'workflowOptions' => $this->workflowOptions(),
-            // English phrase => translated phrase for every t() call in the
-            // app (Model/I18n/PhraseCatalog — kept in sync by the i18n
-            // collector). The client falls back to English per phrase.
-            'i18n' => $this->phraseCatalog->all(),
-            'actions' => $this->actionLabels(),
-            // Full palette/config metadata (Phase B). ACL-filtered for display
-            // by the provider; the save path re-authorizes every action code.
-            'actionsMeta' => $this->actionsMeta($entityType),
+            // The app has the English texts itself
+            'i18n' => (object) array_filter(
+                $this->phraseCatalog->all(),
+                static fn (string $translated, string $text): bool => $translated !== $text,
+                ARRAY_FILTER_USE_BOTH
+            ),
+            // The name of every action of the shop. A step that isn't here belongs to a missing extension.
+            'actions' => (object) array_map(
+                static fn (ActionMetadataInterface $action): array => [
+                    'label' => $action->getLabel(),
+                    'group' => $action->getGroup(),
+                ],
+                $this->actionPool->getMetadata()
+            ),
+            // The actions this person may use, with their forms. Saving checks it again.
+            'actionsMeta' => $this->actionsMeta(),
+            // All others, so everybody who may see the workflow can read its steps
+            'actionsToRead' => $this->actionsToRead(),
             'triggers' => $this->triggers(),
             // Secret NAMES only — values are write-only and never bootstrapped.
             'secrets' => $this->secretMetadataProvider->getSecretNames(),
-            // Gates the "Approval gate" palette entry (docs/discovery/approval-gate.md
-            // §7: canvas node metadata "renders only when both optional packages
-            // are present"). A loaded definition's existing `approval` step still
-            // renders/dry-runs regardless — this only controls whether NEW ones
-            // may be authored, mirroring the save-time APPROVAL_MODULE_MISSING gate.
             'approvalsAvailable' => $this->moduleManager->isEnabled('MageOS_WorkflowsApprovals'),
         ];
 
         if ($workflow !== null) {
-            $config['workflow'] = [
-                'id' => (int) $workflow->getWorkflowId(),
-                'name' => (string) $workflow->getName(),
-                'status' => (int) $workflow->getStatus(),
-                'entityType' => (string) $workflow->getEntityType(),
-                'triggerType' => (string) $workflow->getTriggerType(),
-                'triggerRef' => (string) $workflow->getTriggerRef(),
-                'conditionsSerialized' => $workflow->getConditionsSerialized(),
-                'loopGuardDepth' => (int) $workflow->getLoopGuardDepth(),
-                'websiteIds' => array_values(array_map('intval', $workflow->getWebsiteIds())),
-                'fanOutRelation' => $this->fanOutField($workflow->getFanOut(), 'relation'),
-                'fanOutCap' => $this->fanOutField($workflow->getFanOut(), 'cap'),
-                'definition' => $this->decodeDefinition($workflow->getDefinition()),
+            $state = $this->lifecycle->getState($workflowId);
+            // Changes that aren't live yet, or else the live workflow
+            $fields = $this->lifecycle->getEditableFields($workflow);
+            $config['workflow'] = $state + [
+                'entityType' => $fields['entity_type'],
+                'triggerType' => $fields['trigger_type'],
+                'triggerRef' => $fields['trigger_ref'],
+                'conditionsSerialized' => $fields['conditions_serialized'] ?: null,
+                'loopGuardDepth' => $fields['loop_guard_depth'],
+                'websiteIds' => $fields['website_ids'],
+                'fanOutRelation' => $fields['fan_out_relation'],
+                'fanOutCap' => (string) $fields['fan_out_cap'],
+                'definition' => $this->decodeDefinition($fields['definition']),
+                'aggregation' => json_decode((string) $workflow->getAggregation(), true),
+                'openRuns' => $this->runControl->countUnfinished($workflowId),
             ];
-        } elseif ($config['grants']['manage']) {
+            if ($execution === null && $config['grants']['manage']) {
+                // What saving would say, without waiting for a change
+                $config['messages'] = array_map(
+                    ValidationMessage::toArray(...),
+                    $this->lifecycle->getMessages($workflowId)
+                );
+            }
+        } elseif (!$workflowId && !$executionId && $config['grants']['manage']) {
             $config['workflow'] = $this->blankWorkflow();
+            // Whoever searches for a start may find a ready-made workflow
+            $config['templates'] = $config['template'] === null ? $this->templateSetup->getList() : [];
         }
 
-        return (string) json_encode($config, JSON_UNESCAPED_SLASHES);
+        if ($execution !== null && $workflow !== null) {
+            // A run shows the steps as they were back then, not as they are now
+            $config['workflow']['definition'] = $this->decodeDefinition($execution->getDefinitionSnapshot());
+            $config['run'] = $this->describeRun($execution);
+        }
+
+        return (string) json_encode($this->editorConfigPool->extend($config), JSON_UNESCAPED_SLASHES);
     }
 
     /**
-     * Canvas-first authoring: with no workflow_id a manager gets a BLANK
-     * workflow document instead of null, which is what flips the React app out
-     * of its read-only empty-viewer fallback (its editable gate is
-     * `workflow.definition !== null`). A ::view-only admin still gets null —
-     * there is nothing to view and nothing they may author.
+     * What the app asks and where it leads to. An empty address hides the
+     * button. Every controller checks the permissions again.
      *
-     * Field shapes mirror the loaded-workflow branch exactly, and the values
-     * mirror the admin Save controller's own defaults for an absent field, so
-     * saving an untouched blank stores what the classic "New Workflow" form
-     * would have stored.
-     *
-     * `steps` is a stdClass rather than [], so it JSON-encodes as `{}`: the
-     * definition's steps are a MAP keyed by step id, and an empty PHP array
-     * would emit `[]` and change the document's type on the wire.
+     * @return array<string, string>
+     */
+    private function endpoints(int $workflowId, int $executionId, bool $mayUseSecrets): array
+    {
+        return [
+            'executionSteps' => $this->getUrl('mageos_workflows_canvas/data/executionSteps'),
+            'options' => $this->getUrl('mageos_workflows/data/options'),
+            'variables' => $this->getUrl('mageos_workflows/data/variables'),
+            'conditionMeta' => $this->getUrl('mageos_workflows/data/conditionMeta'),
+            'saveJson' => $this->getUrl('mageos_workflows/workflow/saveJson'),
+            'apply' => $this->getUrl('mageos_workflows/workflow/apply'),
+            'toggle' => $this->getUrl('mageos_workflows/workflow/toggle'),
+            'discardDraft' => $this->getUrl('mageos_workflows/workflow/discardDraft'),
+            'versions' => $this->getUrl('mageos_workflows/workflow/versions'),
+            'version' => $this->getUrl('mageos_workflows/workflow/version'),
+            'restore' => $this->getUrl('mageos_workflows/workflow/restoreVersion'),
+            'test' => $this->getUrl(
+                'mageos_workflows/data/test',
+                $workflowId ? ['workflow_id' => $workflowId] : []
+            ),
+            'entitySearch' => $this->getUrl('mageos_workflows/data/entitySearch'),
+            // Schedules need the scheduler package
+            'schedulePreview' => $this->moduleManager->isEnabled('MageOS_WorkflowsScheduler')
+                ? $this->getUrl('mageos_workflows/data/schedulePreview')
+                : '',
+            'secretSave' => $mayUseSecrets ? $this->getUrl('mageos_workflows/secret/save') : '',
+            'matchCount' => $this->getUrl('mageos_workflows/data/matchCount'),
+            'list' => $this->getUrl('mageos_workflows/workflow/index'),
+            'templates' => $this->getUrl('mageos_workflows/template/index'),
+            'edit' => $this->getUrl('mageos_workflows_canvas/canvas/edit'),
+            'runs' => $this->getUrl(
+                'mageos_workflows/execution/index',
+                $workflowId ? ['_query' => ['filters[workflow_id]' => $workflowId]] : []
+            ),
+            'runDetails' => $executionId
+                ? $this->getUrl('mageos_workflows/execution/view', ['execution_id' => $executionId])
+                : '',
+            'runNow' => $this->getUrl('mageos_workflows_canvas/run/start'),
+            'cancelRun' => $this->getUrl('mageos_workflows_canvas/run/cancel'),
+            'cancelOpen' => $this->getUrl('mageos_workflows/execution/cancelOpen'),
+            'retryNow' => $this->getUrl('mageos_workflows/execution/retryNow'),
+            'pauseAll' => $this->getUrl('mageos_workflows/workflow/pauseAll'),
+            'delete' => $this->getUrl('mageos_workflows/workflow/delete'),
+            'duplicate' => $this->getUrl('mageos_workflows/workflow/duplicate'),
+        ];
+    }
+
+    /**
+     * @return array{id: int, status: string, startedAt: string, record: array{label: string, url: string}}
+     */
+    private function describeRun(WorkflowExecutionInterface $execution): array
+    {
+        $id = (int) $execution->getExecutionId();
+        return [
+            'id' => $id,
+            // The order, customer or product it is about
+            'record' => $this->recordLinks->get([[
+                'execution_id' => $id,
+                'entity_type' => $execution->getData('entity_type'),
+                'entity_id' => (int) $execution->getEntityId(),
+            ]])[$id],
+            'status' => OptionLabel::resolve(new ExecutionStatus(), $execution->getStatus()),
+            'startedAt' => $this->_localeDate->formatDateTime(
+                new \DateTime((string) $execution->getTriggeredAt(), new \DateTimeZone('UTC')),
+                \IntlDateFormatter::MEDIUM,
+                \IntlDateFormatter::SHORT
+            ),
+        ];
+    }
+
+    private function loadExecution(int $executionId): ?WorkflowExecutionInterface
+    {
+        if ($executionId <= 0) {
+            return null;
+        }
+        try {
+            return $this->executionRepository->getById($executionId);
+        } catch (NoSuchEntityException $e) {
+            return null;
+        }
+    }
+
+    /**
+     * A new workflow, with the same defaults as Workflow\Save. Its steps are an
+     * object in JSON, also without any.
      *
      * @return array<string, mixed>
      */
@@ -198,7 +277,12 @@ class Mount extends Template
             'id' => 0,
             'name' => '',
             'status' => WorkflowInterface::STATUS_DISABLED,
-            'entityType' => '',
+            // The strip above the grids asks for a workflow for orders, customers or products
+            'entityType' => in_array(
+                (string) $this->getRequest()->getParam('entity_type'),
+                array_column($this->entityTypeSource->toOptionArray(), 'value'),
+                true
+            ) ? (string) $this->getRequest()->getParam('entity_type') : '',
             'triggerType' => WorkflowInterface::TRIGGER_TYPE_EVENT,
             'triggerRef' => '',
             'conditionsSerialized' => null,
@@ -215,30 +299,18 @@ class Mount extends Template
     }
 
     /**
-     * Option lists for the canvas' workflow-settings panel, projected from the
-     * SAME option sources the classic admin form's selects use (bound in
-     * etc/adminhtml/di.xml) — one catalogue, two surfaces.
-     *
-     * Deliberately no trigger_ref list: event refs are already bootstrapped in
-     * `triggers`, and a schedule ref is a free-text cron expression.
-     *
      * @return array<string, array<int, array{value: string, label: string}>>
      */
     private function workflowOptions(): array
     {
         return [
             'entityTypes' => $this->options($this->entityTypeSource),
-            'triggerTypes' => $this->options($this->triggerTypeSource),
-            'statuses' => $this->options($this->statusSource),
             'websites' => $this->options($this->websiteSource),
         ];
     }
 
     /**
-     * Flatten one option source to {value, label} pairs. Values are stringified
-     * so the client binds them to a <select> without int/string coercion bugs
-     * (status is an int column, entity type a code); nested optgroups — which
-     * none of the bound sources emit — are skipped rather than mangled.
+     * Without groups. The values are strings, because the editor compares them.
      *
      * @return array<int, array{value: string, label: string}>
      */
@@ -259,7 +331,7 @@ class Mount extends Template
         return $options;
     }
 
-    private function loadWorkflow(int $workflowId): ?\MageOS\Workflows\Api\Data\WorkflowInterface
+    private function loadWorkflow(int $workflowId): ?WorkflowInterface
     {
         if ($workflowId <= 0) {
             return null;
@@ -284,37 +356,15 @@ class Mount extends Template
     }
 
     /**
-     * code => {label, group} for the actions this admin may see, so node
-     * summaries render without a round-trip and unregistered codes in the
-     * definition can be flagged as degraded (error node).
-     *
-     * @return array<string, array{label: string, group: string}>
-     */
-    private function actionLabels(): array
-    {
-        $labels = [];
-        foreach ($this->actionMetadataProvider->getActions() as $action) {
-            $labels[$action->getCode()] = [
-                'label' => $action->getLabel(),
-                'group' => $action->getGroup(),
-            ];
-        }
-        return $labels;
-    }
-
-    /**
-     * Full palette + config-panel metadata (Phase B), scoped to the workflow's
-     * entity type. The provider ACL-filters actions the current admin may not
-     * author — a display convenience only; the save path is the real gate. The
-     * per-action getConfigForm() JSON is decoded here so the client receives a
-     * structured field list (never a string it would have to parse loosely).
+     * All actions, whatever record they work on: the trigger can be changed in
+     * the editor, which then offers the matching ones.
      *
      * @return array<int, array<string, mixed>>
      */
-    private function actionsMeta(?string $entityType): array
+    private function actionsMeta(): array
     {
         $meta = [];
-        foreach ($this->actionMetadataProvider->getActions($entityType) as $action) {
+        foreach ($this->actionMetadataProvider->getActions() as $action) {
             /** @var ActionMetadataItemInterface $action */
             $meta[] = [
                 'code' => $action->getCode(),
@@ -322,11 +372,60 @@ class Mount extends Template
                 'group' => $action->getGroup(),
                 'applicableEntities' => array_values($action->getApplicableEntities()),
                 'configForm' => $this->decodeConfigForm($action->getConfigForm()),
-                'aclResource' => $action->getAclResource(),
                 'outputFields' => (object) json_decode($action->getOutputFields(), true),
+                'description' => $action->getDescription(),
+                'itemFields' => $this->itemFields($action->getCode()),
             ];
         }
         return $meta;
+    }
+
+    /**
+     * The actions this person may not use, with what it takes to show the settings of a step
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function actionsToRead(): array
+    {
+        $allowed = array_map(
+            static fn (ActionMetadataItemInterface $action): string => $action->getCode(),
+            $this->actionMetadataProvider->getActions()
+        );
+        $meta = [];
+        foreach ($this->actionPool->getMetadata() as $action) {
+            if (in_array($action->getCode(), $allowed, true)) {
+                continue;
+            }
+            $meta[] = [
+                'code' => $action->getCode(),
+                'label' => $action->getLabel(),
+                'group' => $action->getGroup(),
+                'applicableEntities' => array_values($action->getApplicableEntities()),
+                // Help is for those who fill in the form
+                'configForm' => array_map(
+                    static fn (array $field): array => array_diff_key($field, ['help' => 1, 'placeholder' => 1]),
+                    ActionMetadataProvider::getForm($action)
+                ),
+                'outputFields' => (object) ($action instanceof DescribesOutputInterface
+                    ? $action->getOutputFields()
+                    : []),
+                'description' => $action instanceof DescribesActionInterface ? $action->getDescription() : '',
+                'itemFields' => $this->itemFields($action->getCode()),
+            ];
+        }
+        return $meta;
+    }
+
+    /**
+     * For steps that return a list for a loop to go through
+     */
+    private function itemFields(string $code): object
+    {
+        $action = $this->actionPool->has($code) ? $this->actionPool->get($code) : null;
+
+        return (object) ($action instanceof ReturnsRecordsInterface
+            ? array_map('strval', $action->getRecordFields())
+            : []);
     }
 
     /**
@@ -335,12 +434,10 @@ class Mount extends Template
     private function decodeConfigForm(string $configFormJson): array
     {
         $decoded = json_decode($configFormJson, true);
-        return is_array($decoded) ? $decoded : [];
+        return is_array($decoded) ? array_map($this->createForms->addTo(...), $decoded) : [];
     }
 
     /**
-     * Palette trigger section (grouped), projected from TriggerRegistry.
-     *
      * @return array<int, array<string, mixed>>
      */
     private function triggers(): array
@@ -354,25 +451,9 @@ class Mount extends Template
                 'group' => $trigger->getGroup(),
                 'available' => $trigger->isAvailable(),
                 'description' => $trigger->getDescription(),
-            ];
+                'note' => $this->triggerNotes->get($trigger->getEvent()),
+            ] + (array) $this->triggerSettings->getForm($trigger->getEvent());
         }
         return $triggers;
-    }
-
-    /**
-     * Decode one field of the stored fan_out JSON ({relation, cap}) back into
-     * the form's split fields, so a canvas save round-trips fan-out unchanged
-     * through the admin Save controller (which reads fan_out_relation/_cap).
-     */
-    private function fanOutField(?string $fanOutJson, string $field): string
-    {
-        if ($fanOutJson === null || trim($fanOutJson) === '') {
-            return '';
-        }
-        $decoded = json_decode($fanOutJson, true);
-        if (!is_array($decoded) || !isset($decoded[$field])) {
-            return '';
-        }
-        return (string) $decoded[$field];
     }
 }
