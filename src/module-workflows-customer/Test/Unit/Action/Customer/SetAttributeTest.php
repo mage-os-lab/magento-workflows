@@ -81,11 +81,14 @@ class SetAttributeTest extends TestCase
 
     public function testBuiltInAttributesUseTheirSetter(): void
     {
+        $this->customer->setAddresses([new \stdClass()]);
         $result = $this->set('taxvat', 'DE1');
 
         $this->assertTrue($result->isSuccess());
         $this->assertSame('DE1', $this->customer->taxvat);
         $this->assertSame(1, $this->repository->saves);
+        $this->assertNull($this->repository->savedProfile->getAddresses());
+        $this->assertCount(1, $this->customer->getAddresses());
     }
 
     public function testAnAttributeMagentoIgnoresIsAFailure(): void
