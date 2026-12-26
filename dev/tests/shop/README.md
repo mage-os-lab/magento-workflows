@@ -55,6 +55,19 @@ SHOP=/tmp/shop npx playwright test -c shop/playwright.config.ts
 - An installed package is a copy. After a change:
   `COMPOSER_MIRROR_PATH_REPOS=1 composer reinstall 'mage-os/workflows*'`.
 
+## Repeat a browser run
+
+You can restart `serve.sh` or run Playwright again on the same disposable installation.
+The first start imports **Mark large orders** with the CLI. Later starts reuse that
+active example when it still matches `large-orders.json`. If several copies are active
+or an active copy has been edited, the server stops before checkout. Keep only the
+original example active or use a fresh test shop.
+
+The editor test puts its new workflow ID in the order comment. It checks for one
+matching comment on the large order and none on the small order, then switches off
+that workflow. The orders and workflow history remain available for inspection.
+Run the template and performance checks before starting the browser tests.
+
 ## A new template needs a scenario
 
 `templates/*.php` holds one entry per template. It creates at least one record

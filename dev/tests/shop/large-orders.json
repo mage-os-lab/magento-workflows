@@ -4,6 +4,7 @@
     "entity_type": "sales_order",
     "trigger_type": "event",
     "trigger_ref": "sales.order.created",
+    "loop_guard_depth": 1,
     "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"100\"}]}",
     "definition": {
         "schema": 5,

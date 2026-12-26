@@ -32,8 +32,15 @@ trap stop EXIT INT TERM
 bin/magento config:set admin/security/use_form_key 0
 bin/magento config:set system/smtp/disable 1
 bin/magento cache:flush
-bin/magento workflow:import "$here/large-orders.json" --activate
-php "$here/products.php" "$shop"
+fixture=$(php -d display_errors=stderr "$here/prepare.php" "$shop")
+if [[ "$fixture" == import ]]; then
+    bin/magento workflow:import "$here/large-orders.json" --activate
+    fixture=$(php -d display_errors=stderr "$here/prepare.php" "$shop")
+fi
+if [[ "$fixture" != ready ]]; then
+    echo "Could not verify the order workflow in the test shop." >&2
+    exit 1
+fi
 
 setsid bash -c '
     while true; do
