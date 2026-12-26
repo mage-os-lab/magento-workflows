@@ -103,6 +103,33 @@ Steps that must not happen twice use `MageOS\Workflows\Model\Action\OnceGuard`, 
 
 `product.*` actions work on the product of the workflow, inside a loop on the product of the current item, or on the one from the optional `sku`. So an order workflow can change its products, too. An own action that takes a record like this uses `LoopItems::findRecordId()` and marks the setting as `OPTIONAL` ([below](#settings-that-are-more-than-text)). `store_id` says where a value is saved: `event` (the store view of the workflow), `0` (all store views) or the ID of a store view. `MageOS\Workflows\Model\Action\StoreScope` has the field and reads it. Magento repositories save more than the changed value when they run in the queue; `AdminScope::run()` prevents that.
 
+## List products on a website
+
+Choose **Set Product Websites** to add or remove a listing without changing the product’s
+status, stock or visibility. Select one or more websites. A website can contain several
+store views. This action does not manage external sales channels.
+
+| Merchant goal | What to do | Which product? |
+|---|---|---|
+| Add a hoodie and every linked color and size to Outlet | Add to these websites | Product and all its variants |
+| List one new size on Outlet | Start with Product Variant Added, then Add to these websites | Changed variant only |
+| Stop selling one size there | Remove from these websites | Enter its SKU, or use Changed variant only on a variant event |
+| Hide the hoodie on Outlet without affecting the main shop | Remove from these websites | Product only |
+
+**Product only** keeps the existing behavior. An empty SKU selects the product the workflow
+or loop is running on. For a variant event that product is the parent. **Changed variant only**
+uses the child ID from the event, even if its SKU changes. A missing child cannot switch the
+step to the parent. In Test, search for a variant by SKU. The picker shows the parent and
+the variant together, so you can test the exact size or color without unlinking it.
+
+**Product and all its variants** adds only missing assignments, including any shared variants.
+Removing the parent leaves the children on their websites. **Replace all websites with these**
+removes the selected product from every website you leave out.
+
+Choose **Test** to see the SKU, website names and how many variants would be added. If a
+product still has no options on the storefront, check that the parent and the variants are on
+that website, enabled and in stock. Allow scheduled indexing to finish before checking the store.
+
 ## Marketing email
 
 For marketing mail, install `mage-os/workflows-newsletter` and select **Only send to newsletter subscribers**
