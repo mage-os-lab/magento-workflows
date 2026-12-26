@@ -15,9 +15,12 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\ScopeInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Api\BatchCapableActionInterface;
+use MageOS\Workflows\Api\ChecksConfigInterface;
 use MageOS\Workflows\Api\ConfigFieldTypesInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
+use MageOS\Workflows\Api\SummarizesResultInterface;
 use MageOS\Workflows\Model\Action\AbstractAction;
 use MageOS\Workflows\Model\Action\ActionResult;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
@@ -55,17 +58,20 @@ use Psr\Http\Message\UriInterface;
  *    captures {parse_error: true} instead of raw bytes.
  *  - Optional response_schema: minimal required-key check; mismatch is a
  *    terminal step failure so garbage never reaches downstream branches.
- *  - 5xx / timeout / connect errors are retryable failures (queue
- *    redelivery); 4xx is terminal.
+ *  - Retry 5xx and connection errors and stop on 4xx by default. A step can
+ *    override the handling of rejections and service failures separately.
  *
  * Trust boundary: the captured response is attacker-influenceable data. It is
  * merged into steps.<key> for conditions and VALUE interpolation only — the
  * engine never resolves action codes or attribute codes from step output.
  */
 class Webhook extends AbstractAction implements
+    SummarizesResultInterface,
     SimulateableActionInterface,
     BatchCapableActionInterface,
-    ConfigFieldTypesInterface
+    ConfigFieldTypesInterface,
+    ChecksConfigInterface,
+    DescribesOutputInterface
 {
     public const SIGNATURE_HEADER = 'X-MageOS-Webhook-Signature';
 
@@ -77,7 +83,8 @@ class Webhook extends AbstractAction implements
     private const MAX_RESPONSE_BYTES = 262144; // 256KB
     private const MAX_JSON_DEPTH = 10;
     private const MAX_REDIRECTS = 3;
-    private const ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
+    private const ALLOWED_METHODS = ['POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+    private const METHODS_WITH_BODY = ['POST', 'PUT', 'PATCH', 'DELETE'];
     private const STRIPPED_HEADERS = ['host', 'content-length', 'transfer-encoding', 'connection'];
     private const METADATA_ENDPOINTS = ['169.254.169.254', 'fd00:ec2::254'];
 
@@ -98,6 +105,20 @@ class Webhook extends AbstractAction implements
     }
 
     /**
+     * @inheritDoc
+     */
+    public function summarizeResult(array $output): string
+    {
+        if (empty($output['continued_after_error'])) {
+            return '';
+        }
+        $status = (int) ($output['status_code'] ?? 0);
+        return $status === 0
+            ? (string) __('Continued without a response')
+            : (string) __('Continued after HTTP %1', $status);
+    }
+
+    /**
      * Preserve JSON types when filling a request body with values from the shop.
      *
      * @return array<string,string>
@@ -114,7 +135,15 @@ class Webhook extends AbstractAction implements
 
     public function getLabel(): string
     {
-        return (string)__('Call Webhook');
+        return (string) __('Tell Another System (Webhook)');
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getDescription(): string
+    {
+        return (string) __('Send an HTTP request and use the status or response in the next step.');
     }
 
     public function getGroup(): string
@@ -130,23 +159,26 @@ class Webhook extends AbstractAction implements
     public function getConfigForm(): array
     {
         return [
-            ['name' => 'url', 'label' => 'URL', 'type' => 'text', 'required' => true,
-                'notice' => 'HTTPS required. Private/internal destinations are rejected unless allowlisted.'],
-            ['name' => 'method', 'label' => 'Method', 'type' => 'select', 'required' => false,
+            ['name' => 'url', 'label' => (string) __('Address (URL)'), 'type' => 'text', 'required' => true,
+                'placeholder' => 'https://example.com/orders',
+                'help' => (string) __('Use the HTTPS address supplied by the service.')],
+            ['name' => 'method', 'label' => (string) __('Method'), 'type' => 'select', 'required' => false,
                 'default' => 'POST',
-                'options' => [
-                    ['value' => 'POST', 'label' => 'POST'],
-                    ['value' => 'GET', 'label' => 'GET'],
-                    ['value' => 'PUT', 'label' => 'PUT'],
-                    ['value' => 'PATCH', 'label' => 'PATCH'],
-                    ['value' => 'DELETE', 'label' => 'DELETE'],
-                    ['value' => 'HEAD', 'label' => 'HEAD'],
-                ]],
-            ['name' => 'body', 'label' => 'JSON Body', 'type' => 'textarea', 'required' => false],
-            ['name' => 'headers', 'label' => 'Headers (JSON object)', 'type' => 'textarea', 'required' => false],
-            ['name' => 'timeout', 'label' => 'Timeout (seconds)', 'type' => 'integer', 'required' => false],
-            ['name' => 'capture_as', 'label' => 'Capture Response As', 'type' => 'text', 'required' => false],
+                'options' => array_map(
+                    static fn (string $method): array => ['value' => $method, 'label' => $method],
+                    self::ALLOWED_METHODS
+                )],
+            ['name' => 'body', 'label' => (string) __('Data to send (JSON)'), 'type' => 'textarea', 'required' => false,
+                'depends' => ['method' => self::METHODS_WITH_BODY]],
+            ['name' => 'headers', 'label' => (string) __('Headers (JSON object)'), 'type' => 'textarea',
+                'required' => false, 'advanced' => true],
+            ['name' => 'timeout', 'label' => (string) __('Timeout (seconds)'), 'type' => 'integer',
+                'required' => false, 'advanced' => true],
+            ...HttpErrorPolicy::fields(),
+            ['name' => 'capture_as', 'label' => (string) __('Capture Response As'), 'type' => 'text',
+                'required' => false, 'advanced' => true],
             ['name' => 'sign_with', 'label' => 'HMAC Secret', 'type' => 'secret', 'required' => false,
+                'advanced' => true,
                 'notice' => 'Reference a secret, e.g. {{ secrets.fraud_api_key }}. Adds ' . self::SIGNATURE_HEADER . '.'],
             ['name' => 'auth_type', 'label' => 'Authentication', 'type' => 'select', 'required' => false,
                 'default' => self::AUTH_NONE,
@@ -157,17 +189,44 @@ class Webhook extends AbstractAction implements
                 ],
                 'notice' => 'An explicit Authorization header in "Headers" takes precedence and skips this.'],
             ['name' => 'auth_secret', 'label' => 'Auth Secret Name', 'type' => 'text', 'required' => false,
+                'depends' => ['auth_type' => [self::AUTH_BEARER, self::AUTH_BASIC]],
                 'notice' => 'NAME of a stored workflow secret (not the value). Bearer: the token. '
                     . 'Basic: "user:password". The resolved value never appears in logs or step output.'],
             ['name' => 'response_schema', 'label' => 'Required Response Keys (JSON array)', 'type' => 'textarea',
+                'advanced' => true,
                 'required' => false, 'notice' => 'Dot paths that must exist in the response, e.g. ["score"].'],
             ['name' => 'allow_http', 'label' => 'Allow Plain HTTP', 'type' => 'boolean', 'required' => false,
+                'advanced' => true,
                 'notice' => 'Only honored when the global insecure-HTTP config is also enabled.'],
         ];
     }
 
+    /**
+     * @inheritDoc
+     */
+    public function getOutputFields(): array
+    {
+        return [
+            'status_code' => (string) __('HTTP status code (0 if there was no response)'),
+            'response' => (string) __('Response data (JSON)'),
+            'continued_after_error' => (string) __('Continued after an HTTP error'),
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function findConfigProblems(array $config): array
+    {
+        return HttpErrorPolicy::problems($config);
+    }
+
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
+        $problem = HttpErrorPolicy::validate($config);
+        if ($problem !== null) {
+            return $problem;
+        }
         $url = $this->stringConfig($config, 'url');
         if ($url === null) {
             return $this->missingConfig('url');
@@ -203,7 +262,12 @@ class Webhook extends AbstractAction implements
         } catch (BlockedHostException $e) {
             return ActionResult::failure('Webhook destination blocked: ' . $e->getMessage());
         } catch (\RuntimeException $e) {
-            return ActionResult::failure('DNS resolution failed for "' . $host . '": ' . $e->getMessage(), true);
+            return HttpErrorPolicy::result(
+                $config,
+                0,
+                'DNS resolution failed for "' . $host . '": ' . $e->getMessage(),
+                true
+            );
         }
 
         $body = (string)($this->stringConfig($config, 'body') ?? '');
@@ -255,7 +319,7 @@ class Webhook extends AbstractAction implements
                 },
             ],
         ];
-        if ($body !== '' && $method !== 'GET' && $method !== 'HEAD') {
+        if ($body !== '' && in_array($method, self::METHODS_WITH_BODY, true)) {
             $options[RequestOptions::BODY] = $body;
         }
         // Pin every connection to the addresses we validated (defeats DNS
@@ -267,7 +331,7 @@ class Webhook extends AbstractAction implements
         } catch (BlockedHostException $e) {
             return ActionResult::failure('Webhook redirect blocked: ' . $e->getMessage());
         } catch (ConnectException $e) {
-            return ActionResult::failure('Webhook connection failed: ' . $e->getMessage(), true);
+            return HttpErrorPolicy::result($config, 0, 'Webhook connection failed: ' . $e->getMessage(), true);
         } catch (GuzzleException $e) {
             $blocked = $this->findBlockedHostException($e);
             if ($blocked !== null) {
@@ -299,11 +363,14 @@ class Webhook extends AbstractAction implements
             $output['capture_as'] = $captureAs;
         }
 
-        if ($statusCode >= 500) {
-            return ActionResult::failure((string)__('Webhook returned HTTP %1', $statusCode), true, $output);
-        }
         if ($statusCode >= 400) {
-            return ActionResult::failure((string)__('Webhook returned HTTP %1', $statusCode), false, $output);
+            return HttpErrorPolicy::result(
+                $config,
+                $statusCode,
+                (string) __('Webhook returned HTTP %1', $statusCode),
+                $statusCode >= 500,
+                $output
+            );
         }
 
         $schemaError = $this->checkResponseSchema($config, $decoded);
@@ -316,6 +383,10 @@ class Webhook extends AbstractAction implements
 
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
+        $problem = HttpErrorPolicy::validate($config);
+        if ($problem !== null) {
+            return $problem;
+        }
         $url = $this->stringConfig($config, 'url');
         if ($url === null) {
             return $this->missingConfig('url');

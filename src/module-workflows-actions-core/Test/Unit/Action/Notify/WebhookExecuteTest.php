@@ -82,6 +82,91 @@ class WebhookExecuteTest extends TestCase
         return new Webhook($client, new StubScopeConfig($configValues), new SecretsProviderStub($secrets));
     }
 
+    public function testOptionsCanBePreviewedWithoutContactingTheService(): void
+    {
+        $client = new FakeHttpClient(static fn () => new FakeResponse(204, ''));
+        $step = $this->webhook($client);
+        $fields = array_column($step->getConfigForm(), null, 'name');
+        self::assertSame(
+            ['POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
+            array_column($fields['method']['options'], 'value')
+        );
+        foreach (['on_client_error', 'on_server_error'] as $name) {
+            self::assertSame(['auto', 'retry', 'fail', 'continue'], array_column($fields[$name]['options'], 'value'));
+        }
+        $config = ['url' => 'https://93.184.216.34/hook', 'method' => 'OPTIONS', 'body' => '{"old":true}'];
+        self::assertTrue($step->simulate($this->ctx(), $config)->isSuccess());
+        self::assertCount(0, $client->requests);
+        self::assertTrue($step->execute($this->ctx(), $config)->isSuccess());
+        self::assertSame('OPTIONS', $client->requests[0]['method']);
+        self::assertFalse(isset($client->requests[0]['options'][RequestOptions::BODY]));
+    }
+
+    public function testErrorPoliciesAreIndependentAndRateLimitsUseTheServicePolicy(): void
+    {
+        foreach ([404, 422, 429, 500, 503] as $status) {
+            $client = new FakeHttpClient(static fn () => new FakeResponse($status, '{"code":"unavailable"}'));
+            $step = $this->webhook($client);
+            $field = $status >= 500 || $status === 429 ? 'on_server_error' : 'on_client_error';
+            $config = ['url' => 'https://93.184.216.34/hook', 'on_client_error' => 'fail', 'on_server_error' => 'fail'];
+            $next = $step->execute($this->ctx(), [$field => 'continue'] + $config);
+            self::assertTrue($next->isSuccess());
+            self::assertSame($status, $next->getOutput()['status_code']);
+            self::assertSame('unavailable', $next->getOutput()['response']['code']);
+            self::assertTrue($next->getOutput()['continued_after_error']);
+            self::assertSame('Continued after HTTP ' . $status, $step->summarizeResult($next->getOutput()));
+            $stop = $step->execute($this->ctx(), $config);
+            self::assertTrue($stop->isFailure());
+            self::assertFalse($stop->isRetryable());
+            $again = $step->execute($this->ctx(), [$field => 'retry'] + $config);
+            self::assertTrue($again->isFailure());
+            self::assertTrue($again->isRetryable());
+        }
+    }
+
+    public function testTheServicePolicyHandlesConnectionTimeoutsWithoutInventingAResponse(): void
+    {
+        $client = new FakeHttpClient(static function () {
+            throw new ConnectException('Request timed out', new FakeRequest());
+        });
+        $step = $this->webhook($client);
+        $config = ['url' => 'https://93.184.216.34/hook', 'on_client_error' => 'retry'];
+        $stop = $step->execute($this->ctx(), ['on_server_error' => 'fail'] + $config);
+        self::assertTrue($stop->isFailure());
+        self::assertFalse($stop->isRetryable());
+        $go = $step->execute($this->ctx(), ['on_server_error' => 'continue'] + $config);
+        self::assertTrue($go->isSuccess());
+        self::assertSame(['status_code' => 0, 'response' => [], 'continued_after_error' => true], $go->getOutput());
+        self::assertSame('Continued without a response', $step->summarizeResult($go->getOutput()));
+    }
+
+    public function testAnInvalidPolicyCannotMakeARequestOrPassAPreview(): void
+    {
+        $client = new FakeHttpClient();
+        $step = $this->webhook($client);
+        foreach (['unexpected', [], true] as $invalid) {
+            $config = ['url' => 'https://93.184.216.34/hook', 'on_client_error' => $invalid];
+            self::assertArrayHasKey('on_client_error', $step->findConfigProblems($config));
+            self::assertTrue($step->simulate($this->ctx(), $config)->isFailure());
+            self::assertTrue($step->execute($this->ctx(), $config)->isFailure());
+        }
+        self::assertCount(0, $client->requests);
+    }
+
+    public function testContinuingAfterAnHttpErrorDoesNotSuppressAnInvalidSuccessResponse(): void
+    {
+        $client = new FakeHttpClient(static fn () => new FakeResponse(200, '{"other":true}'));
+        $step = $this->webhook($client);
+        $result = $step->execute($this->ctx(), [
+            'url' => 'https://93.184.216.34/hook',
+            'response_schema' => '["requiredField"]',
+            'on_client_error' => 'continue',
+            'on_server_error' => 'continue',
+        ]);
+        self::assertTrue($result->isFailure());
+        self::assertFalse($result->isRetryable());
+    }
+
     // -- docs/10: private / loopback / metadata destinations are rejected
     //    BEFORE any HTTP request leaves the box -------------------------------
 
@@ -363,6 +448,17 @@ class WebhookExecuteTest extends TestCase
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable(), '4xx must fail the step terminally');
         $this->assertSame(404, $result->getOutput()['status_code']);
+    }
+
+    public function testRateLimitsPreserveTheBehaviorOfSavedStepsUntilTheMerchantChoosesOtherwise(): void
+    {
+        $client = new FakeHttpClient(static fn () => new FakeResponse(429, ''));
+        $step = $this->webhook($client);
+        foreach ([[], ['on_server_error' => 'auto'], ['on_client_error' => 'retry']] as $policy) {
+            $result = $step->execute($this->ctx(), ['url' => 'https://93.184.216.34/hook'] + $policy);
+            self::assertTrue($result->isFailure());
+            self::assertFalse($result->isRetryable());
+        }
     }
 
     public function testConnectTimeoutIsARetryableFailure(): void
