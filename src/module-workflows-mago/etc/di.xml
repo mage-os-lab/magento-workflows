@@ -17,6 +17,7 @@
     <type name="MagoAssistant\Mago\Service\Ai\AnswerWidgets">
         <arguments>
             <argument name="widgets" xsi:type="array">
+                <item name="workflowOverview" xsi:type="string"><![CDATA[{"type":"workflowOverview","title":"name","state":"off","summaries":["draft_summary"],"href":"admin_url"} — for workflows explain. In summaries include each returned published_summary and draft_summary token exactly once. Use only returned tokens, never field names or invented text.]]></item>
                 <item name="workflowRequest" xsi:type="string"><![CDATA[{"type":"workflowRequest","start":"Order placed","condition":"Order total exceeds 500","action":"Hold the order for review","href":"admin_url"} — for workflows draft, show the requested rule before opening the editor. Omit absent conditions. Copy href exactly from the draft result.]]></item>
                 <item name="workflowResults" xsi:type="string"><![CDATA[{"type":"workflowResults","kind":"template","items":[{"title":"Email on low stock","detail":"Notify your team","href":"admin_url"}]} — workflows tool matches. Kind is template, workflow or run. Use the exact title, relevant state or date, and only the corresponding admin_url. Omit unknown fields.]]></item>
             </argument>
@@ -40,6 +41,7 @@
         <arguments>
             <argument name="catalog" xsi:type="object">MageOS\WorkflowsMago\Model\Catalog\Proxy</argument>
             <argument name="requests" xsi:type="object">MageOS\WorkflowsMago\Model\DraftRequest\Proxy</argument>
+            <argument name="overview" xsi:type="object">MageOS\WorkflowsMago\Model\Overview\Proxy</argument>
         </arguments>
     </type>
     <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">
