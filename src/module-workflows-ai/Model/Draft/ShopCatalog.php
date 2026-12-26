@@ -142,7 +142,37 @@ class ShopCatalog
                 array_keys($this->getActions()),
                 $this->getActions()
             ))
-            . $this->describeOrderSearch();
+            . $this->describeOrderSearch()
+            . $this->describeSuggestions();
+    }
+
+    private function describeSuggestions(): string
+    {
+        $sections = [];
+        foreach ($this->getTriggers() as $trigger) {
+            $provider = $this->triggerSettings->getSuggestionProvider($trigger['event']);
+            if ($provider !== null) {
+                $sections[] = $provider->describeSuggestion();
+            }
+        }
+        return $sections === [] ? '' : "\n\n" . implode("\n\n", array_unique($sections));
+    }
+
+    /**
+     * Choices for review are separate from the workflow. Never override a local selection.
+     *
+     * @param array<string, mixed> $workflow
+     * @return array<string, mixed>|null
+     */
+    public function triggerSuggestion(array $workflow, mixed $value): ?array
+    {
+        if (!is_array($value) || $workflow['trigger_type'] !== WorkflowInterface::TRIGGER_TYPE_EVENT
+            || !empty(json_decode($workflow['definition'], true)['trigger_config'])
+            || !in_array($workflow['trigger_ref'], array_column($this->getTriggers(), 'event'), true)
+        ) {
+            return null;
+        }
+        return $this->triggerSettings->getSuggestionProvider($workflow['trigger_ref'])?->suggestion($value);
     }
 
     /**

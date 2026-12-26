@@ -54,7 +54,7 @@ class DraftWriter
     /**
      * @param array<string, mixed>|null $posted the workflow to change, fields as in workflow/saveJson
      * @return array{workflow: array<string, mixed>, summary: string, open_points: string[],
-     *     messages: ValidationMessageInterface[]}
+     *     messages: ValidationMessageInterface[], trigger_suggestion?: array<string, mixed>}
      * @throws DraftFailedException
      * @throws ServiceException
      */
@@ -102,8 +102,10 @@ class DraftWriter
                 $findings = $problems === [] ? $this->lifecycle->check($fields) : [];
                 array_push($problems, ...array_diff($this->describeErrors($findings), $accepted));
                 if ($problems === []) {
+                    $suggestion = $this->catalog->triggerSuggestion($fields, $answer['trigger_suggestion'] ?? null);
                     return [
                         'workflow' => $fields,
+                        ...($suggestion === null ? [] : ['trigger_suggestion' => $suggestion]),
                         'summary' => self::toPlainText($answer['summary'] ?? '', 600),
                         'open_points' => $this->getOpenPoints($answer['open_points'] ?? [], $openPoints),
                         'messages' => $findings,
