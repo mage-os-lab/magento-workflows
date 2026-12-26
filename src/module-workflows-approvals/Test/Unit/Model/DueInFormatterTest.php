@@ -12,57 +12,23 @@ use PHPUnit\Framework\TestCase;
 
 class DueInFormatterTest extends TestCase
 {
-    private function now(): \DateTimeImmutable
+    public function testSaysHowMuchTimeIsLeft(): void
     {
-        return new \DateTimeImmutable('2026-07-05 12:00:00', new \DateTimeZone('UTC'));
-    }
-
-    public function testFormatsFutureDueDate(): void
-    {
-        $formatter = new DueInFormatter();
-        $this->assertSame('Due in 2h', $formatter->format('2026-07-05 14:00:00', $this->now()));
-    }
-
-    public function testFormatsOverdue(): void
-    {
-        $formatter = new DueInFormatter();
-        $this->assertSame('Overdue by 3h', $formatter->format('2026-07-05 09:00:00', $this->now()));
-    }
-
-    public function testFormatsDaysWhenFarOut(): void
-    {
-        $formatter = new DueInFormatter();
-        $this->assertSame('Due in 2d', $formatter->format('2026-07-07 12:00:00', $this->now()));
-    }
-
-    public function testNullDueAtRendersDash(): void
-    {
-        $formatter = new DueInFormatter();
-        $this->assertSame('—', $formatter->format(null, $this->now()));
-    }
-
-    public function testMalformedDueAtRendersDash(): void
-    {
-        $formatter = new DueInFormatter();
-        $this->assertSame('—', $formatter->format('not-a-date', $this->now()));
-    }
-
-    public function testIsOverdueTrueAtOrPastDueTime(): void
-    {
-        $formatter = new DueInFormatter();
-        $this->assertTrue($formatter->isOverdue('2026-07-05 12:00:00', $this->now()));
-        $this->assertTrue($formatter->isOverdue('2026-07-05 09:00:00', $this->now()));
-    }
-
-    public function testIsOverdueFalseForFutureDueTime(): void
-    {
-        $formatter = new DueInFormatter();
-        $this->assertFalse($formatter->isOverdue('2026-07-05 14:00:00', $this->now()));
-    }
-
-    public function testIsOverdueFalseForNullDueAt(): void
-    {
-        $formatter = new DueInFormatter();
-        $this->assertFalse($formatter->isOverdue(null, $this->now()));
+        $now = new \DateTimeImmutable('2026-07-05 12:00:00', new \DateTimeZone('UTC'));
+        foreach ([
+            '2026-07-11 11:58:00' => 'in 6 days',
+            '2026-07-06 12:00:00' => 'in 24 hours',
+            '2026-07-05 14:00:00' => 'in 2 hours',
+            '2026-07-05 13:00:00' => 'in 1 hour',
+            '2026-07-05 12:20:00' => 'in 20 minutes',
+            '2026-07-05 12:00:10' => 'in 1 minute',
+            '2026-07-05 12:00:00' => 'Time is up',
+            '2026-07-01 09:00:00' => 'Time is up',
+            'not-a-date' => '',
+            '' => '',
+        ] as $dueAt => $expected) {
+            $this->assertSame($expected, (new DueInFormatter())->format($dueAt, $now));
+        }
+        $this->assertSame('', (new DueInFormatter())->format(null, $now));
     }
 }

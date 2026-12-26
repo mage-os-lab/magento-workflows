@@ -13,17 +13,18 @@ use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 use MageOS\WorkflowsApprovals\Model\Authorization\RoleTableAuthorization;
 use MageOS\WorkflowsApprovals\Model\Exception\ApprovalDecisionException;
 use MageOS\WorkflowsApprovals\Test\Integration\_files\ApprovalTestTrait;
+use MageOS\WorkflowsApprovals\Model\PossibleDeciders;
+use Magento\TestFramework\Bootstrap as TestBootstrap;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #26 (docs/20-integration-test-plan.md §6): the role-enforcement contract
- * (Model/Authorization) exercised against the REAL authorization_role tables and
- * the REAL decision path. A gate carrying an assignee_role can only be decided
- * by an actor demonstrably holding it (checked at decide time, not merely
- * filtered in the UI); an actor without it is refused with CODE_ROLE_REQUIRED,
- * and the deny leaves task and execution untouched. The merged di.xml binds
- * RoleTableAuthorization (not the deny-safe default) — proven by resolving the
- * interface from the object manager.
+ * The role-enforcement contract (Model/Authorization) exercised against the
+ * REAL authorization_role tables and the REAL decision path. A gate carrying an
+ * assignee_role can only be decided by an actor demonstrably holding it
+ * (checked at decide time, not merely filtered in the UI); an actor without it
+ * is refused with CODE_ROLE_REQUIRED, and the deny leaves task and execution
+ * untouched. The merged di.xml binds RoleTableAuthorization (not the deny-safe
+ * default) — proven by resolving the interface from the object manager.
  *
  * @magentoAppArea adminhtml
  * @magentoAppIsolation enabled
@@ -66,6 +67,7 @@ class ApprovalAuthorizationTest extends TestCase
 
     public function testDecideDeniedWhenActorLacksAssigneeRole(): void
     {
+        $this->seedAdminRole(self::ROLE, 777);
         [, $executionId] = $this->parkApproval(['assignee_role' => self::ROLE]);
         $uuid = $this->taskUuid($executionId);
 
@@ -86,9 +88,9 @@ class ApprovalAuthorizationTest extends TestCase
 
     public function testDecideAllowedWhenActorHoldsAssigneeRole(): void
     {
+        $this->seedAdminRole(self::ROLE, 777);
         [, $executionId] = $this->parkApproval(['assignee_role' => self::ROLE]);
         $uuid = $this->taskUuid($executionId);
-        $this->seedAdminRole(self::ROLE, 777);
 
         $result = $this->approvalService()->decide($uuid, ApprovalInterface::STATUS_APPROVED, null, [], 'admin', '777');
 
@@ -99,5 +101,31 @@ class ApprovalAuthorizationTest extends TestCase
             $this->reloadExecution($executionId)->getStatus(),
             'A held role lets the decision claim the execution'
         );
+    }
+
+    /**
+     * Such a workflow would wait for somebody who never comes
+     *
+     * @testWith ["assignee_role", "Nobody"]
+     *           ["assignee_user", "nobody"]
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith(['assignee_role', 'Nobody'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['assignee_user', 'nobody'])]
+    public function testCannotGoLiveWithSomebodyWhoCannotDecide(string $field, string $name): void
+    {
+        $this->expectExceptionMessage('permission "Approve and Reject"');
+        $this->parkApproval([$field => $name]);
+    }
+
+    /**
+     * The only user of the test installation has every permission
+     */
+    public function testNamesThePeopleAndRolesThatCanDecide(): void
+    {
+        $this->seedAdminRole(self::ROLE, 777);
+        $deciders = $this->om()->create(PossibleDeciders::class);
+
+        $this->assertArrayHasKey(self::ROLE, $deciders->getRoles());
+        $this->assertArrayHasKey(TestBootstrap::ADMIN_NAME, $deciders->getPeople());
     }
 }
