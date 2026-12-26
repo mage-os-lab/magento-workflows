@@ -10,24 +10,35 @@ namespace MageOS\WorkflowsCatalog\Test\Unit\Stub;
 use MageOS\WorkflowsTriggersCore\Service\EventPublisher;
 
 /**
- * EventPublisher stand-in: records publishes, optionally throwing for a chosen
- * event name to exercise the observer's log-and-continue contract.
+ * Remembers what was published
  */
 class RecordingEventPublisher extends EventPublisher
 {
     /** @var array<int, array{event: string, data: array}> */
     public array $published = [];
 
-    public function __construct(private readonly ?string $throwsFor = null)
+    /** @var string[]|null events with a listener, null = all */
+    public ?array $used = null;
+
+    public function __construct()
     {
     }
 
     public function publish(string $eventName, array $data): void
     {
         $this->published[] = ['event' => $eventName, 'data' => $data];
-        if ($this->throwsFor !== null && $this->throwsFor === $eventName) {
-            throw new \RuntimeException('amqp connection refused');
+    }
+
+    public function publishAll(string $eventName, array $records): void
+    {
+        foreach (!$this->isUsed($eventName) ? [] : $records as $data) {
+            $this->publish($eventName, $data);
         }
+    }
+
+    public function publishUpstream(string $eventName, array $arguments): void
+    {
+        $this->publishAll($eventName, $arguments);
     }
 
     /**
@@ -44,5 +55,10 @@ class RecordingEventPublisher extends EventPublisher
     public function eventNames(): array
     {
         return array_map(static fn (array $p): string => $p['event'], $this->published);
+    }
+
+    public function isUsed(string $eventName): bool
+    {
+        return $this->used === null || in_array($eventName, $this->used, true);
     }
 }

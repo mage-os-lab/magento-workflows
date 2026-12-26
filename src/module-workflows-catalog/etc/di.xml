@@ -7,11 +7,6 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
-    <!-- Catalog domain pack (domain-packs S3). Every registration here relocated
-         verbatim from the engine / actions-core / scheduler packages: same
-         codes/keys, only the class FQCNs move into MageOS\WorkflowsCatalog. -->
-
-    <!-- Condition root: catalog_product combine (relocated from the engine). -->
     <!-- Leaf registration: lets other packs (sales' Order\ItemsFound) offer
          product-attribute child conditions without compile-referencing this
          pack — resolved by entity type through the engine's ConditionLeafPool. -->
@@ -27,48 +22,71 @@
         <arguments>
             <argument name="combines" xsi:type="array">
                 <item name="catalog_product" xsi:type="string">MageOS\WorkflowsCatalog\Model\Rule\Condition\Product\Combine</item>
+                <item name="catalog_category" xsi:type="string">MageOS\WorkflowsCatalog\Model\Rule\Condition\Category\Combine</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Phase-2 hydrator for catalog_product (relocated from the engine). -->
     <type name="MageOS\Workflows\Model\Rule\HydrationProvider">
         <arguments>
             <argument name="hydrators" xsi:type="array">
                 <item name="catalog_product" xsi:type="object">MageOS\WorkflowsCatalog\Model\Rule\Hydrator\ProductHydrator</item>
+                <item name="catalog_category" xsi:type="object">MageOS\WorkflowsCatalog\Model\CategorySource</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Catalog actions (relocated from actions-core). Action codes unchanged.
-         product.set_stock stays in actions-core until domain-packs S4. -->
     <type name="MageOS\Workflows\Model\Action\ActionPool">
         <arguments>
             <argument name="actions" xsi:type="array">
                 <!-- Catalog -->
                 <item name="product.set_attribute" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\SetAttribute</item>
+                <item name="product.clear_attribute" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\ClearAttribute</item>
+                <item name="product.delete" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\DeleteProduct</item>
                 <item name="product.set_status" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\SetStatus</item>
                 <item name="product.set_categories" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\SetCategories</item>
                 <item name="product.set_special_price" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\SetSpecialPrice</item>
                 <item name="product.assign_websites" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\AssignWebsites</item>
+                <item name="category.set_attribute" xsi:type="object">MageOS\WorkflowsCatalog\Action\Category\SetAttribute</item>
+                <item name="product.create_attribute" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\CreateAttribute</item>
                 <item name="product.set_product_links" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\SetProductLinks</item>
+                <!-- Get data -->
+                <item name="data.find_products" xsi:type="object">MageOS\WorkflowsCatalog\Action\Data\FindProducts</item>
+                <item name="data.find_categories" xsi:type="object">MageOS\WorkflowsCatalog\Action\Data\FindCategories</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Bounded website option source (PRD-C3/PRD-A1): website id => name, and
+    <!-- "Get data" steps: one action, the source says what it looks up -->
+    <virtualType name="MageOS\WorkflowsCatalog\Action\Data\FindProducts" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsCatalog\Model\Search\ProductSource</argument>
+            <argument name="code" xsi:type="string">data.find_products</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsCatalog\Action\Data\FindCategories" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsCatalog\Model\Search\CategorySource</argument>
+            <argument name="code" xsi:type="string">data.find_categories</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- Bounded website option source: website id => name, and
          the searchable product-attribute source backing product.set_attribute's
          attribute_code picker. -->
     <type name="MageOS\Workflows\Model\Option\OptionSourcePool">
         <arguments>
             <argument name="sources" xsi:type="array">
                 <item name="websites" xsi:type="object">MageOS\WorkflowsCatalog\Model\Option\WebsiteOptionSource</item>
+                <item name="categories" xsi:type="object">MageOS\WorkflowsCatalog\Model\Option\CategoryOptionSource</item>
+                <item name="category_attributes" xsi:type="object">MageOS\WorkflowsCatalog\Model\Option\CategoryAttributeOptionSource</item>
+                <item name="product_attribute_sets" xsi:type="object">MageOS\WorkflowsCatalog\Model\Option\AttributeSetOptionSource</item>
                 <item name="product_attributes" xsi:type="object">MageOS\WorkflowsCatalog\Model\Option\ProductAttributeOptionSource</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- entity:website alias for the source above; a bounded list. -->
+    <!-- Aliases for the sources above, for the questions of templates -->
     <type name="MageOS\Workflows\Model\Option\EntityOptionSourceRegistry">
         <arguments>
             <argument name="map" xsi:type="array">
@@ -76,40 +94,89 @@
                     <item name="source" xsi:type="string">websites</item>
                     <item name="bounded" xsi:type="boolean">true</item>
                 </item>
-            </argument>
-        </arguments>
-    </type>
-
-    <!-- entity:website alias for the source above; a bounded list. -->
-    <type name="MageOS\Workflows\Model\Option\EntityOptionSourceRegistry">
-        <arguments>
-            <argument name="map" xsi:type="array">
-                <item name="website" xsi:type="array">
-                    <item name="source" xsi:type="string">websites</item>
-                    <item name="bounded" xsi:type="boolean">true</item>
+                <item name="category" xsi:type="array">
+                    <item name="source" xsi:type="string">categories</item>
+                    <item name="min_chars" xsi:type="number">0</item>
                 </item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Deny-by-default attribute list for product.set_attribute (relocated from
-         actions-core, FQCN unchanged in intent). Third parties may EXTEND this
-         via di.xml array merge; removing shipped entries is a deliberate act.
-         ProductAttributeOptionSource reads the list back off this action, so the
-         attribute_code picker never offers a code the action would refuse. -->
-    <type name="MageOS\WorkflowsCatalog\Action\Product\SetAttribute">
+    <!-- Attributes that workflows never write. The actions and the attribute
+         pickers share these lists; other modules can add to them. -->
+    <virtualType name="MageOS\WorkflowsCatalog\Model\Attribute\ProductAttributes"
+                 type="MageOS\WorkflowsCatalog\Model\Attribute\WritableAttributes">
         <arguments>
+            <argument name="entityType" xsi:type="string">catalog_product</argument>
             <argument name="deniedAttributes" xsi:type="array">
-                <!-- sku is product identity; status is owned by product.set_status -->
+                <!-- sku is product identity; status and stock have their own actions -->
                 <item name="sku" xsi:type="string">sku</item>
                 <item name="status" xsi:type="string">status</item>
+                <item name="quantity_and_stock_status" xsi:type="string">quantity_and_stock_status</item>
+                <!-- stored in its own table -->
+                <item name="tier_price" xsi:type="string">tier_price</item>
+                <!-- decide how a bundle works; fixed once it exists -->
+                <item name="price_type" xsi:type="string">price_type</item>
+                <item name="sku_type" xsi:type="string">sku_type</item>
+                <item name="weight_type" xsi:type="string">weight_type</item>
+                <!-- need Magento's own permission for product design -->
+                <item name="custom_design" xsi:type="string">custom_design</item>
+                <item name="custom_design_from" xsi:type="string">custom_design_from</item>
+                <item name="custom_design_to" xsi:type="string">custom_design_to</item>
+                <item name="custom_layout" xsi:type="string">custom_layout</item>
+                <item name="custom_layout_update" xsi:type="string">custom_layout_update</item>
+                <item name="custom_layout_update_file" xsi:type="string">custom_layout_update_file</item>
+                <item name="page_layout" xsi:type="string">page_layout</item>
+                <item name="options_container" xsi:type="string">options_container</item>
             </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsCatalog\Model\Attribute\CategoryAttributes"
+                 type="MageOS\WorkflowsCatalog\Model\Attribute\WritableAttributes">
+        <arguments>
+            <argument name="entityType" xsi:type="string">catalog_category</argument>
+            <argument name="deniedAttributes" xsi:type="array">
+                <!-- Magento wouldn't redirect the old address -->
+                <item name="url_key" xsi:type="string">url_key</item>
+                <!-- need Magento's own permission for category design -->
+                <item name="custom_apply_to_products" xsi:type="string">custom_apply_to_products</item>
+                <item name="custom_design" xsi:type="string">custom_design</item>
+                <item name="custom_design_from" xsi:type="string">custom_design_from</item>
+                <item name="custom_design_to" xsi:type="string">custom_design_to</item>
+                <item name="custom_layout_update" xsi:type="string">custom_layout_update</item>
+                <item name="custom_layout_update_file" xsi:type="string">custom_layout_update_file</item>
+                <item name="custom_use_parent_settings" xsi:type="string">custom_use_parent_settings</item>
+                <item name="page_layout" xsi:type="string">page_layout</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\WorkflowsCatalog\Action\Category\SetAttribute">
+        <arguments>
+            <argument name="attributes" xsi:type="object">MageOS\WorkflowsCatalog\Model\Attribute\CategoryAttributes</argument>
+        </arguments>
+    </type>
+    <type name="MageOS\WorkflowsCatalog\Model\Option\CategoryAttributeOptionSource">
+        <arguments>
+            <argument name="attributes" xsi:type="object">MageOS\WorkflowsCatalog\Model\Attribute\CategoryAttributes</argument>
+        </arguments>
+    </type>
+    <type name="MageOS\WorkflowsCatalog\Action\Product\SetAttribute">
+        <arguments>
+            <argument name="attributes" xsi:type="object">MageOS\WorkflowsCatalog\Model\Attribute\ProductAttributes</argument>
+        </arguments>
+    </type>
+    <type name="MageOS\WorkflowsCatalog\Action\Product\ClearAttribute">
+        <arguments>
+            <argument name="attributes" xsi:type="object">MageOS\WorkflowsCatalog\Model\Attribute\ProductAttributes</argument>
+        </arguments>
+    </type>
+    <type name="MageOS\WorkflowsCatalog\Model\Option\ProductAttributeOptionSource">
+        <arguments>
+            <argument name="attributes" xsi:type="object">MageOS\WorkflowsCatalog\Model\Attribute\ProductAttributes</argument>
         </arguments>
     </type>
 
-    <!-- Scheduler QueryRunner entity map: catalog_product (relocated from the
-         scheduler). QueryRunner itself stays in mage-os/workflows-scheduler;
-         only its repository/DTO map entries for this entity type move here. -->
+    <!-- How planned workflows load products -->
     <type name="MageOS\WorkflowsScheduler\Model\QueryRunner">
         <arguments>
             <argument name="repositories" xsi:type="array">
@@ -120,8 +187,15 @@
             </argument>
         </arguments>
     </type>
+    <type name="MageOS\WorkflowsScheduler\Model\ConditionToSearchCriteria">
+        <arguments>
+            <argument name="tables" xsi:type="array">
+                <item name="catalog_product" xsi:type="string">catalog_product_entity</item>
+            </argument>
+        </arguments>
+    </type>
 
-    <!-- Dry-run entity picker (03): the catalog_product recent-entity provider.
+    <!-- Dry-run entity picker: the catalog_product recent-entity provider.
          Global scope for the same array_replace reason the admin-ui registration
          documents — an area-scope declaration would wipe providers other packs
          declare in global di.xml. -->
@@ -129,11 +203,12 @@
         <arguments>
             <argument name="providers" xsi:type="array">
                 <item name="catalog_product" xsi:type="object">MageOS\WorkflowsCatalog\Model\DryRun\ProductRecentEntityProvider</item>
+                <item name="catalog_category" xsi:type="object">MageOS\WorkflowsCatalog\Model\CategorySource</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Condition classes that lived in the engine before the domain packs. -->
+    <!-- Class names in conditions that were saved by older versions -->
     <type name="MageOS\Workflows\Model\Rule\ConditionTypeResolver">
         <arguments>
             <argument name="renamedTypes" xsi:type="array">
@@ -148,6 +223,7 @@
         <arguments>
             <argument name="caches" xsi:type="array">
                 <item name="products" xsi:type="object">Magento\Catalog\Api\ProductRepositoryInterface</item>
+                <item name="categories" xsi:type="object">Magento\Catalog\Api\CategoryRepositoryInterface</item>
             </argument>
         </arguments>
     </type>
@@ -165,6 +241,98 @@
             <argument name="lookups" xsi:type="array">
                 <item name="catalog_product" xsi:type="object">MageOS\WorkflowsCatalog\Model\Lookup\ProductLookup</item>
                 <item name="catalog_category" xsi:type="object">MageOS\WorkflowsCatalog\Model\Lookup\CategoryLookup</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Changes without saving the product: the product grid and the price API -->
+    <type name="Magento\Catalog\Api\BasePriceStorageInterface">
+        <plugin name="mageos_workflows_base_prices"
+                type="MageOS\WorkflowsCatalog\Plugin\PriceApiPlugin"/>
+    </type>
+    <type name="Magento\Catalog\Api\SpecialPriceStorageInterface">
+        <plugin name="mageos_workflows_special_prices"
+                type="MageOS\WorkflowsCatalog\Plugin\PriceApiPlugin"/>
+    </type>
+    <type name="Magento\Catalog\Model\Product\Action">
+        <plugin name="mageos_workflows_product_mass_update"
+                type="MageOS\WorkflowsCatalog\Plugin\ProductMassUpdatePlugin"/>
+    </type>
+
+    <!-- Variants added to or removed from a configurable product -->
+    <type name="Magento\ConfigurableProduct\Model\ResourceModel\Product\Type\Configurable">
+        <plugin name="mageos_workflows_configurable_variants"
+                type="MageOS\WorkflowsCatalog\Plugin\ConfigurableVariantsPlugin"/>
+    </type>
+
+    <!-- Created and deleted records, see etc/events.xml -->
+    <virtualType name="MageOS\WorkflowsCatalog\Observer\ProductDeletedObserver"
+                 type="MageOS\WorkflowsTriggersCore\Observer\RecordDeletedObserver">
+        <arguments>
+            <argument name="eventName" xsi:type="string">catalog.product.deleted</argument>
+            <argument name="entityType" xsi:type="string">catalog_product</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsCatalog\Observer\CategoryCreatedObserver"
+                 type="MageOS\WorkflowsTriggersCore\Observer\RecordCreatedObserver">
+        <arguments>
+            <argument name="eventName" xsi:type="string">catalog.category.created</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsCatalog\Observer\CategoryDeletedObserver"
+                 type="MageOS\WorkflowsTriggersCore\Observer\RecordDeletedObserver">
+        <arguments>
+            <argument name="eventName" xsi:type="string">catalog.category.deleted</argument>
+            <argument name="entityType" xsi:type="string">catalog_category</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- Record type catalog_category -->
+    <virtualType name="MageOS\WorkflowsCatalog\Model\CategorySource"
+                 type="MageOS\Workflows\Model\Rule\Hydrator\CollectionRecordSource">
+        <arguments>
+            <argument name="collectionClass" xsi:type="string">Magento\Catalog\Model\ResourceModel\Category\Collection</argument>
+            <argument name="entityType" xsi:type="string">catalog_category</argument>
+            <argument name="idField" xsi:type="string">entity_id</argument>
+            <argument name="labelField" xsi:type="string">name</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\Workflows\Model\Webapi\EntityTypeMetadataProvider">
+        <arguments>
+            <argument name="entityTypes" xsi:type="array">
+                <item name="catalog_category" xsi:type="string">Category</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="catalog.product.created" xsi:type="string" translate="true">new product, new article, product added, launch</item>
+                <item name="catalog.product.updated" xsi:type="string" translate="true">product saved, product changed, product edited, saved, edited, article changed</item>
+                <item name="catalog.product.deleted" xsi:type="string" translate="true">product removed, article removed</item>
+                <item name="catalog.product.price_changed" xsi:type="string" translate="true">cheaper, more expensive, price drop, new price, special price, sale, discount</item>
+                <item name="catalog.product.sale_started" xsi:type="string" translate="true">special price, offer, discount, cheaper, price drop, promotion</item>
+                <item name="catalog.product.status_changed" xsi:type="string" translate="true">switched on, switched off, online, offline, published, hidden</item>
+                <item name="catalog.product.variant_added" xsi:type="string" translate="true">new size, new color, option</item>
+                <item name="catalog.product.variant_removed" xsi:type="string" translate="true">size removed, color removed, option</item>
+                <item name="catalog.category.created" xsi:type="string" translate="true">new category, new collection</item>
+                <item name="catalog.category.deleted" xsi:type="string" translate="true">category removed, collection removed</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="product.set_attribute" xsi:type="string" translate="true">edit product, update product, change product</item>
+                <item name="product.clear_attribute" xsi:type="string" translate="true">empty, delete a value</item>
+                <item name="product.delete" xsi:type="string" translate="true">remove the article</item>
+                <item name="product.set_status" xsi:type="string" translate="true">publish, hide, show, switch off, take offline, activate, deactivate</item>
+                <item name="product.set_categories" xsi:type="string" translate="true">collection, move product, sort into, add to category</item>
+                <item name="product.set_special_price" xsi:type="string" translate="true">discount, sale, offer, reduce the price, cheaper, promotion</item>
+                <item name="product.assign_websites" xsi:type="string" translate="true">shop, store, publish</item>
+                <item name="category.set_attribute" xsi:type="string" translate="true">edit category, change category</item>
+                <item name="product.create_attribute" xsi:type="string" translate="true">new field, new property</item>
+                <item name="product.set_product_links" xsi:type="string" translate="true">cross-selling, up-selling, recommend, similar products</item>
+                <item name="data.find_products" xsi:type="string" translate="true">list of products, articles, search products, catalog, report</item>
+                <item name="data.find_categories" xsi:type="string" translate="true">list of categories, collections, departments</item>
             </argument>
         </arguments>
     </type>

@@ -5,14 +5,6 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!--
-/**
- * Catalog product-lifecycle trigger metadata (PRD-T1/T2/T3). All four events
- * are declared and published by this module (etc/async_events.xml,
- * Observer\ProductSaveObserver). Two metadata rows for the created/updated
- * pair, one for each transition event.
- */
--->
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
     <entity type="catalog_product" label="Product" translate="label">
@@ -21,29 +13,81 @@
         <field name="price" label="Price" sample="34.00" translate="label"/>
         <field name="special_price" label="Special price" sample="29.00" translate="label"/>
         <field name="qty" label="Quantity" sample="12" translate="label"/>
-        <field name="is_in_stock" label="In stock (1 = yes)" sample="1" translate="label"/>
+        <field name="is_in_stock" label="In stock" sample="1" translate="label"/>
         <field name="salable_qty" label="Salable quantity" sample="10" translate="label"/>
-        <field name="type_id" label="Product type" sample="simple" translate="label"/>
-        <field name="url_key" label="URL key" sample="joust-duffle-bag" translate="label"/>
-        <field name="created_at" label="Created" sample="2026-01-15 10:30:00" translate="label"/>
-        <field name="updated_at" label="Last change" sample="2026-01-15 10:30:00" translate="label"/>
-        <field name="entity_id" label="Product ID" sample="123" translate="label"/>
+        <field name="type_id" label="Product type" common="false" sample="simple" translate="label"/>
+        <field name="image_url" label="Picture" sample="https://example.com/media/catalog/product/mb01-blue-0.jpg" translate="label"/>
+        <field name="product_url" label="Link to the product" sample="https://example.com/joust-duffle-bag.html" translate="label"/>
+        <field name="url_path" label="URL path" common="false" sample="joust-duffle-bag.html" translate="label"/>
+        <field name="url_key" label="URL key" common="false" sample="joust-duffle-bag" translate="label"/>
+        <field name="created_at" label="Created" common="false" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="updated_at" label="Last change" common="false" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="entity_id" label="Product ID" common="false" sample="123" translate="label"/>
     </entity>
 
     <!-- Catalog. created/updated are upstream events (mageos-common-async-events);
          note upstream fires BOTH created and updated for a brand-new product. -->
     <trigger event="catalog.product.created" entity="catalog_product" label="Product Created" group="Catalog"
-             description="A new product is saved for the first time." translate="label group description"/>
+             description="A new product is saved for the first time." translate="label group description">
+        <setting path="mageos_workflows/general/suppress_bulk_imports" note="Products from an import don't start it."
+                 translate="note"/>
+    </trigger>
     <trigger event="catalog.product.updated" entity="catalog_product" label="Product Updated" group="Catalog"
-             description="A product is saved." translate="label group description"/>
+             description="A product is saved, also when it is new. Changing many products in the product list counts too." translate="label group description">
+        <setting path="mageos_workflows/general/suppress_bulk_imports" note="Products from an import don't start it."
+                 translate="note"/>
+    </trigger>
     <trigger event="catalog.product.price_changed" entity="catalog_product" label="Product Price Changed" group="Catalog"
-             description="The price of a product changes." translate="label group description">
+             description="The price or the special price of a product changes, also in the product list. For special prices that begin on a date, take &quot;Product Goes on Sale&quot;." translate="label group description">
+        <setting path="mageos_workflows/general/suppress_bulk_imports" note="Products from an import don't start it."
+                 translate="note"/>
         <field name="from_price" label="Previous price" sample="39.00" translate="label"/>
         <field name="to_price" label="New price" sample="34.00" translate="label"/>
+        <field name="from_regular_price" label="Previous price without the special price" common="false" sample="39.00" translate="label"/>
+        <field name="to_regular_price" label="New price without the special price" common="false" sample="39.00" translate="label"/>
+    </trigger>
+    <trigger event="catalog.product.sale_started" entity="catalog_product" label="Product Goes on Sale" group="Catalog"
+             description="A product gets a special price, or its special price begins on its date. For a product with variants it starts once, not for every variant." translate="label group description">
+        <setting path="mageos_workflows/general/suppress_bulk_imports" note="Products from an import don't start it."
+                 translate="note"/>
+        <field name="sale_price" label="Sale price" sample="29.00" translate="label"/>
+        <field name="regular_price" label="Price before the sale" sample="34.00" translate="label"/>
+        <field name="sale_from" label="First day of the sale" common="false" sample="2026-01-15" translate="label"/>
+        <field name="sale_skus" label="SKUs on sale (of the variants)" common="false" sample="24-MB01" translate="label"/>
+        <field name="sale_until" label="Last day of the sale" sample="2026-01-31" translate="label"/>
     </trigger>
     <trigger event="catalog.product.status_changed" entity="catalog_product" label="Product Enabled/Disabled" group="Catalog"
-             description="A product is enabled or disabled." translate="label group description">
+             description="A product is enabled or disabled, also in the product list." translate="label group description">
+        <setting path="mageos_workflows/general/suppress_bulk_imports" note="Products from an import don't start it."
+                 translate="note"/>
         <field name="from_status" label="Previous status" sample="disabled" translate="label"/>
         <field name="to_status" label="New status" sample="enabled" translate="label"/>
     </trigger>
+    <trigger event="catalog.product.deleted" entity="catalog_product" label="Product Deleted" group="Catalog"
+             description="A product is deleted. The workflow works with the data the product had." translate="label group description"/>
+    <trigger event="catalog.product.variant_added" entity="catalog_product" label="Product Variant Added" group="Catalog"
+             description="A variant is added to a configurable product. Runs for the configurable product." translate="label group description">
+        <field name="variant_sku" label="SKU of the variant" sample="WS12-M-Blue" translate="label"/>
+        <field name="variant_id" label="Product ID of the variant" sample="124" translate="label"/>
+    </trigger>
+    <trigger event="catalog.product.variant_removed" entity="catalog_product" label="Product Variant Removed" group="Catalog"
+             description="A variant is removed from a configurable product. Runs for the configurable product." translate="label group description">
+        <field name="variant_sku" label="SKU of the variant" sample="WS12-M-Blue" translate="label"/>
+        <field name="variant_id" label="Product ID of the variant" sample="124" translate="label"/>
+    </trigger>
+
+    <entity type="catalog_category" label="Category" translate="label">
+        <field name="name" label="Category name" sample="Bags" translate="label"/>
+        <field name="is_active" label="Is enabled" sample="1" translate="label"/>
+        <field name="include_in_menu" label="Is in the menu" common="false" sample="1" translate="label"/>
+        <field name="url_path" label="URL path" sample="gear/bags" translate="label"/>
+        <field name="level" label="Level (2 = main category)" common="false" sample="3" translate="label"/>
+        <field name="parent_id" label="Parent category ID" common="false" sample="3" translate="label"/>
+        <field name="created_at" label="Created on" common="false" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="entity_id" label="Category ID" common="false" sample="4" translate="label"/>
+    </entity>
+    <trigger event="catalog.category.created" entity="catalog_category" label="Category Created" group="Catalog"
+             description="A new category is saved for the first time." translate="label group description"/>
+    <trigger event="catalog.category.deleted" entity="catalog_category" label="Category Deleted" group="Catalog"
+             description="A category is deleted. The workflow works with the data the category had." translate="label group description"/>
 </triggers>
