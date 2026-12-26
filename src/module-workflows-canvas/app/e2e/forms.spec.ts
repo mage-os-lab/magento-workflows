@@ -41,15 +41,28 @@ test('puts the cursor into what was just added', async ({ page }) => {
 });
 
 test('sets up a schedule with the keyboard alone', async ({ page }) => {
-  const editor = await new EditorPage(page).open();
+  await new EditorPage(page).open();
+  await expect(page.getByRole('textbox', { name: 'Search', exact: true })).toBeFocused();
   await page.keyboard.type('every day');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Nothing, just run the steps once' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await editor.card('Every day').click();
-  await page.getByRole('combobox', { name: 'How often' }).selectOption('Every month');
+  await expect(page.getByRole('button', { name: 'Add the first step' })).toBeFocused();
+  await page.keyboard.press('Tab'); // Close
+  await page.keyboard.press('Tab'); // Choose another start
+  await page.keyboard.press('Tab');
+  const frequency = page.getByRole('combobox', { name: 'How often' });
+  await expect(frequency).toBeFocused();
+  await page.keyboard.press('ArrowDown'); // Every weekday
+  await page.keyboard.press('ArrowDown'); // Every week
+  await page.keyboard.press('ArrowDown'); // Every month
+  await expect(frequency).toHaveValue('month');
   const day = page.getByRole('spinbutton', { name: 'On day' });
-  await day.focus();
+  // The number of tab stops inside a native time field depends on the locale.
+  for (let i = 0; i < 6 && !(await day.evaluate((input) => input === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(day).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.press('Backspace');
   await page.keyboard.type('5');
