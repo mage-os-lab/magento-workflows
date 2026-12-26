@@ -1,10 +1,10 @@
 <?php
 /**
- * Fixture (docs/20-integration-test-plan.md §6, suite #25): one completed
- * execution with a single completed step, so the admin Execution log/view
- * controllers have a real row to render. The workflow is created through the
- * real repository save path; the execution + step rows are written directly
- * (the engine is exercised elsewhere — here we only need a loadable row).
+ * Fixture: one completed execution with a single completed step, so the admin
+ * Execution log/view controllers have a real row to render. The workflow is
+ * created through the real repository save path; the execution + step rows are
+ * written directly (the engine is exercised elsewhere — here we only need a
+ * loadable row).
  *
  * Look the execution up by uuid 'aaaaaaaa-0000-0000-0000-000000000025'.
  *
