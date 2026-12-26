@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_AsyncEvents:etc/async_events.xsd">
+    <!-- Published by Model\GiftCardEvents. The service leaves out the code of the card. -->
+    <async_event name="gift_card.created">
+        <service class="MageOS\WorkflowsGiftCard\Model\GiftCardData" method="getCard"/>
+    </async_event>
+    <async_event name="gift_card.redeemed">
+        <service class="MageOS\WorkflowsGiftCard\Model\GiftCardData" method="getCard"/>
+    </async_event>
+</config>
