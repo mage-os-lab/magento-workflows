@@ -18,7 +18,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Removes a key or account: POST name, confirmed=1 => {"message"}.
- * Without confirmed, 409 {"error", "workflows": ["<name>"]} when workflows use it.
+ * Without confirmation return 409 and the list visible to this role.
  */
 class Delete extends AbstractJsonAction implements HttpPostActionInterface
 {
@@ -42,6 +42,17 @@ class Delete extends AbstractJsonAction implements HttpPostActionInterface
         $connection = $this->connectionManager->get((string) $this->getStringParam('name'));
         $workflows = array_column($this->usage->getWorkflowsUsing($connection->name), 'name');
         if ($workflows !== [] && !$this->getIntParam('confirmed')) {
+            if (!$this->_authorization->isAllowed('MageOS_Workflows::view')
+                && !$this->_authorization->isAllowed('MageOS_Workflows::manage')
+            ) {
+                return $this->json([
+                    'error' => (string) __(
+                        'Steps that use "%1" will stop working. Replace the connection to keep them running.',
+                        $connection->name
+                    ),
+                    'workflows' => [],
+                ], 409);
+            }
             return $this->json([
                 'error' => (string) __(
                     'These workflows use "%1" and will fail without it: %2',
