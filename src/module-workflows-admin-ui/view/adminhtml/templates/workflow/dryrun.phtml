@@ -11,10 +11,10 @@ $recent = is_array($input['recent'] ?? null) ? $input['recent'] : [];
 ?>
 <div class="admin__page-section">
     <div class="admin__page-section-title">
-        <span class="title"><?= $block->escapeHtml(__('Dry-Run Preview')) ?></span>
+        <span class="title"><?= $block->escapeHtml(__('Test')) ?></span>
     </div>
     <p class="admin__field-note">
-        <?= $block->escapeHtml(__('Runs the definition below against one entity with no side effects — no emails, no webhooks, no data changes. Delays and waits are compressed; waits show both outcomes.')) ?>
+        <?= $block->escapeHtml(__('Shows what the workflow would do. Nothing is changed, and nobody gets a message. A wait shows both ways it can go on.')) ?>
     </p>
 
     <form action="<?= $block->escapeUrl($block->getFormActionUrl()) ?>" method="post" id="mageos-dryrun-form">
@@ -25,18 +25,18 @@ $recent = is_array($input['recent'] ?? null) ? $input['recent'] : [];
         <input type="hidden" name="conditions_serialized" value="<?= $block->escapeHtmlAttr((string) ($input['conditions_serialized'] ?? '')) ?>"/>
 
         <div class="admin__field">
-            <label class="admin__field-label"><?= $block->escapeHtml(__('Entity type')) ?></label>
+            <label class="admin__field-label"><?= $block->escapeHtml(__('Works with')) ?></label>
             <div class="admin__field-control">
-                <span><?= $block->escapeHtml((string) ($input['entity_type'] ?? '')) ?></span>
+                <span><?= $block->escapeHtml($block->getEntityLabel()) ?></span>
             </div>
         </div>
 
         <div class="admin__field">
-            <label class="admin__field-label" for="mageos-dryrun-entity-id"><?= $block->escapeHtml(__('Entity')) ?></label>
+            <label class="admin__field-label" for="mageos-dryrun-entity-id"><?= $block->escapeHtml(__('Test with')) ?></label>
             <div class="admin__field-control">
                 <?php if ($recent !== []): ?>
                     <select id="mageos-dryrun-recent" class="admin__control-select">
-                        <option value=""><?= $block->escapeHtml(__('— recent %1 —', $input['entity_type'] ?? '')) ?></option>
+                        <option value=""><?= $block->escapeHtml(__('Choose one of the latest')) ?></option>
                         <?php foreach ($recent as $row): ?>
                             <option value="<?= $block->escapeHtmlAttr((string) $row['id']) ?>">
                                 <?= $block->escapeHtml((string) $row['label']) ?>
@@ -47,12 +47,12 @@ $recent = is_array($input['recent'] ?? null) ? $input['recent'] : [];
                 <input type="text" id="mageos-dryrun-entity-id" name="entity_id"
                        class="admin__control-text"
                        value="<?= $block->escapeHtmlAttr((string) ($input['entity_id'] ?? '')) ?>"
-                       placeholder="<?= $block->escapeHtmlAttr(__('Entity ID')) ?>"/>
+                       placeholder="<?= $block->escapeHtmlAttr(__('ID')) ?>"/>
             </div>
         </div>
 
         <div class="admin__field">
-            <label class="admin__field-label" for="mageos-dryrun-definition"><?= $block->escapeHtml(__('Definition (edit freely — nothing is saved)')) ?></label>
+            <label class="admin__field-label" for="mageos-dryrun-definition"><?= $block->escapeHtml(__('Steps (JSON). Nothing you change here is saved.')) ?></label>
             <div class="admin__field-control">
                 <textarea id="mageos-dryrun-definition" name="definition" rows="12"
                           class="admin__control-textarea" spellcheck="false"><?= $block->escapeHtml((string) ($input['definition'] ?? '')) ?></textarea>
@@ -61,7 +61,7 @@ $recent = is_array($input['recent'] ?? null) ? $input['recent'] : [];
 
         <div class="admin__field">
             <div class="admin__field-control">
-                <button type="submit" class="action-primary"><span><?= $block->escapeHtml(__('Run Dry-Run')) ?></span></button>
+                <button type="submit" class="action-primary"><span><?= $block->escapeHtml(__('Run test')) ?></span></button>
                 <a href="<?= $block->escapeUrl($block->getBackUrl()) ?>" class="action-secondary"><span><?= $block->escapeHtml(__('Back')) ?></span></a>
             </div>
         </div>
@@ -71,14 +71,14 @@ $recent = is_array($input['recent'] ?? null) ? $input['recent'] : [];
 <?php if ($trace !== null): ?>
     <div class="admin__page-section">
         <div class="admin__page-section-title">
-            <span class="title"><?= $block->escapeHtml(__('Trace')) ?></span>
+            <span class="title"><?= $block->escapeHtml(__('This would happen')) ?></span>
         </div>
 
         <?php if (!empty($input['persisted_execution_id'])): ?>
             <p class="message message-notice">
-                <?= $block->escapeHtml(__('Saved as a dry-run execution for audit.')) ?>
+                <?= $block->escapeHtml(__('This test was saved.')) ?>
                 <a href="<?= $block->escapeUrl($block->getExecutionUrl((int) $input['persisted_execution_id'])) ?>">
-                    <?= $block->escapeHtml(__('View execution #%1', (int) $input['persisted_execution_id'])) ?>
+                    <?= $block->escapeHtml(__('Show it')) ?>
                 </a>
             </p>
         <?php endif; ?>
@@ -91,7 +91,7 @@ $recent = is_array($input['recent'] ?? null) ? $input['recent'] : [];
 
         <?php if ($trace->isSkipped()): ?>
             <div class="message message-notice">
-                <?= $block->escapeHtml(__('This workflow would be skipped: its conditions do not match this entity.')) ?>
+                <?= $block->escapeHtml(__('This workflow would be skipped: its conditions don\'t match.')) ?>
             </div>
         <?php endif; ?>
 
@@ -100,24 +100,24 @@ $recent = is_array($input['recent'] ?? null) ? $input['recent'] : [];
             <div class="message message-notice">
                 <?php $sample = $fanOut['sample_target_ids'] ?? []; ?>
                 <?php if (($fanOut['note'] ?? '') === 'unknown_relation'): ?>
-                    <?= $block->escapeHtml(__('Fan-out: the relation "%1" is not registered.', $fanOut['relation'] ?? '')) ?>
+                    <?= $block->escapeHtml(__('The related records "%1" are not available in this shop.', $fanOut['relation'] ?? '')) ?>
+                <?php elseif (($fanOut['note'] ?? '') === 'lookup_failed'): ?>
+                    <?= $block->escapeHtml(__('The related records could not be loaded.')) ?>
                 <?php elseif (in_array($fanOut['note'] ?? '', ['no_source_entity', 'source_not_found'], true)): ?>
                     <?= $block->escapeHtml(__(
-                        'Fan-out over "%1": enter the source (%2) entity id to preview how many executions it would dispatch.',
-                        $fanOut['relation'] ?? '',
+                        'This workflow runs for related records. Enter the ID of the record it starts from (%1) to see how many runs that would be.',
                         $fanOut['source_type'] ?? ''
                     )) ?>
                 <?php else: ?>
-                    <strong><?= $block->escapeHtml(__(
-                        'Fan-out: would dispatch %1 execution(s) — one per %2.',
-                        (int) ($fanOut['would_dispatch'] ?? 0),
-                        $fanOut['relation'] ?? ''
-                    )) ?></strong>
+                    <?php $runs = (int) ($fanOut['would_dispatch'] ?? 0); ?>
+                    <strong><?= $block->escapeHtml($runs === 1
+                        ? __('This would start 1 run, for the related record.')
+                        : __('This would start %1 runs, one for each related record.', $runs)) ?></strong>
                     <?php if ($sample !== []): ?>
                         <?= $block->escapeHtml(__('First %1: %2', count($sample), implode(', ', array_map('intval', $sample)))) ?>
                     <?php endif; ?>
                     <?php if (!empty($fanOut['truncated'])): ?>
-                        <?= $block->escapeHtml(__('(truncated to the fan-out cap)')) ?>
+                        <?= $block->escapeHtml(__('There are more records, but this is the limit.')) ?>
                     <?php endif; ?>
                 <?php endif; ?>
             </div>
@@ -129,9 +129,9 @@ $recent = is_array($input['recent'] ?? null) ? $input['recent'] : [];
                     <tr>
                         <th><?= $block->escapeHtml(__('Step')) ?></th>
                         <th><?= $block->escapeHtml(__('Type')) ?></th>
-                        <th><?= $block->escapeHtml(__('Outcome')) ?></th>
+                        <th><?= $block->escapeHtml(__('Result')) ?></th>
                         <th><?= $block->escapeHtml(__('What would happen')) ?></th>
-                        <th><?= $block->escapeHtml(__('Edge')) ?></th>
+                        <th><?= $block->escapeHtml(__('Goes on with')) ?></th>
                         <th><?= $block->escapeHtml(__('Details')) ?></th>
                     </tr>
                 </thead>
@@ -159,7 +159,7 @@ $recent = is_array($input['recent'] ?? null) ? $input['recent'] : [];
             </table>
             <?php if ($trace->isTruncated()): ?>
                 <p class="message message-notice">
-                    <?= $block->escapeHtml(__('The trace was truncated at the step-visit cap; some paths were not explored.')) ?>
+                    <?= $block->escapeHtml(__('The workflow is too long to test all of it. Some paths are missing here.')) ?>
                 </p>
             <?php endif; ?>
         <?php endif; ?>
