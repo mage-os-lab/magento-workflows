@@ -10,11 +10,15 @@ on:
     branches: [main]
     paths:
       - 'src/module-workflows-canvas/**'
+      - 'src/module-workflows-mago/view/**'
+      - 'dev/tests/mago.test.mjs'
       - '.github/workflows/canvas.yml'
       - 'spec/fixtures/**'
   pull_request:
     paths:
       - 'src/module-workflows-canvas/**'
+      - 'src/module-workflows-mago/view/**'
+      - 'dev/tests/mago.test.mjs'
       - '.github/workflows/canvas.yml'
       - 'spec/fixtures/**'
 
@@ -41,6 +45,9 @@ jobs:
         run: |
           npm run typecheck
           npm run test
+
+      - name: Mago answer widgets and guide
+        run: node --test ../../../dev/tests/mago.test.mjs
 
       - name: Build IIFE bundle
         run: npm run build
