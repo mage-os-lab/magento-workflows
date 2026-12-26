@@ -73,7 +73,7 @@ class AddRow extends AbstractAction implements
      */
     public function getMissingSetup(): ?array
     {
-        return $this->connectionStore->getList(SheetsConnection::CODE) !== [] ? null : [
+        return $this->connectionStore->hasType(SheetsConnection::CODE) ? null : [
             'text' => (string) __('Needs a Google account. None is connected yet.'),
             'path' => 'mageos_workflows/connection/index',
             'resource' => 'MageOS_Workflows::secrets',
