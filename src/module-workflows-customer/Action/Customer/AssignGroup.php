@@ -109,7 +109,7 @@ class AssignGroup extends AbstractCustomerAction implements SimulateableActionIn
 
         try {
             $customer->setGroupId((int)$group->getId());
-            $this->customerRepository->save($customer);
+            $this->saveProfile($customer);
         } catch (\Exception $e) {
             return $this->notSaved($e);
         }
