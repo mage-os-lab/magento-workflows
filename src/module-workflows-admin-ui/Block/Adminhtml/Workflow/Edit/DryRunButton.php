@@ -10,8 +10,7 @@ namespace MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Edit;
 use Magento\Framework\View\Element\UiComponent\Control\ButtonProviderInterface;
 
 /**
- * Stashes the currently edited (unsaved) definition/conditions/entity type so the
- * dry-run page can preview them without a save, then navigates there.
+ * Opens the test page with what is in the form now, saved or not
  */
 class DryRunButton extends GenericButton implements ButtonProviderInterface
 {
@@ -25,7 +24,7 @@ class DryRunButton extends GenericButton implements ButtonProviderInterface
         }
 
         return [
-            'label' => __('Dry run'),
+            'label' => __('Test'),
             'class' => 'action-secondary',
             'on_click' => $this->getOnClick(),
             'sort_order' => 30,

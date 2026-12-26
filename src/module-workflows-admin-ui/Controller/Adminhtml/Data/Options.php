@@ -10,57 +10,39 @@ namespace MageOS\WorkflowsAdminUi\Controller\Adminhtml\Data;
 use Magento\Backend\App\Action;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\Controller\Result\Json;
-use Magento\Framework\Controller\ResultFactory;
-use Magento\Framework\Controller\ResultInterface;
-use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\Workflows\Api\OptionSourceProviderInterface;
+use MageOS\WorkflowsAdminUi\Controller\Adminhtml\AbstractJsonAction;
+use Psr\Log\LoggerInterface;
 
 /**
- * Same-origin, admin-authed JSON twin of the REST route
- * GET /V1/workflows/meta/options (F6 option-source union), delegating to the
- * SAME core provider; ::view is the auth (read-only). Consumed by BOTH admin
- * surfaces that need to resolve options in the browser: the template install
- * form's search pickers (a parameter's `options_search: {source, min_chars}`
- * or its `entity:*` registry mapping) and the canvas config panel. The client
- * calls ?source=<code>&q=<query> as the user types — bounded sources return
- * their whole list on an empty query, search-typed sources filter + cap. The
- * REST route stays for third parties/CI (Phase A Data/* pattern).
+ * Choices for a setting while somebody types, in the editor and in the form of a template
+ *
+ * GET ?source=<code>&q=<text> => {options: [{value, label}]}
  */
-class Options extends Action implements HttpGetActionInterface
+class Options extends AbstractJsonAction implements HttpGetActionInterface
 {
     public const ADMIN_RESOURCE = 'MageOS_Workflows::view';
 
     public function __construct(
         Action\Context $context,
+        LoggerInterface $logger,
         private readonly OptionSourceProviderInterface $optionSourceProvider
     ) {
-        parent::__construct($context);
+        parent::__construct($context, $logger);
     }
 
-    public function execute(): ResultInterface
+    protected function respond(): array|Json
     {
-        /** @var Json $result */
-        $result = $this->resultFactory->create(ResultFactory::TYPE_JSON);
-
-        $source = (string) $this->getRequest()->getParam('source', '');
-        if ($source === '') {
-            return $result->setHttpResponseCode(400)->setData(['error' => (string) __('Missing source')]);
+        $this->releaseSession();
+        $source = $this->getStringParam('source');
+        if ($source === null) {
+            return $this->failure(400, __('Missing source'));
         }
-        $query = $this->getRequest()->getParam('q');
-        $query = is_string($query) && $query !== '' ? $query : null;
-
-        try {
-            $options = $this->optionSourceProvider->getOptions($source, $query);
-        } catch (NoSuchEntityException $e) {
-            // An unknown source is a typo in a field's options_search, not a
-            // silent empty list — surface it (mirrors the REST behavior).
-            return $result->setHttpResponseCode(404)->setData(['error' => $e->getMessage()]);
+        $options = [];
+        foreach ($this->optionSourceProvider->getOptions($source, $this->getStringParam('q')) as $option) {
+            $options[] = ['value' => $option->getValue(), 'label' => $option->getLabel()];
         }
 
-        $rows = [];
-        foreach ($options as $option) {
-            $rows[] = ['value' => $option->getValue(), 'label' => $option->getLabel()];
-        }
-        return $result->setData(['options' => $rows]);
+        return ['options' => $options];
     }
 }
