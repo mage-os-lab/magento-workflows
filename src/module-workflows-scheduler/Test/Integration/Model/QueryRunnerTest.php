@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsScheduler\Test\Integration\Model;
 
+use Magento\Framework\Module\Manager as ModuleManager;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\Queue\ExecuteConsumer;
 use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
@@ -34,7 +35,11 @@ class QueryRunnerTest extends TestCase
 
         $executions = $this->executions($workflow);
         $this->assertCount(1, $executions);
-        $this->assertSame('100000001 simple Check / Money order', $this->messageOf((int) $executions[0]['execution_id']));
+        // The core sales fixture uses checkmo even on Minimal, where OfflinePayments is absent.
+        $method = $this->om()->get(ModuleManager::class)->isEnabled('Magento_OfflinePayments')
+            ? 'Check / Money order'
+            : 'checkmo';
+        $this->assertSame('100000001 simple ' . $method, $this->messageOf((int) $executions[0]['execution_id']));
     }
 
     public function testADigestIsOneRunForAllRecords(): void

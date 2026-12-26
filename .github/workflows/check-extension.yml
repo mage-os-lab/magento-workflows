@@ -12,9 +12,9 @@
 # stability flag so the transitive `"*"` sibling constraints select the local
 # dev versions.
 #
-# The matrix comes from `supported-version` with `kind: currently-supported`,
-# which resolves to every actively-maintained Magento `project-community-edition`
-# line (2.4.6 → 2.4.9) across their respective PHP versions — so the extension is
+# The matrix comes from `supported-version` with `kind: currently-supported` and
+# `project: ecosystem`, which resolves to every actively-maintained Mage-OS and
+# Magento Open Source line across their respective PHP versions — so the extension is
 # validated against the whole supported range, not just the newest release.
 # Standalone lint + unit coverage lives in `lint.yml`; this workflow is the real
 # Magento install: unit under real PHPUnit, `setup:di:compile`, and phpcs.
@@ -31,6 +31,7 @@ on:
       - 'phpstan-baseline.neon'
       - '.github/workflows/check-extension.yml'
       - '.github/prepare-test-shop.sh'
+      - '.github/require-test-modules.sh'
       - 'dev/tools/ci-packages.php'
   pull_request:
     paths:
@@ -40,15 +41,13 @@ on:
       - 'phpstan-baseline.neon'
       - '.github/workflows/check-extension.yml'
       - '.github/prepare-test-shop.sh'
+      - '.github/require-test-modules.sh'
       - 'dev/tools/ci-packages.php'
   workflow_dispatch:
 
 concurrency:
   group: check-extension-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  MAGENTO_REPOSITORY: https://mirror.mage-os.org/
 
 jobs:
   compute_matrix:
@@ -58,21 +57,23 @@ jobs:
       latest_matrix: ${{ steps.latest.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
-      - uses: graycoreio/github-actions-magento2/supported-version@main
+      - uses: graycoreio/github-actions-magento2/supported-version@v9.5.0
         id: supported-version
         with:
           kind: currently-supported
+          project: ecosystem
       - run: echo '${{ steps.supported-version.outputs.matrix }}'
-      # Newest supported line only, for the integration-test job: a Magento
-      # install + test-framework DB install is the dominant fixed cost, so the
-      # PR gate runs one line (docs/20-integration-test-plan.md §2.3). Numeric
-      # sort over every digit group handles patch suffixes ("2.4.9-p1").
-      - name: Reduce to newest supported line
+      # Newest supported line of each project only, for the integration-test job:
+      # a Magento install + test-framework DB install is the dominant fixed cost,
+      # so the PR gate runs one line per project (docs/20-integration-test-plan.md
+      # §2.3). Numeric sort over every digit group handles patch suffixes
+      # ("2.4.9-p1").
+      - name: Reduce to newest supported line per project
         id: latest
         run: |
           latest=$(echo '${{ steps.supported-version.outputs.matrix }}' | jq -c \
             '{include: ([.include[] | . + {__v: (.magento | [scan("[0-9]+")] | map(tonumber))}]
-              | [max_by(.__v)] | map(del(.__v)))}')
+              | group_by(.magento | split(":")[0]) | map(max_by(.__v)) | map(del(.__v)))}')
           echo "matrix=$latest" >> "$GITHUB_OUTPUT"
           echo "$latest"
 
@@ -97,33 +98,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: graycoreio/github-actions-magento2/setup-magento@main
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.5.0
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v${{ matrix.composer }}
           mode: extension
           magento_version: ${{ matrix.magento }}
-          magento_repository: ${{ env.MAGENTO_REPOSITORY }}
-
-      - name: Register monorepo package repositories
-        working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: |
-          bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
-          composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
+          magento_repository: ${{ matrix.repository }}
 
       - name: Require compatible workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: |
-          packages=$(php "$GITHUB_WORKSPACE/dev/tools/ci-packages.php" "${{ matrix.magento }}")
-          mapfile -t pkgs <<< "$packages"
-          printf 'Requiring %s\n' "${pkgs[@]}"
-          composer require "${pkgs[@]}" --no-install
+        run: bash "$GITHUB_WORKSPACE/.github/require-test-modules.sh"
 
-      - run: composer update --no-install
-        working-directory: ${{ steps.setup-magento.outputs.path }}
-
-      - uses: graycoreio/github-actions-magento2/cache-magento@main
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.5.0
         with:
           working-directory: ${{ steps.setup-magento.outputs.path }}
 
@@ -181,33 +169,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: graycoreio/github-actions-magento2/setup-magento@main
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.5.0
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v${{ matrix.composer }}
           mode: extension
           magento_version: ${{ matrix.magento }}
-          magento_repository: ${{ env.MAGENTO_REPOSITORY }}
-
-      - name: Register monorepo package repositories
-        working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: |
-          bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
-          composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
+          magento_repository: ${{ matrix.repository }}
 
       - name: Require compatible workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: |
-          packages=$(php "$GITHUB_WORKSPACE/dev/tools/ci-packages.php" "${{ matrix.magento }}")
-          mapfile -t pkgs <<< "$packages"
-          printf 'Requiring %s\n' "${pkgs[@]}"
-          composer require "${pkgs[@]}" --no-install
+        run: bash "$GITHUB_WORKSPACE/.github/require-test-modules.sh"
 
-      - run: composer update --no-install
-        working-directory: ${{ steps.setup-magento.outputs.path }}
-
-      - uses: graycoreio/github-actions-magento2/cache-magento@main
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.5.0
         with:
           working-directory: ${{ steps.setup-magento.outputs.path }}
 
@@ -217,7 +192,7 @@ jobs:
         env:
           COMPOSER_MIRROR_PATH_REPOS: 1
 
-      - uses: graycoreio/github-actions-magento2/setup-di-compile@main
+      - uses: graycoreio/github-actions-magento2/setup-di-compile@v9.5.0
         with:
           path: ${{ steps.setup-magento.outputs.path }}
 
@@ -289,33 +264,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: graycoreio/github-actions-magento2/setup-magento@main
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.5.0
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v${{ matrix.composer }}
           mode: extension
           magento_version: ${{ matrix.magento }}
-          magento_repository: ${{ env.MAGENTO_REPOSITORY }}
-
-      - name: Register monorepo package repositories
-        working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: |
-          bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
-          composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
+          magento_repository: ${{ matrix.repository }}
 
       - name: Require compatible workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: |
-          packages=$(php "$GITHUB_WORKSPACE/dev/tools/ci-packages.php" "${{ matrix.magento }}")
-          mapfile -t pkgs <<< "$packages"
-          printf 'Requiring %s\n' "${pkgs[@]}"
-          composer require "${pkgs[@]}" --no-install
+        run: bash "$GITHUB_WORKSPACE/.github/require-test-modules.sh"
 
-      - run: composer update --no-install
-        working-directory: ${{ steps.setup-magento.outputs.path }}
-
-      - uses: graycoreio/github-actions-magento2/cache-magento@main
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.5.0
         with:
           working-directory: ${{ steps.setup-magento.outputs.path }}
 
@@ -345,7 +307,7 @@ jobs:
               bootstrapFiles:
                   - ${{ steps.setup-magento.outputs.path }}/vendor/autoload.php
           EOF
-          excluded=$(php dev/tools/ci-packages.php "${{ matrix.magento }}" --excluded)
+          excluded=$(php dev/tools/ci-packages.php "${{ steps.setup-magento.outputs.path }}/composer.lock" --excluded)
           if [[ -n "$excluded" ]]; then
             {
               echo '    excludePaths:'
@@ -375,9 +337,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           # Artifact names cannot contain / or : (matrix.magento is
-          # "magento/project-community-edition:2.4.9"), so key on the PHP
-          # version, which is unique per matrix cell and filesystem-safe.
-          name: phpstan-baseline-php${{ matrix.php }}
+          # "magento/project-community-edition:2.4.9"), and several projects
+          # share a PHP version, so key on the matrix cell index.
+          name: phpstan-baseline-${{ strategy.job-index }}-php${{ matrix.php }}
           path: phpstan-baseline.generated.neon
           if-no-files-found: warn
 
@@ -427,36 +389,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: graycoreio/github-actions-magento2/setup-magento@main
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.5.0
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v${{ matrix.composer }}
           mode: extension
           magento_version: ${{ matrix.magento }}
-          magento_repository: ${{ env.MAGENTO_REPOSITORY }}
+          magento_repository: ${{ matrix.repository }}
 
-      - name: Register monorepo package repositories
-        working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: |
-          bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
-          composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
-
-      # Same require set as the unit/compile jobs. mage-os/mageos-async-events
-      # arrives transitively (workflows-triggers-core requires >=4.0), so the
-      # async-events fidelity suites run against the REAL package here.
       - name: Require compatible workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: |
-          packages=$(php "$GITHUB_WORKSPACE/dev/tools/ci-packages.php" "${{ matrix.magento }}")
-          mapfile -t pkgs <<< "$packages"
-          printf 'Requiring %s\n' "${pkgs[@]}"
-          composer require "${pkgs[@]}" --no-install
+        run: bash "$GITHUB_WORKSPACE/.github/require-test-modules.sh"
 
-      - run: composer update --no-install
-        working-directory: ${{ steps.setup-magento.outputs.path }}
-
-      - uses: graycoreio/github-actions-magento2/cache-magento@main
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.5.0
         with:
           working-directory: ${{ steps.setup-magento.outputs.path }}
 
