@@ -5,19 +5,15 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!-- Merges the stock-threshold quantity into the engine's
-     mageos_workflows/scheduler group (same section/group/field ids so Magento
-     merges it into the existing Scheduler group). The field lives here because
-     StockThresholdDetector (this pack) owns it; the config path
-     mageos_workflows/scheduler/stock_threshold is unchanged (domain-packs S6). -->
+<!-- A field in the group "Scheduler" of MageOS_Workflows -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
     <system>
         <section id="mageos_workflows">
             <group id="scheduler">
                 <field id="stock_threshold" translate="label comment" type="text" sortOrder="30" showInDefault="1">
-                    <label>Stock Threshold Quantity</label>
-                    <comment>Publishes the Stock Threshold Crossed trigger when a managed product's quantity drops to or below this value. 0 disables the detector.</comment>
+                    <label>Stock Is Low From (pieces)</label>
+                    <comment>For workflows that start with "Stock Is Running Low" and have no number of their own: when a product has this many pieces left to sell, or fewer. With 0, they never start.</comment>
                     <validate>validate-digits</validate>
                 </field>
             </group>

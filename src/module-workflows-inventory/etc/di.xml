@@ -7,26 +7,51 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
-    <!-- Inventory domain pack (domain-packs S4). Every registration here
-         relocated verbatim from actions-core: same code, only the class FQCN
-         moves into MageOS\WorkflowsInventory. -->
-
-    <!-- product.set_stock action (relocated from actions-core). Action code
-         unchanged. -->
     <type name="MageOS\Workflows\Model\Action\ActionPool">
         <arguments>
             <argument name="actions" xsi:type="array">
                 <!-- Catalog -->
                 <item name="product.set_stock" xsi:type="object">MageOS\WorkflowsInventory\Action\Product\SetStock</item>
+                <!-- Get data -->
+                <item name="data.find_stock" xsi:type="object">MageOS\WorkflowsInventory\Action\Data\FindStock</item>
+                <item name="data.find_inventory_sources" xsi:type="object">MageOS\WorkflowsInventory\Action\Data\FindInventorySources</item>
             </argument>
         </arguments>
     </type>
 
-    <!-- Product stock condition leaves (PRD-C1): qty, is_in_stock and the
-         MSI-aware salable_qty, contributed to the catalog_product root via the
-         aggregate pool (E2). The queried stock data is owned by this pack, so
-         the provider registration lives here; the catalog pack's product root
-         reads it only through the engine pool (no cross-pack require). -->
+    <!-- "Get data" steps: one action, the source says what it looks up -->
+    <virtualType name="MageOS\WorkflowsInventory\Action\Data\FindStock" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsInventory\Model\Search\StockSource</argument>
+            <argument name="code" xsi:type="string">data.find_stock</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsInventory\Action\Data\FindInventorySources" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsInventory\Model\Search\InventorySource</argument>
+            <argument name="code" xsi:type="string">data.find_inventory_sources</argument>
+        </arguments>
+    </virtualType>
+
+    <type name="MageOS\Workflows\Model\Option\OptionSourcePool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="stock_sources" xsi:type="object">MageOS\WorkflowsInventory\Model\Option\StockSourceOptionSource</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- What a test can start with, see TriggerRecordsInterface -->
+    <type name="MageOS\Workflows\Model\Lookup\TriggerRecordsPool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="inventory.quantity_changed" xsi:type="object">MageOS\WorkflowsInventory\Model\CountedProducts</item>
+                <item name="inventory.stock_threshold_crossed" xsi:type="object">MageOS\WorkflowsInventory\Model\CountedProducts</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Conditions on the stock of a product -->
     <type name="MageOS\Workflows\Model\Rule\AggregateProviderPool">
         <arguments>
             <argument name="providers" xsi:type="array">
@@ -42,6 +67,23 @@
         <arguments>
             <argument name="caches" xsi:type="array">
                 <item name="stock" xsi:type="object">Magento\CatalogInventory\Model\StockRegistryStorage</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="inventory.out_of_stock" xsi:type="string" translate="true">sold out, not available, empty, no stock left</item>
+                <item name="inventory.back_in_stock" xsi:type="string" translate="true">available again, restocked, delivery came in</item>
+                <item name="inventory.quantity_changed" xsi:type="string" translate="true">inventory, stock changed, how many</item>
+                <item name="inventory.stock_threshold_crossed" xsi:type="string" translate="true">low stock, running out, almost sold out, reorder, few left, minimum</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="product.set_stock" xsi:type="string" translate="true">inventory, quantity, restock, sold out, available</item>
+                <item name="data.find_stock" xsi:type="string" translate="true">low stock, list of products, inventory, quantity, report, running out, sold out, reorder</item>
+                <item name="data.find_inventory_sources" xsi:type="string" translate="true">warehouses, locations, stock per warehouse</item>
             </argument>
         </arguments>
     </type>

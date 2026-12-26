@@ -8,5 +8,17 @@
         "constraint": {
             "PRIMARY": true
         }
+    },
+    "mageos_workflow_stock_state": {
+        "column": {
+            "product_id": true,
+            "stock_id": true,
+            "qty": true,
+            "is_in_stock": true,
+            "changed_by": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
     }
 }

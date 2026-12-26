@@ -7,21 +7,37 @@
 -->
 <!--
 /**
- * Inventory trigger metadata. inventory.stock_threshold_crossed (relocated
- * from mage-os/workflows-triggers-core, domain-packs S4) and
- * inventory.back_in_stock (INV-T1) are both declared and published by this
- * module (etc/async_events.xml, Model\StockThresholdDetector). Their group
- * (Catalog) and entity (catalog_product) match the other catalog-product
- * triggers so they surface alongside them in the picker.
+ * Inventory trigger metadata, published by Model\StockChangeDetector.
  */
 -->
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
     <!-- Catalog -->
-    <trigger event="inventory.stock_threshold_crossed" entity="catalog_product" label="Stock Threshold Crossed" group="Catalog"
-             description="The stock of a product falls below its threshold." translate="label group description">
-        <field name="threshold" label="Threshold" sample="5" translate="label"/>
+    <trigger event="inventory.quantity_changed" entity="catalog_product" label="Stock Quantity Changed" group="Catalog"
+             description="The quantity of a product that can still be sold changes, for example with an order, a refund or a delivery. Checked every minute." translate="label group description">
+        <field name="qty" label="New quantity" sample="4" translate="label"/>
+        <field name="previous_qty" label="Previous quantity" sample="6" translate="label"/>
+        <field name="qty_change" label="Difference" sample="-2" translate="label"/>
+        <field name="stock_name" label="Warehouse" sample="Default Stock" translate="label"/>
+    </trigger>
+    <trigger event="inventory.stock_threshold_crossed" entity="catalog_product" label="Stock Is Running Low" group="Catalog"
+             description="Only a few pieces of a product are left that can still be sold." translate="label group description">
+        <setting path="mageos_workflows/scheduler/stock_threshold"
+                 field="threshold" max="1000000" label="Pieces left"
+                 summary="{threshold} or fewer left" summary_one="1 or fewer left"
+                 translate="label summary summary_one"/>
+        <field name="threshold" label="Low from" sample="5" translate="label"/>
+        <field name="qty" label="New quantity" sample="4" translate="label"/>
+        <field name="previous_qty" label="Previous quantity" sample="6" translate="label"/>
+        <field name="stock_name" label="Warehouse" sample="Default Stock" translate="label"/>
+    </trigger>
+    <trigger event="inventory.out_of_stock" entity="catalog_product" label="Product Out of Stock" group="Catalog"
+             description="Customers can no longer buy a product, because it is sold out or was set to out of stock." translate="label group description">
+        <field name="stock_name" label="Warehouse" sample="Default Stock" translate="label"/>
     </trigger>
     <trigger event="inventory.back_in_stock" entity="catalog_product" label="Product Back in Stock" group="Catalog"
-             description="A product that was out of stock is available again." translate="label group description"/>
+             description="Customers can buy a product again that was out of stock." translate="label group description">
+        <field name="qty" label="New quantity" sample="4" translate="label"/>
+        <field name="stock_name" label="Warehouse" sample="Default Stock" translate="label"/>
+    </trigger>
 </triggers>
