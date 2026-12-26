@@ -296,13 +296,16 @@ test('looking at starts leaves nothing behind, and the name follows the start un
 });
 
 test('works without a mouse', async ({ page }) => {
+  await expect(page.getByRole('textbox', { name: 'Search', exact: true })).toBeFocused();
   await page.keyboard.type('paid');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Add the first step' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Add the first step' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('combobox', { name: 'Add a step' })).toBeFocused();
   await page.keyboard.type('hold');
   await page.keyboard.press('Enter');
-  await editor.card('Hold Order').focus();
+  await expect(editor.card('Hold Order')).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(editor.card('Order Paid')).toBeFocused();
   await page.keyboard.press('ArrowDown');
