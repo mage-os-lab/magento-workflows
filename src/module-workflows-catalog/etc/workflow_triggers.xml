@@ -67,13 +67,13 @@
              description="A product is deleted. The workflow works with the data the product had." translate="label group description"/>
     <trigger event="catalog.product.variant_added" entity="catalog_product" label="Product Variant Added" group="Catalog"
              description="A variant is added to a configurable product. Runs for the configurable product." translate="label group description">
-        <field name="variant_sku" label="SKU of the variant" sample="WS12-M-Blue" translate="label"/>
-        <field name="variant_id" label="Product ID of the variant" sample="124" translate="label"/>
+        <field name="variant_sku" label="SKU of the variant" translate="label"/>
+        <field name="variant_id" label="Product ID of the variant" translate="label"/>
     </trigger>
     <trigger event="catalog.product.variant_removed" entity="catalog_product" label="Product Variant Removed" group="Catalog"
              description="A variant is removed from a configurable product. Runs for the configurable product." translate="label group description">
-        <field name="variant_sku" label="SKU of the variant" sample="WS12-M-Blue" translate="label"/>
-        <field name="variant_id" label="Product ID of the variant" sample="124" translate="label"/>
+        <field name="variant_sku" label="SKU of the variant" translate="label"/>
+        <field name="variant_id" label="Product ID of the variant" translate="label"/>
     </trigger>
 
     <entity type="catalog_category" label="Category" translate="label">

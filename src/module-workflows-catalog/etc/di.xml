@@ -259,6 +259,22 @@
                 type="MageOS\WorkflowsCatalog\Plugin\ProductMassUpdatePlugin"/>
     </type>
 
+    <type name="MageOS\Workflows\Model\Validation\WorkflowValidator">
+        <arguments>
+            <argument name="checks" xsi:type="array">
+                <item name="product_website_target" xsi:type="object">MageOS\WorkflowsCatalog\Model\Product\WebsiteTargetCheck</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\TriggerRecordsPool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="catalog.product.variant_added" xsi:type="object">MageOS\WorkflowsCatalog\Model\Lookup\VariantRecords</item>
+                <item name="catalog.product.variant_removed" xsi:type="object">MageOS\WorkflowsCatalog\Model\Lookup\VariantRecords</item>
+            </argument>
+        </arguments>
+    </type>
+
     <!-- Variants added to or removed from a configurable product -->
     <type name="Magento\ConfigurableProduct\Model\ResourceModel\Product\Type\Configurable">
         <plugin name="mageos_workflows_configurable_variants"
@@ -327,7 +343,7 @@
                 <item name="product.set_status" xsi:type="string" translate="true">publish, hide, show, switch off, take offline, activate, deactivate</item>
                 <item name="product.set_categories" xsi:type="string" translate="true">collection, move product, sort into, add to category</item>
                 <item name="product.set_special_price" xsi:type="string" translate="true">discount, sale, offer, reduce the price, cheaper, promotion</item>
-                <item name="product.assign_websites" xsi:type="string" translate="true">shop, store, publish</item>
+                <item name="product.assign_websites" xsi:type="string" translate="true">shop, store, publish, unpublish, list, variant, channel</item>
                 <item name="category.set_attribute" xsi:type="string" translate="true">edit category, change category</item>
                 <item name="product.create_attribute" xsi:type="string" translate="true">new field, new property</item>
                 <item name="product.set_product_links" xsi:type="string" translate="true">cross-selling, up-selling, recommend, similar products</item>
