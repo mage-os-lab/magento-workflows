@@ -447,15 +447,15 @@
                 <item name="sales.order.cancelled" xsi:type="string" translate="true">order cancelled, order called off, void</item>
                 <item name="sales.order.holded" xsi:type="string" translate="true">order on hold, order stopped</item>
                 <item name="sales.order.unholded" xsi:type="string" translate="true">order released, hold removed, order goes on</item>
-                <item name="sales.order.shipped" xsi:type="string" translate="true">parcel sent, order sent, delivered, dispatched, on its way</item>
+                <item name="sales.order.shipped" xsi:type="string" translate="true">shipping, parcel sent, order sent, delivered, dispatched, on its way</item>
                 <item name="sales.order.comment_added" xsi:type="string" translate="true">note on the order, message</item>
                 <item name="sales.order.suspected_fraud" xsi:type="string" translate="true">risky order, fake order, scam</item>
                 <item name="sales.invoice.created" xsi:type="string" translate="true">new invoice, bill, billing</item>
                 <item name="sales.invoice.paid" xsi:type="string" translate="true">payment received, bill paid, money received</item>
                 <item name="sales.invoice.unpaid" xsi:type="string" translate="true">overdue, open amount, payment is late, reminder, dunning, open invoice, bill not paid</item>
                 <item name="sales.creditmemo.created" xsi:type="string" translate="true">refund, money back, reimbursement</item>
-                <item name="sales.shipment.created" xsi:type="string" translate="true">parcel, package, delivery, dispatched, order sent</item>
-                <item name="sales.shipment.tracking_added" xsi:type="string" translate="true">parcel number, tracking number, package, delivery</item>
+                <item name="sales.shipment.created" xsi:type="string" translate="true">shipping, parcel, package, delivery, dispatched, order sent</item>
+                <item name="sales.shipment.tracking_added" xsi:type="string" translate="true">shipping, parcel number, tracking number, package, delivery</item>
                 <item name="sales.payment.transaction_created" xsi:type="string" translate="true">payment, money, capture, authorization</item>
                 <item name="quote.abandoned" xsi:type="string" translate="true">left the cart, forgotten cart, basket, bag, did not buy, checkout not finished, win back, reminder</item>
                 <item name="marketing.coupon.created" xsi:type="string" translate="true">new voucher, promo code, discount code</item>
