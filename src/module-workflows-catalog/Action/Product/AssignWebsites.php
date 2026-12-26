@@ -7,45 +7,36 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCatalog\Action\Product;
 
-use Magento\Catalog\Api\ProductRepositoryInterface;
-use Magento\Catalog\Model\Product;
-use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\Store\Api\WebsiteRepositoryInterface;
+use Magento\Framework\Exception\LocalizedException;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\ConfigFieldTypesInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Action\AbstractAction;
 use MageOS\Workflows\Model\Action\ActionResult;
 use MageOS\WorkflowsCatalog\Model\Option\WebsiteOptionSource;
+use MageOS\WorkflowsCatalog\Model\Product\ProductTarget;
+use MageOS\WorkflowsCatalog\Model\Product\ProductWriter;
 
 /**
- * product.assign_websites — adds to, removes from, or replaces the product's
- * website membership (PRD-A1). Set semantics mirror product.set_categories:
- * add/remove compute the target set from the CURRENT membership so redelivery
- * converges on the same final set (idempotent); replace overwrites.
- *
- * API-pure route: the whole target set is applied in ONE
- * ProductRepositoryInterface::save (product save with website_ids), chosen over
- * per-link ProductWebsiteLinkRepositoryInterface calls because add/remove
- * already need to read the current set off the product and the single save
- * applies the whole set atomically — the same whole-set assignment shape as
- * SetCategories. Website ids are read/written through the concrete product
- * model's get/setWebsiteIds() exactly as ProductHydrator reads them.
- *
- * Guard: every configured website id is validated up front against
- * WebsiteRepositoryInterface; an unknown id is a terminal failure (not a
- * silent skip) so a typo can't quietly drop a website.
+ * product.assign_websites — adds a product to websites, removes it from them,
+ * or replaces all its websites. An unknown website is an error, so a deleted
+ * one can't quietly take a product out of the shop.
  */
-class AssignWebsites extends AbstractAction implements SimulateableActionInterface
+class AssignWebsites extends AbstractAction implements
+    SimulateableActionInterface,
+    DescribesOutputInterface,
+    ConfigFieldTypesInterface
 {
     private const MODE_ADD = 'add';
     private const MODE_REMOVE = 'remove';
     private const MODE_REPLACE = 'replace';
 
     public function __construct(
-        private readonly ProductRepositoryInterface $productRepository,
-        private readonly WebsiteRepositoryInterface $websiteRepository,
-        private readonly WebsiteOptionSource $websiteOptionSource
+        private readonly ProductTarget $productTarget,
+        private readonly WebsiteOptionSource $websites,
+        private readonly ProductWriter $productWriter
     ) {
     }
 
@@ -56,7 +47,12 @@ class AssignWebsites extends AbstractAction implements SimulateableActionInterfa
 
     public function getLabel(): string
     {
-        return (string)__('Assign Product Websites');
+        return (string)__('Set Product Websites');
+    }
+
+    public function getDescription(): string
+    {
+        return (string)__('Sells a product on more websites, or stops selling it on some.');
     }
 
     public function getGroup(): string
@@ -64,158 +60,128 @@ class AssignWebsites extends AbstractAction implements SimulateableActionInterfa
         return (string)__('Catalog');
     }
 
-    public function getApplicableEntities(): array
-    {
-        return ['catalog_product'];
-    }
-
     public function getConfigForm(): array
     {
-        $websiteField = ['name' => 'website_ids', 'label' => 'Websites', 'type' => 'multiselect', 'required' => true,
-            'notice' => 'Comma-separated website IDs, e.g. 1,2.'];
-        try {
-            $options = $this->websiteOptionSource->fetch();
-            if ($options !== []) {
-                $websiteField['options'] = $options;
-            }
-        } catch (\Throwable $e) {
-            unset($e);
-        }
         return [
-            $websiteField,
-            ['name' => 'mode', 'label' => 'Mode', 'type' => 'select', 'required' => false,
+            [
+                'name' => 'mode',
+                'label' => (string)__('What to do'),
+                'type' => 'select',
+                'required' => false,
                 'default' => self::MODE_ADD,
                 'options' => [
-                    ['value' => self::MODE_ADD, 'label' => 'Add to current websites'],
-                    ['value' => self::MODE_REMOVE, 'label' => 'Remove from current websites'],
-                    ['value' => self::MODE_REPLACE, 'label' => 'Replace all websites'],
-                ]],
+                    [
+                        'value' => self::MODE_ADD,
+                        'label' => (string)__('Add to these websites'),
+                        'step_title' => (string)__('Add Product to Websites'),
+                    ],
+                    [
+                        'value' => self::MODE_REMOVE,
+                        'label' => (string)__('Remove from these websites'),
+                        'step_title' => (string)__('Remove Product from Websites'),
+                    ],
+                    [
+                        'value' => self::MODE_REPLACE,
+                        'label' => (string)__('Replace all websites with these'),
+                        'step_title' => (string)__('Replace Product Websites'),
+                    ],
+                ],
+            ],
+            [
+                'name' => 'website_ids',
+                'label' => (string)__('Websites'),
+                'type' => 'multiselect',
+                'required' => true,
+                'options' => $this->websites->all(),
+            ],
+            $this->productTarget->getField(),
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getConfigFieldTypes(): array
+    {
+        return [ProductTarget::FIELD => self::OPTIONAL];
+    }
+
+    public function getOutputFields(): array
+    {
+        return [
+            'sku' => (string)__('Product SKU'),
+            'website_ids' => (string)__('IDs of the websites the product is on now'),
         ];
     }
 
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        $ids = $this->parseWebsiteIds($config);
-        if ($ids instanceof ActionResult) {
-            return $ids;
-        }
-        $mode = $this->validateMode($config);
-        if ($mode instanceof ActionResult) {
-            return $mode;
-        }
-
-        $unknown = $this->firstUnknownWebsite($ids);
-        if ($unknown !== null) {
-            return ActionResult::failure((string)__('Unknown website id "%1"', $unknown));
-        }
-
-        try {
-            $product = $this->productRepository->getById($ctx->getEntityId());
-        } catch (NoSuchEntityException $e) {
-            return ActionResult::failure((string)__('Product %1 not found', $ctx->getEntityId()));
-        }
-        if (!$product instanceof Product) {
-            return ActionResult::failure((string)__('Product %1 does not expose website links', $ctx->getEntityId()));
-        }
-
-        $current = array_map('intval', (array)$product->getWebsiteIds());
-        $target = match ($mode) {
-            self::MODE_ADD => array_values(array_unique(array_merge($current, $ids))),
-            self::MODE_REMOVE => array_values(array_diff($current, $ids)),
-            self::MODE_REPLACE => $ids,
-        };
-
-        sort($current);
-        $sortedTarget = $target;
-        sort($sortedTarget);
-        if ($current === $sortedTarget) {
-            return ActionResult::skipped((string)__('Product %1 website membership already matches', $ctx->getEntityId()));
-        }
-
-        try {
-            $product->setWebsiteIds($target);
-            $this->productRepository->save($product);
-        } catch (\Exception $e) {
-            return ActionResult::failure('Could not update product websites: ' . $e->getMessage(), true);
-        }
-
-        return ActionResult::success([
-            'sku' => (string)$product->getSku(),
-            'mode' => $mode,
-            'website_ids' => $target,
-        ]);
+        return $this->run($ctx, $config, false);
     }
 
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        $ids = $this->parseWebsiteIds($config);
-        if ($ids instanceof ActionResult) {
-            return $ids;
-        }
-        $mode = $this->validateMode($config);
-        if ($mode instanceof ActionResult) {
-            return $mode;
-        }
-        $unknown = $this->firstUnknownWebsite($ids);
-        if ($unknown !== null) {
-            return ActionResult::failure((string)__('Unknown website id "%1"', $unknown));
-        }
-        return $this->simulated(sprintf(
-            '%s websites [%s] on product %d',
-            ucfirst($mode),
-            implode(', ', $ids),
-            $ctx->getEntityId()
-        ));
+        return $this->run($ctx, $config, true);
     }
 
     /**
-     * @param int[] $ids
-     * @return int|null the first configured id with no website, or null when all exist
+     * @param array<string, mixed> $config
      */
-    private function firstUnknownWebsite(array $ids): ?int
+    private function run(ExecutionContextInterface $ctx, array $config, bool $simulate): ActionResultInterface
     {
-        foreach ($ids as $id) {
-            try {
-                $this->websiteRepository->getById($id);
-            } catch (NoSuchEntityException $e) {
-                return $id;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * @return int[]|ActionResult positive website ids, or a terminal failure
-     */
-    private function parseWebsiteIds(array $config): array|ActionResult
-    {
-        $raw = $this->stringConfig($config, 'website_ids');
-        if ($raw === null) {
-            return $this->missingConfig('website_ids');
-        }
-        $ids = [];
-        foreach (explode(',', $raw) as $piece) {
-            $piece = trim($piece);
-            if ($piece === '') {
-                continue;
-            }
-            if (!preg_match('/^\d+$/', $piece) || (int)$piece <= 0) {
-                return ActionResult::failure((string)__('Invalid website id "%1"', $piece));
-            }
-            $ids[] = (int)$piece;
-        }
+        $ids = array_filter(
+            array_map('trim', explode(',', (string)$this->stringConfig($config, 'website_ids'))),
+            static fn (string $id): bool => $id !== ''
+        );
         if ($ids === []) {
             return $this->missingConfig('website_ids');
         }
-        return array_values(array_unique($ids));
-    }
-
-    private function validateMode(array $config): string|ActionResult
-    {
-        $mode = $this->stringConfig($config, 'mode', self::MODE_ADD) ?? self::MODE_ADD;
+        $mode = (string)$this->stringConfig($config, 'mode', self::MODE_ADD);
         if (!in_array($mode, [self::MODE_ADD, self::MODE_REMOVE, self::MODE_REPLACE], true)) {
-            return ActionResult::failure((string)__('Invalid mode "%1" (add|remove|replace)', $mode));
+            return ActionResult::failure((string)__('"%1" is not possible here. Use add, remove or replace.', $mode));
         }
-        return $mode;
+        $names = array_column($this->websites->all(), 'label', 'value');
+        foreach ($ids as $id) {
+            if (!isset($names[$id])) {
+                return ActionResult::failure((string)__('There is no website with the ID "%1".', $id));
+            }
+        }
+        try {
+            $product = $this->productTarget->resolve($config, $ctx);
+        } catch (LocalizedException $e) {
+            return ActionResult::failure($e->getMessage());
+        }
+
+        $sku = (string)$product->getSku();
+        $chosen = array_values(array_unique(array_map('intval', $ids)));
+        $current = array_map('intval', (array)$product->getWebsiteIds());
+        $add = $mode === self::MODE_REMOVE ? [] : array_values(array_diff($chosen, $current));
+        $remove = match ($mode) {
+            self::MODE_ADD => [],
+            self::MODE_REMOVE => array_values(array_intersect($current, $chosen)),
+            self::MODE_REPLACE => array_values(array_diff($current, $chosen)),
+        };
+        $output = [
+            'sku' => $sku,
+            'mode' => $mode,
+            'website_ids' => array_values(array_diff(array_merge($current, $add), $remove)),
+        ];
+        if ($simulate) {
+            $list = implode(', ', array_intersect_key($names, array_flip($chosen)));
+            return $this->simulated((string)match ($mode) {
+                self::MODE_ADD => __('Add product %1 to %2', $sku, $list),
+                self::MODE_REMOVE => __('Remove product %1 from %2', $sku, $list),
+                self::MODE_REPLACE => __('Put product %1 only on %2', $sku, $list),
+            }, $output);
+        }
+        if ($add === [] && $remove === []) {
+            return ActionResult::skipped((string)__('The websites of product %1 are already right.', $sku));
+        }
+        try {
+            $this->productWriter->changeWebsites($product, $add, $remove);
+        } catch (\Exception $e) {
+            return $this->saveFailed((string)__('The websites could not be saved: %1', $e->getMessage()), $e);
+        }
+        return ActionResult::success($output);
     }
 }

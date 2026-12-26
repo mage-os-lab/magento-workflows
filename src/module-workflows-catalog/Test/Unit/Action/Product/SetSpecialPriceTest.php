@@ -7,154 +7,117 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCatalog\Test\Unit\Action\Product;
 
-use Magento\Catalog\Model\Product\Action as ProductAction;
-use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
-use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\WorkflowsCatalog\Action\Product\SetSpecialPrice;
+use MageOS\WorkflowsCatalog\Test\Unit\Stub\CatalogFixture;
+use MageOS\WorkflowsCatalog\Test\Unit\Stub\FakeCatalogProduct;
 use PHPUnit\Framework\TestCase;
 
 class SetSpecialPriceTest extends TestCase
 {
-    public function testExecuteWithMissingPriceAndNoClearFails(): void
+    public function testPriceAndDatesAreWrittenTogether(): void
     {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
+        $fixture = new CatalogFixture([new FakeCatalogProduct()]);
 
-        $result = $action->execute($ctx, []);
+        $result = $this->action($fixture)->execute(CatalogFixture::ctx(), ['price' => '19.90', 'to_date' => '2027-01-31']);
 
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('Special Price', $result->getError());
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame(
+            [[['SKU-42'], [
+                'special_price' => 19.9,
+                'special_from_date' => null,
+                'special_to_date' => '2027-01-31',
+            ], 0]],
+            $fixture->writer->writes
+        );
     }
 
-    public function testExecuteWithNegativePriceFails(): void
+    public function testClearingRemovesTheDatesToo(): void
     {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
+        $fixture = new CatalogFixture([new FakeCatalogProduct(values: ['special_price' => '5.000000'])]);
 
-        $result = $action->execute($ctx, ['price' => '-5']);
+        $result = $this->action($fixture)->execute(CatalogFixture::ctx(), ['price' => '5', 'clear' => '1']);
 
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('zero or greater', $result->getError());
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame(
+            ['special_price' => null, 'special_from_date' => null, 'special_to_date' => null],
+            $fixture->writer->writes[0][1]
+        );
     }
 
-    public function testExecuteWithNonNumericPriceFails(): void
+    public function testAPriceThatIsAlreadySetIsNothingToDo(): void
     {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
-
-        $result = $action->execute($ctx, ['price' => 'not-a-number']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('Invalid price', $result->getError());
+        $values = ['special_price' => '5.000000', 'special_from_date' => '2026-01-01 00:00:00'];
+        foreach ([
+            [['price' => '5'], 'skipped'],
+            [['price' => '5', 'to_date' => '2030-01-01'], 'success'],
+            [['price' => '6'], 'success'],
+            [['clear' => '1'], 'success'],
+        ] as [$config, $expected]) {
+            $fixture = new CatalogFixture([new FakeCatalogProduct(values: $values)]);
+            $result = $this->action($fixture)->execute(CatalogFixture::ctx(), $config + ['store_id' => '0']);
+            $this->assertSame($expected, $result->getStatus(), (string)json_encode($config));
+        }
+        $fixture = new CatalogFixture([new FakeCatalogProduct()]);
+        $this->assertSame(
+            'Product SKU-42 has no special price.',
+            $this->action($fixture)->execute(CatalogFixture::ctx(), ['clear' => '1'])->getOutput()['reason']
+        );
     }
 
-    public function testExecuteWithInvalidFromDateFails(): void
+    public function testAConfigurableProductPassesThePriceToItsVariants(): void
     {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
-
-        $result = $action->execute($ctx, ['price' => '10', 'from_date' => '2024-13-45']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('Invalid date', $result->getError());
-    }
-
-    public function testExecuteWithInvalidToDateFails(): void
-    {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
-
-        $result = $action->execute($ctx, ['price' => '10', 'to_date' => 'invalid']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('Invalid date', $result->getError());
-    }
-
-    public function testExecuteWithFromDateGreaterThanToDateFails(): void
-    {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
-
-        $result = $action->execute($ctx, [
-            'price' => '10',
-            'from_date' => '2024-12-31',
-            'to_date' => '2024-12-25'
+        $fixture = new CatalogFixture([
+            new FakeCatalogProduct(type: 'configurable', variantIds: [7, 8]),
+            new FakeCatalogProduct(7, 'S'),
+            new FakeCatalogProduct(8, 'M'),
         ]);
 
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('from_date', $result->getError());
-        $this->assertStringContainsString('to_date', $result->getError());
+        $result = $this->action($fixture)->execute(CatalogFixture::ctx(), ['price' => '5']);
+
+        $this->assertSame(['S', 'M'], $fixture->writer->writes[0][0]);
+        $this->assertSame(2, $result->getOutput()['product_count']);
     }
 
-    public function testSimulateWithMissingPriceFails(): void
+    public function testUnusableInputIsRefusedWithAReason(): void
     {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
-
-        $result = $action->simulate($ctx, []);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('Special Price', $result->getError());
+        $cases = [
+            '"Special price" is empty' => [],
+            'between 0 and 99999999' => ['price' => '-5'],
+            'between 0 and' => ['price' => '1e999'],
+            '"ten" is not a price' => ['price' => 'ten'],
+            '"2026-13-45" is not a date' => ['price' => '10', 'from_date' => '2026-13-45'],
+            '"soon" is not a date' => ['price' => '10', 'to_date' => 'soon'],
+            'before the last day' => ['price' => '10', 'from_date' => '2026-12-31', 'to_date' => '2026-12-25'],
+        ];
+        foreach ($cases as $message => $config) {
+            foreach (['execute', 'simulate'] as $method) {
+                $fixture = new CatalogFixture([new FakeCatalogProduct()]);
+                $result = $this->action($fixture)->$method(CatalogFixture::ctx(), $config);
+                $this->assertTrue($result->isFailure(), $message);
+                $this->assertFalse($result->isRetryable());
+                $this->assertStringContainsString($message, (string)$result->getError());
+                $this->assertCount(0, $fixture->writer->writes);
+            }
+        }
     }
 
-    public function testSimulateWithNegativePriceFails(): void
+    public function testAGroupedProductHasNoPrice(): void
     {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
+        $fixture = new CatalogFixture([new FakeCatalogProduct(type: 'grouped')]);
 
-        $result = $action->simulate($ctx, ['price' => '-5']);
+        $result = $this->action($fixture)->execute(CatalogFixture::ctx(), ['price' => '5']);
 
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('zero or greater', $result->getError());
+        $this->assertStringContainsString('grouped product', (string)$result->getError());
     }
 
-    public function testSimulateWithInvalidFromDateFails(): void
+    private function action(CatalogFixture $fixture): SetSpecialPrice
     {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
-
-        $result = $action->simulate($ctx, ['price' => '10', 'from_date' => 'bad']);
-
-        $this->assertTrue($result->isFailure());
-    }
-
-    public function testSimulateWithFromDateGreaterThanToDateFails(): void
-    {
-        $productAction = $this->createProductActionStub();
-        $action = new SetSpecialPrice($productAction);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub(entityId: 1));
-
-        $result = $action->simulate($ctx, [
-            'price' => '10',
-            'from_date' => '2024-12-31',
-            'to_date' => '2024-01-01'
-        ]);
-
-        $this->assertTrue($result->isFailure());
-    }
-
-    private function createProductActionStub(): object
-    {
-        return new class extends \Magento\Catalog\Model\Product\Action {
-            // Bypass AbstractModel's DI constructor; widen updateAttributes to the
-            // untyped parent signature (real: updateAttributes($productIds, $attrData, $storeId)).
-            public function __construct() {}
-            public function updateAttributes($productIds, $attributes, $storeId) { throw new \RuntimeException('Should not be called'); }
-        };
+        return new SetSpecialPrice(
+            $fixture->productTarget(),
+            $fixture->storeScope(),
+            $fixture->dateParser(),
+            $fixture->writer,
+            $fixture->productRepository()
+        );
     }
 }

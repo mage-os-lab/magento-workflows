@@ -10,322 +10,166 @@ namespace MageOS\WorkflowsCatalog\Test\Unit\Action\Product;
 use Magento\Catalog\Api\Data\ProductLinkInterface;
 use Magento\Catalog\Api\Data\ProductLinkInterfaceFactory;
 use Magento\Catalog\Api\ProductLinkManagementInterface;
-use Magento\Catalog\Api\ProductRepositoryInterface;
-use Magento\Framework\Exception\NoSuchEntityException;
-use MageOS\Workflows\Model\Execution\ExecutionContext;
-use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
+use Magento\Catalog\Api\ProductLinkRepositoryInterface;
+use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\WorkflowsCatalog\Action\Product\SetProductLinks;
-use MageOS\WorkflowsCatalog\Test\Unit\Stub\FakeProduct;
+use MageOS\WorkflowsCatalog\Test\Unit\Stub\CatalogFixture;
+use MageOS\WorkflowsCatalog\Test\Unit\Stub\FakeCatalogProduct;
+use MageOS\WorkflowsCatalog\Test\Unit\Stub\FakeProductLink;
 use PHPUnit\Framework\TestCase;
 
 /**
- * product.set_product_links (PRD-A2): link-type/mode guards; set semantics per
- * link type; missing/self target skus are skipped with a warning (not a hard
- * failure); other link types survive an edit; a no-change no-warning run is a
- * no-op skip.
+ * SKU-42 is linked to A (related) and X (cross-sell). A, B and X exist.
  */
 class SetProductLinksTest extends TestCase
 {
-    public const OWN_SKU = 'HAT-1';
+    private ProductLinkRepositoryInterface $links;
+    private CatalogFixture $fixture;
 
-    private function ctx(): ExecutionContext
+    public function setUp(): void
     {
-        return new ExecutionContext(new WorkflowExecutionStub(entityId: 42));
-    }
+        $this->fixture = new CatalogFixture([
+            new FakeCatalogProduct(),
+            new FakeCatalogProduct(1, 'A'),
+            new FakeCatalogProduct(2, 'B'),
+            new FakeCatalogProduct(3, 'X'),
+        ]);
+        $this->links = new class implements ProductLinkRepositoryInterface {
+            /** @var string[] */
+            public array $log = [];
 
-    public function testMissingSkusFails(): void
-    {
-        $action = $this->action([], ['A', 'B']);
-        $result = $action->execute($this->ctx(), ['link_type' => 'related', 'mode' => 'add']);
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('Target SKUs', (string)$result->getError());
-    }
-
-    public function testInvalidLinkTypeFails(): void
-    {
-        $action = $this->action([], ['A']);
-        $result = $action->execute($this->ctx(), ['link_type' => 'bogus', 'skus' => 'A']);
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('Invalid link type', (string)$result->getError());
-    }
-
-    public function testAddUnionAndPreservesOtherTypes(): void
-    {
-        $mgmt = $this->linkMgmt(['related' => ['A'], 'crosssell' => ['X']]);
-        $action = $this->actionWith($mgmt, ['A', 'B', 'X']);
-
-        $result = $action->execute($this->ctx(), ['link_type' => 'related', 'mode' => 'add', 'skus' => 'B']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame(['A', 'B'], $result->getOutput()['linked_skus']);
-        $this->assertSame(['A', 'B'], $this->skusOfType($mgmt->lastItems, 'related'));
-        $this->assertSame(['X'], $this->skusOfType($mgmt->lastItems, 'crosssell'), 'cross-sells must survive a related edit');
-    }
-
-    public function testReplaceOverwritesType(): void
-    {
-        $mgmt = $this->linkMgmt(['related' => ['A']]);
-        $action = $this->actionWith($mgmt, ['A', 'B']);
-
-        $result = $action->execute($this->ctx(), ['link_type' => 'related', 'mode' => 'replace', 'skus' => 'B']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame(['B'], $this->skusOfType($mgmt->lastItems, 'related'));
-    }
-
-    public function testRemoveDropsTargets(): void
-    {
-        $mgmt = $this->linkMgmt(['related' => ['A', 'B']]);
-        $action = $this->actionWith($mgmt, ['A', 'B']);
-
-        $result = $action->execute($this->ctx(), ['link_type' => 'related', 'mode' => 'remove', 'skus' => 'B']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame(['A'], $this->skusOfType($mgmt->lastItems, 'related'));
-    }
-
-    public function testMissingTargetSkuIsSkippedWithWarning(): void
-    {
-        $mgmt = $this->linkMgmt(['related' => ['A']]);
-        $action = $this->actionWith($mgmt, ['A', 'B']); // GHOST not known
-
-        $result = $action->execute($this->ctx(), ['link_type' => 'related', 'mode' => 'add', 'skus' => 'B,GHOST']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame(['A', 'B'], $this->skusOfType($mgmt->lastItems, 'related'));
-        $this->assertStringContainsString('GHOST', implode(' ', $result->getOutput()['warnings']));
-    }
-
-    public function testSelfLinkIsSkipped(): void
-    {
-        $mgmt = $this->linkMgmt(['related' => ['A']]);
-        $action = $this->actionWith($mgmt, ['A']);
-
-        // Only the self-sku targeted: no change, but a warning is reported and
-        // setProductLinks is not called.
-        $result = $action->execute($this->ctx(), ['link_type' => 'related', 'mode' => 'add', 'skus' => self::OWN_SKU]);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame(0, $mgmt->setCalls);
-        $this->assertStringContainsString(self::OWN_SKU, implode(' ', $result->getOutput()['warnings']));
-    }
-
-    public function testNoChangeNoWarningIsSkipped(): void
-    {
-        $mgmt = $this->linkMgmt(['related' => ['A']]);
-        $action = $this->actionWith($mgmt, ['A']);
-
-        $result = $action->execute($this->ctx(), ['link_type' => 'related', 'mode' => 'add', 'skus' => 'A']);
-
-        $this->assertFalse($result->isSuccess());
-        $this->assertFalse($result->isFailure());
-        $this->assertSame(0, $mgmt->setCalls);
-    }
-
-    public function testArraySkusAreAccepted(): void
-    {
-        $mgmt = $this->linkMgmt(['upsell' => []]);
-        $action = $this->actionWith($mgmt, ['A', 'B']);
-
-        $result = $action->execute($this->ctx(), ['link_type' => 'upsell', 'mode' => 'add', 'skus' => ['A', 'B']]);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame(['A', 'B'], $this->skusOfType($mgmt->lastItems, 'upsell'));
-    }
-
-    // --- helpers -----------------------------------------------------------
-
-    /**
-     * @param array<string, string[]> $linksByType
-     * @param string[] $knownSkus target skus that exist
-     */
-    private function action(array $linksByType, array $knownSkus): SetProductLinks
-    {
-        return $this->actionWith($this->linkMgmt($linksByType), $knownSkus);
-    }
-
-    /**
-     * @param string[] $knownSkus
-     */
-    private function actionWith(object $mgmt, array $knownSkus): SetProductLinks
-    {
-        return new SetProductLinks($this->productRepo($knownSkus), $mgmt, $this->linkFactory());
-    }
-
-    /**
-     * ProductLinkInterfaceFactory has no source file on a real install — it is a
-     * GENERATED factory, and the unit-test framework generates it with
-     * Magento\Framework\TestFramework\Unit\Autoloader\FactoryGenerator, whose
-     * create(array $data = []) has an EMPTY body. So `new
-     * ProductLinkInterfaceFactory()` constructs fine and every create() hands
-     * back NULL there ("Call to a member function setSku() on null"), while the
-     * standalone runner's shim quietly returns a working data bag.
-     *
-     * Hence an explicit double. Its link objects implement the FULL real
-     * ProductLinkInterface — including the linked-product-type and
-     * extension-attribute pairs the action never touches — because a partial
-     * implementation is a fatal on a real install; the extension-attribute
-     * parameter type is repeated verbatim from the real interface, which is all
-     * PHP compares (the generated ProductLinkExtensionInterface is never loaded).
-     */
-    private function linkFactory(): ProductLinkInterfaceFactory
-    {
-        return new class extends ProductLinkInterfaceFactory {
-            public function create(array $data = []): ProductLinkInterface
+            public function save($entity)
             {
-                return new class implements ProductLinkInterface {
-                    /** @var array<string, mixed> */
-                    private array $data = [];
-
-                    public function getSku()
-                    {
-                        return $this->data['sku'] ?? null;
-                    }
-
-                    public function setSku($sku)
-                    {
-                        $this->data['sku'] = $sku;
-                        return $this;
-                    }
-
-                    public function getLinkType()
-                    {
-                        return $this->data['link_type'] ?? null;
-                    }
-
-                    public function setLinkType($linkType)
-                    {
-                        $this->data['link_type'] = $linkType;
-                        return $this;
-                    }
-
-                    public function getLinkedProductSku()
-                    {
-                        return $this->data['linked_product_sku'] ?? null;
-                    }
-
-                    public function setLinkedProductSku($linkedProductSku)
-                    {
-                        $this->data['linked_product_sku'] = $linkedProductSku;
-                        return $this;
-                    }
-
-                    public function getLinkedProductType()
-                    {
-                        return $this->data['linked_product_type'] ?? null;
-                    }
-
-                    public function setLinkedProductType($linkedProductType)
-                    {
-                        $this->data['linked_product_type'] = $linkedProductType;
-                        return $this;
-                    }
-
-                    public function getPosition()
-                    {
-                        return $this->data['position'] ?? null;
-                    }
-
-                    public function setPosition($position)
-                    {
-                        $this->data['position'] = $position;
-                        return $this;
-                    }
-
-                    public function getExtensionAttributes()
-                    {
-                        return null;
-                    }
-
-                    public function setExtensionAttributes(
-                        \Magento\Catalog\Api\Data\ProductLinkExtensionInterface $extensionAttributes
-                    ) {
-                        return $this;
-                    }
-                };
-            }
-        };
-    }
-
-    /**
-     * @param array<string, string[]> $linksByType
-     */
-    private function linkMgmt(array $linksByType): object
-    {
-        return new class ($linksByType, $this->linkFactory()) implements ProductLinkManagementInterface {
-            public int $setCalls = 0;
-            public ?string $lastSku = null;
-            /** @var ProductLinkInterface[] */
-            public array $lastItems = [];
-
-            /** @param array<string, string[]> $linksByType */
-            public function __construct(private array $linksByType, private ProductLinkInterfaceFactory $factory)
-            {
-            }
-
-            public function getLinkedItemsByType($sku, $type)
-            {
-                $out = [];
-                foreach ($this->linksByType[$type] ?? [] as $linkedSku) {
-                    $link = $this->factory->create();
-                    $link->setSku($sku);
-                    $link->setLinkType($type);
-                    $link->setLinkedProductSku($linkedSku);
-                    $out[] = $link;
-                }
-                return $out;
-            }
-
-            public function setProductLinks($sku, array $items)
-            {
-                $this->setCalls++;
-                $this->lastSku = $sku;
-                $this->lastItems = $items;
+                $this->log[] = 'add ' . $entity->getLinkType() . ' ' . $entity->getLinkedProductSku();
                 return true;
             }
+
+            public function delete($entity)
+            {
+                $this->log[] = 'remove ' . $entity->getLinkType() . ' ' . $entity->getLinkedProductSku();
+                return true;
+            }
+
+            public function deleteById($sku, $type, $linkedProductSku)
+            {
+                throw new \BadMethodCallException(__METHOD__);
+            }
+
+            public function getList($product)
+            {
+                throw new \BadMethodCallException(__METHOD__);
+            }
         };
     }
 
-    /**
-     * @param string[] $knownSkus
-     */
-    private function productRepo(array $knownSkus): ProductRepositoryInterface
+    public function testAddingKeepsWhatIsLinked(): void
     {
-        return new class ($knownSkus) implements ProductRepositoryInterface {
-            /** @param string[] $knownSkus */
-            public function __construct(private array $knownSkus)
-            {
-            }
-            public function getById($productId, $editMode = false, $storeId = null, $forceReload = false)
-            {
-                return new FakeProduct(id: 42, sku: SetProductLinksTest::OWN_SKU);
-            }
-            public function get($sku, $editMode = false, $storeId = null, $forceReload = false)
-            {
-                if (!in_array($sku, $this->knownSkus, true)) {
-                    throw new NoSuchEntityException();
-                }
-                return new FakeProduct(id: 99, sku: (string)$sku);
-            }
-            public function save($product, $saveOptions = false) { throw new \BadMethodCallException(__METHOD__); }
-            public function delete($product) { throw new \BadMethodCallException(__METHOD__); }
-            public function deleteById($sku) { throw new \BadMethodCallException(__METHOD__); }
-            public function getList($searchCriteria) { throw new \BadMethodCallException(__METHOD__); }
-        };
+        $result = $this->change(['link_type' => 'related', 'skus' => 'a, B']);
+
+        $this->assertSame(['add related B'], $this->links->log);
+        $this->assertSame(['A', 'B'], $result->getOutput()['linked_skus']);
     }
 
-    /**
-     * @param ProductLinkInterface[] $items
-     * @return string[]
-     */
-    private function skusOfType(array $items, string $type): array
+    public function testReplacingAlsoRemovesButOnlyThisKindOfLink(): void
     {
-        $skus = [];
-        foreach ($items as $item) {
-            if ($item->getLinkType() === $type) {
-                $skus[] = (string)$item->getLinkedProductSku();
-            }
+        $result = $this->change(['link_type' => 'related', 'skus' => ['B'], 'mode' => 'replace']);
+
+        $this->assertSame(['remove related A', 'add related B'], $this->links->log);
+        $this->assertSame(['B'], $result->getOutput()['linked_skus']);
+    }
+
+    public function testRemovingWorksForProductsThatNoLongerExist(): void
+    {
+        $this->change(['link_type' => 'related', 'skus' => 'a,GONE', 'mode' => 'remove']);
+
+        $this->assertSame(['remove related A'], $this->links->log);
+    }
+
+    public function testUnknownSkusAndTheProductItselfAreLeftOutAndReported(): void
+    {
+        $result = $this->change(['link_type' => 'related', 'skus' => 'B,NOPE,sku-42']);
+
+        $this->assertSame(['add related B'], $this->links->log);
+        $this->assertSame(
+            ['NOPE does not exist', 'sku-42 is the product itself'],
+            $result->getOutput()['warnings']
+        );
+    }
+
+    public function testReplacingWithUnknownSkusOnlyKeepsTheOldLinks(): void
+    {
+        $result = $this->change(['link_type' => 'related', 'skus' => 'NOPE', 'mode' => 'replace']);
+
+        $this->assertTrue($result->isFailure());
+        $this->assertSame([], $this->links->log);
+    }
+
+    public function testRunningTwiceChangesNothing(): void
+    {
+        $this->assertSame('skipped', $this->change(['link_type' => 'related', 'skus' => 'A'])->getStatus());
+        $this->assertSame([], $this->links->log);
+    }
+
+    public function testUnusableInputIsRefused(): void
+    {
+        foreach ([
+            '"Kind" is empty' => ['skus' => 'A'],
+            '"SKUs" is empty' => ['link_type' => 'related', 'skus' => ' , '],
+            'Use related, crosssell or upsell' => ['link_type' => 'friends', 'skus' => 'A'],
+            'Use add, remove or replace' => ['link_type' => 'related', 'skus' => 'A', 'mode' => 'x'],
+        ] as $message => $config) {
+            $result = $this->change($config);
+            $this->assertTrue($result->isFailure());
+            $this->assertStringContainsString($message, (string)$result->getError());
         }
-        return $skus;
+        $this->assertSame([], $this->links->log);
+    }
+
+    public function testTheTestModeChangesNothing(): void
+    {
+        $result = $this->action()->simulate(CatalogFixture::ctx(), ['link_type' => 'related', 'skus' => 'B']);
+
+        $this->assertStringContainsString('A, B', $result->getOutput()['would']);
+        $this->assertSame([], $this->links->log);
+    }
+
+    private function change(array $config): ActionResultInterface
+    {
+        return $this->action()->execute(CatalogFixture::ctx(), $config);
+    }
+
+    private function action(): SetProductLinks
+    {
+        return new SetProductLinks(
+            $this->fixture->productTarget(),
+            $this->fixture->productRepository(),
+            new class implements ProductLinkManagementInterface {
+                public function getLinkedItemsByType($sku, $type)
+                {
+                    return match ($type) {
+                        'related' => [new FakeProductLink($sku, $type, 'A', 1)],
+                        'crosssell' => [new FakeProductLink($sku, $type, 'X', 1)],
+                        default => [],
+                    };
+                }
+
+                public function setProductLinks($sku, array $items)
+                {
+                    throw new \BadMethodCallException('Saves the whole product');
+                }
+            },
+            $this->links,
+            new class extends ProductLinkInterfaceFactory {
+                public function __construct()
+                {
+                }
+
+                public function create(array $data = []): ProductLinkInterface
+                {
+                    return new FakeProductLink();
+                }
+            },
+            $this->fixture->writer
+        );
     }
 }

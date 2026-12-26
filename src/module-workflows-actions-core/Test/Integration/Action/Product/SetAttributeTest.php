@@ -9,20 +9,17 @@ namespace MageOS\WorkflowsActionsCore\Test\Integration\Action\Product;
 
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use MageOS\WorkflowsCatalog\Action\Product\SetAttribute;
-use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 
 /**
- * Plan #20 (docs/20-integration-test-plan.md §5) — product.set_attribute
- * writes an allowed store-scoped attribute, and REFUSES attributes on the
- * deny-by-default list delivered by the MERGED di.xml (docs/10 deferred
- * privilege escalation). Resolving the action from the object manager is what
- * closes the "permissive [] default" tripwire (docs/19): the denylist must be
- * present because DI merged it, not because a test hand-fed it.
+ * product.set_attribute writes an allowed store-scoped attribute, and REFUSES
+ * attributes on the list delivered by the MERGED di.xml (docs/10-security.md).
+ * The action comes from the object manager, so the list must be there because
+ * DI merged it, not because a test hand-fed it.
  *
  * @magentoDbIsolation enabled
  * @magentoAppArea adminhtml
  */
-class SetAttributeTest extends ActionTestCase
+class SetAttributeTest extends ProductActionTestCase
 {
     private ProductRepositoryInterface $productRepository;
     private SetAttribute $action;
@@ -60,7 +57,7 @@ class SetAttributeTest extends ActionTestCase
             $result = $this->action->execute($ctx, ['attribute_code' => $denied, 'value' => 'x']);
             $this->assertTrue($result->isFailure(), sprintf('"%s" must be refused', $denied));
             $this->assertFalse($result->isRetryable());
-            $this->assertStringContainsString('denylist', (string)$result->getError());
+            $this->assertStringContainsString('can\'t change the attribute', (string)$result->getError());
         }
     }
 
@@ -87,6 +84,6 @@ class SetAttributeTest extends ActionTestCase
 
         $result = $this->action->execute($ctx, ['attribute_code' => 'bad code!', 'value' => 'x']);
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('Invalid attribute code', (string)$result->getError());
+        $this->assertStringContainsString('is not an attribute code', (string)$result->getError());
     }
 }
