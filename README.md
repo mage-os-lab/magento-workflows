@@ -62,8 +62,10 @@ For a first install without either AI package, pass `--without-mago` to `suite-p
    for review.” Check the proposed steps, test with a sample order and turn it on only when ready.
 
 A fresh installation leaves the assistant off until configured. Read access to MAGO and Workflows lets
-a team member ask about runs. Drafting also requires permission to manage workflows. Chat alone can’t
-activate a workflow. The editor and templates work without an AI service.
+a team member ask about runs. With permission to manage workflows, try “Which inventory triggers
+can I use here?” or [check whether a step needs setup](docs/21-ai-assisted-authoring.md#check-what-your-shop-supports)
+before asking for a draft. Chat alone can’t activate a workflow. The editor and templates work without
+an AI service.
 
 ### Install selected packages
 
@@ -124,7 +126,7 @@ These packages have additional requirements. The [checkout installer](#install-t
 | `mage-os/workflows-slack` | Messages to Slack channels | A Slack app |
 | `mage-os/workflows-google-sheets` | Rows in Google Sheets | A Google service account |
 | `mage-os/workflows-ai` | Draft workflows, generate text and answer questions | `MageOS_AiBase` and a provider |
-| `mage-os/workflows-mago` | Find workflows and templates, prepare drafts, explain changes and inspect runs in chat | `MagoAssistant_Mago` and `workflows-ai` |
+| `mage-os/workflows-mago` | Check available triggers and actions, find templates, prepare drafts and inspect runs | `MagoAssistant_Mago` and `workflows-ai` |
 | `mage-os/module-tags-graph-ql` | Read or change tags, customer notes and order fields through admin GraphQL | `MageOS_Tags` and GraphQL |
 
 ## Command line
