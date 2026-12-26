@@ -85,7 +85,7 @@ abstract class AbstractAttributeAction extends AbstractCustomerAction
             return $this->notAllowed($code);
         }
         try {
-            $this->customerRepository->save($customer);
+            $this->saveProfile($customer);
         } catch (\Exception $e) {
             return $this->notSaved($e);
         }
