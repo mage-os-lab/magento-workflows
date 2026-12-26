@@ -40,19 +40,31 @@ class Segment
         public readonly string $match,
         array $rules
     ) {
+        $this->rules = self::normalizeRules($match, $rules);
+    }
+
+    /**
+     * The same constraints apply to a suggestion before a website has been selected.
+     *
+     * @param array<mixed> $rules
+     * @return list<array{field: string, operator: string, value: string}>
+     * @throws LocalizedException
+     */
+    public static function normalizeRules(string $match, array $rules): array
+    {
         if (!in_array($match, ['all', 'any'], true) || !array_is_list($rules)
             || $rules === [] || count($rules) > self::MAX_RULES
         ) {
             throw new LocalizedException(__('Choose between 1 and %1 segment conditions.', self::MAX_RULES));
         }
-        $this->rules = array_map($this->rule(...), $rules);
+        return array_map(self::rule(...), $rules);
     }
 
     /**
      * @return array{field: string, operator: string, value: string}
      * @throws LocalizedException
      */
-    private function rule(mixed $row): array
+    private static function rule(mixed $row): array
     {
         $field = $row['field'] ?? null;
         $operator = $row['operator'] ?? null;
