@@ -336,7 +336,7 @@ class DraftWriterTest extends TestCase
         );
     }
 
-    public function testTheAssistantCanChangeOtherSettingsWithoutSeeingAnIncomingConnection(): void
+    public function testTheAssistantCanChangeOtherSettingsWithoutSeeingLocalTriggerChoices(): void
     {
         $draft = $this->write([
             'trigger' => ['type' => 'event', 'ref' => 'order.created'],
@@ -345,7 +345,7 @@ class DraftWriterTest extends TestCase
         ]);
         $current = $draft['workflow'];
         $definition = json_decode($current['definition'], true);
-        $definition['trigger_config'] = ['connection' => 'MyShippingDesk'];
+        $definition['trigger_config'] = ['connection' => 'MyShippingDesk', 'segment' => 'sg-local-only'];
         $current['definition'] = json_encode($definition, JSON_THROW_ON_ERROR);
         $changed = $this->write([
             'trigger' => ['type' => 'event', 'ref' => 'order.created', 'config' => []],
@@ -353,8 +353,9 @@ class DraftWriterTest extends TestCase
             'steps' => ['a' => ['keep' => true]],
         ], $current);
         $this->assertStringNotContainsString('MyShippingDesk', json_encode($this->provider->requests));
+        $this->assertStringNotContainsString('sg-local-only', json_encode($this->provider->requests));
         $this->assertSame(
-            ['connection' => 'MyShippingDesk'],
+            $definition['trigger_config'],
             json_decode($changed['workflow']['definition'], true)['trigger_config']
         );
     }
