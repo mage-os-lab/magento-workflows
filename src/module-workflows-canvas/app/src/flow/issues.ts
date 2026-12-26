@@ -69,7 +69,10 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
     const { min, max } = field;
     if (value === '' && !field.placeholder) {
       issues.push({ step: null, field: field.name, text: `${t('Fill in:')} ${field.label}`, atField: t('Please fill this in.'), blocking: true });
-    } else if (value !== '' && (!/^\d+$/.test(value) || (min !== undefined && Number(value) < min) || (max !== undefined && Number(value) > max))) {
+    } else if (field.type === 'select' && value !== '' && !field.options?.some((choice) => String(choice.value) === value)) {
+      const text = t('Choose an available option.');
+      issues.push({ step: null, field: field.name, text: field.label + ': ' + text, atField: text, blocking: true });
+    } else if (field.type === 'integer' && value !== '' && (!/^\d+$/.test(value) || (min !== undefined && Number(value) < min) || (max !== undefined && Number(value) > max))) {
       issues.push({ step: null, field: field.name, text: `${field.label}: ${wholeNumber(min, max)}`, atField: wholeNumber(min, max), blocking: true });
     }
   }

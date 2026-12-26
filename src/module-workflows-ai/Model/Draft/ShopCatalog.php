@@ -93,6 +93,10 @@ class ShopCatalog
      */
     public function getTriggerForm(string $event): array
     {
+        // A provider can suggest a duration. Account choices stay in the editor.
+        if ($this->triggerSettings->getField($event) === null) {
+            return [];
+        }
         return $this->triggerSettings->getForm($event)['fields'] ?? [];
     }
 
