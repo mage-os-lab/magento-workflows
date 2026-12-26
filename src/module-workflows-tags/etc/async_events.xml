@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_AsyncEvents:etc/async_events.xsd">
+    <async_event name="sales.order.tag_added">
+        <service class="Magento\Sales\Api\OrderRepositoryInterface" method="get"/>
+    </async_event>
+    <async_event name="sales.order.tag_removed">
+        <service class="Magento\Sales\Api\OrderRepositoryInterface" method="get"/>
+    </async_event>
+    <async_event name="customer.tag_added">
+        <service class="Magento\Customer\Api\CustomerRepositoryInterface" method="getById"/>
+    </async_event>
+    <async_event name="customer.tag_removed">
+        <service class="Magento\Customer\Api\CustomerRepositoryInterface" method="getById"/>
+    </async_event>
+    <async_event name="catalog.product.tag_added">
+        <service class="Magento\Catalog\Api\ProductRepositoryInterface" method="getById"/>
+    </async_event>
+    <async_event name="catalog.product.tag_removed">
+        <service class="Magento\Catalog\Api\ProductRepositoryInterface" method="getById"/>
+    </async_event>
+</config>
