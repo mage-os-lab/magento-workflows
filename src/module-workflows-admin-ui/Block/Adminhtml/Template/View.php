@@ -9,20 +9,16 @@ namespace MageOS\WorkflowsAdminUi\Block\Adminhtml\Template;
 
 use Magento\Backend\Block\Template\Context;
 use Magento\Framework\Locale\ResolverInterface;
-use MageOS\Workflows\Api\ActionMetadataInterface;
-use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\PlainLanguageRenderer;
 use MageOS\Workflows\Model\Template\CompatibilityChecker;
 use MageOS\Workflows\Model\Template\CompatibilityResult;
 use MageOS\Workflows\Model\Template\LocalizedText;
 use MageOS\Workflows\Model\Template\ParameterEngine;
 use MageOS\Workflows\Model\Template\TemplateSourceInterface;
-use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 
 /**
- * Template detail (06): the plain-language rendering of the workflow with its
- * default parameter values substituted (reusing the core PlainLanguageRenderer),
- * plus the `requires` panel and parameter list.
+ * The page of a template in shops without the visual editor: what it does and
+ * what it asks for.
  */
 class View extends AbstractDetail
 {
@@ -33,41 +29,9 @@ class View extends AbstractDetail
         ResolverInterface $localeResolver,
         private readonly ParameterEngine $parameterEngine,
         private readonly PlainLanguageRenderer $plainLanguageRenderer,
-        private readonly TriggerRegistry $triggerRegistry,
-        private readonly ActionPool $actionPool,
         array $data = []
     ) {
         parent::__construct($context, $templateSource, $compatibilityChecker, $localeResolver, $data);
-    }
-
-    /**
-     * Declared label for a `requires.triggers` event ("sales.order.created" =>
-     * "Order Created"). Falls back to the raw event name — which is exactly the
-     * case the compatibility panel is about to flag as MISSING_TRIGGER, so the
-     * admin needs to see the code.
-     */
-    public function triggerLabel(string $event): string
-    {
-        $trigger = $this->triggerRegistry->getByEvent($event);
-        $label = is_array($trigger) ? (string) ($trigger['label'] ?? '') : '';
-
-        return $label !== '' ? $label : $event;
-    }
-
-    /**
-     * Declared label for a `requires.actions` code ("order.add_comment" => "Add
-     * Order Comment"), read from the same ActionPool metadata the canvas palette
-     * projects. Raw code when the action is not installed or exposes no metadata.
-     */
-    public function actionLabel(string $code): string
-    {
-        if (!$this->actionPool->has($code)) {
-            return $code;
-        }
-        $action = $this->actionPool->get($code);
-        $label = $action instanceof ActionMetadataInterface ? $action->getLabel() : '';
-
-        return $label !== '' ? $label : $code;
     }
 
     public function getTitle(): string
@@ -80,16 +44,6 @@ class View extends AbstractDetail
     {
         $summary = $this->getSummary();
         return $summary === null ? '' : $summary->getDescription($this->getLocale());
-    }
-
-    public function getCategory(): string
-    {
-        return (string) $this->getSummary()?->getCategory();
-    }
-
-    public function getVersion(): string
-    {
-        return (string) $this->getSummary()?->getVersion();
     }
 
     public function getCompatibility(): CompatibilityResult

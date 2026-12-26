@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsAdminUi\Block\Adminhtml\Template;
 
 use Magento\Backend\Block\Template\Context;
+use Magento\Backend\Model\Auth\Session;
 use Magento\Framework\App\Request\DataPersistorInterface;
 use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\Phrase;
@@ -19,26 +20,10 @@ use MageOS\Workflows\Model\Template\TemplateSourceInterface;
 use MageOS\WorkflowsAdminUi\Controller\Adminhtml\Template\Install as InstallController;
 
 /**
- * The install parameter form (06). Every parameter renders through the widget
- * its declared type and the recorded F6 option-source union pick out:
+ * The form that asks for the settings of a template. Which field a setting gets, see widget().
  *
- *  - inline `options` → a select (highest precedence, no source involved);
- *  - `secret` → the name + write-only value pair;
- *  - `duration` → a composite amount/unit control over the real ISO input;
- *  - `number` / `url` → the typed input, with `min`/`max`/`step` echoed as
- *    HTML attributes (the server re-validates all three paths regardless);
- *  - `options_search` or an `entity:*` type → a source-backed widget: a
- *    BOUNDED entity renders as a plain select filled server-side with the
- *    source's FULL list ({@see OptionSourcePool}, uncapped) — unless that list
- *    tops MAX_BOUNDED_SELECT, in which case the field degrades to the same
- *    type-ahead picker every search-typed source gets, fed by
- *    mageos_workflows/data/options;
- *  - everything else → text.
- *
- * A source that is unregistered, uninstalled, or throwing degrades the field to
- * a plain text input rather than failing the form: the operator can always type
- * the record ID, and the install path validates the value server-side either
- * way. "Install as shadow" is default-on; the gallery never enables.
+ * If the records to choose from can't be loaded, the field is a plain text field: the ID can
+ * always be typed, and installing checks every value anyway.
  */
 class Install extends AbstractDetail
 {
@@ -84,6 +69,7 @@ class Install extends AbstractDetail
         private readonly DataPersistorInterface $dataPersistor,
         private readonly OptionSourcePool $optionSourcePool,
         private readonly EntityOptionSourceRegistry $entityRegistry,
+        private readonly Session $authSession,
         array $data = []
     ) {
         parent::__construct($context, $templateSource, $compatibilityChecker, $localeResolver, $data);
@@ -284,9 +270,8 @@ class Install extends AbstractDetail
         return match ($this->widget($parameter)) {
             self::WIDGET_SEARCH => __('Search by name, or enter the record ID.'),
             self::WIDGET_SECRET => __('Names the secret. Enter a value to create it, or leave blank to reference an existing secret.'),
-            // Shown in raw ISO mode and with JavaScript off, where the field is
-            // the plain interval input the composite control replaces.
-            self::WIDGET_DURATION => __('ISO-8601 duration, e.g. PT4H (4 hours) or P1D (1 day).'),
+            // param-duration.js hides it as soon as there is a number and a unit to choose
+            self::WIDGET_DURATION => __('For example PT4H for 4 hours or P1D for 1 day.'),
             default => null,
         };
     }
@@ -301,6 +286,7 @@ class Install extends AbstractDetail
 
     /**
      * Restored value for a parameter after a failed install, else its default.
+     * Who installs a template usually wants its emails, too.
      *
      * @param array<string, mixed> $parameter
      */
@@ -311,7 +297,10 @@ class Install extends AbstractDetail
         if (is_array($persistedParams) && array_key_exists($key, $persistedParams)) {
             return (string) $persistedParams[$key];
         }
-        return isset($parameter['default']) ? (string) $parameter['default'] : '';
+        $default = (string) ($parameter['default'] ?? '');
+        return $default === '' && ($parameter['type'] ?? '') === 'email'
+            ? (string) $this->authSession->getUser()?->getEmail()
+            : $default;
     }
 
     /**
@@ -329,12 +318,9 @@ class Install extends AbstractDetail
     }
 
     /**
-     * Resolve the option source behind a parameter, following the recorded
-     * precedence (`options_search` over an `entity:*` mapping; inline `options`
-     * never reach here). Null means "no usable source": the caller degrades to
-     * a text input. A bounded source is fetched here rather than in options()
-     * so a source that throws takes the SAME null path — the field falls back
-     * to text instead of rendering an empty select or 500ing the form.
+     * Where the choices of a setting come from: `options_search` or the record type of an `entity:*`.
+     * Null if there is no such source or it can't be read. Short lists are loaded here, so that a
+     * source that fails ends in the same text field.
      *
      * @param array<string, mixed> $parameter
      * @return array{code: string, bounded: bool, min_chars: int,

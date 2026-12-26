@@ -19,10 +19,10 @@ $durationInit = $block->escapeHtmlAttr('{"mageosWorkflowsParamDuration": {}}');
 ?>
 <div class="admin__page-section">
     <div class="admin__page-section-title">
-        <span class="title"><?= $block->escapeHtml(__('Install: %1', $block->getTitle())) ?></span>
+        <span class="title"><?= $block->escapeHtml($block->getTitle()) ?></span>
     </div>
     <p class="admin__field-note">
-        <?= $block->escapeHtml(__('The workflow is created disabled (or in shadow mode). Nothing runs against real orders or customers until you review and enable it.')) ?>
+        <?= $block->escapeHtml(__('The workflow starts turned off or as a trial run. It changes and sends nothing until you turn it on.')) ?>
     </p>
 
     <form action="<?= $block->escapeUrl($block->getFormActionUrl()) ?>" method="post" id="mageos-template-install-form">
@@ -133,7 +133,7 @@ $durationInit = $block->escapeHtmlAttr('{"mageosWorkflowsParamDuration": {}}');
                 <label class="admin__field-label" for="mageos-install-shadow">
                     <input type="checkbox" id="mageos-install-shadow" name="install_shadow" value="1"
                         <?= $block->isShadowChecked() ? 'checked' : '' ?>/>
-                    <span><?= $block->escapeHtml(__('Install in shadow mode (recommended): it evaluates and logs but performs no side effects until you enable it.')) ?></span>
+                    <span><?= $block->escapeHtml(__('Start with a trial run (recommended): it runs, but changes and sends nothing until you turn it on.')) ?></span>
                 </label>
             </div>
         </div>
@@ -144,7 +144,7 @@ $durationInit = $block->escapeHtmlAttr('{"mageosWorkflowsParamDuration": {}}');
                     <?= $block->escapeHtml(__('Cancel')) ?>
                 </a>
                 <button type="submit" class="action-primary">
-                    <span><?= $block->escapeHtml(__('Install workflow')) ?></span>
+                    <span><?= $block->escapeHtml(__('Create workflow')) ?></span>
                 </button>
             </div>
         </div>
