@@ -7,7 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useReactFlow, useStore, useStoreApi } from '@xyflow/react';
 import { setView, type Box } from '../flow/drag';
 import { prefersStill } from '../flow/motion';
-import { fitZoom, freeArea, intoRoom, intoSight, limits, moved, opening, openingX, overlaps, wholeFlow, zoomed } from '../flow/view';
+import { fitZoom, freeArea, intoRoom, intoSight, limits, moved, opening, openingX, openingY, overlaps, wholeFlow, zoomed } from '../flow/view';
 
 /** Below this size, cards show only their name, but bigger. */
 const FAR = 0.6;
@@ -70,7 +70,8 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
   latest.current = { bounds, cards };
 
   const frame = free && free.right - free.left <= 480 ? content : bounds;
-  const framed = useRef<{ width: number; x: number } | null>(null);
+  const framed = useRef<{ width: number; bottom: number; x: number } | null>(null);
+  const manual = useRef(false);
 
   /** Where the view is on its way to. */
   const going = useRef({ x: 0, y: 0, zoom: 1, until: 0 });
@@ -110,15 +111,19 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
     const form = free.canvasWidth > 820 && free.right === free.canvasWidth ? FORM : 0;
     if (!framed.current) {
       const first = opening(frame, free, start, form);
-      framed.current = { width: free.canvasWidth, x: first.x };
+      framed.current = { width: free.canvasWidth, bottom: free.bottom, x: first.x };
       void flow.setViewport(first);
-    } else if (framed.current.width !== free.canvasWidth) {
-      const { x, zoom } = place();
-      if (Math.abs(framed.current.x - x) < 1) {
+    } else if (!manual.current) {
+      const { x, y, zoom } = place();
+      const recenter = framed.current.width !== free.canvasWidth && Math.abs(framed.current.x - x) < 1;
+      if (recenter) {
         framed.current.x = openingX(frame, free, start, form, zoom);
-        go(framed.current.x - x, 0);
       }
+      // On phones, revealing a step above the form can push the start out of sight.
+      const top = free.bottom > framed.current.bottom ? openingY(frame, free, zoom, y) : y;
+      go(recenter ? framed.current.x - x : 0, top - y);
       framed.current.width = free.canvasWidth;
+      framed.current.bottom = free.bottom;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [free]);
@@ -203,12 +208,14 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
     isReady: free !== null,
     fit: useCallback(() => {
       if (canvas.current) {
+        manual.current = true;
         void flow.setViewport(wholeFlow(latest.current.bounds, freeArea(canvas.current)), { duration: prefersStill() ? 0 : 200 });
       }
     }, [canvas, flow]),
     zoom: useCallback(
       (direction) => {
         if (canvas.current) {
+          manual.current = true;
           void flow.setViewport(zoomed(flow.getViewport(), freeArea(canvas.current), direction), { duration: prefersStill() ? 0 : 150 });
         }
       },
@@ -216,7 +223,10 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
     ),
     minZoom: useMemo(() => Math.min(0.25, free === null ? 0.25 : fitZoom(bounds, free)), [bounds, free]),
     reveal,
-    settle,
+    settle: useCallback(() => {
+      manual.current = true;
+      settle();
+    }, [settle]),
     center: useCallback(() => {
       const { x, y, zoom } = flow.getViewport();
       const area = freeArea(canvas.current as HTMLElement);

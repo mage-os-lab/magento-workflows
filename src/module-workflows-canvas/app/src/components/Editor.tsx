@@ -3,7 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { MountConfig, TemplateSetup, ValidationMessage, WorkflowMeta } from '../types';
 import { Api, savedState, sorry, type DraftAnswer, type DraftRow } from '../flow/api';
@@ -65,8 +65,8 @@ import { ChangeList, VersionsPanel } from './Versions';
 type Side = 'step' | 'assistant' | 'test' | 'run' | 'versions' | 'settings' | 'issues' | 'conflict' | null;
 
 const LIBRARY = 'mageos-workflows-library';
-/** On a tablet, the list of steps covers too much of the flow, so it opens on request and closes after use. */
-const isNarrow = (): boolean => (document.querySelector('.page-content')?.clientWidth || window.innerWidth) <= 1180;
+/** On a phone the list opens on request. Only the desktop remembers the choice. */
+const showLibrary = (narrow: boolean): boolean => !narrow && localStorage.getItem(LIBRARY) !== 'hidden';
 
 /** For the keyboard, once the flow is drawn. */
 const focusSoon = (selector: string, frames = 30): void => {
@@ -80,7 +80,7 @@ const focusSoon = (selector: string, frames = 30): void => {
   });
 };
 
-export function Editor({ config: mounted, workflow, readOnly }: { config: MountConfig; workflow: WorkflowMeta; readOnly: boolean }): JSX.Element {
+export function Editor({ config: mounted, workflow, readOnly, narrow }: { config: MountConfig; workflow: WorkflowMeta; readOnly: boolean; narrow: boolean }): JSX.Element {
   const api = useMemo(() => new Api(mounted), [mounted]);
   const history = useDocHistory(() => ({ ...docFrom(mounted, workflow), todo: storedTodo(mounted) }));
   const { change } = history;
@@ -120,7 +120,8 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
   const [choice, setChoice] = useState<Choice | null>(null);
   const [search, setSearch] = useState<Search | null>(null);
   const [choosingTrigger, setChoosingTrigger] = useState(false);
-  const [library, setLibrary] = useState(() => localStorage.getItem(LIBRARY) !== 'hidden' && !isNarrow());
+  const [library, setLibrary] = useState(() => showLibrary(narrow));
+  useLayoutEffect(() => setLibrary(showLibrary(narrow)), [narrow]);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; title?: string; commands: Command[][] } | null>(null);
   const [isHelpOpen, setHelp] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -223,9 +224,11 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
     }
   };
   const showList = useCallback((): void => {
-    localStorage.removeItem(LIBRARY);
+    if (!narrow) {
+      localStorage.removeItem(LIBRARY);
+    }
     setLibrary(true);
-  }, []);
+  }, [narrow]);
   const endChoice = useCallback((): void => setChoice(null), []);
   // The places are those of this workflow
   useEffect(endChoice, [graph, locked, endChoice]);
@@ -258,7 +261,7 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
     setSide(null);
     setRemarks(null);
     // Beside the steps, there it is asked when or for which orders it runs
-    select(choice.triggerType === 'schedule' || !isNarrow() ? [START] : [], true);
+    select(choice.triggerType === 'schedule' || !narrow ? [START] : [], true);
     focusSoon('.wfe-add > button'); // the button that was pressed is gone
     if (lost || (other && doc.conditions !== null)) {
       setNotice({ text: t('Conditions were removed because they belong to another kind of record.'), undo: true });
@@ -862,15 +865,15 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
             blocked={blockedAt}
             onAdd={(key) => {
               steps.findPlace(key, (point) => add(key, point));
-              setLibrary(!isNarrow());
+              setLibrary(!narrow);
             }}
             onDrop={(key, point) => {
               add(key, point);
-              setLibrary(!isNarrow());
+              setLibrary(!narrow);
             }}
             onFind={(text) => setSearch({ text })}
             onHide={() => {
-              if (!isNarrow()) {
+              if (!narrow) {
                 localStorage.setItem(LIBRARY, 'hidden');
               }
               setLibrary(false);
