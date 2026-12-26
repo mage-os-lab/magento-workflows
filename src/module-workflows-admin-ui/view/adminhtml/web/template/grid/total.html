@@ -6,13 +6,16 @@
 -->
 <!-- As ui/grid/paging-total, but right for one record, too -->
 <div class="admin__control-support-text">
-    <!-- ko if: showTotalRecords && totalRecords == 1 -->
+    <!-- Earlier Magento versions do not define showTotalRecords. -->
+    <!-- ko if: $data.showTotalRecords !== false -->
+    <!-- ko if: totalRecords == 1 -->
     <!-- ko i18n: '1 record found' --><!-- /ko -->
     <!-- /ko -->
-    <!-- ko if: showTotalRecords && totalRecords != 1 -->
+    <!-- ko if: totalRecords != 1 -->
     <text args="totalRecords"></text> <!-- ko i18n: 'records found' --><!-- /ko -->
     <!-- /ko -->
-    <!-- ko if: totalSelected && showTotalRecords -->
+    <!-- ko if: totalSelected -->
     (<text args="totalSelected"></text> <!-- ko i18n: 'selected' --><!-- /ko -->)
+    <!-- /ko -->
     <!-- /ko -->
 </div>
