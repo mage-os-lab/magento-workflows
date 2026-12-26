@@ -59,6 +59,27 @@ Wait steps (definition schema 2) add a second class of hidden subscription: one 
 - **Deleted records** can't be loaded any more. `RecordDeletedObserver` sends their fields along with `is_deleted`, and conditions use those. "Customer Deleted" sends the ID, group and website only.
 - **No record.** A trigger with `entity="none"` ("Workflow Failed", "Customer Deleted") starts a workflow without a record. Conditions can use the trigger data.
 
+### Order deletion
+
+Use **Order Deleted** to tell another system to remove an order reference. For a refund or a
+cancellation, choose the corresponding sales event instead. Canceling an order keeps the order
+in the shop.
+
+1. Choose **Order Deleted** and add **Write to Run Log**.
+2. Enter `Order ID {{ trigger.entity_id }} was deleted`. This is the internal order ID. The
+   storefront order number, customer, items and totals are unavailable after deletion.
+3. Choose **Test**. The preview uses example ID `123` without reading or deleting any order.
+   There is no live record to select for **Run now**.
+
+The Sales package listens for Magento's order deletion lifecycle, including a deletion through
+the order repository. It checks the stored order ID and store view inside the transaction and
+queues the event after commit. A rollback, deleting a missing record and direct SQL changes do
+not trigger a run. Workflows adds no way to delete orders.
+
+The event is `sales.order.deleted`. The `deleted_order` record type requires permission to view
+orders and keeps steps that need a live order out of the workflow. The store ID routes delivery
+to the right website. An event ID distinguishes a new delivery from a retry.
+
 ### Customer segment changes
 
 Choose **Customer Joined Segment** to start a workflow once when a buyer qualifies. For example, to
