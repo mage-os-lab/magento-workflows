@@ -14,8 +14,8 @@
         <section id="mageos_workflows">
             <group id="general">
                 <field id="expose_on_entity_grids" translate="label comment" type="select" sortOrder="30" showInDefault="1">
-                    <label>Show Workflow Links on Entity Grids</label>
-                    <comment>Renders a compact "N active for Orders · View · Create workflow" strip in the actions toolbar of the native admin grids (Orders, Customers, Products, Reviews, Invoices, Shipments, Credit Memos) so the workflow feature is discoverable where the entity lives. Disable to hide it everywhere; it is also hidden per-page for admins without the Workflows view permission.</comment>
+                    <label>Show Workflows Above Other Lists</label>
+                    <comment>A line above the lists of orders, customers, products and others says how many workflows are on for them, and how many wait for your decision.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
             </group>

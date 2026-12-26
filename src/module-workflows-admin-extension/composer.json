@@ -1,6 +1,6 @@
 {
     "name": "mage-os/workflows-admin-extension",
-    "description": "Mage-OS Workflow Engine: surfaces workflows on the native admin grid pages (Orders, Customers, Products, …) — a compact 'N active for Orders · View · Create workflow' strip beside each grid, so the feature is discoverable where the entity lives",
+    "description": "Mage-OS Workflow Engine: surfaces workflows on the native admin grid pages (Orders, Customers, Products, …) — a compact 'N active for Orders · View · Create workflow' strip beside each grid, so the feature is discoverable where the entity lives. Also shows the workflow runs of an order, customer or product and starts workflows for them by hand",
     "type": "magento2-module",
     "license": "OSL-3.0",
     "homepage": "https://github.com/mage-os-lab/magento-workflows",
@@ -11,7 +11,9 @@
     "require": {
         "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
         "magento/framework": ">=103.0.5",
+        "magento/module-backend": "*",
         "magento/module-config": "*",
+        "magento/module-ui": "*",
         "mage-os/workflows": "*",
         "mage-os/workflows-admin-ui": "*"
     },

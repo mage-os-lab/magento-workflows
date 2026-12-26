@@ -1,0 +1,20 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ *
+ * @var \MageOS\WorkflowsAdminExtension\Block\Adminhtml\AfterPause $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+?>
+<div class="message message-notice notice mageos-after-pause"
+     data-mage-init='{"MageOS_WorkflowsAdminExtension/js/close-once": {"key": "mageos-pause-<?= (int) $block->getKey() ?>"}}'><div>
+    <p>
+        <?= $escaper->escapeHtml($block->getMessage()) ?>
+        <a href="<?= $escaper->escapeUrl($block->getOrdersUrl()) ?>"><?= $escaper->escapeHtml($block->getLinkLabel()) ?></a>
+    </p>
+    <p><?= $escaper->escapeHtml(
+        __('To run a workflow for them, select them there and choose Actions, Run a workflow.')
+    ) ?></p>
+    <button type="button" class="action-tertiary"><?= $escaper->escapeHtml(__('Close')) ?></button>
+</div></div>
