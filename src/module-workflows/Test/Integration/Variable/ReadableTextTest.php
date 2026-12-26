@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Test\Integration\Variable;
 
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Sales\Model\Order;
 use Magento\TestFramework\Helper\Bootstrap;
@@ -41,9 +42,13 @@ class ReadableTextTest extends TestCase
     public function testAnOrderReadsLikeInTheAdmin(): void
     {
         $orderId = (int) $this->objectManager->create(Order::class)->loadByIncrementId('100000001')->getId();
+        // Without the payment module a historical order must still show its original method code.
+        $method = $this->objectManager->get(ModuleManager::class)->isEnabled('Magento_OfflinePayments')
+            ? 'Check / Money order'
+            : 'checkmo';
 
         $this->assertSame(
-            '100000001 for $100.00, Processing, Check / Money order, United States, guest: Yes',
+            '100000001 for $100.00, Processing, ' . $method . ', United States, guest: Yes',
             $this->write(
                 '{{ trigger.increment_id }} for {{ trigger.grand_total }}, {{ trigger.status }}, '
                     . '{{ trigger.payment_method }}, {{ trigger.shipping_country }}, guest: {{ trigger.customer_is_guest }}',
