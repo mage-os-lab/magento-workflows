@@ -11,13 +11,13 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Select;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use Magento\Sales\Model\Order;
-use MageOS\Workflows\Api\ChecksStartInterface;
+use MageOS\Workflows\Api\BatchStartCheckInterface;
 use MageOS\Workflows\Model\Lookup\EntityLookupPool;
 
 /**
  * Orders that are or can still be paid or shipped, for sales.order.paid and sales.order.shipped
  */
-class OpenOrders extends AbstractOrderRecords implements ChecksStartInterface
+class OpenOrders extends AbstractOrderRecords implements BatchStartCheckInterface
 {
     /**
      * @param ResourceConnection $resourceConnection
@@ -39,15 +39,29 @@ class OpenOrders extends AbstractOrderRecords implements ChecksStartInterface
      */
     public function getObstacle(int $entityId): ?string
     {
-        $row = $this->getConnection()->fetchRow(
-            $this->select('sales_order', ['state', 'is_virtual'])->where('main.entity_id = ?', $entityId)
-        );
-        return match (true) {
-            !$row => null,
-            $row['state'] === Order::STATE_CANCELED => (string) __('This order was canceled.'),
-            $this->isForShipping && $row['is_virtual'] => (string) __('There is nothing to ship in this order.'),
-            default => null,
-        };
+        return $this->getObstacles([$entityId])[$entityId] ?? null;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getObstacles(array $entityIds): array
+    {
+        if ($entityIds === []) {
+            return [];
+        }
+        $select = $this->select('sales_order', ['entity_id', 'state', 'is_virtual'])
+            ->where('main.entity_id IN (?)', $entityIds)
+            ->reset(Select::ORDER);
+        $reasons = [];
+        foreach ($this->getConnection()->fetchAll($select) as $row) {
+            if ($row['state'] === Order::STATE_CANCELED) {
+                $reasons[(int) $row['entity_id']] = (string) __('This order was canceled.');
+            } elseif ($this->isForShipping && $row['is_virtual']) {
+                $reasons[(int) $row['entity_id']] = (string) __('There is nothing to ship in this order.');
+            }
+        }
+        return $reasons;
     }
 
     protected function getSelect(): Select
