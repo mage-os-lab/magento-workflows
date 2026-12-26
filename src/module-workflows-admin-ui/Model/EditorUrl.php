@@ -43,6 +43,19 @@ class EditorUrl
             : '';
     }
 
+    /**
+     * The same preview from the gallery, the help page and other entry points.
+     */
+    public function getTemplate(string $code, bool $compatible = true): string
+    {
+        if (!$this->authorization->isAllowed('MageOS_Workflows::manage')) {
+            return '';
+        }
+        return $compatible && $this->hasVisualEditor()
+            ? $this->urlBuilder->getUrl('mageos_workflows_canvas/canvas/edit', ['template' => $code])
+            : $this->urlBuilder->getUrl('mageos_workflows/template/view', ['code' => $code]);
+    }
+
     public function hasVisualEditor(): bool
     {
         return $this->moduleManager->isEnabled('MageOS_WorkflowsCanvas');
