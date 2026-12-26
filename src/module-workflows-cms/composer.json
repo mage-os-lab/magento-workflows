@@ -1,0 +1,26 @@
+{
+    "name": "mage-os/workflows-cms",
+    "description": "Mage-OS Workflow Engine CMS domain pack: triggers and conditions for CMS pages and blocks",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "homepage": "https://github.com/mage-os-lab/magento-workflows",
+    "support": {
+        "issues": "https://github.com/mage-os-lab/magento-workflows/issues",
+        "source": "https://github.com/mage-os-lab/magento-workflows"
+    },
+    "require": {
+        "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "mage-os/workflows": "*",
+        "mage-os/workflows-triggers-core": "*",
+        "magento/framework": ">=103.0.5",
+        "magento/module-cms": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageOS\\WorkflowsCms\\": ""
+        }
+    }
+}
