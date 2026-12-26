@@ -216,6 +216,8 @@ export interface TriggerMeta {
   description?: string | null;
   /** false = no installed module sends this event */
   available?: boolean;
+  /** This event can only be previewed with example data. No live record exists to select. */
+  exampleOnly?: string;
   /** What a setting of the shop decides, such as when a cart counts as abandoned. */
   note?: { text: string; url?: string | null; label?: string | null } | null;
   /** What each workflow decides for itself. The placeholder is the setting of the shop. */

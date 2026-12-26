@@ -89,7 +89,7 @@ export function TriggerPanel({ doc, config, api, variables, issues, attention, r
             }}
           />
         ))}
-        {meta.entityType !== '' && meta.entityType !== 'none' && (
+        {meta.entityType !== '' && meta.entityType !== 'none' && (!trigger?.exampleOnly || conditions !== null) && (
           <section className="wfe-panel__section">
             <h3>{t('Only run if')}</h3>
             {conditions === null && <p className="wfe-hint">{readOnly ? t('It runs every time.') : t('It runs every time. Add a condition if it should run only for some.')}</p>}

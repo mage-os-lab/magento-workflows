@@ -147,7 +147,7 @@ export class EditorPage {
   /** Of the page before, above the editor */
   message = '';
   /** What else the preview of an email says. */
-  email: { testTo?: string; notes?: string[] } = {};
+  email: { subject?: string; html?: string; testTo?: string; notes?: string[] } = {};
   /** What a search for records finds. */
   readonly records: Array<{ id: number; label: string; hint?: string; payload?: object }> = [{ id: 12, label: '#000000012 · Jane Doe' }];
 
