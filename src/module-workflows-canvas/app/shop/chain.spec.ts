@@ -88,6 +88,9 @@ test('an order starts a workflow, one that doesn’t match its condition does no
 
 test('a workflow built with the mouse is saved, turned on and runs', async ({ page, request }) => {
   await page.goto('backend/mageos_workflows/workflow/index');
+  // Wait for the grid bindings, including the total and the sticky header.
+  await expect(page.locator('.admin__control-support-text').filter({ hasText: /\d+ records? found/ }).first())
+    .toContainText(/\d+ records? found/);
   await page.getByRole('button', { name: 'Create workflow' }).click();
   const editor = new EditorPage(page);
   await editor.startWith('Order Created');
