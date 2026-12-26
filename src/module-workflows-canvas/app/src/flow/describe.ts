@@ -326,6 +326,21 @@ function summarizeSettings(action: PaletteAction, settings: Record<string, unkno
   if (action.code === 'notify.webhook') {
     return { text: httpSummary(settings) };
   }
+  if (action.code === 'data.sales_figures') {
+    const all = withDefaults(action.configForm, settings);
+    const period = (name: 'period' | 'comparison'): string => {
+      const field = action.configForm.find((f) => f.name === name);
+      if (!field || !all[name] || all[name] === 'none') return '';
+      if (all[name] === 'custom') {
+        const prefix = name === 'period' ? '' : 'comparison_';
+        const days = [all[prefix + 'from'], all[prefix + 'to']];
+        if (days.every(Boolean)) return days.join(' – ');
+      }
+      return settingInWords(field, all[name]);
+    };
+    const other = period('comparison');
+    return { text: [period('period'), other && t('vs. %1').replace('%1', other)].filter(Boolean).join('\n') };
+  }
   if (action.code.startsWith('data.find_')) {
     const limited = (text: string): string => `${text}\n${t('Up to %1 of them').replace('%1', shownNumber(String(settings.limit ?? 10), 'number'))}`;
     return shortConditions(settings.conditions as string | undefined, action.code, limited) ?? { text: limited(t('All of them')) };

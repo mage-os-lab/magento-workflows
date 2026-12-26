@@ -60,6 +60,18 @@ describe('what a step is called', () => {
     expect(card({ url: 'https://supplier.example/stock', on_server_error: 'auto' })).toBe('POST supplier.example');
   });
 
+  it('says which periods the sales report compares without showing hidden dates', () => {
+    const config = makeConfig({ actionsMeta: [action({ code: 'data.sales_figures', label: 'Get Sales Figures', configForm: [
+      { name: 'period', label: 'Period', type: 'select', default: 'yesterday', options: [{ value: 'yesterday', label: 'Yesterday' }] },
+      { name: 'comparison', label: 'Compare with', type: 'select', options: [{ value: 'previous_period', label: 'Previous period' }] },
+    ] })] });
+    const summary = (values: Record<string, unknown>) => describeStep(step('data.sales_figures', values), config).text;
+    expect(summary({ comparison: 'none', comparison_from: '2021-01-01' })).toBe('Yesterday');
+    expect(summary({ comparison: 'previous_period' })).toBe('Yesterday\nvs. Previous period');
+    expect(summary({ period: 'custom', from: '2025-01-01', to: '2025-03-31', comparison: 'custom',
+      comparison_from: '2024-01-01', comparison_to: '2024-03-31' })).toBe('2025-01-01 – 2025-03-31\nvs. 2024-01-01 – 2024-03-31');
+  });
+
   it('shows what was chosen by its name, and asks for each name once', async () => {
     const coupon = action({ code: 'marketing.coupon', label: 'Create a Coupon Code', configForm: [{ name: 'rule', label: 'Discount', type: 'select', options_search: { source: 'coupon_rules' } }, { name: 'once_per', label: 'Only one code per person', type: 'text' }] });
     const config = makeConfig({ actionsMeta: [coupon] });
