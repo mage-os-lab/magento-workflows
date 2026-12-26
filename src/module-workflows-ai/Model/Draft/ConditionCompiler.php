@@ -191,10 +191,10 @@ class ConditionCompiler
         $code = str_starts_with($name, self::RECORD) ? substr($name, strlen(self::RECORD)) : $name;
         $field = $fields[$code] ?? null;
         if ($field === null) {
-            $problems[] = sprintf(
-                'There is no condition field "%s". Use the fields listed for this record.',
-                $name
-            );
+            $hint = $isSearch && $fields !== []
+                ? 'Search with record.<field> from: ' . implode(', ', array_slice(array_keys($fields), 0, 60)) . '.'
+                : 'Use the fields listed for this record.';
+            $problems[] = sprintf('There is no condition field "%s". %s', $name, $hint);
             return null;
         }
         // A select only knows "is", so a list of values becomes a group
