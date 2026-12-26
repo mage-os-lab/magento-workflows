@@ -122,11 +122,13 @@ class CurrentWorkflow
      */
     private function describeTrigger(): array
     {
+        $config = $this->getTriggerConfig();
+        unset($config['connection']);
         return [
             'type' => $this->fields['trigger_type'],
             'ref' => json_decode((string) $this->fields['trigger_ref'], true) ?? $this->fields['trigger_ref'],
             'record' => $this->fields['entity_type'],
-        ] + array_filter(['config' => $this->getTriggerConfig()]);
+        ] + array_filter(['config' => $config]);
     }
 
     /**

@@ -446,6 +446,38 @@ test('a new password is there for every other step, and nobody sees it again', a
   expect(await page.content()).not.toContain('hush');
 });
 
+test('a trigger remembers the selected sender even if its name looks like a number', async ({ page }) => {
+  const field = {
+    name: 'connection',
+    label: 'Accept messages from',
+    type: 'select',
+    required: true,
+    options: ['Warehouse', '007'].map((value) => ({ value, label: value })),
+  };
+  const incoming = {
+    event: 'webhook.received',
+    entity: 'none',
+    label: 'Incoming Webhook',
+    group: 'Workflows',
+    available: true,
+    fields: [field],
+    summary: 'Message from {connection}',
+  };
+  const editor = await new EditorPage(page).open({
+    triggers: [...config.triggers, incoming],
+    actionsMeta: config.actionsMeta.map((item) => item.code === 'notify.webhook' ? { ...item, applicableEntities: [] } : item),
+  });
+  await editor.startWith(incoming.label);
+  const panel = page.getByRole('complementary', { name: incoming.label });
+  const sources = panel.getByLabel(field.label);
+  await sources.selectOption('Warehouse');
+  await expect(editor.card(incoming.label)).toContainText('Message from Warehouse');
+  await expect(panel).not.toContainText('Enter a whole number');
+  await sources.selectOption('007');
+  await editor.add('http request');
+  await expect.poll(async () => (await editor.saved()).trigger_config).toEqual({ connection: '007' });
+});
+
 test('each workflow says after how many hours a cart counts as abandoned', async ({ page }) => {
   const hours = { name: 'hours', label: 'Hours since the last change of the cart', type: 'integer', min: 1, max: 720, placeholder: '4' };
   const cart = { event: 'quote.abandoned', entity: 'sales_order', label: 'Cart Abandoned', group: 'Cart', available: true, fields: [hours], summary: 'Cart left for {hours} hours', summaryOne: 'Cart left for 1 hour' };
