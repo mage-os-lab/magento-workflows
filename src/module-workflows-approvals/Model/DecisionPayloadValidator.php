@@ -11,12 +11,8 @@ use Magento\Framework\Phrase;
 use MageOS\WorkflowsApprovals\Model\Exception\ApprovalDecisionException;
 
 /**
- * Decision-payload and note validation (docs/discovery/approval-gate.md §5).
- * This is merchant-facing input entering execution context — same trust class
- * as a captured webhook response: flat object, scalars only, capped, and (when
- * the gate declares payload_fields) allowlisted + type-coerced. Runs BEFORE any
- * claim in the decision path, so a rejected payload never touches task or
- * execution state.
+ * Checks the note and the values that come with a decision. They end up in the data
+ * of the run, so only values the step asks for get through, and only plain ones.
  */
 class DecisionPayloadValidator
 {
@@ -38,17 +34,16 @@ class DecisionPayloadValidator
     }
 
     /**
-     * Validate and coerce the decision payload against the gate's declaration.
+     * Check the values and turn them into the type the step asks for
      *
-     * @param array<string, mixed> $payload the raw posted payload
-     * @param array<int, array>|null $declaration the step config.payload_fields list, or null when the gate declares none
-     * @param bool $isApproved required fields are enforced on approve only (§5)
-     * @return array<string, mixed> the coerced payload to persist
-     * @throws ApprovalDecisionException on any constraint violation
+     * @param array<string, mixed> $payload
+     * @param array<int, array>|null $declaration payload_fields of the step
+     * @param bool $isApproved a rejection doesn't need the required values
+     * @return array<string, mixed>
+     * @throws ApprovalDecisionException
      */
     public function validate(array $payload, ?array $declaration, bool $isApproved): array
     {
-        // Whole-payload envelope constraints — independent of any declaration.
         if (count($payload) > self::MAX_KEYS) {
             throw new ApprovalDecisionException(
                 ApprovalDecisionException::CODE_PAYLOAD_TOO_MANY_KEYS,
@@ -70,7 +65,6 @@ class DecisionPayloadValidator
             );
         }
 
-        // No declaration = note-only; payload acceptance is opt-in per gate (§5).
         if ($declaration === null) {
             if ($payload !== []) {
                 throw new ApprovalDecisionException(
@@ -88,7 +82,6 @@ class DecisionPayloadValidator
             }
         }
 
-        // Keys are allowlisted against the declaration.
         foreach (array_keys($payload) as $key) {
             if (!isset($declared[(string) $key])) {
                 throw new ApprovalDecisionException(
@@ -100,16 +93,15 @@ class DecisionPayloadValidator
 
         $coerced = [];
         foreach ($payload as $key => $value) {
-            $coerced[(string) $key] = $this->coerce($value, (string) ($declared[(string) $key]['type'] ?? ''), (string) $key);
+            $coerced[(string) $key] = $this->coerce($value, $declared[(string) $key]);
         }
 
-        // Required fields are enforced on approve only (§5).
         if ($isApproved) {
             foreach ($declared as $key => $field) {
                 if (($field['required'] ?? false) === true && !array_key_exists($key, $coerced)) {
                     throw new ApprovalDecisionException(
                         ApprovalDecisionException::CODE_PAYLOAD_REQUIRED_MISSING,
-                        new Phrase('Payload field "%1" is required to approve.', [$key])
+                        new Phrase('"%1" is missing.', [$field['label'] ?? $key])
                     );
                 }
             }
@@ -119,14 +111,12 @@ class DecisionPayloadValidator
     }
 
     /**
-     * Coerce one scalar to its declared type, or reject it as non-coercible.
-     *
-     * @return string|int|float|bool
-     * @throws ApprovalDecisionException CODE_PAYLOAD_TYPE_MISMATCH
+     * @param array<string, mixed> $field
+     * @throws ApprovalDecisionException when the value doesn't fit the type
      */
-    private function coerce(mixed $value, string $type, string $key): string|int|float|bool
+    private function coerce(mixed $value, array $field): string|int|float|bool
     {
-        switch ($type) {
+        switch ($field['type'] ?? '') {
             case 'string':
                 if (is_string($value)) {
                     return $value;
@@ -157,16 +147,20 @@ class DecisionPayloadValidator
                     if (in_array($lower, ['true', '1'], true)) {
                         return true;
                     }
-                    if (in_array($lower, ['false', '0'], true)) {
+                    // The REST API turns every value into a text, and false into an empty one
+                    if (in_array($lower, ['false', '0', ''], true)) {
                         return false;
                     }
                 }
                 break;
         }
 
+        $label = [$field['label'] ?? $field['key']];
         throw new ApprovalDecisionException(
             ApprovalDecisionException::CODE_PAYLOAD_TYPE_MISMATCH,
-            new Phrase('Payload field "%1" is not a valid %2.', [$key, $type])
+            ($field['type'] ?? '') === 'boolean'
+                ? new Phrase('"%1" must be yes or no.', $label)
+                : new Phrase('"%1" must be a number.', $label)
         );
     }
 }
