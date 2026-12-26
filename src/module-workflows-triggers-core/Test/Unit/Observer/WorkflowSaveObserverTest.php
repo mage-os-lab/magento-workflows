@@ -11,7 +11,6 @@ use Magento\Framework\Event;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Math\Random;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
-use MageOS\Workflows\Test\Unit\Stub\RecordingResourceConnection;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
 use MageOS\WorkflowsTriggersCore\Model\OwnershipBypassRegistry;
 use MageOS\WorkflowsTriggersCore\Model\SubscriptionManager;
@@ -47,7 +46,7 @@ class WorkflowSaveObserverTest extends TestCase
             new FakeSearchCriteriaBuilder(),
             new OwnershipBypassRegistry(),
             new Random(),
-            new RecordingResourceConnection()
+            ['direct.message' => true]
         ));
     }
 
@@ -76,6 +75,16 @@ class WorkflowSaveObserverTest extends TestCase
         $this->assertTrue($subscription->getStatus());
         $this->assertSame('sales.order.created', $subscription->getEventName());
         $this->assertSame('workflow', $subscription->getMetadata());
+    }
+
+    public function testChangingToADirectSourceStopsThePreviousSubscription(): void
+    {
+        $this->observer->execute($this->observerEvent($this->workflow()));
+        $this->observer->execute($this->observerEvent($this->workflow()->setTriggerRef('direct.message')));
+        $subscription = $this->repository->findByRecipient('workflow:5');
+        $this->assertNotNull($subscription);
+        $this->assertFalse((bool) $subscription->getStatus());
+        $this->assertSame('sales.order.created', $subscription->getEventName());
     }
 
     public function testShadowWorkflowAlsoReceivesLiveEvents(): void

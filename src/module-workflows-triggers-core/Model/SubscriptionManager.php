@@ -30,12 +30,16 @@ class SubscriptionManager
 {
     private const FIELD_RECIPIENT_URL = 'recipient_url';
 
+    /**
+     * @param array<string, bool> $directEvents event sources that deliver to a specific workflow themselves
+     */
     public function __construct(
         private readonly AsyncEventRepositoryInterface $asyncEventRepository,
         private readonly AsyncEventInterfaceFactory $asyncEventFactory,
         private readonly SearchCriteriaBuilder $searchCriteriaBuilder,
         private readonly OwnershipBypassRegistry $bypassRegistry,
-        private readonly Random $random
+        private readonly Random $random,
+        private readonly array $directEvents = []
     ) {
     }
 
@@ -49,7 +53,9 @@ class SubscriptionManager
         if ($workflowId <= 0) {
             return;
         }
-        if ($workflow->getTriggerType() !== WorkflowInterface::TRIGGER_TYPE_EVENT) {
+        if ($workflow->getTriggerType() !== WorkflowInterface::TRIGGER_TYPE_EVENT
+            || isset($this->directEvents[$workflow->getTriggerRef()])
+        ) {
             $this->disableSubscription($workflow);
 
             return;
@@ -80,6 +86,7 @@ class SubscriptionManager
             return;
         }
 
+        $events = array_values(array_diff($events, array_keys($this->directEvents)));
         foreach ($events as $event) {
             $this->listenTo($this->waitRecipientPrefix($workflowId) . $event, $event);
         }
