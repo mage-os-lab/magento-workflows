@@ -3,7 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
-import { useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { parseMultiValue, serializeMultiValue } from '../multiValue';
 import { composeDuration, durationUnits, humanizeDuration, longest, splitDuration, timeSpan, type DurationUnit } from '../duration';
 import { notOffered } from '../conditionTree';
@@ -35,6 +35,7 @@ export function Field({
   name,
   required = false,
   help,
+  shortcut,
   error,
   group = false,
   children,
@@ -44,6 +45,7 @@ export function Field({
   name?: string;
   required?: boolean;
   help?: ReactNode;
+  shortcut?: ReactNode;
   error?: string | null;
   /** Several inputs belong to the label. */
   group?: boolean;
@@ -58,6 +60,7 @@ export function Field({
     <div className={`wfe-field${short || problem ? ' is-invalid' : ''}${problem?.blocking === false && !error ? ' is-hint' : ''}`} data-field={name} {...watch} {...(group ? { role: 'group', ...labelled(id) } : {})}>
       <span className="wfe-field__label">
         <span id={id}>{label}</span>
+        {shortcut}
         {short ? (
           <small id={`${id}-note`} className="is-error" role="alert">
             {short}
@@ -153,6 +156,48 @@ export interface FieldProps {
 
 const isEmailAddress = ({ path }: Variable): boolean => /(^|[._])email$/.test(path);
 
+/** Ask locally, only on the merchant's click. Typing or leaving the step cancels the lookup. */
+function MyEmail({ config, onChange }: { config: MountConfig; onChange: (email: string) => void }): JSX.Element {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const latest = useRef(onChange);
+  useLayoutEffect(() => {
+    latest.current = onChange;
+  }, [onChange]);
+  useLayoutEffect(() => () => request.current?.abort(), []);
+
+  const fill = async (button: HTMLButtonElement): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const { ok, body } = await send<{ email?: string }>(config, config.endpoints.myEmail, {}, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!ok || !body.email) {
+        setFailed(true);
+        return;
+      }
+      if (document.activeElement === button) button.closest('.wfe-field')?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
+      latest.current(body.email);
+    } catch {
+      if (!controller.signal.aborted) setFailed(true);
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  };
+  return (
+    <span className="wfe-my-email">
+      <button type="button" className="wfe-link" aria-disabled={busy} onClick={(event) => void fill(event.currentTarget)}>
+        {busy ? t('Getting your email…') : t('Use my email')}
+      </button>
+      {failed && <small className="is-error" role="alert">{t('Couldn’t get your email. Try again or enter it here.')}</small>}
+    </span>
+  );
+}
+
 /** One setting of an action, drawn by its declared type. */
 export function SettingField({ field, value, config, variables: all, settings = {}, error, place = '', readOnly, onChange }: FieldProps): JSX.Element {
   // A password has no business in an email
@@ -210,8 +255,10 @@ export function SettingField({ field, value, config, variables: all, settings = 
   const options = (field.options ?? []).map((o) => ({ value: String(o.value), label: String(o.label) }));
   // Clearing such a list would only bring the default back
   const isRequired = field.required || (options.length > 0 && String(field.default ?? '') !== '');
+  const shortcut = !readOnly && place === 'notify.email' && field.name === 'to' && text === '' && config.endpoints.myEmail
+    ? <MyEmail config={config} onChange={onChange} /> : null;
   return (
-    <Field label={field.label} name={field.name} required={isRequired} help={help} error={error} group={field.type === 'multiselect'}>
+    <Field label={field.label} name={field.name} required={isRequired} help={help} shortcut={shortcut} error={error} group={field.type === 'multiselect'}>
       {(id) => {
         if (field.options_search) {
           return <SearchField id={id} field={field} multi={field.type === 'multiselect'} value={text} config={config} readOnly={readOnly} onChange={onChange} />;

@@ -418,6 +418,35 @@ class DraftWriterTest extends TestCase
         $this->assertSame($definition['ui'], $changed['ui']);
     }
 
+    public function testAddressListsStayInTheShopWhenChangingAWorkflow(): void
+    {
+        $this->hasApprovals = true;
+        $steps = [
+            'review' => ['type' => 'approval', 'config' => [
+                'title' => 'Ship it?', 'timeout' => 'P7D', 'notify_emails' => ['manager@example.com'],
+            ], 'on_approved' => 'mail', 'on_rejected' => null, 'on_timeout' => null],
+            'mail' => ['type' => 'action', 'action' => 'notify.email', 'next' => null, 'config' => [
+                'to' => 'me@example.com, colleague@example.com', 'subject' => 'Ship',
+            ]],
+        ];
+        $draft = $this->write(['entry' => 'review', 'steps' => [
+            'review' => ['config' => ['notify_emails' => '[hidden]', 'title' => 'Ready?']],
+            'mail' => ['config' => ['to' => '[hidden]', 'subject' => 'Ready to ship']],
+        ]], [
+            'trigger_type' => 'event', 'trigger_ref' => 'order.created', 'entity_type' => 'sales_order',
+            'definition' => json_encode(['schema' => 5, 'entry' => 'review', 'steps' => $steps]),
+        ]);
+
+        $messages = (string) json_encode($this->provider->requests);
+        $this->assertStringNotContainsString('@example.com', $messages);
+        $this->assertStringContainsString('[hidden]', $messages);
+        $changed = $this->getSteps($draft['workflow']);
+        $this->assertSame($steps['review']['config']['notify_emails'], $changed['review']['config']['notify_emails']);
+        $this->assertSame('Ready?', $changed['review']['config']['title']);
+        $this->assertSame($steps['mail']['config']['to'], $changed['mail']['config']['to']);
+        $this->assertSame('Ready to ship', $changed['mail']['config']['subject']);
+    }
+
     public function testAHalfShownTextIsNotOverwritten(): void
     {
         $body = str_repeat('Long text. ', 300);
