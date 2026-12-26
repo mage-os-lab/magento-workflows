@@ -89,6 +89,18 @@ class MountNewWorkflowBootstrapTest extends TestCase
         );
     }
 
+    public function testReadyMadeWorkflowsAreOfferedWhereANewOneStarts(): void
+    {
+        $this->assertSame(['hold'], array_column($this->config($this->manageJson())['templates'], 'code'));
+
+        $builder = MountBuilder::create()->withGrants(['MageOS_Workflows::manage' => true]);
+        $this->assertSame(
+            [],
+            $this->config($builder->withParams(['template' => 'hold'])->build()->getConfigJson())['templates']
+        );
+        $this->assertFalse(isset($this->config(MountBuilder::create()->build()->getConfigJson())['templates']));
+    }
+
     public function testViewOnlyAdminWithNoWorkflowIdStillGetsNull(): void
     {
         $config = $this->config(
@@ -100,6 +112,15 @@ class MountNewWorkflowBootstrapTest extends TestCase
 
         $this->assertNull($config['workflow']);
         $this->assertFalse($config['grants']['manage']);
+    }
+
+    public function testADeletedWorkflowIsNotOpenedAsANewOne(): void
+    {
+        $builder = MountBuilder::create()->withGrants(['MageOS_Workflows::manage' => true]);
+
+        $this->assertNull(
+            $this->config($builder->withParams(['workflow_id' => '9999'])->build()->getConfigJson())['workflow']
+        );
     }
 
     public function testWorkflowIdStaysNullSoTheSavePostCreatesARecord(): void
@@ -114,23 +135,15 @@ class MountNewWorkflowBootstrapTest extends TestCase
         $json = MountBuilder::create()
             ->withGrants(['MageOS_Workflows::manage' => true])
             ->withOptionSource('entityTypeSource', [['value' => 'order', 'label' => 'Order']])
-            ->withOptionSource('triggerTypeSource', [['value' => 'event', 'label' => 'Event']])
-            // An int value (the status column is an int) must reach the client
-            // as a string so a <select> binds it without coercion bugs.
-            ->withOptionSource('statusSource', [['value' => 0, 'label' => 'Disabled']])
             ->withOptionSource('websiteSource', [['value' => 1, 'label' => 'Main Website']])
             ->build()
             ->getConfigJson();
 
         $options = $this->config($json)['workflowOptions'];
 
-        $this->assertSame(
-            ['entityTypes', 'triggerTypes', 'statuses', 'websites'],
-            array_keys($options)
-        );
+        $this->assertSame(['entityTypes', 'websites'], array_keys($options));
         $this->assertSame([['value' => 'order', 'label' => 'Order']], $options['entityTypes']);
-        $this->assertSame([['value' => 'event', 'label' => 'Event']], $options['triggerTypes']);
-        $this->assertSame([['value' => '0', 'label' => 'Disabled']], $options['statuses']);
+        // A number reaches the client as a text
         $this->assertSame([['value' => '1', 'label' => 'Main Website']], $options['websites']);
     }
 
@@ -143,10 +156,7 @@ class MountNewWorkflowBootstrapTest extends TestCase
         $config = $this->config(MountBuilder::create()->build()->getConfigJson());
 
         $this->assertArrayHasKey('workflowOptions', $config);
-        $this->assertSame(
-            ['entityTypes', 'triggerTypes', 'statuses', 'websites'],
-            array_keys($config['workflowOptions'])
-        );
+        $this->assertSame(['entityTypes', 'websites'], array_keys($config['workflowOptions']));
     }
 
     /**
@@ -169,21 +179,14 @@ class MountNewWorkflowBootstrapTest extends TestCase
         );
     }
 
-    /**
-     * The canvas UI phrase map rides in the bootstrap (`i18n`) so the React
-     * bundle renders translated text; in en_US every value equals its key
-     * (identity), which is also the client's per-phrase fallback.
-     */
-    public function testI18nPhraseMapIsEmittedWithIdentityEnglishRows(): void
+    public function testSendsOnlyTextsThatAreTranslated(): void
     {
-        $config = $this->config(MountBuilder::create()->build()->getConfigJson());
+        $english = MountBuilder::create()->build()->getConfigJson();
+        // An object also without any, that's what the app reads
+        $this->assertStringContainsString('"i18n":{}', $english);
 
-        $this->assertArrayHasKey('i18n', $config);
-        $this->assertTrue(is_array($config['i18n']));
-        $this->assertTrue(count($config['i18n']) > 0, 'The phrase map must not be empty');
-        // A sample phrase round-trips: key present, value the __() rendering.
-        $this->assertArrayHasKey('Workflow settings', $config['i18n']);
-        $this->assertSame('Workflow settings', $config['i18n']['Workflow settings']);
+        $german = MountBuilder::create()->withTranslations(['Settings' => 'Einstellungen'])->build()->getConfigJson();
+        $this->assertSame(['Settings' => 'Einstellungen'], $this->config($german)['i18n']);
     }
 
     private function manageJson(): string

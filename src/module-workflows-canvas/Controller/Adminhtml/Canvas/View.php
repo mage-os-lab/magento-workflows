@@ -14,10 +14,8 @@ use Magento\Framework\View\Result\Page;
 use Magento\Framework\View\Result\PageFactory;
 
 /**
- * Read-only visual viewer (Phase A). Gated by MageOS_Workflows::view — the same
- * read ACL as the grid and execution log. The editor controller (Phase B) will
- * be a sibling gated by ::manage. No menu node: entry is via "Open in visual
- * editor" links on the workflow grid/form and execution view.
+ * A workflow or a run to look at, for people who may not change it. The app
+ * finds out from the permissions in its configuration, see Mount.
  */
 class View extends Action implements HttpGetActionInterface
 {
@@ -35,7 +33,7 @@ class View extends Action implements HttpGetActionInterface
         /** @var Page $resultPage */
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::workflows');
-        $resultPage->getConfig()->getTitle()->prepend(__('Workflow Canvas'));
+        $resultPage->getConfig()->getTitle()->prepend(__('Workflows'));
         return $resultPage;
     }
 }
