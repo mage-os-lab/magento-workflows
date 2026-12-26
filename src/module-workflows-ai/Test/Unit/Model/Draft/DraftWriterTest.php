@@ -132,7 +132,8 @@ class DraftWriterTest extends TestCase
         $request = $instructions->forRequest('Hold large orders', null);
         $this->assertStringContainsString("Merchant request:\nHold large orders", $request);
         $this->assertStringContainsString('language of that request', $request);
-        $this->assertStringContainsString('de_DE', $request);
+        $this->assertStringContainsString('de_DE (German)', $request);
+        $this->assertStringContainsString('including the subject and body of emails', $request);
         $this->assertStringContainsString('only if the language is unclear', $request);
         $this->assertStringContainsString("original request's language", $instructions->forCorrection(['bad step']));
     }
