@@ -1,0 +1,186 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="MageOS\Workflows\Model\Action\ActionPool">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="order.add_tags" xsi:type="object">MageOS\WorkflowsTags\Action\AddOrderTags</item>
+                <item name="order.remove_tags" xsi:type="object">MageOS\WorkflowsTags\Action\RemoveOrderTags</item>
+                <item name="customer.add_tags" xsi:type="object">MageOS\WorkflowsTags\Action\AddCustomerTags</item>
+                <item name="customer.remove_tags" xsi:type="object">MageOS\WorkflowsTags\Action\RemoveCustomerTags</item>
+                <item name="product.add_tags" xsi:type="object">MageOS\WorkflowsTags\Action\AddProductTags</item>
+                <item name="product.remove_tags" xsi:type="object">MageOS\WorkflowsTags\Action\RemoveProductTags</item>
+                <item name="order.set_custom_field" xsi:type="object">MageOS\WorkflowsTags\Action\Order\SetCustomField</item>
+                <item name="order.clear_custom_field" xsi:type="object">MageOS\WorkflowsTags\Action\Order\ClearCustomField</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\TriggerRecordsPool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="sales.order.tag_added" xsi:type="object">MageOS\WorkflowsTags\Model\TaggedOrders</item>
+                <item name="sales.order.tag_removed" xsi:type="object">MageOS\WorkflowsTags\Model\TaggedOrders</item>
+                <item name="customer.tag_added" xsi:type="object">MageOS\WorkflowsTags\Model\TaggedCustomers</item>
+                <item name="customer.tag_removed" xsi:type="object">MageOS\WorkflowsTags\Model\TaggedCustomers</item>
+                <item name="catalog.product.tag_added" xsi:type="object">MageOS\WorkflowsTags\Model\TaggedProducts</item>
+                <item name="catalog.product.tag_removed" xsi:type="object">MageOS\WorkflowsTags\Model\TaggedProducts</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsTags\Model\TaggedOrders" type="MageOS\WorkflowsTags\Model\TaggedRecords">
+        <arguments>
+            <argument name="recordType" xsi:type="string">order</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Model\TaggedCustomers" type="MageOS\WorkflowsTags\Model\TaggedRecords">
+        <arguments>
+            <argument name="recordType" xsi:type="string">customer</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Model\TaggedProducts" type="MageOS\WorkflowsTags\Model\TaggedRecords">
+        <arguments>
+            <argument name="recordType" xsi:type="string">product</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="tags" xsi:type="object">MageOS\WorkflowsTags\Model\EditorConfig</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsTags\Action\AddOrderTags" type="MageOS\WorkflowsTags\Action\ChangeTags">
+        <arguments>
+            <argument name="recordType" xsi:type="string">order</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Action\RemoveOrderTags" type="MageOS\WorkflowsTags\Action\ChangeTags">
+        <arguments>
+            <argument name="recordType" xsi:type="string">order</argument>
+            <argument name="isRemoval" xsi:type="boolean">true</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Action\AddCustomerTags" type="MageOS\WorkflowsTags\Action\ChangeTags">
+        <arguments>
+            <argument name="recordType" xsi:type="string">customer</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Action\RemoveCustomerTags" type="MageOS\WorkflowsTags\Action\ChangeTags">
+        <arguments>
+            <argument name="recordType" xsi:type="string">customer</argument>
+            <argument name="isRemoval" xsi:type="boolean">true</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Action\AddProductTags" type="MageOS\WorkflowsTags\Action\ChangeTags">
+        <arguments>
+            <argument name="recordType" xsi:type="string">product</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Action\RemoveProductTags" type="MageOS\WorkflowsTags\Action\ChangeTags">
+        <arguments>
+            <argument name="recordType" xsi:type="string">product</argument>
+            <argument name="isRemoval" xsi:type="boolean">true</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- The condition "Tags", {{ trigger.tags }} and {{ trigger.fields.<name> }} -->
+    <type name="MageOS\Workflows\Model\Rule\AggregateProviderPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="sales_order" xsi:type="array">
+                    <item name="tags" xsi:type="object">MageOS\WorkflowsTags\Model\Rule\OrderTagsProvider</item>
+                    <item name="fields" xsi:type="object">MageOS\WorkflowsTags\Model\Rule\OrderFieldsProvider</item>
+                </item>
+                <item name="customer" xsi:type="array">
+                    <item name="tags" xsi:type="object">MageOS\WorkflowsTags\Model\Rule\CustomerTagsProvider</item>
+                </item>
+                <item name="catalog_product" xsi:type="array">
+                    <item name="tags" xsi:type="object">MageOS\WorkflowsTags\Model\Rule\ProductTagsProvider</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsTags\Model\Rule\OrderTagsProvider" type="MageOS\WorkflowsTags\Model\Rule\TagsProvider">
+        <arguments>
+            <argument name="recordType" xsi:type="string">order</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Model\Rule\CustomerTagsProvider" type="MageOS\WorkflowsTags\Model\Rule\TagsProvider">
+        <arguments>
+            <argument name="recordType" xsi:type="string">customer</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Model\Rule\ProductTagsProvider" type="MageOS\WorkflowsTags\Model\Rule\TagsProvider">
+        <arguments>
+            <argument name="recordType" xsi:type="string">product</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\Workflows\Model\Trigger\TriggerRegistry">
+        <plugin name="mageos_workflows_tags_order_fields" type="MageOS\WorkflowsTags\Plugin\ListOrderFields"/>
+    </type>
+
+    <!-- Searching by tags: "Get data" steps and schedules -->
+    <type name="MageOS\Workflows\Model\Search\RecordSource">
+        <plugin name="mageos_workflows_tags" type="MageOS\WorkflowsTags\Plugin\AddTagsToSearch"/>
+    </type>
+    <type name="MageOS\WorkflowsScheduler\Model\ConditionToSearchCriteria">
+        <arguments>
+            <argument name="idFilters" xsi:type="array">
+                <item name="sales_order" xsi:type="array">
+                    <item name="tags" xsi:type="object">MageOS\WorkflowsTags\Model\OrderScheduleTagFilter</item>
+                </item>
+                <item name="customer" xsi:type="array">
+                    <item name="tags" xsi:type="object">MageOS\WorkflowsTags\Model\CustomerScheduleTagFilter</item>
+                </item>
+                <item name="catalog_product" xsi:type="array">
+                    <item name="tags" xsi:type="object">MageOS\WorkflowsTags\Model\ProductScheduleTagFilter</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsTags\Model\OrderScheduleTagFilter" type="MageOS\WorkflowsTags\Model\ScheduleTagFilter">
+        <arguments>
+            <argument name="recordType" xsi:type="string">order</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Model\CustomerScheduleTagFilter" type="MageOS\WorkflowsTags\Model\ScheduleTagFilter">
+        <arguments>
+            <argument name="recordType" xsi:type="string">customer</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsTags\Model\ProductScheduleTagFilter" type="MageOS\WorkflowsTags\Model\ScheduleTagFilter">
+        <arguments>
+            <argument name="recordType" xsi:type="string">product</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="sales.order.tag_added" xsi:type="string" translate="true">label, marked</item>
+                <item name="sales.order.tag_removed" xsi:type="string" translate="true">label, mark removed</item>
+                <item name="customer.tag_added" xsi:type="string" translate="true">label, marked, segment</item>
+                <item name="customer.tag_removed" xsi:type="string" translate="true">label, mark removed, segment</item>
+                <item name="catalog.product.tag_added" xsi:type="string" translate="true">label, marked</item>
+                <item name="catalog.product.tag_removed" xsi:type="string" translate="true">label, mark removed</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="order.add_tags" xsi:type="string" translate="true">label, mark, sort</item>
+                <item name="order.remove_tags" xsi:type="string" translate="true">label, unmark</item>
+                <item name="customer.add_tags" xsi:type="string" translate="true">label, mark, segment</item>
+                <item name="customer.remove_tags" xsi:type="string" translate="true">label, unmark, segment</item>
+                <item name="product.add_tags" xsi:type="string" translate="true">label, mark, badge</item>
+                <item name="product.remove_tags" xsi:type="string" translate="true">label, unmark, badge</item>
+                <item name="order.set_custom_field" xsi:type="string" translate="true">own field, extra information, metafield</item>
+                <item name="order.clear_custom_field" xsi:type="string" translate="true">own field, empty, metafield</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

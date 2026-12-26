@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
+    <module name="MageOS_WorkflowsTags">
+        <sequence>
+            <module name="MageOS_Tags"/>
+            <module name="MageOS_Workflows"/>
+            <module name="MageOS_WorkflowsCatalog"/>
+            <module name="MageOS_WorkflowsCustomer"/>
+            <module name="MageOS_WorkflowsSales"/>
+            <module name="MageOS_WorkflowsScheduler"/>
+            <module name="MageOS_WorkflowsTriggersCore"/>
+        </sequence>
+    </module>
+</config>

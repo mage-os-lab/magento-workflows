@@ -1,0 +1,33 @@
+{
+    "name": "mage-os/workflows-tags",
+    "description": "Mage-OS Workflow Engine pack for mage-os/module-tags: triggers when a tag is added or removed, actions that change tags and custom order fields, and a tag condition for orders, customers and products",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "homepage": "https://github.com/mage-os-lab/magento-workflows",
+    "support": {
+        "issues": "https://github.com/mage-os-lab/magento-workflows/issues",
+        "source": "https://github.com/mage-os-lab/magento-workflows"
+    },
+    "require": {
+        "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "mage-os/module-tags": "*",
+        "mage-os/workflows": "*",
+        "mage-os/workflows-catalog": "*",
+        "mage-os/workflows-customer": "*",
+        "mage-os/workflows-sales": "*",
+        "mage-os/workflows-scheduler": "*",
+        "mage-os/workflows-triggers-core": "*",
+        "magento/framework": ">=103.0.5",
+        "magento/module-catalog": "*",
+        "magento/module-customer": "*",
+        "magento/module-sales": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageOS\\WorkflowsTags\\": ""
+        }
+    }
+}
