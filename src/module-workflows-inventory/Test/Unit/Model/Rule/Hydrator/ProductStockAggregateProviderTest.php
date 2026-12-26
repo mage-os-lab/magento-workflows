@@ -10,7 +10,7 @@ namespace MageOS\WorkflowsInventory\Test\Unit\Model\Rule\Hydrator;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\CatalogInventory\Api\StockRegistryInterface;
 use MageOS\WorkflowsInventory\Model\Rule\Hydrator\ProductStockAggregateProvider;
-use MageOS\WorkflowsScheduler\Test\Unit\Stub\FakeObjectManager;
+use MageOS\WorkflowsInventory\Test\Unit\Stub\EmptyObjectManager;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -101,7 +101,7 @@ class ProductStockAggregateProviderTest extends TestCase
         return new ProductStockAggregateProvider(
             $registry,
             $this->productRepository(),
-            new FakeObjectManager()
+            new EmptyObjectManager()
         );
     }
 

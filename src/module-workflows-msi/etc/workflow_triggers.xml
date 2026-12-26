@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <!-- Catalog -->
+    <trigger event="inventory.source.assigned" entity="catalog_product" label="Product Assigned to Source" group="Catalog"
+             description="A product gets stock in a source (warehouse or shop) for the first time. New products start in the default source." translate="label group description">
+        <field name="source_name" label="Source" sample="Warehouse Berlin" translate="label"/>
+        <field name="source_code" label="Source code" sample="berlin" translate="label"/>
+        <field name="source_qty" label="Quantity in this source" sample="25" translate="label"/>
+    </trigger>
+    <trigger event="inventory.source.unassigned" entity="catalog_product" label="Product Unassigned from Source" group="Catalog"
+             description="A product is taken out of a source (warehouse or shop)." translate="label group description">
+        <field name="source_name" label="Source" sample="Warehouse Berlin" translate="label"/>
+        <field name="source_code" label="Source code" sample="berlin" translate="label"/>
+        <field name="source_qty" label="Last quantity in this source" sample="0" translate="label"/>
+    </trigger>
+
+    <!-- Sales -->
+    <trigger event="sales.order.ready_for_pickup" entity="sales_order" label="Order Ready for Pickup" group="Sales"
+             description="Staff notify the customer that an order can be picked up in the shop." translate="label group description">
+        <field name="pickup_location_name" label="Pickup location" sample="Shop Berlin" translate="label"/>
+        <field name="pickup_location_code" label="Code of the pickup location" sample="berlin_shop" translate="label"/>
+    </trigger>
+</triggers>

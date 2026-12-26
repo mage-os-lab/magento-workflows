@@ -10,9 +10,7 @@
     <default>
         <mageos_workflows>
             <scheduler>
-                <!-- StockThresholdDetector: fire when qty is at or below this value; 0 or empty
-                     disables the detector. Path preserved (mageos_workflows/scheduler/stock_threshold);
-                     relocated with the detector from mage-os/workflows-scheduler (domain-packs S4). -->
+                <!-- For the trigger "Stock Is Running Low". 0 or empty turns it off. -->
                 <stock_threshold>5</stock_threshold>
             </scheduler>
         </mageos_workflows>
