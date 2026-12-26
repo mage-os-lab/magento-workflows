@@ -54,7 +54,12 @@ class WebhookConnection implements ConnectionTypeInterface
 
         return [
             ['text' => (string) __('In the sending system, set up a Standard Webhooks v1 signing key for this shop.')],
-            ['text' => (string) __('Send messages by HTTPS POST to %1', $url . 'workflows_webhook/event/receive/')],
+            str_starts_with($url, 'https://') ? [
+                'text' => (string) __('Send messages to this address by HTTPS POST.'),
+                'copy' => $url . 'workflows_webhook/event/receive/',
+            ] : [
+                'text' => (string) __('Set up the secure storefront URL to get the HTTPS address for the sender.'),
+            ],
             ['text' => (string) __('Paste the signing key here. Use a separate key for each connection.')],
             ['text' => (string) __(
                 'Choose Incoming Webhook as the start of your workflow. Select this connection and save the draft.'

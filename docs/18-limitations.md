@@ -9,7 +9,7 @@ What Shopify Flow offers and Mage-OS has no counterpart for is listed in [22 —
 2. **One path at a time.** Steps run one after another. There are no parallel paths that meet again, and a workflow can't call another one. A loop can't contain another loop, a delay, a wait or an approval ([08 — Loops](08-execution-model.md#loops)).
 3. **It knows certain records.** Conditions work on orders, carts, customers, products, categories, newsletter subscribers, cart price rules, coupons, CMS pages and blocks, and on returns, companies, gift cards and blog posts with their packages. Other packages can add more ([05 — Triggers](05-triggers.md), [06 — Conditions](06-conditions.md)).
 4. **Texts have a fixed set of filters.** `{% if %}`, `{% for %}`, filters and the calculator cover a lot ([07 — Variable resolution](07-actions.md#variable-resolution)), but there is no custom code. Anything beyond that needs an own action or an HTTP request.
-5. **It starts from the shop.** Triggers are events in the shop, a schedule, or somebody who starts it by hand. Other systems can't start a workflow by calling in. They can answer an [approval](discovery/approval-gate.md).
+5. **Choose a starting point.** Use a shop event, a schedule or a manual start. The optional [incoming webhook](23-incoming-webhooks.md) can start a workflow from a signed message. It requires a configured connection and carries a limited set of fields. External systems can also answer an [approval](discovery/approval-gate.md).
 
 ## Storefront and checkout
 
@@ -35,7 +35,7 @@ Creating records that have no step of their own, such as orders or customers, wo
 
 - A "Get data" step returns at most 1000 records and filters only by fields the database has ([07 — Get data](07-actions.md#get-data)). Counting and adding up works for these records. "Get Sales Figures" has no such limit.
 - Compare a figure with last week's. A workflow remembers a value only for the customer or product it was saved for.
-- Data from other systems is available after an HTTP request in the workflow, not in the condition of the trigger.
+- Use the incoming webhook’s signed fields as starting values. Data fetched later with an HTTP request is available only to subsequent steps.
 
 ## Timing
 
@@ -47,7 +47,7 @@ Creating records that have no step of their own, such as orders or customers, wo
 
 - Built in: email, HTTP requests, Slack, Google Sheets, AI providers and the shop's own API. Everything else goes through an HTTP request, including text messages and push notifications.
 - No files, SFTP, SOAP or message queues, and no sync in both directions with conflict handling.
-- A step waits for the answer of an HTTP request, but not for a call that comes back later.
+- A step can use the immediate response to an HTTP request. An incoming webhook starts a separate run and cannot resume a waiting step.
 
 ## Approvals
 

@@ -8,71 +8,137 @@
  */
 $connections = $block->getConnections();
 $services = $block->getServices();
+$aiSetup = $block->getAiSetupUrl();
 ?>
 <div class="wf-connections"
      data-mage-init='{"MageOS_WorkflowsAdminUi/js/connections": <?= $escaper->escapeHtmlAttr($block->getSettingsJson()) ?>}'>
     <div data-role="message" role="status"></div>
-    <p><?= $escaper->escapeHtml(__('Accounts and keys your workflows use to work with other systems. They are stored encrypted and never shown again.')) ?></p>
+    <div class="wf-connections__intro">
+        <p><?= $escaper->escapeHtml(__('Connect a service once and use its name in any workflow.')) ?>
+            <?= $escaper->escapeHtml(__('We encrypt passwords and keys and never display them again.')) ?></p>
+        <?php if ($connections !== []): ?>
+            <a href="#wf-connect" class="action-primary" data-role="add">
+                <?= $escaper->escapeHtml(__('Add connection')) ?>
+            </a>
+        <?php endif; ?>
+    </div>
 
     <?php if ($connections !== []): ?>
-        <table class="data-grid wf-connections__list">
-            <thead>
-                <tr>
-                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Name')) ?></th>
-                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('What it is')) ?></th>
-                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Used by')) ?></th>
-                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Last changed')) ?></th>
-                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Actions')) ?></th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($connections as $connection): ?>
-                    <?php $workflows = $block->getWorkflows($connection); ?>
-                    <tr data-name="<?= $escaper->escapeHtmlAttr($connection->name) ?>"
-                        data-type="<?= $escaper->escapeHtmlAttr($connection->type) ?>"
-                        data-warning="<?= $escaper->escapeHtmlAttr($block->getRemovalWarning($connection)) ?>">
-                        <td><strong><?= $escaper->escapeHtml($connection->name) ?></strong></td>
-                        <td>
-                            <?= $escaper->escapeHtml($block->getTypeLabel($connection)) ?>
-                            <?php if ($block->describe($connection) !== ''): ?>
-                                <span class="wf-connections__note"><?= $escaper->escapeHtml($block->describe($connection)) ?></span>
-                            <?php endif; ?>
-                        </td>
-                        <td>
-                            <?php if ($workflows === []): ?>
-                                <span class="wf-connections__note"><?= $escaper->escapeHtml(__('No workflow')) ?></span>
-                            <?php endif; ?>
-                            <?php foreach ($workflows as $workflow): ?>
-                                <div>
-                                    <?php if ($workflow['url'] === ''): ?>
-                                        <?= $escaper->escapeHtml($workflow['name']) ?>
-                                    <?php else: ?>
-                                        <a href="<?= $escaper->escapeUrl($workflow['url']) ?>"><?= $escaper->escapeHtml($workflow['name']) ?></a>
-                                    <?php endif; ?>
-                                    <?= $workflow['enabled'] ? '' : $escaper->escapeHtml(__('(off)')) ?>
-                                </div>
-                            <?php endforeach; ?>
-                        </td>
-                        <td><?= $escaper->escapeHtml($block->formatDate($connection->updatedAt, \IntlDateFormatter::MEDIUM)) ?></td>
-                        <td class="wf-connections__actions">
-                            <?php if ($block->getService($connection)): ?>
-                                <button type="button" class="action-default" data-action="test"><?= $escaper->escapeHtml(__('Test')) ?></button>
-                            <?php endif; ?>
-                            <?php if ($connection->type === '' || $block->getService($connection)): ?>
-                                <button type="button" class="action-default" data-action="replace"><?= $escaper->escapeHtml(__('Replace')) ?></button>
-                            <?php endif; ?>
-                            <button type="button" class="action-default" data-action="remove"><?= $escaper->escapeHtml(__('Remove')) ?></button>
-                        </td>
+        <section aria-labelledby="wf-saved">
+            <div class="wf-connections__toolbar">
+                <h2 id="wf-saved"><?= $escaper->escapeHtml(__('Saved connections')) ?>
+                    <span><?= count($connections) ?></span>
+                </h2>
+                <div class="wf-connections__filters" hidden>
+                    <input type="search" data-role="search" class="admin__control-text"
+                           aria-label="<?= $escaper->escapeHtmlAttr(__('Search saved connections')) ?>"
+                           placeholder="<?= $escaper->escapeHtmlAttr(__('Find a name, service or workflow')) ?>"/>
+                    <select class="admin__control-select" data-role="usage"
+                            aria-label="<?= $escaper->escapeHtmlAttr(__('Filter by workflow usage')) ?>">
+                        <option value=""><?= $escaper->escapeHtml(__('All connections')) ?></option>
+                        <option value="used"><?= $escaper->escapeHtml(__('In use')) ?></option>
+                        <option value="unused"><?= $escaper->escapeHtml(__('Unused')) ?></option>
+                    </select>
+                </div>
+            </div>
+            <div role="status" data-role="matches" class="wf-connections__matches" hidden></div>
+            <table class="wf-connections__list" aria-labelledby="wf-saved">
+                <thead>
+                    <tr>
+                        <th scope="col"><?= $escaper->escapeHtml(__('Name and service')) ?></th>
+                        <th scope="col"><?= $escaper->escapeHtml(__('Used by')) ?></th>
+                        <th scope="col"><?= $escaper->escapeHtml(__('Last changed')) ?></th>
+                        <th scope="col"><?= $escaper->escapeHtml(__('Actions')) ?></th>
                     </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    <?php foreach ($connections as $connection): ?>
+                        <?php
+                        $count = $block->getUsageCount($connection);
+                        $workflows = $block->getWorkflows($connection);
+                        $service = $block->getService($connection);
+                        $details = $block->describe($connection);
+                        ?>
+                        <tr data-name="<?= $escaper->escapeHtmlAttr($connection->name) ?>"
+                            data-type="<?= $escaper->escapeHtmlAttr($connection->type) ?>"
+                            data-usage="<?= $count ? 'used' : 'unused' ?>"
+                            data-warning="<?= $escaper->escapeHtmlAttr($block->getRemovalWarning($connection)) ?>">
+                            <th scope="row">
+                                <strong><?= $escaper->escapeHtml($connection->name) ?></strong>
+                                <span class="wf-connections__type">
+                                    <?= $escaper->escapeHtml($block->getTypeLabel($connection)) ?>
+                                </span>
+                                <?php if ($details !== ''): ?>
+                                    <span class="wf-connections__note"><?= $escaper->escapeHtml($details) ?></span>
+                                <?php endif; ?>
+                            </th>
+                            <td class="wf-connections__usage">
+                                <?php if ($count === 0): ?>
+                                    <span class="wf-connections__note"><?= $escaper->escapeHtml(__('Unused')) ?></span>
+                                <?php elseif ($workflows === []): ?>
+                                    <?= $escaper->escapeHtml(__('In use')) ?>
+                                <?php else: ?>
+                                    <details>
+                                        <summary><?= $escaper->escapeHtml(
+                                            $count === 1 ? __('1 workflow') : __('%1 workflows', $count)
+                                        ) ?></summary>
+                                        <ul>
+                                            <?php foreach ($workflows as $workflow): ?>
+                                                <li>
+                                                    <?php if ($workflow['url'] === ''): ?>
+                                                        <?= $escaper->escapeHtml($workflow['name']) ?>
+                                                    <?php else: ?>
+                                                        <a href="<?= $escaper->escapeUrl($workflow['url']) ?>"><?=
+                                                            $escaper->escapeHtml($workflow['name']) ?></a>
+                                                    <?php endif; ?>
+                                                    <?= $workflow['enabled'] ? '' : $escaper->escapeHtml(__('(off)')) ?>
+                                                </li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    </details>
+                                <?php endif; ?>
+                            </td>
+                            <td class="wf-connections__date">
+                                <span><?= $escaper->escapeHtml(__('Last changed')) ?></span>
+                                <?= $escaper->escapeHtml($block->formatDate($connection->updatedAt, \IntlDateFormatter::MEDIUM)) ?>
+                            </td>
+                            <td class="wf-connections__actions">
+                                <?php if ($service): ?>
+                                    <button type="button" class="action-default" data-action="test"
+                                            aria-label="<?= $escaper->escapeHtmlAttr(__('Test %1', $connection->name)) ?>">
+                                        <?= $escaper->escapeHtml(__('Test')) ?>
+                                    </button>
+                                <?php endif; ?>
+                                <?php if ($connection->type === '' || $service): ?>
+                                    <button type="button" class="action-default" data-action="replace"
+                                            aria-label="<?= $escaper->escapeHtmlAttr(__('Replace %1', $connection->name)) ?>">
+                                        <?= $escaper->escapeHtml(__('Replace')) ?>
+                                    </button>
+                                <?php endif; ?>
+                                <button type="button" class="action-default" data-action="remove"
+                                        aria-label="<?= $escaper->escapeHtmlAttr(__('Remove %1', $connection->name)) ?>">
+                                    <?= $escaper->escapeHtml(__('Remove')) ?>
+                                </button>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <div class="wf-connections__empty" hidden>
+                <p><?= $escaper->escapeHtml(__('No connections match these filters.')) ?></p>
+                <button type="button" class="action-secondary" data-role="clear">
+                    <?= $escaper->escapeHtml(__('Clear filters')) ?>
+                </button>
+            </div>
+        </section>
     <?php endif; ?>
 
-    <h2><?= $escaper->escapeHtml($connections === [] ? __('Connect your first account') : __('Connect another one')) ?></h2>
+    <h2 id="wf-connect" tabindex="-1"><?= $escaper->escapeHtml(
+        $connections === [] ? __('Connect your first service') : __('Add a connection')
+    ) ?></h2>
     <ul class="wf-connections__services">
         <?php foreach ($services as $code => $service): ?>
-            <li>
+            <li data-kind="<?= $escaper->escapeHtmlAttr($code) ?>">
                 <h3><?= $escaper->escapeHtml($service->getLabel()) ?></h3>
                 <p><?= $escaper->escapeHtml($service->getDescription()) ?></p>
                 <button type="button" class="action-secondary" data-connect="<?= $escaper->escapeHtmlAttr($code) ?>"
@@ -81,19 +147,19 @@ $services = $block->getServices();
                 </button>
             </li>
         <?php endforeach; ?>
-        <li>
+        <li data-kind="key">
             <h3><?= $escaper->escapeHtml(__('Password or key')) ?></h3>
-            <p><?= $escaper->escapeHtml(__('Signs in to other systems in the step "Tell Another System (Webhook)".')) ?></p>
+            <p><?= $escaper->escapeHtml(__('Use a shared password or API key when sending an HTTP request.')) ?></p>
             <button type="button" class="action-secondary" data-connect=""
                     aria-label="<?= $escaper->escapeHtmlAttr(__('Add a password or key')) ?>">
                 <?= $escaper->escapeHtml(__('Add')) ?>
             </button>
         </li>
-        <?php if ($block->getAiSetupUrl() !== ''): ?>
-            <li>
+        <?php if ($aiSetup !== ''): ?>
+            <li data-kind="ai">
                 <h3><?= $escaper->escapeHtml(__('AI provider')) ?></h3>
-                <p><?= $escaper->escapeHtml(__('Builds a workflow from your description, writes texts and answers questions, such as "Is this customer angry?".')) ?></p>
-                <a class="action-secondary" href="<?= $escaper->escapeUrl($block->getAiSetupUrl()) ?>"><?=
+                <p><?= $escaper->escapeHtml(__('Draft workflows in plain language, generate text and answer questions.')) ?></p>
+                <a class="action-secondary" href="<?= $escaper->escapeUrl($aiSetup) ?>"><?=
                     $escaper->escapeHtml(__('Set it up')) ?></a>
             </li>
         <?php endif; ?>
@@ -101,51 +167,65 @@ $services = $block->getServices();
     </ul>
 
     <?php foreach ($services + ['' => null] as $code => $service): ?>
-        <form class="wf-connections__form" data-form="<?= $escaper->escapeHtmlAttr($code) ?>" hidden autocomplete="off"
-              data-title="<?= $escaper->escapeHtmlAttr($service ? __('Connect %1', $service->getLabel()) : __('Add a password or key')) ?>"
-              data-title-replace="<?= $escaper->escapeHtmlAttr($service ? __('Replace the access to %1', $service->getLabel()) : __('Replace a password or key')) ?>"
-              data-save="<?= $escaper->escapeHtmlAttr($service ? __('Connect') : __('Save')) ?>">
-            <?php if ($service): ?>
-                <ol>
-                    <?php foreach ($service->getInstructions() as $instruction): ?>
-                        <li>
-                            <?= $escaper->escapeHtml($instruction['text']) ?>
-                            <?php if (isset($instruction['url'])): ?>
-                                <a href="<?= $escaper->escapeUrl($instruction['url']) ?>" target="_blank" rel="noopener noreferrer"><?= $escaper->escapeHtml($instruction['link'] ?? $instruction['url']) ?></a>
-                            <?php endif; ?>
-                        </li>
-                    <?php endforeach; ?>
-                </ol>
-            <?php endif; ?>
-            <?php $id = 'wf-connection-' . ($code === '' ? 'key' : $code); ?>
-            <div class="admin__field _required">
-                <label class="admin__field-label" for="<?= $escaper->escapeHtmlAttr($id) ?>-value">
-                    <span><?= $escaper->escapeHtml($service ? $service->getValueLabel() : __('Password or key')) ?></span>
-                </label>
-                <div class="admin__field-control">
-                    <?php if ($service && $service->isFile()): ?>
-                        <input type="file" accept=".json,application/json" data-role="file"
-                               aria-label="<?= $escaper->escapeHtmlAttr(__('Choose the file')) ?>"/>
-                        <textarea class="admin__control-textarea" id="<?= $escaper->escapeHtmlAttr($id) ?>-value" name="value" rows="5"
-                                  spellcheck="false" placeholder="<?= $escaper->escapeHtmlAttr(__('Choose the file above, or paste its content here')) ?>"></textarea>
-                    <?php else: ?>
-                        <input type="password" class="admin__control-text" id="<?= $escaper->escapeHtmlAttr($id) ?>-value" name="value" autocomplete="new-password"/>
-                    <?php endif; ?>
+        <template data-connection-form="<?= $escaper->escapeHtmlAttr($code) ?>">
+            <form method="post" class="wf-connections__form" data-form="<?= $escaper->escapeHtmlAttr($code) ?>" autocomplete="off"
+                  data-title="<?= $escaper->escapeHtmlAttr($service ? __('Connect %1', $service->getLabel()) : __('Add a password or key')) ?>"
+                  data-title-replace="<?= $escaper->escapeHtmlAttr(__('Replace access for “%1”')) ?>"
+                  data-save="<?= $escaper->escapeHtmlAttr($service ? __('Connect') : __('Save')) ?>">
+                <?php if ($service): ?>
+                    <details class="wf-connections__setup">
+                        <summary><?= $escaper->escapeHtml(__('How to connect %1', $service->getLabel())) ?></summary>
+                        <ol>
+                            <?php foreach ($service->getInstructions() as $instruction): ?>
+                                <li>
+                                    <?= $escaper->escapeHtml($instruction['text']) ?>
+                                    <?php if (isset($instruction['copy'])): ?>
+                                        <div class="wf-connections__copy">
+                                            <code tabindex="0"><?= $escaper->escapeHtml($instruction['copy']) ?></code>
+                                            <button type="button" class="action-secondary" data-role="copy">
+                                                <?= $escaper->escapeHtml(__('Copy')) ?>
+                                            </button>
+                                        </div>
+                                        <span data-role="copy-status" role="status"></span>
+                                    <?php endif; ?>
+                                    <?php if (isset($instruction['url'])): ?>
+                                        <a href="<?= $escaper->escapeUrl($instruction['url']) ?>" target="_blank" rel="noopener noreferrer"><?= $escaper->escapeHtml($instruction['link'] ?? $instruction['url']) ?></a>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ol>
+                    </details>
+                <?php endif; ?>
+                <?php $id = 'wf-connection-' . ($code === '' ? 'key' : $code); ?>
+                <div class="admin__field _required">
+                    <label class="admin__field-label" for="<?= $escaper->escapeHtmlAttr($id) ?>-value">
+                        <span><?= $escaper->escapeHtml($service ? $service->getValueLabel() : __('Password or key')) ?></span>
+                    </label>
+                    <div class="admin__field-control">
+                        <?php if ($service && $service->isFile()): ?>
+                            <input type="file" accept=".json,application/json" data-role="file"
+                                   aria-label="<?= $escaper->escapeHtmlAttr(__('Choose the file')) ?>"/>
+                            <textarea class="admin__control-textarea" id="<?= $escaper->escapeHtmlAttr($id) ?>-value" name="value" rows="3"
+                                      spellcheck="false" placeholder="<?= $escaper->escapeHtmlAttr(__('You can also paste the contents here instead of choosing a file.')) ?>"></textarea>
+                        <?php else: ?>
+                            <input type="password" class="admin__control-text" id="<?= $escaper->escapeHtmlAttr($id) ?>-value" name="value" autocomplete="new-password" required/>
+                        <?php endif; ?>
+                    </div>
                 </div>
-            </div>
-            <div class="admin__field _required" data-role="name">
-                <label class="admin__field-label" for="<?= $escaper->escapeHtmlAttr($id) ?>-name">
-                    <span><?= $escaper->escapeHtml(__('Name')) ?></span>
-                </label>
-                <div class="admin__field-control">
-                    <input type="text" class="admin__control-text" id="<?= $escaper->escapeHtmlAttr($id) ?>-name" name="name" maxlength="128"
-                           value="<?= $escaper->escapeHtmlAttr($service ? $block->suggestName($service->getLabel()) : '') ?>"/>
-                    <div class="admin__field-note"><?= $escaper->escapeHtml(__('You see this name in the steps of a workflow. It can\'t be changed later.')) ?></div>
+                <div class="admin__field _required" data-role="name">
+                    <label class="admin__field-label" for="<?= $escaper->escapeHtmlAttr($id) ?>-name">
+                        <span><?= $escaper->escapeHtml(__('Name')) ?></span>
+                    </label>
+                    <div class="admin__field-control">
+                        <input type="text" class="admin__control-text" id="<?= $escaper->escapeHtmlAttr($id) ?>-name" name="name" maxlength="128" required
+                               value="<?= $escaper->escapeHtmlAttr($service ? $block->suggestName($service->getLabel()) : '') ?>"/>
+                        <div class="admin__field-note"><?= $escaper->escapeHtml(__('Choose a permanent name your team will recognize. Spaces become underscores.')) ?></div>
+                    </div>
                 </div>
-            </div>
-            <div class="message message-error error" data-role="error" role="alert" hidden></div>
-            <?php /* Without it, Enter does nothing */ ?>
-            <button type="submit" hidden></button>
-        </form>
+                <div class="message message-error error" data-role="error" role="alert" hidden></div>
+                <?php /* Without it, Enter does nothing */ ?>
+                <button type="submit" hidden></button>
+            </form>
+        </template>
     <?php endforeach; ?>
 </div>
