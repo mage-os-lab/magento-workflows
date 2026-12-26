@@ -31,7 +31,7 @@ class OrderSource extends RecordSource
     public function getDescription(): string
     {
         return (string) __(
-            'Finds orders by status, date, customer or total. '
+            'Finds orders by payment, shipment, status, date, customer or total. '
             . 'Gives you number, customer and total of each.'
         );
     }
@@ -64,6 +64,7 @@ class OrderSource extends RecordSource
     public function getFields(): array
     {
         $countries = $this->options->getCountries(...);
+        $shipments = $this->resourceConnection->getTableName('sales_shipment', $this->getConnectionName());
         return [
             'entity_id' => Field::number((string) __('Order ID'), 'main.entity_id'),
             'increment_id' => Field::text((string) __('Order Number'), 'main.increment_id'),
@@ -84,6 +85,13 @@ class OrderSource extends RecordSource
                 (string) __('Fully Paid'),
                 '(COALESCE(main.base_total_due, main.base_grand_total - COALESCE(main.base_total_paid, 0)) < 0.0001)'
             ),
+            // A partial shipment can leave an order in processing. Check the first shipment
+            // only when requested, without joining more rows into the list or count.
+            'awaiting_first_shipment' => Field::boolean(
+                (string) __('Awaiting First Shipment'),
+                "(COALESCE(main.is_virtual, 0) = 0 AND main.state NOT IN ('canceled', 'complete', 'closed')"
+                . " AND NOT EXISTS (SELECT 1 FROM $shipments AS sent WHERE sent.order_id = main.entity_id))"
+            )->onlySearch(),
             'order_currency_code' => Field::select(
                 (string) __('Currency'),
                 'main.order_currency_code',

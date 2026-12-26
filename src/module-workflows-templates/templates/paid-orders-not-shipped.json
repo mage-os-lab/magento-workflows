@@ -3,9 +3,9 @@
     "template": {
         "code": "paid-orders-not-shipped",
         "title": "Get a daily list of orders to ship",
-        "description": "Every weekday morning, your team gets a list of paid orders that should have been shipped by now.",
+        "description": "At 8 am each weekday, get up to 1,000 fully paid orders still in processing with no shipment. The oldest appear first.",
         "category": "Ship on time",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "requires": {
             "schema": 5,
             "actions": [
@@ -51,7 +51,7 @@
                     "type": "action",
                     "action": "data.find_orders",
                     "config": {
-                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"processing\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\"<=\",\"value\":\"-%param.days% days\"}]}",
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"state\",\"operator\":\"==\",\"value\":\"processing\"},{\"type\":\"search.field\",\"attribute\":\"is_paid\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"awaiting_first_shipment\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\"<=\",\"value\":\"-%param.days% days\"}]}",
                         "sort": "created_at",
                         "direction": "asc",
                         "limit": 1000
@@ -71,7 +71,7 @@
                         "to": "%param.email%",
                         "content": "text",
                         "subject": "Orders to ship: {{ steps.find_orders.count }}",
-                        "body": "Good morning,\n\nThese orders are paid, but haven't been shipped for more than %param.days% days:\n\n{{ steps.find_orders.items | table: \"increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered\" }}",
+                        "body": "Good morning,\n\nThese paid orders were placed at least %param.days% days ago and have no shipment yet:\n\n{{ steps.find_orders.items | table: \"increment_id: Order, created_at: Ordered\" }}",
                         "with_layout": true
                     },
                     "next": null

@@ -57,6 +57,7 @@ Products sold: {{ steps.sales.items }}"
 "Ask before large orders are processed","Ask before large orders are processed"
 "Ask for a decision","Ask for a decision"
 "Ask for a review after delivery","Ask for a review after delivery"
+"At 8 am each weekday, get up to 1,000 fully paid orders still in processing with no shipment. The oldest appear first.","At 8 am each weekday, get up to 1,000 fully paid orders still in processing with no shipment. The oldest appear first."
 "Cancel orders that were never paid","Cancel orders that were never paid"
 "Cancel the order","Cancel the order"
 "Catch price mistakes early","Catch price mistakes early"
@@ -133,7 +134,6 @@ If you say no, the order is canceled. Your note goes to the customer as the reas
 "Every refund becomes a row in your sheet, for example for your bookkeeping.","Every refund becomes a row in your sheet, for example for your bookkeeping."
 "Every weekday morning, your team gets a list of companies that still wait for your approval.","Every weekday morning, your team gets a list of companies that still wait for your approval."
 "Every weekday morning, your team gets a list of orders that have been on hold for more than a day.","Every weekday morning, your team gets a list of orders that have been on hold for more than a day."
-"Every weekday morning, your team gets a list of paid orders that should have been shipped by now.","Every weekday morning, your team gets a list of paid orders that should have been shipped by now."
 "Every weekday morning, your team gets a list of returns that nobody has looked at yet. No customer waits too long.","Every weekday morning, your team gets a list of returns that nobody has looked at yet. No customer waits too long."
 "Everybody who subscribes to your newsletter gets a welcome email with a coupon. Whoever unsubscribes and comes back gets no second one.","Everybody who subscribes to your newsletter gets a welcome email with a coupon. Whoever unsubscribes and comes back gets no second one."
 "Find orders stuck in processing","Find orders stuck in processing"
@@ -274,13 +274,13 @@ These orders are on hold. Please release or cancel them:
 {{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered"" }}"
 "Good morning,
 
-These orders are paid, but haven't been shipped for more than %param.days% days:
+These paid orders were placed at least %param.days% days ago and have no shipment yet:
 
-{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered"" }}","Good morning,
+{{ steps.find_orders.items | table: ""increment_id: Order, created_at: Ordered"" }}","Good morning,
 
-These orders are paid, but haven't been shipped for more than %param.days% days:
+These paid orders were placed at least %param.days% days ago and have no shipment yet:
 
-{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered"" }}"
+{{ steps.find_orders.items | table: ""increment_id: Order, created_at: Ordered"" }}"
 "Good morning,
 
 These products are running low:

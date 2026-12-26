@@ -23,21 +23,33 @@ return [
         $open = $shop->order(50);
         $new = $shop->order(50);
         $shipped = $shop->order(50);
-        foreach ([$open, $shipped] as $order) {
+        $partial = $shop->order(50, ['qty' => 2]);
+        $unpaid = $shop->order(50);
+        foreach ([$open, $shipped, $partial, $unpaid] as $order) {
             $shop->makeOlder('sales_order', (int) $order->getId(), '3 days');
         }
-        foreach ([$open, $new, $shipped] as $order) {
+        foreach ([$open, $new, $shipped, $partial] as $order) {
             $shop->invoice($order);
         }
+        $shop->invoice($unpaid, false);
         $shop->ship($shipped);
+        $shop->ship($partial, 1);
         $shop->forgetMessages();
         $shop->runSchedule();
-        $shop->assertMail(Shop::TEAM, 'Orders to ship: ', "{$open->getIncrementId()} | Jane | Doe | \$55.00 | ");
+        $shop->assertMail(Shop::TEAM, 'Orders to ship: ', "{$open->getIncrementId()} | ");
         $text = Mailbox::$mails[0]['text'];
-        $shop->assert(!str_contains($text, $new->getIncrementId()) && !str_contains($text, $shipped->getIncrementId()), 'The list has the wrong orders: ' . $text);
+        foreach ([$new, $shipped, $partial, $unpaid] as $excluded) {
+            $shop->assert(!str_contains($text, $excluded->getIncrementId()), 'The list has the wrong orders: ' . $text);
+        }
+        $shop->assert(!str_contains($text, 'Jane'), 'The list should only include order numbers and dates.');
         $shop->ship($open);
         $shop->forgetMessages();
-        if ($shop->number("SELECT COUNT(*) FROM {sales_order} WHERE status = 'processing' AND created_at < ?", [$shop->ago('2 days')]) === 0) {
+        if ($shop->number(
+            "SELECT COUNT(*) FROM {sales_order} o WHERE state = 'processing' AND created_at < ?"
+            . " AND COALESCE(base_total_due, base_grand_total - COALESCE(base_total_paid, 0)) < 0.0001"
+            . " AND NOT EXISTS (SELECT 1 FROM {sales_shipment} s WHERE s.order_id = o.entity_id)",
+            [$shop->ago('2 days')]
+        ) === 0) {
             $shop->runSchedule();
             $shop->assertNoMail(Shop::TEAM, '');
         }
