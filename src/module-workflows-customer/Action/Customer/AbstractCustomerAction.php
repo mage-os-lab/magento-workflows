@@ -62,6 +62,19 @@ abstract class AbstractCustomerAction extends AbstractAction
     }
 
     /**
+     * Save just the profile. Magento saves each supplied address again, and an empty list deletes all of them.
+     * Passing null leaves the address book alone, including changes made since the workflow read the customer.
+     *
+     * @param CustomerInterface $customer
+     */
+    protected function saveProfile($customer): void
+    {
+        $profile = clone $customer;
+        $profile->setAddresses(null);
+        $this->customerRepository->save($profile);
+    }
+
+    /**
      * "Jane Doe (jane@example.com)", for the texts of a test
      *
      * @param ExecutionContextInterface $ctx
