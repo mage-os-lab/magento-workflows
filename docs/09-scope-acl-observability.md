@@ -22,7 +22,9 @@
 - The approvals inbox uses `MageOS_Workflows::approvals_view` and the decision uses
   `MageOS_Workflows::approvals_decide`. Configure the assignee on each [approval](08-execution-model.md#approval-steps-schema-4).
 - Workflows in MAGO uses `MagoAssistant_Mago::assistant_read` and the workflow viewing permission.
-  Finding templates and preparing drafts require workflow management access. The assistant’s skill settings
+  Finding templates, checking available steps and preparing drafts require workflow management access.
+  The catalog checks record and action permissions. Opening setup requires the corresponding permission
+  for connections or AI configuration. The assistant’s skill settings
   can also disable this tool. See [the walkthrough](21-ai-assisted-authoring.md#try-mago-in-the-admin).
 
 ## Observability
