@@ -11,11 +11,15 @@ use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\AuthorizationInterface;
 use Magento\TestFramework\Helper\Bootstrap;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
+use MageOS\Workflows\Model\ResourceModel\WorkflowDraft;
 use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 use MageOS\WorkflowsAi\Model\Provider;
 use MageOS\WorkflowsMago\Model\Catalog;
 use MageOS\WorkflowsMago\Model\DraftRequest;
 use MageOS\WorkflowsMago\Model\EditorConfig;
+use MageOS\WorkflowsMago\Model\Outline;
+use MageOS\WorkflowsMago\Model\Overview;
 use MageOS\WorkflowsMago\Model\Workflows;
 use MageOS\WorkflowsMago\ViewModel\Guide;
 use MagoAssistant\Mago\Api\Config\RepositoryInterface;
@@ -125,7 +129,7 @@ class WorkflowsToolTest extends TestCase
     public function testRegistrationAndPermissions(): void
     {
         $widgets = Bootstrap::getObjectManager()->get(AnswerWidgets::class);
-        foreach (['workflowRequest', 'workflowResults'] as $name) {
+        foreach (['workflowRequest', 'workflowResults', 'workflowOverview'] as $name) {
             self::assertContains($name, $widgets->getTypes());
             self::assertStringContainsString('"' . $name . '"', $widgets->toPromptSection());
         }
@@ -134,7 +138,7 @@ class WorkflowsToolTest extends TestCase
         self::assertTrue($tool->isReadOnly());
         self::assertSame(Workflows::VIEW, $tool->getMagentoAcl());
         self::assertSame(Workflows::MANAGE, $tool->getActionAcl([]));
-        foreach (['find', 'runs', 'templates', 'draft'] as $action) {
+        foreach (['find', 'explain', 'runs', 'templates', 'draft'] as $action) {
             $input = ['action' => $action];
             self::assertTrue($tool->isReadOnlyAction($input));
             self::assertArrayHasKey('error', $this->tool([])->execute($input));
@@ -148,6 +152,147 @@ class WorkflowsToolTest extends TestCase
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'runs', 'status' => 'anything']));
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'runs', 'period' => 'arbitrary']));
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'runs', 'mode' => 'anything']));
+        self::assertNull($viewer->getActionAcl(['action' => 'explain']));
+        self::assertArrayHasKey('error', $viewer->execute(['action' => 'explain']));
+        foreach ([false, 0, 1.0, 'abc', 2147483647] as $id) {
+            self::assertArrayHasKey('error', $viewer->execute(['action' => 'explain', 'workflow_id' => $id]));
+        }
+        self::assertArrayHasKey('error', $viewer->execute(['action' => 'find', 'state' => 'anything']));
+        self::assertArrayHasKey('error', $viewer->execute(['action' => 'runs', 'state' => 'off']));
+    }
+
+    public function testANewDraftIsNeverDescribedAsPublished(): void
+    {
+        $om = Bootstrap::getObjectManager();
+        $id = $om->get(WorkflowLifecycle::class)->saveDraft(null, [
+            'name' => 'Hold for review',
+            'trigger_type' => 'event',
+            'trigger_ref' => 'sales.order.created',
+            'entity_type' => 'sales_order',
+            'definition' => json_encode([
+                'schema' => 1,
+                'entry' => 'hold',
+                'steps' => [
+                    'hold' => ['type' => 'action', 'action' => 'order.hold', 'config' => [], 'next' => null],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        $tool = $this->tool();
+        $result = $tool->execute(['action' => 'explain', 'workflow_id' => $id]);
+        self::assertSame('off', $result['state']);
+        self::assertSame(0, $result['version']);
+        self::assertArrayNotHasKey('published_summary', $result);
+        self::assertSame("Order Created\nHold Order", $result['draft_summary']);
+        $filter = $om->get(PrivacyFilter::class);
+        $masked = $filter->filter($tool->getFieldClassification('explain'), $result);
+        self::assertStringStartsWith('mago://draft_', $masked['draft_summary']);
+    }
+
+    public function testThePublishedWorkflowAndItsDraftStayDistinctAndLocal(): void
+    {
+        $om = Bootstrap::getObjectManager();
+        $tool = $this->tool([Workflows::VIEW]);
+        $query = ['action' => 'find', 'query' => 'Execution seed'];
+        $item = $tool->execute($query + ['state' => 'on'])['items'][0];
+        $id = $item['workflow_id'];
+        self::assertFalse($item['has_draft']);
+        self::assertSame([], $tool->execute($query + ['state' => 'off'])['items']);
+        self::assertSame([], $tool->execute($query + ['state' => 'draft'])['items']);
+        self::assertCount(1, $tool->execute(['action' => 'runs', 'query' => 'Execution seed'])['items']);
+        self::assertSame([], $tool->execute(['action' => 'runs', 'query' => '%'])['items']);
+        $explain = ['action' => 'explain', 'workflow_id' => $id];
+        $before = $tool->execute($explain);
+        self::assertArrayNotHasKey('draft_summary', $before);
+        self::assertStringContainsString('Order Created', $before['published_summary']);
+        self::assertStringContainsString('Add Order Comment', $before['published_summary']);
+        self::assertStringNotContainsString('seeded execution', json_encode($before, JSON_THROW_ON_ERROR));
+        if (isset($before['admin_url'])) {
+            self::assertStringContainsString('/canvas/view/', $before['admin_url']);
+        }
+        $definition = [
+            'schema' => 1,
+            'entry' => 'a',
+            'steps' => [
+                'a' => [
+                    'type' => 'action',
+                    'action' => 'order.hold',
+                    'config' => ['note' => 'Do not share this note'],
+                    'next' => null,
+                ],
+            ],
+        ];
+        $drafts = $om->get(WorkflowDraft::class);
+        $drafts->save($id, [
+            'trigger_type' => 'event',
+            'trigger_ref' => 'sales.order.created',
+            'definition' => json_encode($definition, JSON_THROW_ON_ERROR),
+        ], $item['version'], '2026-04-04 10:00:00', 'Author of this draft');
+        $original = $drafts->get($id);
+        $draft = $tool->execute($query + ['state' => 'draft'])['items'][0];
+        self::assertTrue($draft['has_draft']);
+        self::assertSame('on', $draft['state']);
+        self::assertArrayNotHasKey('draft_summary', $draft);
+        $after = $tool->execute($explain);
+        self::assertSame($before['published_summary'], $after['published_summary']);
+        self::assertStringContainsString('Hold Order', $after['draft_summary']);
+        self::assertStringNotContainsString('Author of this draft', json_encode($after, JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('Do not share', json_encode($after, JSON_THROW_ON_ERROR));
+        self::assertSame($original, $drafts->get($id));
+
+        $filter = $om->get(PrivacyFilter::class);
+        $classification = $tool->getFieldClassification('explain');
+        self::assertSame([], $filter->findUndeclaredPaths($classification, $after));
+        $model = $filter->filter($classification, $after);
+        self::assertStringStartsWith('mago://published_', $model['published_summary']);
+        self::assertStringStartsWith('mago://draft_', $model['draft_summary']);
+        foreach (['published_summary', 'draft_summary', 'name'] as $key) {
+            self::assertNotSame($after[$key], $model[$key]);
+        }
+        self::assertStringNotContainsString('Hold Order', json_encode($model, JSON_THROW_ON_ERROR));
+    }
+
+    public function testOnlyAWellUnderstoodGuardIsPresentedAsACondition(): void
+    {
+        $outline = Bootstrap::getObjectManager()->get(Outline::class);
+        $graph = [
+            'schema' => 1,
+            'entry' => 'a',
+            'steps' => [
+                'a' => [
+                    'type' => 'branch',
+                    'conditions_serialized' => json_encode([
+                        'type' => 'MageOS\\WorkflowsSales\\Model\\Rule\\Condition\\Order\\Combine',
+                        'aggregator' => 'all',
+                        'value' => '1',
+                        'conditions' => [[
+                            'type' => 'MageOS\\WorkflowsSales\\Model\\Rule\\Condition\\Order\\Attribute',
+                            'attribute' => 'grand_total',
+                            'operator' => '>',
+                            'value' => '750',
+                        ]],
+                    ], JSON_THROW_ON_ERROR),
+                    'on_true' => 'b',
+                    'on_false' => null,
+                ],
+                'b' => ['type' => 'action', 'action' => 'order.hold', 'config' => [], 'next' => null],
+            ],
+        ];
+        $summary = static fn (array $graph): string => $outline->describe(
+            'event',
+            'sales.order.created',
+            null,
+            json_encode($graph, JSON_THROW_ON_ERROR),
+            false,
+            false
+        );
+        self::assertSame("Order Created\nIf the order total is over 750\nHold Order", $summary($graph));
+        $graph['steps']['a']['on_false'] = 'c';
+        $graph['steps']['c'] = ['type' => 'action', 'action' => 'private.code', 'config' => [], 'next' => null];
+        self::assertStringContainsString('Depending on the path', $summary($graph));
+        self::assertStringNotContainsString('private.code', $summary($graph));
+        self::assertStringNotContainsString('750', $summary($graph));
+        $custom = $outline->describe('event', 'private.event', null, '{invalid', false, false);
+        self::assertStringNotContainsString('private.event', $custom);
     }
 
     /** Exercise Mago's own privacy filter and the real list queries. */
@@ -288,6 +433,7 @@ class WorkflowsToolTest extends TestCase
         $arguments = [
             'authorization' => $acl,
             'catalog' => $om->create(Catalog::class, ['editor' => $editor]),
+            'overview' => $om->create(Overview::class, ['editor' => $editor]),
         ];
         if ($requests !== null) {
             $arguments['requests'] = $requests;
