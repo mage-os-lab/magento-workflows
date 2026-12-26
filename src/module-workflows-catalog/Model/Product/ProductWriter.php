@@ -15,6 +15,8 @@ use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Action as ProductAction;
 use Magento\CatalogUrlRewrite\Observer\ProductProcessUrlRewriteSavingObserver;
 use Magento\Catalog\Model\ResourceModel\Eav\Attribute;
+use Magento\Catalog\Model\ResourceModel\Product\Website;
+use Magento\ConfigurableProduct\Model\ResourceModel\Product\Type\Configurable;
 use Magento\Framework\Event;
 use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
 use Magento\Framework\Event\Observer;
@@ -36,7 +38,9 @@ class ProductWriter
         private readonly ProductProcessUrlRewriteSavingObserver $urlRewriteObserver,
         private readonly EventManagerInterface $eventManager,
         private readonly EntityCacheCleaner $entityCacheCleaner,
-        private readonly ValueRemover $valueRemover
+        private readonly ValueRemover $valueRemover,
+        private readonly Website $website,
+        private readonly Configurable $configurable
     ) {
     }
 
@@ -97,6 +101,62 @@ class ProductWriter
         $this->priceProcessor->reindexList($productIds);
         $this->flatProcessor->reindexList($productIds);
         $this->refresh([$product]);
+        $this->refreshProductPages($this->configurable->getParentIdsByChild($productIds));
+    }
+
+    /**
+     * The parent may already be listed on every site and still have no sizes
+     * to choose from. Check all the children in one read, without loading them.
+     *
+     * @param int[] $websiteIds
+     * @return array<int, int[]> website ID => missing variant IDs
+     */
+    public function missingVariants(Product $product, array $websiteIds): array
+    {
+        if ($product->getTypeId() !== 'configurable') {
+            return [];
+        }
+        $ids = $this->configurable->getChildrenIds((int) $product->getId())[0] ?? [];
+        if (!$ids) {
+            return [];
+        }
+        $current = $this->website->getWebsites(array_values($ids));
+        $missing = [];
+        foreach ($ids as $id) {
+            foreach (array_diff($websiteIds, $current[$id] ?? []) as $websiteId) {
+                $missing[$websiteId][] = (int) $id;
+            }
+        }
+        return $missing;
+    }
+
+    /**
+     * Only add missing links. Removing a parent must not unpublish a child
+     * that another configurable product still sells.
+     *
+     * @param array<int, int[]> $missing website ID => missing variant IDs
+     */
+    public function addVariants(Product $product, array $missing): void
+    {
+        foreach ($missing as $websiteId => $ids) {
+            foreach (array_chunk($ids, 200) as $chunk) {
+                $this->productAction->updateWebsites($chunk, [$websiteId], 'add');
+                $this->priceProcessor->reindexList($chunk);
+                $this->flatProcessor->reindexList($chunk);
+                $this->refreshProductPages($chunk);
+            }
+        }
+        $this->refresh([$product]);
+    }
+
+    /**
+     * @param array<int, int|string> $ids
+     */
+    private function refreshProductPages(array $ids): void
+    {
+        if ($ids) {
+            $this->eventManager->dispatch('clean_cache_by_tags', ['object' => new ProductPages($ids)]);
+        }
     }
 
     /**

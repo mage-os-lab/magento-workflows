@@ -46,6 +46,31 @@ class ProductTarget
     }
 
     /**
+     * Variant events run on the configurable parent. The original child ID
+     * stays unambiguous even if a SKU changes before the queue catches up.
+     *
+     * @throws LocalizedException
+     */
+    public function changedVariant(ExecutionContextInterface $ctx): Product
+    {
+        $id = $ctx->getTrigger()['variant_id'] ?? null;
+        if ((!is_string($id) && !is_int($id)) || !ctype_digit((string) $id) || (int) $id < 1
+            || (int) $id === $ctx->getExecution()->getEntityId()
+        ) {
+            throw new LocalizedException(__('No variant was supplied. Choose a linked variant to test this step.'));
+        }
+        try {
+            $variant = $this->productRepository->getById((int) $id, false, 0, true);
+        } catch (NoSuchEntityException $e) {
+            throw new LocalizedException(__('The variant with ID %1 no longer exists.', $id), $e);
+        }
+        if (!$variant instanceof Product || $variant->getTypeId() === 'configurable') {
+            throw new LocalizedException(__('Product %1 is not a variant.', $id));
+        }
+        return $variant;
+    }
+
+    /**
      * @param array<string, mixed> $config
      * @throws LocalizedException
      * @throws MissingRecordException when the product of the workflow or of the current item was deleted

@@ -8,8 +8,11 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCatalog\Test\Unit\Action\Product;
 
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Model\Validation\ValidationContext;
+use MageOS\Workflows\Model\Validation\ValidationSubject;
 use MageOS\WorkflowsCatalog\Action\Product\AssignWebsites;
 use MageOS\WorkflowsCatalog\Model\Option\WebsiteOptionSource;
+use MageOS\WorkflowsCatalog\Model\Product\WebsiteTargetCheck;
 use MageOS\WorkflowsCatalog\Test\Unit\Stub\CatalogFixture;
 use MageOS\WorkflowsCatalog\Test\Unit\Stub\FakeCatalogProduct;
 use PHPUnit\Framework\TestCase;
@@ -65,6 +68,57 @@ class AssignWebsitesTest extends TestCase
 
         $this->assertSame('Put product SKU-42 only on Outlet, B2B', $result->getOutput()['would']);
         $this->assertSame([], $this->fixture->writer->websiteChanges);
+    }
+
+    public function testTheVariantIsIdentifiedByItsIdAndNeverFallsBackToTheParent(): void
+    {
+        $this->fixture = new CatalogFixture([
+            new FakeCatalogProduct(id: 42, sku: 'parent', type: 'configurable'),
+            new FakeCatalogProduct(id: 43, sku: 'new-sku', values: ['website_ids' => ['1']]),
+            new FakeCatalogProduct(id: 44, sku: 'old-sku'),
+        ]);
+        $ctx = CatalogFixture::ctx();
+        $settings = ['target' => 'variant', 'website_ids' => '2'];
+        foreach ([null, '0', 42, 600, '43a', [43]] as $id) {
+            $ctx->setTrigger(['variant_id' => $id, 'variant_sku' => 'old-sku']);
+            self::assertTrue($this->action()->execute($ctx, $settings)->isFailure());
+        }
+        self::assertSame([], $this->fixture->writer->websiteChanges);
+        $ctx->setTrigger(['variant_id' => '43', 'variant_sku' => 'old-sku']);
+        $result = $this->action()->execute($ctx, $settings);
+        self::assertSame('new-sku', $result->getOutput()['sku']);
+        self::assertSame([1], $result->getOutput()['previous_website_ids']);
+        self::assertSame([1, 2], $result->getOutput()['website_ids']);
+    }
+
+    public function testOnlyAVariantStartCanSupplyTheChangedVariant(): void
+    {
+        $check = new WebsiteTargetCheck();
+        $definition = json_encode(['schema' => 5, 'entry' => 'publish', 'steps' => ['publish' => [
+            'type' => 'action', 'action' => 'product.assign_websites',
+            'config' => ['website_ids' => '2', 'target' => 'variant'], 'next' => null,
+        ]]], JSON_THROW_ON_ERROR);
+        foreach (['variant_added' => 0, 'variant_removed' => 0, 'created' => 1] as $suffix => $errors) {
+            $subject = new ValidationSubject(
+                $definition,
+                triggerType: 'event',
+                triggerRef: 'catalog.product.' . $suffix,
+                entityType: 'catalog_product',
+                enabled: true
+            );
+            self::assertCount($errors, $check->check($subject, new ValidationContext()));
+        }
+    }
+
+    public function testAnUnrecognizedTargetOrBulkRemovalIsRefused(): void
+    {
+        self::assertTrue($this->change(['website_ids' => '2', 'target' => 'wrong'])->isFailure());
+        foreach (['remove', 'replace'] as $mode) {
+            self::assertTrue($this->change([
+                'target' => 'with_variants', 'website_ids' => '1', 'mode' => $mode,
+            ])->isFailure());
+        }
+        self::assertSame([], $this->fixture->writer->websiteChanges);
     }
 
     private function change(array $config): ActionResultInterface
