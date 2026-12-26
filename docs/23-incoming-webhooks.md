@@ -10,7 +10,8 @@ This optional module receives messages. To send a message out of the shop, see
    add `composer require 'mage-os/workflows-webhook:@dev'` and repeat the upgrade and compilation steps.
    The receiver needs HTTPS. Configure the shop’s secure base URL and trusted proxy settings first.
 2. In **Marketing > Automation > Connections**, choose **Incoming Webhook**.
-   Copy the HTTPS address into the sending system and generate a dedicated signing key there.
+   Open **How to connect Incoming Webhook** and choose **Copy** beside the HTTPS address.
+   Paste the address into the sending system and generate a dedicated signing key there.
    Use a new key for each connection and environment.
 3. Paste that key into **Signing key** and enter a name such as `ParcelDesk`. The connection check
    verifies the key format locally. To confirm delivery, send a message after the next step.
@@ -21,8 +22,9 @@ This optional module receives messages. To send a message out of the shop, see
    as saved and the active store view code. Send a test message. In the run history, check the text
    of **Write to Run Log**. Send it again with the same delivery ID and check there is still one run.
 
-Keep signing keys in **Connections**. Exported definitions contain the connection name. An administrator
-can replace the key there without editing the workflow. The new key takes effect immediately.
+Keep signing keys in **Connections**. Exported definitions contain the connection name. Search for a connection by name, service or workflow. Open the workflow count to check where the connection is used.
+Choose **Replace** to rotate the key without editing each workflow. The new key takes effect immediately.
+Removing a connection stops the steps or triggers that depend on it.
 
 ## Message format
 
