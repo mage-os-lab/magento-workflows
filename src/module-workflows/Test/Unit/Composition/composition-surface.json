@@ -35,6 +35,7 @@
         "marketing.generate_coupon": "MageOS\\WorkflowsSales\\Action\\Marketing\\GenerateCoupon",
         "notify.admin": "MageOS\\WorkflowsActionsCore\\Action\\Notify\\AdminNotification",
         "notify.email": "MageOS\\WorkflowsActionsCore\\Action\\Notify\\Email",
+        "notify.slack": "MageOS\\WorkflowsSlack\\Action\\SendMessage",
         "notify.webhook": "MageOS\\WorkflowsActionsCore\\Action\\Notify\\Webhook",
         "order.add_comment": "MageOS\\WorkflowsSales\\Action\\Order\\AddComment",
         "order.add_tags": "MageOS\\WorkflowsTags\\Action\\AddOrderTags",
@@ -71,6 +72,7 @@
         "redirect.create": "MageOS\\WorkflowsUrlRewrite\\Action\\Redirect\\CreateRedirect",
         "redirect.delete": "MageOS\\WorkflowsUrlRewrite\\Action\\Redirect\\DeleteRedirects",
         "review.set_status": "MageOS\\WorkflowsReview\\Action\\Review\\SetStatus",
+        "sheet.add_row": "MageOS\\WorkflowsGoogleSheets\\Action\\AddRow",
         "variable.clear": "MageOS\\WorkflowsActionsCore\\Action\\Variable\\ClearCustomVariable",
         "variable.set": "MageOS\\WorkflowsActionsCore\\Action\\Variable\\SetCustomVariable"
     },
@@ -136,9 +138,12 @@
         "customer_attributes": "MageOS\\WorkflowsCustomer\\Model\\Option\\CustomerAttributeOptionSource",
         "customer_groups": "MageOS\\WorkflowsCustomer\\Model\\Option\\CustomerGroupOptionSource",
         "email_templates": "MageOS\\Workflows\\Model\\Option\\EmailTemplateOptionSource",
+        "google_sheet_columns": "MageOS\\WorkflowsGoogleSheets\\Model\\ColumnOptionSource",
+        "google_sheet_tabs": "MageOS\\WorkflowsGoogleSheets\\Model\\SheetOptionSource",
         "order_statuses": "MageOS\\WorkflowsSales\\Model\\Option\\OrderStatusOptionSource",
         "product_attribute_sets": "MageOS\\WorkflowsCatalog\\Model\\Option\\AttributeSetOptionSource",
         "product_attributes": "MageOS\\WorkflowsCatalog\\Model\\Option\\ProductAttributeOptionSource",
+        "slack_channels": "MageOS\\WorkflowsSlack\\Model\\ChannelOptionSource",
         "stock_sources": "MageOS\\WorkflowsInventory\\Model\\Option\\StockSourceOptionSource",
         "websites": "MageOS\\WorkflowsCatalog\\Model\\Option\\WebsiteOptionSource"
     },
