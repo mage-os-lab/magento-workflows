@@ -30,7 +30,7 @@ async function order(request: APIRequestContext, sku: string): Promise<number> {
   const api = 'rest/default/V1/guest-carts';
   const post = async (path: string, data?: object): Promise<unknown> => {
     const response = await request.post(api + path, { data });
-    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    expect(response.ok(), 'Guest checkout step ' + (path.split('/').pop() || 'create cart') + ' returned HTTP ' + response.status()).toBe(true);
     return response.json();
   };
   const cart = String(await post(''));
@@ -50,12 +50,33 @@ const comments = async (page: Page, id: number): Promise<string> => {
 const waitForComment = (page: Page, id: number, text: string): Promise<void> =>
   expect.poll(() => comments(page, id), { timeout: 200_000, intervals: [3000] }).toContain(text);
 
+const browserErrors = new WeakMap<Page, string[]>();
+
 test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  browserErrors.set(page, errors);
+  page.on('pageerror', (error) => errors.push(error.name));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push('Console error on ' + new URL(page.url()).pathname.split('/').slice(0, 4).join('/'));
+  });
+  page.on('response', (response) => {
+    if (response.status() >= 400) errors.push('HTTP ' + response.status() + ' for ' + response.request().resourceType());
+  });
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText;
+    if (reason !== 'net::ERR_ABORTED') errors.push(request.resourceType() + ' failed with ' + reason);
+  });
+  const password = process.env.SHOP_ADMIN_PASSWORD;
+  if (!password) throw new Error('Set SHOP_ADMIN_PASSWORD to the temporary password used by install.sh');
   await page.goto('backend');
   await page.getByLabel('Username').fill('admin');
-  await page.getByLabel('Password').fill('Admin123!');
+  await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL(/dashboard/);
+});
+
+test.afterEach(async ({ page }) => {
+  expect(browserErrors.get(page)).toEqual([]);
 });
 
 test('an order starts a workflow, one that doesn’t match its condition does nothing', async ({ page, request }) => {
@@ -66,10 +87,6 @@ test('an order starts a workflow, one that doesn’t match its condition does no
 });
 
 test('a workflow built with the mouse is saved, turned on and runs', async ({ page, request }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
-
   await page.goto('backend/mageos_workflows/workflow/index');
   await page.getByRole('button', { name: 'Create workflow' }).click();
   const editor = new EditorPage(page);
@@ -91,7 +108,6 @@ test('a workflow built with the mouse is saved, turned on and runs', async ({ pa
   await page.getByRole('button', { name: 'Turn on' }).click();
   await expect(page.locator('.wfe-state')).toHaveText('On');
   await page.screenshot({ path: test.info().outputPath('editor.png') });
-  expect(errors).toEqual([]);
 
   const small = await order(request, 'candle');
   const large = await order(request, 'table');
