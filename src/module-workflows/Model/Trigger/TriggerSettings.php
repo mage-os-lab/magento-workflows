@@ -27,6 +27,12 @@ class TriggerSettings
     ) {
     }
 
+    public function getSuggestionProvider(string $event): ?TriggerSuggestionInterface
+    {
+        $form = $this->forms[$event] ?? null;
+        return $form instanceof TriggerSuggestionInterface ? $form : null;
+    }
+
     /**
      * The name of the number, both in trigger_config and in the data of the event
      */
