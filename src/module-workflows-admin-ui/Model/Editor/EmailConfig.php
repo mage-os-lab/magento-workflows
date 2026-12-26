@@ -41,6 +41,9 @@ class EmailConfig implements EditorConfigProviderInterface
                 $endpoints[$name] = $this->url->getUrl('mageos_workflows/data/' . $name);
             }
         }
+        if (Data\MyEmail::isAvailable($this->authorization)) {
+            $endpoints['myEmail'] = $this->url->getUrl('mageos_workflows/data/myEmail');
+        }
         return ['endpoints' => $endpoints, 'emailActions' => $this->preview->getActionCodes()];
     }
 }

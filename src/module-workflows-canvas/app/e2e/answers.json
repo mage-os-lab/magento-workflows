@@ -243,6 +243,7 @@
    "duplicate": "/mageos_workflows/workflow/duplicate/",
    "emailPreview": "/mageos_workflows/data/emailPreview/",
    "emailTest": "/mageos_workflows/data/emailTest/",
+   "myEmail": "/mageos_workflows/data/myEmail/",
    "help": "/mageos_workflows/help/index/",
    "import": "/mageos_workflows/workflow/import/",
    "aiSetup": "/admin/system_config/edit/section/mageos_ai/",
@@ -792,6 +793,9 @@
     "field": null
    }
   ]
+ },
+ "myEmail": {
+  "email": "admin@example.com"
  },
  "emailPreview": {
   "to": "jane@example.com",

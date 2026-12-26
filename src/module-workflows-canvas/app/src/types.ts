@@ -311,6 +311,7 @@ export interface MountConfig {
     /** An email step as it will arrive, and sent to whoever is signed in */
     emailPreview?: string;
     emailTest?: string;
+    myEmail?: string;
     version?: string;
     test?: string;
     entitySearch?: string;

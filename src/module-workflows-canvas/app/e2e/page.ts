@@ -240,6 +240,7 @@ export class EditorPage {
         matchCount: { count: 1, more: false, message: null, warning: null },
         emailPreview: { to: 'jane@example.com', subject: 'Your order 000000012', html: '<h1>Hello Jane</h1><script>document.title = "no"</script>', ...this.email },
         emailTest: { ok: true, to: fields?.get('to') ?? 'admin@example.com' },
+        myEmail: { email: 'admin@example.com' },
         createOption: { value: '7', label: '15% off' },
         suggest: { tags: ['Gift wrap', 'VIP', 'VIP 2027'].filter((tag) => tag.toLowerCase().includes((url.searchParams.get('q') ?? '').toLowerCase())) },
         test: this.testResult ?? { messages: [], matched: true, entity: null, truncated: false, steps: [{ step_key: 's1', type: 'action', status: 'would_run', would: 'Adds the comment “Order 000000012”', edge_taken: 'next' }] },
