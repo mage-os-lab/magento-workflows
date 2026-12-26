@@ -15,7 +15,7 @@ use MageOS\Workflows\Model\Suppression\PauseSwitch;
 use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 
 /**
- * The buttons above the workflows: pause all, and create one: empty, from a template or from a file.
+ * The buttons above the workflows: help, pause all, and create one: empty, from a template or from a file.
  */
 class Index extends Container
 {
@@ -45,6 +45,10 @@ class Index extends Container
     protected function _construct(): void
     {
         parent::_construct();
+        $this->buttonList->add('help', [
+            'label' => __('How workflows work'),
+            'onclick' => sprintf("setLocation('%s')", $this->getUrl('mageos_workflows/help/index')),
+        ]);
         // Without a workflow there is nothing to pause
         if (!$this->getData('is_empty')
             && $this->authorization->isAllowed('MageOS_Workflows::enable')
