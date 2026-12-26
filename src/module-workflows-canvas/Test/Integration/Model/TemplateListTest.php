@@ -33,6 +33,9 @@ class TemplateListTest extends TestCase
         self::assertSame(['quote.abandoned'], $templates['abandoned-cart-recovery-coupon']['triggers']);
         self::assertNotSame('', $templates['abandoned-cart-recovery-coupon']['title']);
         self::assertStringContainsString('basket', $templates['abandoned-cart-recovery-coupon']['words']);
+        self::assertStringContainsString('discount', $templates['birthday-coupon']['words']);
+        self::assertStringContainsString('once a day', $templates['orders-on-hold-reminder']['words']);
+        self::assertSame([], $templates['orders-on-hold-reminder']['needs']);
         $nobody = array_column($objectManager->create(TemplateSetup::class)->getList(), null, 'code');
         foreach (['ai-flag-angry-reviews' => 'system_config', 'slack-large-orders' => 'connection'] as $code => $page) {
             if (isset($templates[$code])) {
