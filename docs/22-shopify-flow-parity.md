@@ -152,7 +152,7 @@ These counts describe examples a merchant can look up. They do not measure featu
 | For each loop (iterate) | Match | For each |
 | Generate text | Match | Generate Text (`workflows-ai`, needs `MageOS_AiBase`) |
 | Get abandoned checkout data | Match | Get Carts |
-| Get analytics data | Partial | Get Sales Figures is limited to order totals and sales metrics. |
+| Get analytics data | Partial | [Get Sales Figures](07-actions.md#compare-sales) compares order totals, revenue and refunds across two periods. [ShopifyQL](https://help.shopify.com/en/manual/shopify-flow/reference/actions/get-analytics-data) also supports other data sets and grouped rows. |
 | Get collection data | Match | Get Categories |
 | Get customer data | Match | Get Customers |
 | Get discount data | Match | Get Cart Price Rules |
