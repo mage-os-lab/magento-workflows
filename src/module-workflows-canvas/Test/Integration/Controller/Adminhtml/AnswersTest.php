@@ -91,6 +91,11 @@ class AnswersTest extends AbstractBackendController
             'a test' => ['test', 'POST mageos_workflows/data/test'],
             'preview of an email' => ['emailPreview', 'POST mageos_workflows/data/emailPreview'],
             'my email' => ['myEmail', 'POST mageos_workflows/data/myEmail'],
+            'sales preview' => [
+                'salesPreview',
+                'POST mageos_workflows/data/salesPreview',
+                ['report' => '{"settings":{"period":"yesterday","comparison":"previous_period"},"websites":[]}'],
+            ],
             'number of matches' => [
                 'matchCount',
                 'POST mageos_workflows/data/matchCount',

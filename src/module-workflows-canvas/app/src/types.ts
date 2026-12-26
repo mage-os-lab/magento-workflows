@@ -317,6 +317,7 @@ export interface MountConfig {
     entitySearch?: string;
     schedulePreview?: string;
     matchCount?: string;
+    salesPreview?: string;
     secretSave?: string;
     /** Pages to link to. */
     list?: string;

@@ -49,6 +49,7 @@
         <arguments>
             <argument name="providers" xsi:type="array">
                 <item name="email" xsi:type="object">MageOS\WorkflowsAdminUi\Model\Editor\EmailConfig</item>
+                <item name="salesPreview" xsi:type="object">MageOS\WorkflowsAdminUi\Model\Editor\SalesConfig</item>
                 <item name="pages" xsi:type="object">MageOS\WorkflowsAdminUi\Model\Editor\PageLinks</item>
                 <item name="imported" xsi:type="object">MageOS\WorkflowsAdminUi\Model\Import\ImportedPoints</item>
             </argument>
