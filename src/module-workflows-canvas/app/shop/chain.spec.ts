@@ -197,6 +197,7 @@ test('checking Slack setup preserves a saved draft and the last line of its mess
   await card.click();
   await expect(message).toHaveText(text);
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(card).toBeInViewport({ ratio: 0.99 });
   await expect.poll(() => card.evaluate((el) =>
     el.getBoundingClientRect().bottom - el.querySelector('.wfe-card__text')!.getBoundingClientRect().bottom,
   )).toBeGreaterThan(0);
