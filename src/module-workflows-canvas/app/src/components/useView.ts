@@ -1,0 +1,211 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useReactFlow, useStore, useStoreApi } from '@xyflow/react';
+import { setView, type Box } from '../flow/drag';
+import { prefersStill } from '../flow/motion';
+import { fitZoom, freeArea, intoRoom, intoSight, limits, moved, opening, overlaps, wholeFlow, zoomed } from '../flow/view';
+
+/** Below this size, cards show only their name, but bigger. */
+const FAR = 0.6;
+/** Width of the form beside the flow. */
+const FORM = 400;
+/** How far the view goes past the last step while something is dragged. */
+const END = 64;
+
+export interface FlowView {
+  /** The first frame is set. */
+  isReady: boolean;
+  /** Show the whole flow. */
+  fit: () => void;
+  /** 1 and -1 for the next size, 0 for the normal one. */
+  zoom: (direction: 1 | -1 | 0) => void;
+  minZoom: number;
+  /** Bring a part of the flow into sight. */
+  reveal: (box: Box) => void;
+  /** After the merchant moved the view: something of the flow stays in sight. */
+  settle: () => void;
+  /** The middle of what can be seen, in the flow. */
+  center: () => { x: number; y: number };
+}
+
+/**
+ * Moves the view, but only when it has to.
+ *
+ * @param bounds the whole flow
+ * @param cards where every card is
+ * @param start the card on top
+ * @param focus what should be in sight: the selected card, or a new one with its "+"
+ */
+export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, cards: Record<string, Box>, start: Box, focus: { key: string; box: Box } | null): FlowView {
+  const flow = useReactFlow();
+  const store = useStoreApi();
+  const width = useStore((s) => s.width);
+  const height = useStore((s) => s.height);
+  const [free, setFree] = useState<Box | null>(null);
+  // The list and form open outside the canvas. Measuring after every render forces a second layout of large flows.
+  useLayoutEffect(() => {
+    const element = canvas.current;
+    if (!element?.parentElement || width === 0) {
+      return undefined;
+    }
+    const measure = (): void => {
+      const next = freeArea(element);
+      setFree((area) => area && area.left === next.left && area.top === next.top && area.right === next.right && area.bottom === next.bottom ? area : next);
+    };
+    measure();
+    const changes = new MutationObserver(measure);
+    changes.observe(element.parentElement, { childList: true });
+    const editor = element.closest('.wfe-editor');
+    if (editor) {
+      changes.observe(editor, { attributes: true, attributeFilter: ['class'] });
+    }
+    return () => changes.disconnect();
+  }, [canvas, width, height]);
+  const latest = useRef({ bounds, cards });
+  latest.current = { bounds, cards };
+
+  const framed = useRef(false);
+  useEffect(() => {
+    if (!framed.current && free !== null) {
+      framed.current = true;
+      void flow.setViewport(opening(bounds, free, start, free.right === width ? FORM : 0));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [free]);
+
+  /** Where the view is on its way to. */
+  const going = useRef({ x: 0, y: 0, zoom: 1, until: 0 });
+  const place = useCallback(() => (performance.now() < going.current.until ? going.current : flow.getViewport()), [flow]);
+  const go = useCallback(
+    (right: number, down: number): void => {
+      if (right !== 0 || down !== 0) {
+        const { x, y, zoom } = place();
+        going.current = { x: x + right, y: y + down, zoom, until: performance.now() + 200 };
+        void flow.setViewport({ x: x + right, y: y + down, zoom }, { duration: prefersStill() ? 0 : 200 });
+      }
+    },
+    [flow, place],
+  );
+  /** Bring a part of the flow into sight. */
+  const reveal = useCallback(
+    (box: Box): void => {
+      if (!canvas.current) {
+        return;
+      }
+      const all = canvas.current.getBoundingClientRect();
+      const buttons = [...(canvas.current.closest('.wfe-editor') as HTMLElement).querySelectorAll('.wfe-choice, .wfe-find')].map((b) =>
+        moved(b.getBoundingClientRect(), -all.left, -all.top),
+      );
+      const { x, y, zoom } = place();
+      const seen = { left: box.left * zoom + x, right: box.right * zoom + x, top: box.top * zoom + y, bottom: box.bottom * zoom + y };
+      const by = intoSight(seen, freeArea(canvas.current), buttons);
+      go(by.x, by.y);
+    },
+    [canvas, go, place],
+  );
+  // List and form take room, and a new path needs some
+  useEffect(() => {
+    if (framed.current && free !== null) {
+      const { x, zoom } = place();
+      go(intoRoom({ left: bounds.left * zoom + x, right: bounds.right * zoom + x }, free), 0);
+    }
+  }, [free, bounds.left, bounds.right, go, place]);
+  const settle = useCallback(() => {
+    if (!canvas.current) {
+      return;
+    }
+    const { x, y, zoom } = place();
+    const area = freeArea(canvas.current);
+    const seen = { left: (area.left - x) / zoom, right: (area.right - x) / zoom, top: (area.top - y) / zoom, bottom: (area.bottom - y) / zoom };
+    const all = Object.values(latest.current.cards);
+    if (!all.some((card) => overlaps(card, seen))) {
+      const distance = (c: Box): number => Math.hypot(Math.max(seen.left - c.right, 0, c.left - seen.right), Math.max(seen.top - c.bottom, 0, c.top - seen.bottom));
+      reveal(all.reduce((a, b) => (distance(b) < distance(a) ? b : a)));
+    }
+  }, [canvas, place, reveal]);
+  // The steps that were in sight may be gone
+  useEffect(() => {
+    if (framed.current) {
+      settle();
+    }
+  }, [cards, settle]);
+  useEffect(() => {
+    if (focus !== null && free !== null) {
+      reveal(focus.box);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.key, free]);
+
+  // The flow can't be pushed out of sight
+  const far = useRef(false);
+  useEffect(() => {
+    if (free === null) {
+      return undefined;
+    }
+    let known = 0;
+    const update = (zoom: number): void => {
+      if (zoom !== known) {
+        known = zoom;
+        store.getState().setTranslateExtent(limits(bounds, free, { width, height }, zoom));
+        if (zoom < FAR !== far.current) {
+          far.current = zoom < FAR;
+          canvas.current?.toggleAttribute('data-far', far.current);
+        }
+      }
+    };
+    update(store.getState().transform[2]);
+    return store.subscribe((s) => update(s.transform[2]));
+  }, [canvas, store, bounds, free, width, height]);
+
+  useEffect(() => {
+    setView({
+      area: () => {
+        const { left, top } = (canvas.current as HTMLElement).getBoundingClientRect();
+        return moved(freeArea(canvas.current as HTMLElement), left, top);
+      },
+      scroll: (dx, dy) => {
+        const { x, y, zoom } = flow.getViewport();
+        const area = freeArea(canvas.current as HTMLElement);
+        const { bounds } = latest.current;
+        const step = (delta: number, start: number, end: number, from: number, to: number): number =>
+          delta > 0 ? Math.min(delta, Math.max(0, end + END - to)) : Math.max(delta, Math.min(0, start - END - from));
+        const right = step(dx, bounds.left * zoom + x, bounds.right * zoom + x, area.left, area.right);
+        const down = step(dy, bounds.top * zoom + y, bounds.bottom * zoom + y, area.top, area.bottom);
+        if (right !== 0 || down !== 0) {
+          void flow.setViewport({ x: x - right, y: y - down, zoom });
+        }
+      },
+      zoom: () => flow.getViewport().zoom,
+    });
+    return () => setView(null);
+  }, [canvas, flow]);
+
+  return {
+    isReady: free !== null,
+    fit: useCallback(() => {
+      if (canvas.current) {
+        void flow.setViewport(wholeFlow(latest.current.bounds, freeArea(canvas.current)), { duration: prefersStill() ? 0 : 200 });
+      }
+    }, [canvas, flow]),
+    zoom: useCallback(
+      (direction) => {
+        if (canvas.current) {
+          void flow.setViewport(zoomed(flow.getViewport(), freeArea(canvas.current), direction), { duration: prefersStill() ? 0 : 150 });
+        }
+      },
+      [canvas, flow],
+    ),
+    minZoom: useMemo(() => Math.min(0.25, free === null ? 0.25 : fitZoom(bounds, free)), [bounds, free]),
+    reveal,
+    settle,
+    center: useCallback(() => {
+      const { x, y, zoom } = flow.getViewport();
+      const area = freeArea(canvas.current as HTMLElement);
+      return { x: ((area.left + area.right) / 2 - x) / zoom, y: ((area.top + area.bottom) / 2 - y) / zoom };
+    }, [canvas, flow]),
+  };
+}

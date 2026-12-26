@@ -4,799 +4,1083 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ReactFlow,
-  Background,
-  Controls,
-  MiniMap,
-  addEdge as _addEdge,
-  useEdgesState,
-  useNodesInitialized,
-  useNodesState,
-  useReactFlow,
-  type Connection,
-  type Edge,
-  type Node,
-} from '@xyflow/react';
-import type { Graph, MountConfig, StepNode } from '../types';
 import { t } from '../i18n';
-import { toDefinition } from '../mapping';
-import { autoLayout, needsLayout } from '../layout';
-import { nodeSummary } from '../nodeSummary';
-import {
-  buildTriggerCard,
-  buildTriggerFlowElements,
-  triggerPosition,
-  TRIGGER_NODE_ID,
-  type TriggerCard,
-  type TriggerNodeData,
-} from '../triggerNode';
-import { nodeTypes, type NodeData } from './WorkflowNode';
-import { Outline } from './Outline';
-import { Palette, type PaletteDragPayload } from './Palette';
-import { ConfigPanel } from './ConfigPanel';
-import { ConditionSlideOut } from './ConditionSlideOut';
-import { SETTINGS_NAME_INPUT_ID, WorkflowSettings } from './WorkflowSettings';
-import {
-  addNode,
-  blankStep,
-  connect as connectOp,
-  deleteNode,
-  disconnect,
-  freePosition,
-  moveNode,
-  positionsOf,
-} from '../graphOps';
-import { preSaveFindings, type PreSaveFinding } from '../preSave';
-import { buildAttributeLabelMap, setConditionAttributeLabels } from '../conditionLabels';
-import { loadNodeMeta } from '../conditionsClient';
-import {
-  applyTargetConditions,
-  readRevalidate,
-  readTargetConditions,
-  supportsRevalidate,
-  type ConditionTarget,
-} from '../conditionTarget';
-import { canUndo, canRedo, initHistory, push, redo, undo, type History } from '../history';
-import {
-  applyMeta,
-  initMeta,
-  metaFingerprint,
-  metaSaveError,
-  type EditableMeta,
-} from '../workflowMeta';
-import { submitSave } from '../saveClient';
-import { armUnloadGuard, fingerprintDefinition, isDirty as isDirtyFn } from '../unsavedGuard';
-import {
-  buildValidateRequest,
-  debounce,
-  pinMessages,
-  postValidate,
-  type PinnedMessages,
-} from '../validateClient';
-import type { StepType } from '../types';
+import type { MountConfig, TemplateSetup, ValidationMessage, WorkflowMeta } from '../types';
+import { Api, savedState, sorry, type DraftAnswer, type DraftRow } from '../flow/api';
+import { addressesOf, addressPoints } from '../flow/addresses';
+import { useAttention } from '../flow/attention';
+import { changeRows, compare, detailsOf, isSameWorkflow, overlayOfChanges, SETTINGS } from '../flow/compare';
+import { describeStep, hasScheduleText, nameForTrigger, setScheduleText } from '../flow/describe';
+import { docFrom, type Doc } from '../flow/doc';
+import { alignOrderLabels } from '../flow/orderLabels';
+import { docOf, download, fromTemplate, toFile } from '../flow/files';
+import { connectTo, findStep, incomingPoints, keepingLoops, moveSteps, type Point, pointKey, readingOrder, START, withoutConditions, withStep } from '../flow/flow';
+import { focusCard, focusForm } from '../flow/focus';
+import { keepNotes } from '../flow/notes';
+import { addServerFindings, findIssues, hasTrigger, withTitles, type Issue } from '../flow/issues';
+import { overlayOfRun, overlayOfTest } from '../flow/overlays';
+import { useDocHistory } from '../flow/useDocHistory';
+import { useDrafting } from '../flow/useDrafting';
+import { useLive } from '../flow/useLive';
+import { isOver, useRun } from '../flow/useRun';
+import { storedUnsaved, useKeptUnsaved } from '../flow/unsaved';
+import { useSaving, type Refusal } from '../flow/useSaving';
+import { useShop } from '../flow/useShop';
+import { useTesting } from '../flow/useTesting';
+import { storedTodo, useStoredTodo } from '../flow/useTodo';
+import { addPoints } from '../flow/todo';
+import { unknownText } from '../flow/unknown';
+import { enclosingLoops, loopsAt, type RecentRecord } from '../flow/variables';
+import { Ask, type Question } from './Ask';
+import { AssistantPanel, type Remarks } from './Assistant';
+import { NewerBanner, PausedBanner, RunBanner, RunsBanners, StoppedBanner, UnsavedBanner, VersionBanner, WatchBanner } from './Banners';
+import { Contain } from './Contain';
+import { contextMenu } from './contextMenu';
+import { CLICKS } from './doubleClick';
+import { ConflictPanel } from './Conflict';
+import type { Search } from './FindBar';
+import { FlowCanvas, type MenuTarget } from './FlowCanvas';
+import { focusField } from './FormState';
+import { CommandMenu, type Anchor, type Command } from './Menu';
+import { NoticeBar, useNotice } from './Notice';
+import { Panel } from './Panel';
+import { IssuesPanel, SettingsPanel } from './Panels';
+import { verdictOf } from './Results';
+import { RunPanel, StepOutcome } from './Runs';
+import { SecretStored } from './SecretField';
+import { SetupPanel } from './SetupPanel';
+import { StepPanel } from './StepPanel';
+import { StepLibrary, StepMenu } from './Steps';
+import { Shortcuts } from './Shortcuts';
+import { TestPanel } from './TestPanel';
+import { TopBar } from './TopBar';
+import { TriggerPanel } from './TriggerPanel';
+import { TriggerPicker, type TriggerChoice } from './TriggerPicker';
+import type { Choice } from './usePlaceChoice';
+import { pointElement, useKeyboard } from './useKeyboard';
+import { useSteps } from './useSteps';
+import { useUndo } from './useUndo';
+import { ChangeList, VersionsPanel } from './Versions';
 
-/**
- * The Phase B editor. Assembles the pure modules — graphOps (immutable graph
- * mutations), history (undo/redo), validateClient (debounced continuous
- * validation), saveClient (save through the existing admin Save controller) —
- * around React Flow. Only reachable when grants.manage is true and the schema
- * is editable; otherwise CanvasApp renders the read-only viewer.
- */
-interface Props {
-  config: MountConfig;
-  initialGraph: Graph;
-}
+type Side = 'step' | 'assistant' | 'test' | 'run' | 'versions' | 'settings' | 'issues' | 'conflict' | null;
 
-export function Editor({ config, initialGraph }: Props): JSX.Element {
-  const [history, setHistory] = useState<History<Graph>>(() => initHistory(initialGraph));
-  const graph = history.present;
+const LIBRARY = 'mageos-workflows-library';
+/** On a tablet, the list of steps covers too much of the flow, so it opens on request and closes after use. */
+const isNarrow = (): boolean => (document.querySelector('.page-content')?.clientWidth || window.innerWidth) <= 1180;
 
-  const [selected, setSelected] = useState<string | null>(null);
-  const [pinned, setPinned] = useState<PinnedMessages>({ byNode: {}, document: [], hasErrors: false });
-  const [status, setStatus] = useState<string>('');
-  const [conditionTarget, setConditionTarget] = useState<ConditionTarget | null>(null);
-  // Pre-save review findings: shown after the first Save click when the graph
-  // has empty required fields / dangling paths; the second click saves anyway.
-  const [saveWarnings, setSaveWarnings] = useState<PreSaveFinding[] | null>(null);
-  const [isDirty, setIsDirty] = useState(false);
-
-  // The workflow ROOT condition tree. It is not part of the definition (it is
-  // its own workflow column), so it lives beside the graph history and is
-  // folded back into the config that saveClient/validateClient read — those two
-  // keep reading it from workflow meta, edited or not.
-  const [rootConditions, setRootConditions] = useState<string | null>(
-    config.workflow?.conditionsSerialized ?? null,
-  );
-
-  // The general workflow fields (name/status/entity/trigger/websites), edited
-  // in the persistent settings panel above the canvas. Like the root
-  // conditions they are not part of the definition, so they live beside the
-  // graph history and are folded into the config saveClient/validateClient
-  // read.
-  const [meta, setMeta] = useState<EditableMeta>(() => initMeta(config.workflow));
-
-  const effectiveConfig = useMemo<MountConfig>(() => {
-    let cfg = config;
-    if (config.workflow && config.workflow.conditionsSerialized !== rootConditions) {
-      cfg = { ...cfg, workflow: { ...config.workflow, conditionsSerialized: rootConditions } };
+/** For the keyboard, once the flow is drawn. */
+const focusSoon = (selector: string, frames = 30): void => {
+  requestAnimationFrame(() => {
+    const element = document.querySelector<HTMLElement>(selector);
+    if (element && document.activeElement === document.body) {
+      element.focus({ preventScroll: true });
+    } else if (frames > 0) {
+      focusSoon(selector, frames - 1);
     }
-    return applyMeta(cfg, meta);
-  }, [config, rootConditions, meta]);
+  });
+};
 
-  const readOnly = graph.readOnly;
+export function Editor({ config: mounted, workflow, readOnly }: { config: MountConfig; workflow: WorkflowMeta; readOnly: boolean }): JSX.Element {
+  const api = useMemo(() => new Api(mounted), [mounted]);
+  const history = useDocHistory(() => ({ ...docFrom(mounted, workflow), todo: storedTodo(mounted) }));
+  const { change } = history;
+  // What couldn't be saved before the page was closed. Whether somebody changed the workflow since then is up to the first save.
+  const [unsaved] = useState(() => {
+    const kept = readOnly ? null : storedUnsaved(workflow.id);
+    return kept !== null && !isSameWorkflow(kept.doc, history.doc) ? kept : null;
+  });
+  const [start] = useState(() => {
+    const state = savedState(workflow);
+    return { state: state && unsaved ? { ...state, version: unsaved.version, updatedAt: unsaved.updatedAt } : state, base: unsaved?.base, messages: mounted.messages };
+  });
+  const saving = useSaving(api, history.doc, start, !readOnly && hasTrigger(history.doc));
+  /** @see showVersion */
+  const [version, setVersion] = useState<{ /** null = what somebody else saved in the meantime */ number: number | null; doc: Doc; before: Doc | null } | null>(null);
+  const [template, setTemplate] = useState<TemplateSetup | null>(workflow.id === 0 ? (mounted.template ?? null) : null);
+  const [answers, setAnswers] = useState<Record<string, unknown>>(() => Object.fromEntries((mounted.template?.questions ?? []).map((q) => [q.name, q.default ?? ''])));
+  const preview = useMemo(() => (template ? fromTemplate(template, answers, mounted) : null), [template, answers, mounted]);
+  const [remarks, setRemarks] = useState<Remarks | null>(null);
+  const [answerDoc, setProposal] = useState<Doc | null>(null);
+  const [updateNames, setUpdateNames] = useState(true);
+  const aligned = useMemo(() => answerDoc && alignOrderLabels(history.doc, answerDoc), [history.doc, answerDoc]);
+  const proposal = updateNames ? aligned : answerDoc;
+  const doc = preview ?? version?.doc ?? proposal ?? history.doc;
+  const suggestion = !readOnly && mounted.endpoints.aiDraft && !template ? mounted.suggestion : undefined;
+  const drafting = useDrafting(api, (answer, asked) => draft(answer, asked), () => hasTrigger(history.doc) && setSide('assistant'), suggestion);
+  const shownRun = useRun(api, mounted.executionId);
+  const isWatching = mounted.executionId === null && shownRun.run !== null;
+  // The answer of the AI has to fit the workflow it was asked about
+  const locked = readOnly || version !== null || preview !== null || proposal !== null || drafting.isRunning || isWatching;
+  const { graph, meta } = doc;
 
-  // Serialize a graph exactly as a save would. One helper for both the save
-  // payload and the dirty comparison, so the two can never disagree about what
-  // "the current definition" is. Positions are always written: a bootstrapped
-  // or auto-laid-out layout must survive a save, not only a manual drag.
-  const definitionOf = useCallback(
-    (g: Graph) =>
-      toDefinition(g, {
-        positions: positionsOf(g),
-        existingUi: config.workflow?.definition?.ui,
-      }),
-    [config],
-  );
-  const definition = useMemo(() => definitionOf(graph), [definitionOf, graph]);
-
-  // ---- unsaved-changes guard (issue #18) ---------------------------------
-  // Refs rather than state: submitSave navigates away in the same tick it is
-  // called, so the guard must be disarmed synchronously on save — a state
-  // transition (and the effect cleanup it would schedule) lands too late.
-  const savedFingerprint = useRef<string | null>(null);
-  const dirty = useRef(false);
-  // The root condition tree and the settings-panel meta are saved alongside the
-  // definition, so an edit to either alone must still arm the guard.
-  const fingerprintNow = useMemo(
-    () => `${fingerprintDefinition(definition)}|${rootConditions ?? ''}|${metaFingerprint(meta)}`,
-    [definition, rootConditions, meta],
-  );
-  if (savedFingerprint.current === null) {
-    savedFingerprint.current = fingerprintNow;
-  }
-
+  const [selected, setSelected] = useState<string[]>([]);
+  const [side, setSide] = useState<Side>(suggestion && workflow.id ? 'assistant' : mounted.todo?.length ? 'issues' : null);
+  const [adding, setAdding] = useState<{ point: Point; anchor: Anchor } | null>(null);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const [search, setSearch] = useState<Search | null>(null);
+  const [choosingTrigger, setChoosingTrigger] = useState(false);
+  const [library, setLibrary] = useState(() => localStorage.getItem(LIBRARY) !== 'hidden' && !isNarrow());
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; title?: string; commands: Command[][] } | null>(null);
+  const [isHelpOpen, setHelp] = useState(false);
+  const [question, setQuestion] = useState<Question | null>(null);
+  /** Where the keyboard goes once the page shows the change: the form, or a card. */
+  const [wanted, setWanted] = useState<{ place: string; field?: string } | null>(null);
   useEffect(() => {
-    const nowDirty = isDirtyFn(savedFingerprint.current ?? '', fingerprintNow);
-    dirty.current = nowDirty;
-    setIsDirty(nowDirty);
-    // Any edit invalidates a pending "Save anyway": the next Save re-reviews.
-    setSaveWarnings(null);
-  }, [fingerprintNow]);
-
-  useEffect(() => armUnloadGuard(() => dirty.current), []);
-
-  // Auto-layout once when the definition ships no ui block.
-  useEffect(() => {
-    if (needsLayout(graph)) {
-      let cancelled = false;
-      autoLayout(graph).then((positions) => {
-        if (cancelled) {
-          return;
-        }
-        setHistory((h) => ({
-          ...h,
-          present: moveAll(h.present, positions),
-        }));
-        // A machine-generated first layout is not a user edit: re-baseline it
-        // (before the state lands, so the dirty effect sees it) or merely
-        // OPENING an un-laid-out workflow would arm the guard.
-        savedFingerprint.current = `${fingerprintDefinition(definitionOf(moveAll(graph, positions)))}|${
-          config.workflow?.conditionsSerialized ?? ''
-        }|${metaFingerprint(initMeta(config.workflow))}`;
-      });
-      return () => {
-        cancelled = true;
-      };
+    if (wanted !== null && (wanted.place !== 'form' || !((wanted.field !== undefined && focusField(wanted.field)) || focusForm()))) {
+      const card = wanted.place === 'form' ? (selected[0] ?? START) : wanted.place;
+      // The canvas draws new cards right after this
+      queueMicrotask(() => focusCard(card) || focusCard(START));
     }
-    return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
+  const focusNext = useCallback((place: string): void => setWanted({ place }), []);
+  const [busy, setBusy] = useState(false);
+
+  const focus = selected.length === 1 ? selected[0] : null;
+  const shop = useShop(api, mounted, workflow, doc, focus);
+  const { catalog, describe, titleOf, variables, unknown, recordTypes, everywhere } = shop;
+  const id = saving.saved?.id ?? 0;
+  const config = useMemo<MountConfig>(() => {
+    const { runs } = mounted.endpoints;
+    // The page of a new workflow didn't know its number yet
+    return runs && workflow.id === 0 && id > 0 ? { ...shop.config, endpoints: { ...shop.config.endpoints, runs: `${runs}${runs.includes('?') ? '&' : '?'}${encodeURIComponent('filters[workflow_id]')}=${id}` } } : shop.config;
+  }, [shop.config, mounted, workflow.id, id]);
+
+  const findings = useMemo(
+    () => (locked ? [] : addServerFindings(findIssues(doc, config, (step) => recordTypes(enclosingLoops(graph, step)), Object.fromEntries(unknown.map((path) => [path, unknownText(path, catalog.variables)]))), saving.messages, doc, titleOf, saving.checked, { AI_NOT_SET_UP: mounted.endpoints.aiSetup })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc, config, saving.messages, saving.checked, locked, everywhere, unknown],
+  );
+  const all = useMemo(() => (locked ? [] : addPoints(findings, doc.todo ?? [], doc, config, titleOf)), [findings, doc, config, titleOf, locked]);
+  const attention = useAttention(side === 'step' ? focus : null);
+  const issues = useMemo(() => attention.of(all), [all, attention]);
+  const blocking = all.filter((i) => i.blocking);
+  const [notice, setNotice] = useNotice(history, blocking.length);
+  const done = (point: string): void => change((d) => ({ ...d, todo: d.todo?.filter((p) => p !== point) }));
+
+  // ---- small helpers ------------------------------------------------------
+  const select = useCallback((ids: string[], open: boolean): void => {
+    setSelected(ids);
+    setAdding(null);
+    setChoice(null);
+    setSide((s) => (ids.length === 1 && open ? 'step' : s === 'step' ? null : s));
   }, []);
-
-  const commit = useCallback((next: Graph) => {
-    setHistory((h) => push(h, next));
-  }, []);
-
-  // ---- continuous validation (debounced) --------------------------------
-  const runValidate = useRef(
-    debounce((cfg: MountConfig, def: string) => {
-      // Root conditions ride along from the bootstrap so root-condition
-      // findings surface live, not only at save time (Data/Validate contract).
-      postValidate(cfg, buildValidateRequest(cfg, def))
-        .then((res) => {
-          if (res.success && res.messages) {
-            setPinned(pinMessages(res.messages));
-          }
-        })
-        .catch(() => undefined);
-    }, 600),
-  ).current;
-
+  /** The step stays selected while its form closes. */
+  const close = useCallback((): void => {
+    if (side === null || preview !== null) {
+      setSelected([]);
+    }
+    // A step of a version was opened from the history
+    setSide(side === 'step' && version !== null && !isWatching ? 'versions' : null);
+  }, [side, version, isWatching, preview]);
+  // Undo can take a selected step away. The one above it gets the keyboard
+  const former = useRef(graph);
   useEffect(() => {
-    if (readOnly) {
+    const gone = selected.find((id) => id !== START && !findStep(graph, id));
+    if (gone !== undefined) {
+      focusNext(incomingPoints(former.current, gone)[0]?.source ?? START);
+      select(selected.filter((id) => id === START || findStep(graph, id)), true);
+    }
+    former.current = graph;
+  }, [graph, selected, select, focusNext]);
+
+  const { undo, redo } = useUndo(history, {
+    titleOf: ({ graph: then, labels }, id) => labels[id]?.title || describeStep(findStep(then, id)?.data.step ?? { type: 'stop' }, config).title,
+    selected,
+    isFormOpen: side === 'step',
+    select,
+    focusNext,
+    say: setNotice,
+  });
+
+  // ---- editing steps ------------------------------------------------------
+  const steps = useSteps({
+    doc,
+    shop,
+    selected,
+    isFormOpen: side === 'step',
+    locked,
+    change,
+    select,
+    focusNext,
+    say: setNotice,
+    askAt: (id, title, choices) => {
+      const card = document.querySelector(`[data-wf-card="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+      setMenu({ at: { x: card?.right ?? 0, y: card?.top ?? 0 }, title, commands: [choices, choices.some((c) => c.danger) ? [{ label: t('Cancel'), icon: 'close', keys: 'Esc', run: () => undefined }] : []] });
+    },
+    choose: (next) => {
+      setAdding(null);
+      setNotice(null);
+      setChoice(next);
+    },
+  });
+  const { setGraph, blockedAt } = steps;
+  const searchFor = (text: string | null): void => {
+    setSearch(text === null ? null : { text });
+    if (text === null) {
+      focusNext(selected[0] ?? START);
+    }
+  };
+  const showList = useCallback((): void => {
+    localStorage.removeItem(LIBRARY);
+    setLibrary(true);
+  }, []);
+  const endChoice = useCallback((): void => setChoice(null), []);
+  // The places are those of this workflow
+  useEffect(endChoice, [graph, locked, endChoice]);
+  /** @param field where the cursor goes, or else to the first one that needs something */
+  const edit = (id: string, field?: string): void => {
+    select([id], true);
+    setWanted({ place: 'form', field });
+  };
+  const add = (key: string, point: Point): void => {
+    const added = steps.add(key, point);
+    select([added], true);
+    attention.added(added);
+    if (!matchMedia('(pointer: coarse)').matches) {
+      focusNext('form'); // The keyboard on the screen would cover it
+    }
+  };
+  const pickTrigger = (choice: TriggerChoice): void => {
+    const other = meta.entityType !== '' && meta.entityType !== choice.entityType;
+    const lost = other && JSON.stringify([doc.conditions, graph.nodes]).includes('conditions_serialized":"');
+    change((d) => ({
+      ...d,
+      meta: { ...d.meta, ...choice, name: ['', nameForTrigger(d.meta, config.triggers)].includes(d.meta.name) ? nameForTrigger(choice, config.triggers) : d.meta.name },
+      conditions: other ? null : d.conditions,
+      startConfig: choice.triggerRef === d.meta.triggerRef ? d.startConfig : {},
+      graph: other ? withoutConditions(d.graph) : d.graph,
+    }));
+    setChoosingTrigger(false);
+    drafting.cancel();
+    setSide(null);
+    setRemarks(null);
+    // Beside the steps, there it is asked when or for which orders it runs
+    select(choice.triggerType === 'schedule' || !isNarrow() ? [START] : [], true);
+    focusSoon('.wfe-add > button'); // the button that was pressed is gone
+    if (lost || (other && doc.conditions !== null)) {
+      setNotice({ text: t('Conditions were removed because they belong to another kind of record.'), undo: true });
+    }
+  };
+
+  // ---- on, off, live ------------------------------------------------------
+  const testing = useTesting(api, doc);
+  const { result } = testing;
+  const { saved } = saving;
+  const { endpoints, grants } = mounted;
+  const { runs } = config.endpoints;
+  const showRuns = runs ? { label: t('Show runs'), run: () => window.location.assign(runs) } : undefined;
+  const [isPaused, setPaused] = useState(mounted.notices?.paused !== undefined);
+  /** What the server found missing. */
+  const [refused, setRefused] = useState<ValidationMessage[]>([]);
+  const live = useLive(api, saving, workflow.openRuns ?? { going: 0, retrying: 0 }, {
+    say: (text, error, isAboutRuns) => setNotice({ text, error, action: isAboutRuns ? showRuns : undefined }),
+    ask: setQuestion,
+    onMissing: (messages) => setRefused(messages.filter((m) => m.severity === 'error')),
+    whenOn: () =>
+      isPaused
+        ? t('It starts nothing yet, because all workflows are paused.')
+        : meta.triggerType === 'schedule'
+          ? `${shop.schedule ?? ''}.`.replace(/^\.$/, '')
+          : meta.triggerType === 'manual'
+            ? t('Start it with “Run now” in the menu.')
+            : t('It runs from now on, not for what happened before.'),
+  });
+  const isOn = live.state === 'on';
+  const waiting = isOn && (saved?.hasDraft === true || saving.phase !== 'saved');
+  const jump = (step: string | null, place?: Issue['place'], field?: string): void => {
+    if (place === 'name') {
+      document.querySelector<HTMLElement>('.wfe-name input')?.focus();
+    } else if (place === 'settings') {
+      setSide('settings');
+    } else {
+      edit(step ?? START, field);
+    }
+  };
+  /** Straight to what is missing, one after the other. */
+  const showMissing = (): void => {
+    attention.askForAll();
+    const [first] = blocking;
+    if (first.quiet) {
+      setSide((s) => (s === 'issues' ? null : s));
+      focusSoon('.wfe-add > button', 1);
+      setNotice({ text: `${first.text} ${t('Without steps, it does nothing.')}`, error: true, gaps: blocking.length });
       return;
     }
-    const def = JSON.stringify(toDefinition(graph, { positions: positionsOf(graph) }));
-    // effectiveConfig, so an edited ROOT tree is what gets live-validated.
-    runValidate(effectiveConfig, def);
-  }, [graph, effectiveConfig, readOnly, runValidate]);
-
-  // ---- keyboard undo/redo ------------------------------------------------
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (!(e.ctrlKey || e.metaKey)) {
-        return;
-      }
-      const key = e.key.toLowerCase();
-      if (key === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        setHistory((h) => undo(h));
-      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
-        e.preventDefault();
-        setHistory((h) => redo(h));
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  const selectedNode = useMemo(() => graph.nodes.find((n) => n.id === selected) ?? null, [graph, selected]);
-
-  // Merchant labels for condition summaries ("Grand Total", not grand_total):
-  // fetched once per entity type from the same cached metadata feed the
-  // condition editor uses, then every existing face summary is recomputed.
-  // Fetch failure just leaves raw codes — never broken UI.
-  const [labelsVersion, setLabelsVersion] = useState(0);
-  useEffect(() => {
-    if (meta.entityType === '') {
-      return undefined;
-    }
-    let cancelled = false;
-    void loadNodeMeta(config, meta.entityType, null).then((res) => {
-      if (cancelled || !res.node) {
-        return;
-      }
-      setConditionAttributeLabels(buildAttributeLabelMap(res.node));
-      setLabelsVersion((v) => v + 1);
-      setHistory((h) => ({ ...h, present: refreshSummaries(h.present, config) }));
+    jump(first.step, first.place, first.field);
+    const text = blocking.length === 1 ? t('This is still missing before it can go live.') : t('%1 things are still missing before it can go live. This is the first one.').replace('%1', String(blocking.length));
+    setNotice({
+      // What isn't about one field is said below the form, where nobody looks
+      text: first.field === undefined ? `${text} ${first.text}` : text,
+      error: true,
+      gaps: blocking.length,
+      action: blocking.length > 1 ? { label: t('Show all'), run: () => setSide('issues') } : undefined,
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [meta.entityType, config]);
+  };
+  useEffect(() => {
+    const [first] = refused;
+    if (first && blocking.length > 0) {
+      showMissing();
+    } else if (first) {
+      // Without the permission to edit, there is no list of gaps
+      const step = first.step_key !== null && findStep(graph, first.step_key) ? first.step_key : null;
+      const text = withTitles(first.message, (key) => (findStep(graph, key) ? titleOf(key) : null));
+      select(step === null ? [] : [step], true);
+      setNotice({ text: step === null || text.includes(titleOf(step)) ? text : `${titleOf(step)}: ${text}`, error: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refused]);
+  /** A condition nobody can check would only get a guess. */
+  const test = (): void => {
+    const wrong = all.find((i) => i.isCheck);
+    if (wrong) {
+      attention.askForAll();
+      jump(wrong.step, wrong.place, wrong.field);
+      setNotice({ text: `${t('There was no test.')} ${wrong.text}`, error: true, gaps: blocking.length });
+    } else {
+      void testing.run();
+    }
+  };
+  /** @param isSure whatever the last test said */
+  const goLive = (isSure = false): void => {
+    const unchecked = all.filter((i) => i.todo !== undefined);
+    const last = result !== null && typeof result !== 'string' ? verdictOf(result) : null;
+    if (blocking.length > 0) {
+      showMissing();
+    } else if (last?.level === 'problem' && !isSure) {
+      setQuestion({
+        title: t('The last test found a problem'),
+        text: last.headline,
+        choices: [
+          { label: t('Show the test'), run: () => setSide('test') },
+          { label: isOn ? t('Apply the changes anyway') : t('Turn it on anyway'), look: 'primary', run: () => goLive(true) },
+        ],
+      });
+    } else if (unchecked.length > 0) {
+      setQuestion({
+        title: t('Did you check these?'),
+        text: (
+          <ul className="wfe-points">
+            {unchecked.map((i) => (
+              <li key={i.todo}>{i.step ? `${titleOf(i.step)}: ${i.text}` : i.text}</li>
+            ))}
+          </ul>
+        ),
+        choices: [
+          { label: t('Check them first'), run: () => setSide('issues') },
+          { label: isOn ? t('Yes, apply the changes') : t('Yes, turn it on'), look: 'primary', run: () => (change((d) => ({ ...d, todo: [] })), void live.goLive(isOn)) },
+        ],
+      });
+    } else {
+      void live.goLive(isOn);
+    }
+  };
+  const discard = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      const answer = await saving.ask((stored, seen) => api.discardDraft(stored, seen));
+      if (answer === null) {
+        return;
+      }
+      if (!answer.ok || !answer.workflow) {
+        setNotice({ text: answer.error || sorry(), error: true });
+        return;
+      }
+      const old = await versionDoc(answer.workflow.version);
+      saving.adopt(old, answer.workflow);
+      change(() => old);
+      setNotice({ text: t('Your changes are gone. This is what is live.'), undo: true });
+    } catch {
+      setNotice({ text: sorry(), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  useStoredTodo(id, history.doc.todo ?? []);
+  useKeptUnsaved(id, history.doc, saving);
+  useEffect(() => {
+    if (unsaved) {
+      change(() => unsaved.doc);
+      setNotice({ text: t('Your changes that weren’t saved are back.'), undo: true });
+    }
+  }, [unsaved, change, setNotice]);
+  const { conflict } = saving;
+  useEffect(() => {
+    if (conflict !== null) {
+      setProposal(null);
+      setVersion(null);
+      setNotice(null); // it may be about the last decision
+      setSide('conflict');
+    }
+  }, [conflict, setNotice]);
+  /** @param choice null takes the version of the other person */
+  const decide = (choice: Doc | null, text: string): void => {
+    if (conflict !== null) {
+      setVersion(null);
+      setSide(null);
+      // First theirs, then the choice: Undo leads to what was given up
+      change((d) => ({ ...conflict.theirs, todo: d.todo }));
+      if (choice !== null) {
+        change(() => choice);
+      }
+      saving.adopt(conflict.theirs, conflict.state);
+      setNotice({ text, undo: true });
+    }
+  };
+  /** The server names a step by its title or key. Otherwise it can only be about the step that changed. */
+  const refusedStep = ({ step, text }: Refusal): string | null => {
+    const names = [...text.matchAll(/["“„«]([^"“”„«»]+)["“”»]/g)].map(([, name]) => name);
+    const named = step ?? history.doc.graph.nodes.find((n) => names.includes(n.id) || names.includes(titleOf(n.id)))?.id;
+    const rows = changeRows(saving.base(), history.doc, config).filter((row) => row.kind !== 'removed');
+    return named ?? (rows.length === 1 && rows[0].id !== SETTINGS ? rows[0].id : null);
+  };
+  useEffect(() => {
+    const { edit } = mounted.endpoints;
+    if (id > 0 && workflow.id !== id && edit) {
+      window.history.replaceState(null, '', `${edit.replace(/\/?$/, '/')}workflow_id/${id}/`);
+    }
+  }, [id, workflow.id, mounted.endpoints]);
 
-  // The presentational trigger card (see triggerNode.ts): rebuilt live from
-  // the settings-panel meta and the root conditions, so the canvas always
-  // shows what starts the workflow and its entry gate.
-  const triggerCard = useMemo<TriggerCard>(
-    () =>
-      buildTriggerCard(
-        {
-          triggerType: meta.triggerType,
-          triggerRef: meta.triggerRef,
-          entityType: meta.entityType,
-          conditionsSerialized: rootConditions,
-        },
-        config.triggers,
-        config.workflowOptions,
+  // ---- testing and runs ---------------------------------------------------
+  const { path } = shownRun;
+  // Why a run did nothing is said by its start
+  const isExplained = useRef(false);
+  useEffect(() => {
+    if (mounted.executionId !== null && path?.status === 'skipped' && !isExplained.current) {
+      isExplained.current = true;
+      select([START], true);
+    }
+  }, [mounted.executionId, path, select]);
+  const startRun = async (record: RecentRecord | null): Promise<void> => {
+    if ((await shownRun.start(id, record)) && waiting && saved) {
+      await showVersion(saved.version); // what runs, not what somebody is working on
+    }
+  };
+  const leaveRun = (): void => {
+    shownRun.leave();
+    setVersion(null);
+    setSide((s) => (s === 'step' ? null : s));
+  };
+  const changes = useMemo(() => (proposal ? compare(history.doc, proposal) : null), [proposal, history.doc]);
+  const versionRows = useMemo(() => (version?.before ? changeRows(version.before, version.doc, config) : null), [version, config]);
+  const overlay = useMemo(() => {
+    if (changes !== null) {
+      return overlayOfChanges(changes);
+    }
+    if (path !== null) {
+      return overlayOfRun(path, graph);
+    }
+    if (version?.before) {
+      return overlayOfChanges(compare(version.before, version.doc));
+    }
+    return side === 'test' && result !== null && typeof result !== 'string' ? overlayOfTest(result, graph) : null;
+  }, [changes, path, version, side, result, graph]);
+
+  /** Addresses that come along with a workflow. @param known what the merchant wrote */
+  const foreign = (made: Doc, known: string): string[] =>
+    addressPoints(made, (step) => made.labels[step]?.title || describeStep(findStep(made.graph, step)?.data.step ?? { type: 'stop' }, config).title, known);
+
+  // ---- describe it in your own words --------------------------------------
+  const draft = (answer: DraftAnswer, asked: string): void => {
+    try {
+      const made = docOf(answer.workflow, mounted);
+      const { meta: own, labels, notes, todo = [] } = history.doc;
+      const points = [...answer.openPoints, ...foreign(made, asked + JSON.stringify(history.doc.graph.nodes))];
+      setVersion(null);
+      if (hasTrigger(history.doc)) {
+        setUpdateNames(true);
+        // Own names and notes stay, unless the answer has other ones
+        setProposal({ ...made, todo: [...new Set([...todo, ...points])], labels: { ...labels, ...made.labels }, notes: made.notes.length > 0 ? made.notes : keepNotes(notes, history.doc.graph, made.graph), meta: { ...made.meta, name: made.meta.name || own.name, websiteIds: own.websiteIds, status: own.status } });
+        setSelected([]);
+      } else {
+        change((d) => ({ ...made, todo: points, meta: { ...made.meta, websiteIds: d.meta.websiteIds, status: d.meta.status } }));
+      }
+      setRemarks({ summary: answer.summary, openPoints: points });
+      setSide('assistant');
+    } catch {
+      setNotice({ text: sorry(), error: true });
+    }
+  };
+  const useProposal = (): void => {
+    if (proposal) {
+      change(() => proposal);
+      discardProposal();
+      setNotice({ text: t('The suggestion is in your workflow now.'), undo: true });
+    }
+  };
+  const discardProposal = (): void => {
+    setProposal(null);
+    setRemarks(null);
+  };
+
+  // ---- versions -----------------------------------------------------------
+  const versionDoc = async (number: number): Promise<Doc> => {
+    const old = docOf(await api.version(id, number), mounted);
+    const { triggerType, triggerRef, websiteIds } = old.meta;
+    if (triggerType === 'schedule' && !hasScheduleText(triggerRef)) {
+      // Its schedule is said in words, too
+      await api.schedule(triggerRef, websiteIds).then((answer) => setScheduleText(triggerRef, answer.description || t('On a schedule')), () => undefined);
+    }
+    return old;
+  };
+  /** The last version, to say what isn't live yet. */
+  const [applied, setApplied] = useState<{ number: number; doc: Doc } | null>(null);
+  const number = saved?.version ?? 0;
+  const hasNews = number > 0 && (saved?.hasDraft === true || saving.phase !== 'saved');
+  useEffect(() => {
+    if (side === 'versions' && hasNews && applied?.number !== number) {
+      versionDoc(number).then((old) => setApplied({ number, doc: old }), () => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [side, hasNews, number]);
+  const unapplied = useMemo(() => (hasNews && applied?.number === number ? changeRows(applied.doc, history.doc, config) : []), [hasNews, applied, number, history.doc, config]);
+  /** Back to what somebody left there. What is there now becomes a former draft. */
+  const useDraft = async (draft: DraftRow): Promise<void> => {
+    setBusy(true);
+    try {
+      if (!(await saving.flush())) {
+        return; // The page says why
+      }
+      const answer = await saving.ask((stored) => api.restoreDraft(stored, draft.id));
+      if (answer !== null && !answer.ok) {
+        setNotice({ text: answer.error || answer.messages[0]?.message || sorry(), error: true });
+      } else if (answer !== null) {
+        const now = await api.current(id);
+        saving.adopt(now.doc, now.state);
+        change(() => now.doc);
+        setNotice({ text: t('The draft is back.'), undo: true });
+      }
+    } catch {
+      setNotice({ text: sorry(), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const askForDraft = (draft: DraftRow): void =>
+    setQuestion({
+      title: t('Use this draft again?'),
+      text: (
+        <>
+          <p>{draft.summary}</p>
+          <p>{t('What you have now stays in the history as a draft.')}</p>
+        </>
       ),
-    // Deliberately NOT the whole meta object: the card reads only these three
-    // fields, and a new card identity reseeds every React Flow node/edge —
-    // depending on `meta` would rebuild the canvas (and drop its selection
-    // state) on every keystroke in the Name field. labelsVersion re-renders
-    // the condition summary once merchant labels arrive.
-    [meta.triggerType, meta.triggerRef, meta.entityType, rootConditions, config, labelsVersion],
-  );
+      choices: [{ label: t('Cancel') }, { label: t('Use it'), look: 'primary', run: () => void useDraft(draft) }],
+    });
+  /** @param before the version it is compared with */
+  const showVersion = async (number: number | null, before: number | null = null): Promise<void> => {
+    if (number === null) {
+      setVersion(null);
+      return;
+    }
+    try {
+      const [shown, older] = await Promise.all([versionDoc(number), before === null ? null : versionDoc(before)]);
+      setVersion({ number, doc: shown, before: older });
+      setSelected([]);
+    } catch {
+      setNotice({ text: t('This version couldn’t be loaded.'), error: true });
+    }
+  };
+  /** An older version goes live as soon as the page shows it. */
+  const [goesLive, setGoesLive] = useState(false);
+  useEffect(() => {
+    if (goesLive) {
+      setGoesLive(false);
+      goLive();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goesLive]);
+  const restore = (): void => {
+    if (!version) {
+      return;
+    }
+    const { doc: old, number } = version;
+    const rows = changeRows(history.doc, old, config);
+    const takeOver = (makeLive: boolean): void => {
+      setVersion(null);
+      setSide(null);
+      change(() => old);
+      if (makeLive) {
+        setGoesLive(true);
+      } else {
+        setNotice({ text: isOn ? t('You’re editing version %1. It isn’t live yet.').replace('%1', String(number)) : t('You’re editing version %1.').replace('%1', String(number)), undo: true });
+      }
+    };
+    setQuestion({
+      title: t('Use version %1 again?').replace('%1', String(number)),
+      text:
+        rows.length === 0 ? (
+          t('It’s the same as what you have now.')
+        ) : (
+          <>
+            <p>{t('This changes, compared with now:')}</p>
+            <ChangeList rows={rows} />
+          </>
+        ),
+      choices: [
+        { label: t('Cancel') },
+        { label: isOn ? t('Only edit it') : t('Use it'), look: isOn ? undefined : 'primary', run: () => takeOver(false) },
+        ...(isOn && grants.enable ? [{ label: t('Make it live'), look: 'primary' as const, run: () => takeOver(true) }] : []),
+      ],
+    });
+  };
 
+  // ---- keyboard, clipboard and the menu on a right click ------------------
+  const addAt = (point: Point): void => {
+    const anchor = pointElement(point);
+    if (anchor) {
+      setAdding({ point, anchor });
+    }
+  };
+  useKeyboard({
+    ...steps, graph, selected, locked, form: side === 'step', select, close, edit, add: addAt,
+    undo, redo, find: () => setSearch((s) => ({ text: s?.text ?? '' })), save: () => void saving.flush(), help: () => setHelp(true),
+  });
+  const help: Command = { label: t('Keyboard shortcuts'), icon: 'keyboard', keys: '?', run: () => setHelp(true) };
+  const openMenu = (target: MenuTarget, at: { x: number; y: number }): void => {
+    const id = 'id' in target ? target.id : START;
+    const ids = selected.includes(id) ? selected.filter((s) => s !== START) : [id];
+    if (id !== START && !selected.includes(id)) {
+      select(ids, side === 'step');
+    }
+    setMenu({ at, ...contextMenu(target, ids, { graph, locked, steps, titleOf, select, edit, addAt, help }) });
+  };
+
+  // ---- the page -----------------------------------------------------------
+  const copied = adding && steps.stored();
+  const pasteHere = copied ? { why: steps.whyNotPaste(copied)(adding.point) } : undefined;
+  const blockedHere = useCallback((key: string) => (adding ? blockedAt(key, adding.point) : undefined), [adding, blockedAt]);
+  const copyWorkflow = async (): Promise<void> => {
+    if (readOnly || (await saving.flush())) {
+      saving.giveUp();
+      api.duplicate(id);
+    } else {
+      setNotice({ text: t('There’s no copy, because your last changes aren’t saved.'), error: true });
+    }
+  };
+  const saveAsFile = (): void => {
+    download(meta.name, toFile(doc, workflow));
+    const addresses = addressesOf(doc);
+    setNotice({
+      text:
+        addresses.length === 0
+          ? t('Saved as a file. Passwords and keys are not in it.')
+          : t('Saved as a file. Whoever gets it can read these addresses: %1').replace('%1', addresses.slice(0, 3).join(', ') + (addresses.length > 3 ? ' …' : '')),
+    });
+  };
+  const openFile = async (text: string): Promise<string> => {
+    const answer = await api.importFile(text);
+    if (!answer.url) {
+      return answer.error || sorry();
+    }
+    saving.giveUp();
+    window.location.assign(answer.url);
+    return '';
+  };
+  const commands: Command[] = [];
+  if (isOn && grants.run && endpoints.runNow && mounted.executionId === null) {
+    commands.push({ label: t('Run now'), icon: 'bolt', run: () => setSide('run') });
+  }
+  if (id > 0 && showRuns) {
+    commands.push({ ...showRuns, icon: 'clock' });
+  }
+  if (id > 0 && endpoints.versions) {
+    commands.push({ label: t('Version history'), icon: 'history', run: () => setSide('versions') });
+  }
+  if (config.workflowOptions.websites.filter((o) => Number(o.value) > 0).length > 1 || meta.websiteIds.length > 0) {
+    commands.push({ label: t('Settings'), icon: 'settings', run: () => setSide('settings') });
+  }
+  if (grants.manage && endpoints.duplicate && id > 0) {
+    commands.push({ label: t('Duplicate workflow'), icon: 'copy', run: () => void copyWorkflow() });
+  }
+  if (graph.nodes.length > 0) {
+    commands.push({ label: t('Save as file'), icon: 'box', run: saveAsFile });
+  }
+  const more: Command[] = [help];
+  if (endpoints.help) {
+    more.push({ label: t('How workflows work'), icon: 'help', run: () => window.open(endpoints.help, '_blank') });
+  }
+  const drastic: Command[] = [];
+  if (!locked && isOn && waiting && saved && saved.version > 0) {
+    drastic.push({ label: t('Discard changes'), icon: 'undo', disabled: busy, run: () => void discard() });
+  }
+  if (live.state === 'trial' && grants.enable) {
+    drastic.push({ label: t('Stop the trial run'), icon: 'stop', run: () => void live.turnOff() });
+  }
+  if (grants.manage && endpoints.delete && id > 0 && mounted.executionId === null) {
+    drastic.push({
+      label: t('Delete workflow'),
+      icon: 'trash',
+      danger: true,
+      run: () =>
+        setQuestion({
+          title: t('Delete “%1”?').replace('%1', saved?.name || meta.name),
+          text: t('Its versions are deleted, too, and runs that aren’t over are canceled. What it did stays in the list of runs. You can’t undo this.'),
+          choices: [
+            { label: t('Keep it') },
+            {
+              label: t('Delete workflow'),
+              look: 'danger',
+              run: () => {
+                saving.giveUp();
+                api.remove(id);
+              },
+            },
+          ],
+        }),
+    });
+  }
+
+  const allWorkflows = endpoints.list ? { url: endpoints.list, label: t('All workflows') } : undefined;
+  if (!readOnly && (!hasTrigger(doc) || choosingTrigger)) {
+    return (
+      <div className="wfe wfe-editor" {...CLICKS}>
+        <TopBar name={meta.name || t('New workflow')} back={allWorkflows} readOnly state={null} waiting={false} saving={null} issues={{ missing: 0, open: 0 }} commands={[]} testing={false} assisting={false} onRename={() => undefined} onIssues={() => undefined} />
+        <div className="wfe-scroll">
+          <TriggerPicker config={config} api={api} drafting={drafting} onPick={pickTrigger} onFile={openFile} onCancel={choosingTrigger ? () => setChoosingTrigger(false) : undefined} />
+        </div>
+      </div>
+    );
+  }
+
+  const node = focus === null ? undefined : findStep(graph, focus);
+  const ran = path !== null && overlay !== null && focus !== null ? <StepOutcome id={focus} path={path} overlay={overlay} /> : undefined;
+  const changed = versionRows?.filter((row) => row.id === focus) ?? [];
+  const outcome = ran ?? (changed.length > 0 ? <ChangeList rows={changed} /> : undefined);
   return (
-    <div className="wf-canvas wf-canvas--editor" role="application" aria-label={t('Workflow visual editor')}>
-      {readOnly && (
-        <div className="wf-canvas__banner" role="alert">
-          {t('This workflow declares schema')} {graph.schema}.{' '}
-          {t('Shown read-only — edit it in the JSON editor.')}
+    <div className={`wfe wfe-editor${side !== null || preview ? ' has-panel' : ''}`} {...CLICKS}>
+      <TopBar
+        name={doc.meta.name}
+        back={mounted.executionId !== null && endpoints.runDetails ? { url: endpoints.runDetails, label: t('Back to the run') } : allWorkflows}
+        readOnly={locked}
+        state={mounted.executionId === null && preview === null ? live.state : null}
+        waiting={waiting}
+        openRuns={live.state !== 'on' && live.state !== 'trial' && mounted.executionId === null && grants.enable ? { count: live.openRuns, ask: live.askAboutRuns } : undefined}
+        saving={readOnly || preview || proposal ? null : saving}
+        reviewing={proposal !== null}
+        history={locked ? undefined : { ...history, undo, redo }}
+        issues={{ missing: issues.filter((i) => i.blocking && !i.quiet).length, open: issues.filter((i) => !i.blocking && !i.quiet).length }}
+        commands={preview || proposal ? [] : [commands, more, drastic]}
+        testing={side === 'test'}
+        onRename={(name) => change((d) => ({ ...d, meta: { ...d.meta, name } }))}
+        onIssues={() => setSide('issues')}
+        onAssist={endpoints.aiDraft && !readOnly && version === null && preview === null ? () => (side === 'assistant' ? close() : setSide('assistant')) : undefined}
+        assisting={side === 'assistant'}
+        first={
+          // On the far side, so that no other button slides under the pointer when it goes
+          !locked && isOn && waiting && grants.manage ? (
+            <button type="button" className="wfe-button is-primary" disabled={busy || live.isBusy || saving.conflict !== null} onClick={() => goLive()}>
+              {t('Apply changes')}
+            </button>
+          ) : undefined
+        }
+        onTest={grants.dryRun && endpoints.test && mounted.executionId === null && version === null && preview === null && proposal === null ? () => (side === 'test' ? close() : setSide('test')) : undefined}
+      >
+        {/* Always the same place. Turning off works whatever else is going on. */}
+        {grants.enable && mounted.executionId === null && preview === null && (isOn || !locked || (readOnly && id > 0)) && (
+          <button type="button" className={`wfe-button${isOn ? '' : ' is-primary'}`} disabled={live.isBusy || (!isOn && saving.conflict !== null)} onClick={() => (isOn ? void live.turnOff() : goLive())}>
+            {isOn ? t('Turn off') : t('Turn on')}
+          </button>
+        )}
+      </TopBar>
+      {mounted.executionId === null && <PausedBanner config={mounted} api={api} isPaused={isPaused} onStart={() => setPaused(false)} />}
+      {mounted.executionId === null && live.state === 'stopped' && <StoppedBanner config={mounted} />}
+      {mounted.executionId === null && <RunsBanners live={live} config={mounted} />}
+      {!readOnly && side !== 'conflict' && (
+        <UnsavedBanner
+          saving={saving}
+          user={config.user}
+          titleOf={(step) => (step === START ? t('Start') : titleOf(step))}
+          stepOf={refusedStep}
+          onCompare={() => setSide('conflict')}
+          onShowStep={(step) => edit(step)}
+          onBack={() => {
+            change((d) => ({ ...saving.base(), todo: d.todo }));
+            setNotice({ text: t('This is what was saved last.'), undo: true });
+          }}
+          onFile={saveAsFile}
+        />
+      )}
+      {version !== null && !isWatching && <VersionBanner version={version.number} onLeave={() => setVersion(null)} />}
+      {isWatching && (
+        <WatchBanner
+          id={shownRun.run?.id ?? 0}
+          isWithoutChanges={version !== null}
+          onShow={side === 'run' ? undefined : () => setSide('run')}
+          onLeave={() => {
+            leaveRun();
+            setSide(null);
+          }}
+        />
+      )}
+      <RunBanner config={mounted} result={path?.result?.text} />
+      {doc.graph.readOnly && <NewerBanner />}
+      {proposal && side !== 'assistant' && (
+        <div className="wfe-banner">
+          <span>{t('You’re looking at a suggestion. Your workflow hasn’t changed yet.')}</span>
+          <button type="button" className="wfe-link" onClick={() => setSide('assistant')}>
+            {t('Show the changes')}
+          </button>
+          <button type="button" className="wfe-button is-primary" onClick={useProposal}>
+            {t('Use this')}
+          </button>
+          <button type="button" className="wfe-button" onClick={discardProposal}>
+            {t('Discard')}
+          </button>
         </div>
       )}
-
-      <Toolbar
-        title={meta.name !== '' ? meta.name : t('Workflow')}
-        canUndo={canUndo(history)}
-        canRedo={canRedo(history)}
-        hasErrors={pinned.hasErrors}
-        status={status}
-        readOnly={readOnly}
-        rootConditionsSet={rootConditions !== null && rootConditions.trim() !== ''}
-        onUndo={() => setHistory((h) => undo(h))}
-        onRedo={() => setHistory((h) => redo(h))}
-        onEditRootConditions={() => setConditionTarget({ scope: 'workflow' })}
-        dirty={isDirty}
-        savingBlocked={saveWarnings !== null && saveWarnings.length > 0}
-        onSave={() => {
-          // Client-side gate only for what the server would bounce anyway: a
-          // nameless workflow. Point at the always-visible settings panel by
-          // focusing its name input instead of navigating.
-          const metaError = metaSaveError(meta);
-          if (metaError !== null) {
-            setStatus(metaError);
-            document.getElementById(SETTINGS_NAME_INPUT_ID)?.focus();
-            return;
-          }
-          // First click with review findings: show them and hold the save. The
-          // second click ("Save anyway") proceeds — the server re-validates
-          // everything regardless.
-          if (saveWarnings === null) {
-            const findings = preSaveFindings(graph, config, meta);
-            if (findings.length > 0) {
-              setSaveWarnings(findings);
-              setStatus('');
-              return;
-            }
-          }
-          setStatus(t('Saving…'));
-          // Disarm first: the save IS a navigation (a real hidden-form POST),
-          // so a still-armed guard would prompt on the way out. The page is
-          // replaced by the controller's response either way, so there is no
-          // in-page state left to protect once the form is submitted.
-          savedFingerprint.current = fingerprintNow;
-          dirty.current = false;
-          submitSave(effectiveConfig, definition);
-        }}
-      />
-
-      {config.workflow !== null && (
-        <WorkflowSettings
-          meta={meta}
-          options={config.workflowOptions}
-          triggers={config.triggers}
-          readOnly={readOnly}
-          onChange={setMeta}
-        />
+      {drafting.isRunning && side !== 'assistant' && (
+        <div className="wfe-banner">
+          <span role="status">{t('The AI is working on your change. You can look around until it’s done.')}</span>
+          <button type="button" className="wfe-button" onClick={drafting.cancel}>
+            {t('Cancel')}
+          </button>
+        </div>
       )}
-
-      <div className="wf-canvas__stage">
-        <Palette
-          config={config}
-          onAdd={(payload) => {
-            // A free spot below the graph (never the old fixed point that
-            // stacked every added card on the same pixels), and the new step
-            // opens selected so its config panel is immediately in view.
-            const g = addFromPayload(graph, payload, freePosition(graph), config);
-            commit(g);
-            const added = g.nodes.find((n) => !graph.nodes.some((o) => o.id === n.id));
-            if (added) {
-              setSelected(added.id);
-            }
-          }}
-        />
-
-        <FlowSurface
-          config={config}
-          graph={graph}
-          pinned={pinned}
-          readOnly={readOnly}
-          triggerCard={triggerCard}
-          onTriggerClick={() => {
-            if (!readOnly) {
-              setConditionTarget({ scope: 'workflow' });
-            }
-          }}
-          onSelect={setSelected}
-          onCommit={commit}
-          onMove={(id, position) => commit(moveNode(graph, id, position))}
-          onDeleted={(nodes, edges) => {
-            const what =
-              nodes > 0 && edges > 0
-                ? t('Step and connection deleted')
-                : nodes > 0
-                  ? t('Step deleted')
-                  : t('Connection deleted');
-            setStatus(`${what} — ${t('press Ctrl+Z to undo.')}`);
-          }}
-        />
-
-        {selectedNode && (
-          <ConfigPanel
-            // Keyed by step: the panel holds per-field UI state (a duration's
-            // composite-vs-ISO mode, a search field's query, a case key draft),
-            // and none of that should follow the selection to another step.
-            key={selectedNode.id}
-            node={selectedNode}
+      <div className="wfe-main">
+        {!locked && library && (
+          <StepLibrary
             config={config}
-            graph={graph}
-            readOnly={readOnly}
-            onChange={(stepKey, step) => commit(replaceStep(graph, stepKey, step, config.actions))}
-            // Switch case edits arrive as a whole graph: a case key is an edge
-            // handle, so the panel's case ops (switchCases) rewrite nodes AND
-            // edges together and hand the result straight to the history.
-            onGraphChange={commit}
-            onDelete={(stepKey) => {
-              commit(deleteNode(graph, stepKey));
-              setSelected(null);
+            recordTypes={everywhere}
+            blocked={blockedAt}
+            onAdd={(key) => {
+              steps.findPlace(key, (point) => add(key, point));
+              setLibrary(!isNarrow());
             }}
-            onEditConditions={(target) => setConditionTarget(target)}
+            onDrop={(key, point) => {
+              add(key, point);
+              setLibrary(!isNarrow());
+            }}
+            onFind={(text) => setSearch({ text })}
+            onHide={() => {
+              if (!isNarrow()) {
+                localStorage.setItem(LIBRARY, 'hidden');
+              }
+              setLibrary(false);
+            }}
           />
         )}
-      </div>
-
-      {saveWarnings !== null && saveWarnings.length > 0 && (
-        <div className="wf-canvas__save-review message message-warning" role="alert">
-          <p className="wf-canvas__save-review-head">
-            {t('Before you save — this workflow has gaps. Fix them, or press "Save anyway" to save as-is:')}
-          </p>
-          <ul>
-            {saveWarnings.map((f, i) => (
-              <li key={`${f.stepKey ?? 'wf'}-${i}`}>
-                {f.stepKey !== null ? (
-                  <button type="button" className="wf-canvas__save-review-jump" onClick={() => setSelected(f.stepKey)}>
-                    {f.message}
-                  </button>
-                ) : (
-                  f.message
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="wf-canvas__doc-messages" role="status" aria-live="polite">
-        {pinned.document.length > 0 && (
-          <ul>
-            {pinned.document.map((m, i) => (
-              <li key={`${m.code}-${i}`} className={`wf-msg wf-msg--${m.severity}`}>
-                {m.message}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <Outline
-        graph={graph}
-        overlay={{ nodeStatus: {}, nodeError: {}, durationMs: {}, takenEdgeIds: new Set() }}
-        onSelect={setSelected}
-        selected={selected}
-        trigger={triggerCard}
-      />
-
-      {conditionTarget && (
-        <ConditionSlideOut
-          target={conditionTarget}
-          config={effectiveConfig}
-          readOnly={readOnly}
-          value={
-            conditionTarget.scope === 'workflow'
-              ? rootConditions
-              : readTargetConditions(stepOf(graph, conditionTarget.stepKey), conditionTarget)
-          }
-          revalidateEntity={
-            conditionTarget.scope === 'workflow'
-              ? null
-              : supportsRevalidate(stepOf(graph, conditionTarget.stepKey))
-                ? readRevalidate(stepOf(graph, conditionTarget.stepKey))
-                : null
-          }
-          onApply={(target, conditionsSerialized, revalidateEntity, notice) => {
-            if (target.scope === 'workflow') {
-              // Not part of the definition: it rides to the server through
-              // saveClient's conditions_serialized field (workflow meta).
-              setRootConditions(conditionsSerialized);
-            } else {
-              const step = stepOf(graph, target.stepKey);
-              if (step) {
-                commit(
-                  replaceStep(
-                    graph,
-                    target.stepKey,
-                    applyTargetConditions(step, target, conditionsSerialized, revalidateEntity),
-                    config.actions,
-                  ),
-                );
+        <FlowCanvas
+          key={version === null ? 'draft' : (version.number ?? 'other')}
+          config={config}
+          doc={doc}
+          issues={issues}
+          selected={selected}
+          active={adding ? pointKey(adding.point) : null}
+          overlay={overlay}
+          readOnly={locked}
+          onSelect={select}
+          onAdd={(point, anchor) => setAdding((a) => (a && pointKey(a.point) === pointKey(point) ? null : { point, anchor }))}
+          whyNotMove={steps.whyNotMove}
+          onMoveInto={(ids, point) => {
+            const moved = moveSteps(graph, ids, point);
+            if (moved) {
+              setGraph(moved);
+              if (!ids.every((id) => selected.includes(id))) {
+                select(ids, side === 'step');
               }
             }
-            setStatus(notice ?? '');
-            setConditionTarget(null);
           }}
-          onClose={() => setConditionTarget(null)}
+          onConnect={(point, target) => {
+            const connected = keepingLoops(graph, connectTo(graph, point, target));
+            if (connected) {
+              setGraph(connected);
+              select([target], side === 'step');
+            }
+          }}
+          onMenu={openMenu}
+          onDuplicate={(step) => steps.duplicate([step])}
+          onRemove={(step) => steps.remove([step])}
+          onNotes={(notes) => change((d) => ({ ...d, notes }))}
+          onShowList={locked || library ? undefined : showList}
+          choice={choice}
+          onChoiceEnd={endChoice}
+          search={search}
+          onSearch={searchFor}
+          onGoTo={(step) => select([step], side === 'step')}
+        />
+        <SecretStored.Provider value={shop.addSecret}>
+          <Contain
+            key={side === 'step' ? focus : side}
+            fallback={
+              <Panel title={t('This can’t be shown')} onClose={close}>
+                <p className="wfe-panel__intro">{t('Something in this form doesn’t work. Your workflow is safe, and the other steps still open. The browser console tells developers more.')}</p>
+              </Panel>
+            }
+          >
+            {preview && template && side === null && (
+              <SetupPanel
+                template={template}
+                answers={answers}
+                config={config}
+                onAnswer={(name, value) => setAnswers((a) => ({ ...a, [name]: value }))}
+                onUse={() => {
+                  api.template = { code: template.code, version: template.version, parameters: answers };
+                  const todo = preview ? foreign(preview, JSON.stringify(answers)) : [];
+                  change(() => preview && { ...preview, todo });
+                  setSide(todo.length > 0 ? 'issues' : null);
+                  setTemplate(null);
+                  setNotice({ text: t('Here’s your workflow. Check the steps, test it, then turn it on.') });
+                }}
+              />
+            )}
+            {side === 'step' && focus === START && (
+              <TriggerPanel
+                doc={doc}
+                config={config}
+                api={api}
+                variables={variables}
+                issues={issues.filter((i) => i.step === null)}
+                attention={attention}
+                readOnly={locked}
+                outcome={outcome}
+                onRef={(ref) => change((d) => ({ ...d, meta: { ...d.meta, triggerRef: ref } }), 'schedule')}
+                onConditions={(conditions) => change((d) => ({ ...d, conditions }), 'conditions')}
+                onConfig={(startConfig, field) => change((d) => ({ ...d, startConfig }), `start.${field}`)}
+                onChangeTrigger={() => setChoosingTrigger(true)}
+                onClose={close}
+              />
+            )}
+            {side === 'step' && node && (
+              <StepPanel
+                key={node.id}
+                doc={doc}
+                node={node}
+                described={describeStep(node.data.step, config)}
+                config={config}
+                variables={variables}
+                issues={issues.filter((i) => i.step === node.id)}
+                attention={attention}
+                email={{ api, recent: catalog.recent, record: testing.record, onRecord: testing.setRecord }}
+                readOnly={locked}
+                outcome={outcome}
+                titleOf={titleOf}
+                onStep={(step, field) => change((d) => ({ ...d, graph: withStep(d.graph, node.id, step) }), `${node.id}.${field}`)}
+                onGraph={(next) => setGraph(next)}
+                onLabel={(label, field) => change((d) => ({ ...d, labels: { ...d.labels, [node.id]: label } }), `${node.id}.${field}`)}
+                onRemove={() => steps.remove([node.id])}
+                onDuplicate={() => steps.duplicate([node.id])}
+                onDone={done}
+                onClose={close}
+              />
+            )}
+            {side === 'assistant' && (
+              <AssistantPanel
+                rename={aligned && aligned !== answerDoc ? {
+                  enabled: updateNames,
+                  set: setUpdateNames,
+                  name: aligned.meta.name !== history.doc.meta.name ? aligned.meta.name : null,
+                } : null}
+                drafting={drafting}
+                doc={history.doc}
+                remarks={remarks}
+                changes={changes}
+                titleOf={(step) => (step === null || step === START ? t('Start') : titleOf(step))}
+                oldTitleOf={(step) => {
+                  const old = findStep(history.doc.graph, step)?.data.step;
+                  return history.doc.labels[step]?.title || (old ? describeStep(old, config).title : step);
+                }}
+                issues={proposal === null && (remarks !== null || (doc.todo ?? []).length > 0) ? issues : []}
+                detailsOf={(step) => (proposal ? detailsOf(history.doc, proposal, step, config) : [])}
+                onShow={(step) => setSelected([step])}
+                onJump={(step) => select([step ?? START], true)}
+                onDone={done}
+                onUse={useProposal}
+                onDiscard={discardProposal}
+                onClose={() => {
+                  if (proposal === null) {
+                    setRemarks(null);
+                  }
+                  close();
+                }}
+              />
+            )}
+            {side === 'test' && (
+              <TestPanel doc={doc} api={api} recent={catalog.recent} variables={catalog.variables} describe={describe} testing={testing} onRun={test} onSelect={(step) => setSelected([step])} onClose={close} />
+            )}
+            {side === 'run' && (
+              <RunPanel
+                doc={doc}
+                api={api}
+                recent={catalog.recent}
+                tested={testing.record}
+                waiting={waiting}
+                shown={{ ...shownRun, leave: leaveRun }}
+                overlay={overlay}
+                order={readingOrder(graph)}
+                describe={describe}
+                onRun={(record) => void startRun(record)}
+                onSelect={(step) => setSelected([step])}
+                onClose={() => {
+                  if (path === null || isOver(path.status)) {
+                    leaveRun();
+                  }
+                  setSide(null);
+                }}
+              />
+            )}
+            {side === 'conflict' && conflict && (
+              <ConflictPanel
+                conflict={conflict}
+                doc={history.doc}
+                config={config}
+                isShown={version !== null}
+                onShow={(isShown) => setVersion(isShown ? { number: null, doc: conflict.theirs, before: conflict.base } : null)}
+                onSelect={(step) => setSelected([step])}
+                onDecide={decide}
+                onClose={() => {
+                  setVersion(null);
+                  close();
+                }}
+              />
+            )}
+            {side === 'versions' && (
+              <VersionsPanel
+                api={api}
+                workflowId={id}
+                saved={saved}
+                unapplied={unapplied}
+                shown={version?.number ?? null}
+                readOnly={readOnly}
+                rows={versionRows}
+                onShow={(number, before) => void showVersion(number, before)}
+                onSelect={(step) => setSelected([step])}
+                onRestore={restore}
+                onDraft={endpoints.restore ? askForDraft : undefined}
+                onClose={() => {
+                  setVersion(null);
+                  close();
+                }}
+              />
+            )}
+            {side === 'settings' && (
+              <SettingsPanel doc={doc} config={config} readOnly={locked} onWebsites={(websiteIds) => change((d) => ({ ...d, meta: { ...d.meta, websiteIds } }))} onClose={close} />
+            )}
+            {side === 'issues' && (
+              <IssuesPanel issues={all} isLive={isOn} fromElsewhere={mounted.todo !== undefined} titleOf={(step) => (step === null ? t('Start') : titleOf(step))} onJump={jump} onDone={done} onClose={close} />
+            )}
+          </Contain>
+        </SecretStored.Provider>
+        <NoticeBar notice={notice} onUndo={undo} onClose={() => setNotice(null)} />
+      </div>
+      {adding && (
+        <StepMenu
+          anchor={adding.anchor}
+          config={config}
+          recordTypes={recordTypes(loopsAt(graph, adding.point))}
+          blocked={blockedHere}
+          paste={pasteHere}
+          onPick={(key) => add(key, adding.point)}
+          onPaste={() => {
+            setAdding(null);
+            steps.paste(steps.stored(), adding.point);
+          }}
+          onClose={() => setAdding(null)}
         />
       )}
+      {menu && <CommandMenu anchor={menu.at} label={t('Actions')} title={menu.title} commands={menu.commands} onClose={() => setMenu(null)} />}
+      {isHelpOpen && <Shortcuts onClose={() => setHelp(false)} />}
+      {question && <Ask key={question.title} question={question} onClose={() => setQuestion(null)} />}
     </div>
   );
-}
-
-/** React Flow surface with drag-to-add + connect + move wiring. */
-function FlowSurface({
-  config,
-  graph,
-  pinned,
-  readOnly,
-  triggerCard,
-  onTriggerClick,
-  onSelect,
-  onCommit,
-  onMove,
-  onDeleted,
-}: {
-  config: MountConfig;
-  graph: Graph;
-  pinned: PinnedMessages;
-  readOnly: boolean;
-  triggerCard: TriggerCard;
-  onTriggerClick: () => void;
-  onSelect: (id: string | null) => void;
-  onCommit: (graph: Graph) => void;
-  onMove: (id: string, position: { x: number; y: number }) => void;
-  onDeleted: (nodes: number, edges: number) => void;
-}): JSX.Element {
-  const { screenToFlowPosition, fitView } = useReactFlow();
-  const [rfNodes, setRfNodes, onNodesChange] = useNodesState<Node<NodeData | TriggerNodeData>>([]);
-  const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const fitted = useRef(false);
-
-  // Re-seed React Flow state whenever the source graph changes identity. The
-  // trigger node/edge are appended presentationally — they are not in the
-  // Graph model, cannot be deleted or rewired, and their position derives
-  // from the entry step (triggerNode.ts).
-  useEffect(() => {
-    const trigger = buildTriggerFlowElements(
-      triggerCard,
-      graph.entry,
-      triggerPosition(graph),
-      !readOnly,
-    );
-    setRfNodes([
-      trigger.node,
-      ...graph.nodes.map((n) => ({
-        id: n.id,
-        type: n.type,
-        position: n.position,
-        data: {
-          ...n.data,
-          messages: pinned.byNode[n.id] ?? [],
-        } as unknown as NodeData,
-      })),
-    ]);
-    setRfEdges([
-      ...trigger.edges,
-      ...graph.edges.map((e) => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        sourceHandle: e.sourceHandle,
-        label: e.label || undefined,
-      })),
-    ]);
-  }, [graph, pinned, triggerCard, readOnly, setRfNodes, setRfEdges]);
-
-  // Frame the graph once, as soon as the nodes are MEASURED and their
-  // positions are REAL: the mount-time `fitView` prop fires before any nodes
-  // exist (they arrive via the seed effect above), fitView() on unmeasured
-  // nodes is a silent no-op, and a definition without a stored layout gets
-  // its true positions only after the async elk pass — without this, opening
-  // such a workflow lands the viewport on one corner of the graph. Later
-  // seeds (user edits) never re-fit: yanking the viewport mid-edit is worse.
-  const nodesInitialized = useNodesInitialized();
-  useEffect(() => {
-    if (!fitted.current && nodesInitialized && !needsLayout(graph)) {
-      fitted.current = true;
-      void fitView({ padding: 0.15, maxZoom: 1 });
-    }
-  }, [nodesInitialized, graph, fitView]);
-
-  const onConnect = useCallback(
-    (connection: Connection) => {
-      const result = connectOp(graph, {
-        source: connection.source ?? '',
-        sourceHandle: connection.sourceHandle ?? null,
-        target: connection.target ?? '',
-      });
-      if (result.ok) {
-        onCommit(result.graph);
-      }
-      // On reject: leave the graph unchanged; React Flow discards the edge.
-      void _addEdge;
-    },
-    [graph, onCommit],
-  );
-
-  const onDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-      const raw = event.dataTransfer.getData('application/mageos-workflow-node');
-      if (!raw) {
-        return;
-      }
-      let payload: PaletteDragPayload;
-      try {
-        payload = JSON.parse(raw) as PaletteDragPayload;
-      } catch {
-        return;
-      }
-      const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-      onCommit(addFromPayload(graph, payload, position, config));
-    },
-    [graph, config, screenToFlowPosition, onCommit],
-  );
-
-  return (
-    <div
-      className="wf-canvas__flow"
-      onDrop={onDrop}
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'copy';
-      }}
-    >
-      <ReactFlow
-        nodes={rfNodes}
-        edges={rfEdges}
-        nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        onNodeClick={(_, node) => {
-          if (node.id === TRIGGER_NODE_ID) {
-            onTriggerClick();
-            return;
-          }
-          onSelect(node.id);
-        }}
-        onNodeDragStop={(_, node) => onMove(node.id, node.position)}
-        onPaneClick={() => onSelect(null)}
-        nodesDraggable={!readOnly}
-        nodesConnectable={!readOnly}
-        elementsSelectable
-        deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
-        // Generous magnetic snap: the visual dots are small, and a drop a few
-        // pixels off a 6px handle silently discarding the connection was the
-        // single hardest gesture in merchant testing.
-        connectionRadius={40}
-        onDelete={({ nodes: deletedNodes, edges: deletedEdges }) => {
-          // One combined commit for a delete gesture: a bare edge delete must
-          // reach the graph too (it previously only touched React Flow's local
-          // state, so a save re-posted the visually-removed edge), and a node
-          // delete plus its touching edges must land as a single history entry.
-          let g = graph;
-          for (const e of deletedEdges) {
-            g = disconnect(g, e.id);
-          }
-          for (const n of deletedNodes) {
-            g = deleteNode(g, n.id);
-          }
-          onCommit(g);
-          // Keyboard deletion is easy to hit by accident and has no confirm:
-          // say what happened and how to take it back.
-          onDeleted(deletedNodes.length, deletedEdges.length);
-        }}
-        fitView
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background />
-        <Controls />
-        <MiniMap pannable zoomable />
-      </ReactFlow>
-    </div>
-  );
-}
-
-function Toolbar({
-  title,
-  canUndo: undoable,
-  canRedo: redoable,
-  hasErrors,
-  status,
-  readOnly,
-  rootConditionsSet,
-  dirty,
-  savingBlocked,
-  onUndo,
-  onRedo,
-  onEditRootConditions,
-  onSave,
-}: {
-  title: string;
-  canUndo: boolean;
-  canRedo: boolean;
-  hasErrors: boolean;
-  status: string;
-  readOnly: boolean;
-  rootConditionsSet: boolean;
-  dirty: boolean;
-  savingBlocked: boolean;
-  onUndo: () => void;
-  onRedo: () => void;
-  onEditRootConditions: () => void;
-  onSave: () => void;
-}): JSX.Element {
-  return (
-    <div className="wf-canvas__toolbar" role="toolbar" aria-label={t('Editor actions')}>
-      <strong className="wf-canvas__title">{title}</strong>
-      <button type="button" className="action-default" onClick={onUndo} disabled={!undoable || readOnly}>
-        {t('Undo')}
-      </button>
-      <button type="button" className="action-default" onClick={onRedo} disabled={!redoable || readOnly}>
-        {t('Redo')}
-      </button>
-      {/* The general workflow fields (name/status/entity/trigger/websites)
-          live in the persistent settings panel rendered below this toolbar. */}
-      {/* The workflow-level gate ("does this workflow run at all?"), edited in
-          the same slide-out as a step's tree. The badge is the set/unset
-          indicator — root conditions are otherwise invisible on the canvas. */}
-      <button
-        type="button"
-        className="action-default wf-canvas__root-conditions"
-        onClick={onEditRootConditions}
-        disabled={readOnly}
-      >
-        {t('Workflow conditions')}
-        <span className="wf-canvas__badge">{rootConditionsSet ? t('Set') : t('Not set')}</span>
-      </button>
-      {dirty && !readOnly && (
-        <span className="wf-canvas__dirty" role="status">
-          {t('Unsaved changes')}
-        </span>
-      )}
-      <button type="button" className="action-primary wf-canvas__save" onClick={onSave} disabled={readOnly}>
-        {savingBlocked ? t('Save anyway') : t('Save')}
-      </button>
-      {hasErrors && (
-        <span className="wf-canvas__error" role="status">
-          {t('Validation errors — see the badged steps.')}
-        </span>
-      )}
-      {status && <span className="wf-canvas__status">{status}</span>}
-    </div>
-  );
-}
-
-// ---- pure helpers reused by handlers -------------------------------------
-
-function addFromPayload(
-  graph: Graph,
-  payload: PaletteDragPayload,
-  position: { x: number; y: number },
-  config: MountConfig,
-): Graph {
-  const type = payload.type as StepType;
-  return addNode(graph, blankStep(type, payload.action), position, config);
-}
-
-function stepOf(graph: Graph, stepKey: string): StepNode | null {
-  return graph.nodes.find((n) => n.id === stepKey)?.data.step ?? null;
-}
-
-function replaceStep(
-  graph: Graph,
-  stepKey: string,
-  step: StepNode,
-  actions: MountConfig['actions'],
-): Graph {
-  return {
-    ...graph,
-    nodes: graph.nodes.map((n) =>
-      // Recompute the face summary alongside the step (switchCases.ts does the
-      // same): branch faces show their condition, wait faces their timeout,
-      // approval faces their title — all editable through paths that land here.
-      n.id === stepKey
-        ? { ...n, data: { ...n.data, step, summary: nodeSummary(step, actions) } }
-        : n,
-    ),
-  };
-}
-
-/** Recompute every face summary (after merchant labels arrive). */
-function refreshSummaries(graph: Graph, config: MountConfig): Graph {
-  return {
-    ...graph,
-    nodes: graph.nodes.map((n) => ({
-      ...n,
-      data: { ...n.data, summary: nodeSummary(n.data.step, config.actions) },
-    })),
-  };
-}
-
-function moveAll(graph: Graph, positions: Record<string, { x: number; y: number }>): Graph {
-  return {
-    ...graph,
-    nodes: graph.nodes.map((n) => (positions[n.id] ? { ...n, position: positions[n.id] } : n)),
-  };
 }
