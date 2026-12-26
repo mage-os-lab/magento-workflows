@@ -1,0 +1,63 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "approve-returns-by-reason",
+        "title": "Approve returns automatically",
+        "description": "When an item arrives broken or wrong, the return is approved right away. The customer doesn't have to wait for your team.",
+        "category": "Handle returns",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.return.requested"
+            ],
+            "actions": [
+                "return.change_status"
+            ],
+            "modules": [
+                "MageOS_WorkflowsRma",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "reason",
+                "label": "Which reason is always fine?",
+                "type": "entity:return_reason",
+                "required": true,
+                "note": "For more reasons, add conditions later in the editor."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Approve returns automatically",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.return.requested",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.return.reason_code\",\"operator\":\"==\",\"value\":\"%param.reason%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "approve_return",
+            "steps": {
+                "approve_return": {
+                    "type": "action",
+                    "action": "return.change_status",
+                    "config": {
+                        "status": "approved",
+                        "comment": "We are sorry about the trouble. Your return is approved, please send the item back to us.",
+                        "comment_visible": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "approve_return": {
+                        "title": "Approve the return"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

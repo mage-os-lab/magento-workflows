@@ -2,53 +2,93 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "stock-threshold-supplier-webhook",
-        "title": "Stock threshold supplier webhook",
-        "description": "Notifies a supplier iPaaS by signed webhook when a managed SKU crosses its stock threshold.",
-        "category": "Catalog & inventory",
-        "version": "1.0.0",
+        "title": "Reorder from your supplier automatically",
+        "description": "When only a few pieces of a product are left, your supplier's system gets a message. You choose the number.",
+        "category": "Manage stock",
+        "version": "2.0.0",
         "requires": {
-            "schema": 4,
-            "triggers": ["inventory.stock_threshold_crossed"],
-            "actions": ["notify.webhook", "notify.admin"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "triggers": [
+                "inventory.stock_threshold_crossed"
+            ],
+            "actions": [
+                "notify.webhook",
+                "notify.admin"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsInventory"
+            ]
         },
         "parameters": [
-            {"key": "supplier_webhook_url", "label": "Supplier reorder webhook URL", "type": "url", "required": true, "note": "Receives a POST signed with the HMAC secret below, carrying the SKU and its remaining quantity. It must answer within 10 seconds."},
-            {"key": "supplier_signing_secret", "label": "HMAC secret for the supplier webhook", "type": "secret", "required": true}
+            {
+                "key": "threshold",
+                "label": "Pieces left",
+                "type": "number",
+                "min": 1,
+                "step": 1,
+                "default": "5",
+                "required": true,
+                "note": "It starts as soon as a product has this many left, or fewer."
+            },
+            {
+                "key": "supplier_webhook_url",
+                "label": "Address (URL) of your supplier's system",
+                "type": "url",
+                "required": true,
+                "note": "Gets the SKU, the name and the remaining quantity as JSON."
+            },
+            {
+                "key": "supplier_signing_secret",
+                "label": "Key for the signature",
+                "type": "secret",
+                "required": true,
+                "note": "Your supplier uses it to check that the request comes from you."
+            }
         ]
     },
     "workflow": {
-        "name": "Stock threshold supplier webhook",
+        "name": "Reorder from your supplier automatically",
         "entity_type": "catalog_product",
         "trigger_type": "event",
         "trigger_ref": "inventory.stock_threshold_crossed",
         "conditions_serialized": null,
         "definition": {
-            "schema": 4,
-            "entry": "alert_supplier",
+            "schema": 5,
+            "trigger_config": {
+                "threshold": "%param.threshold%"
+            },
+            "entry": "tell_supplier",
             "steps": {
-                "alert_supplier": {
+                "tell_supplier": {
                     "type": "action",
                     "action": "notify.webhook",
                     "config": {
                         "url": "%param.supplier_webhook_url%",
                         "method": "POST",
-                        "body": "{\"sku\":\"{{ trigger.sku }}\",\"qty\":\"{{ trigger.qty }}\"}",
-                        "capture_as": "supplier_ack",
-                        "timeout": 10,
+                        "body": "{\"sku\": \"{{ trigger.sku }}\", \"name\": \"{{ trigger.name }}\", \"quantity\": {{ trigger.qty }}}",
                         "sign_with": "{{ secrets.%param.supplier_signing_secret% }}"
                     },
-                    "next": "log_alert"
+                    "next": "tell_team"
                 },
-                "log_alert": {
+                "tell_team": {
                     "type": "action",
                     "action": "notify.admin",
                     "config": {
-                        "title": "Low stock supplier alert sent",
-                        "description": "Requested restock for SKU {{ trigger.sku }}."
+                        "title": "Reordered: {{ trigger.name }}",
+                        "description": "{{ trigger.sku }} is down to {{ trigger.qty }}, so your supplier got a message."
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_supplier": {
+                        "title": "Send it to the supplier"
+                    },
+                    "tell_team": {
+                        "title": "Show a message in the admin"
+                    }
                 }
             }
         },

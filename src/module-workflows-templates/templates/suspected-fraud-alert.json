@@ -1,0 +1,65 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "suspected-fraud-alert",
+        "title": "Get an email about suspected fraud",
+        "description": "As soon as an order gets the status \"Suspected Fraud\", your team gets an email with the details.",
+        "category": "Stop risky orders",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.suspected_fraud"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get an email about suspected fraud",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.suspected_fraud",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Suspected fraud: order {{ trigger.increment_id }}",
+                        "body": "Order {{ trigger.increment_id }} for {{ trigger.grand_total }} has the status \"Suspected Fraud\".\n\nCustomer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}\nBilling address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}\nShipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}\nPayment method: {{ trigger.payment_method }}\n\nPlease check it before anybody ships it.\n\n{{ workflow.record_url | button: \"Open the order\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

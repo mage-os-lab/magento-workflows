@@ -1,0 +1,97 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "empty-categories-menu",
+        "title": "Take empty categories out of the menu",
+        "description": "Every night, categories without products disappear from the menu of your shop. You get a message with their names.",
+        "category": "Keep the shop tidy",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "data.find_categories",
+                "category.set_attribute",
+                "notify.admin"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsScheduler"
+            ]
+        }
+    },
+    "workflow": {
+        "name": "Take empty categories out of the menu",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"day\",\"at\":\"03:00\"}]}",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "find_categories",
+            "steps": {
+                "find_categories": {
+                    "type": "action",
+                    "action": "data.find_categories",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"product_count\",\"operator\":\"==\",\"value\":\"0\"},{\"type\":\"search.field\",\"attribute\":\"children_count\",\"operator\":\"==\",\"value\":\"0\"},{\"type\":\"search.field\",\"attribute\":\"level\",\"operator\":\">=\",\"value\":\"2\"},{\"type\":\"search.field\",\"attribute\":\"is_active\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"include_in_menu\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"display_mode\",\"operator\":\"!=\",\"value\":\"PAGE\"}]}",
+                        "limit": 1000
+                    },
+                    "next": "check_number"
+                },
+                "check_number": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\NoRecord\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_categories.count\",\"operator\":\">\",\"value\":\"0\"}]}",
+                    "on_true": "for_each",
+                    "on_false": null
+                },
+                "for_each": {
+                    "type": "foreach",
+                    "list": "steps.find_categories.items",
+                    "body": "hide",
+                    "next": "tell_team"
+                },
+                "hide": {
+                    "type": "action",
+                    "action": "category.set_attribute",
+                    "config": {
+                        "attribute_code": "include_in_menu",
+                        "mode": "set",
+                        "value": "No",
+                        "store_id": "0"
+                    },
+                    "next": null
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.admin",
+                    "config": {
+                        "title": "Empty categories are no longer in the menu",
+                        "description": "These categories have no products: {{ steps.find_categories.items | map: 'name' | join: ', ' }}. To show one again, add products and turn on \"Include in Menu\"."
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_categories": {
+                        "title": "Get categories without products"
+                    },
+                    "check_number": {
+                        "title": "Any found?"
+                    },
+                    "for_each": {
+                        "title": "For each category"
+                    },
+                    "hide": {
+                        "title": "Take it out of the menu"
+                    },
+                    "tell_team": {
+                        "title": "Show a message in the admin"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

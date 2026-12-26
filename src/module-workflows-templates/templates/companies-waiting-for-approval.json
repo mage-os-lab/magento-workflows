@@ -1,0 +1,95 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "companies-waiting-for-approval",
+        "title": "Don't keep new companies waiting",
+        "description": "Every weekday morning, your team gets a list of companies that still wait for your approval.",
+        "category": "Sell to companies",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "data.find_companies",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsB2b",
+                "MageOS_WorkflowsScheduler"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "days",
+                "label": "Days without an answer",
+                "type": "number",
+                "min": 1,
+                "default": "1",
+                "required": true
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Don't keep new companies waiting",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"week\",\"at\":\"08:00\",\"days\":[1,2,3,4,5]}]}",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "find_companies",
+            "steps": {
+                "find_companies": {
+                    "type": "action",
+                    "action": "data.find_companies",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"pending\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\"<=\",\"value\":\"-%param.days% days\"}]}",
+                        "sort": "created_at",
+                        "direction": "asc",
+                        "limit": 1000
+                    },
+                    "next": "check_number"
+                },
+                "check_number": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\NoRecord\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_companies.count\",\"operator\":\">\",\"value\":\"0\"}]}",
+                    "on_true": "send_list",
+                    "on_false": null
+                },
+                "send_list": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Companies waiting for your approval: {{ steps.find_companies.count }}",
+                        "body": "Good morning,\n\nThese companies are waiting for your approval:\n\n{{ steps.find_companies.items | table: \"name: Company, email: Email, created_at: Since\" }}\n\nPlease approve or reject them in the admin.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_companies": {
+                        "title": "Get the waiting companies"
+                    },
+                    "check_number": {
+                        "title": "Any found?"
+                    },
+                    "send_list": {
+                        "title": "Email the list"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

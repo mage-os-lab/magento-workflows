@@ -1,0 +1,76 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "bad-review-email",
+        "title": "Answer bad reviews quickly",
+        "description": "When somebody writes a bad review, your team gets an email with the text and the address of the customer.",
+        "category": "Handle reviews",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "catalog.product.review_submitted"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsReview"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "max_rating",
+                "label": "Maximum stars for a bad review",
+                "type": "number",
+                "min": 1,
+                "max": 4,
+                "step": 1,
+                "default": "2",
+                "required": true
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Answer bad reviews quickly",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "catalog.product.review_submitted",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.rating\",\"operator\":\"<=\",\"value\":\"%param.max_rating%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "{{ trigger.rating }}-star review for {{ trigger.name }}",
+                        "body": "{{ trigger.review_nickname }} has given {{ trigger.rating }} of 5 stars to \"{{ trigger.name }}\" ({{ trigger.sku }}):\n\n{{ trigger.review_title }}\n{{ trigger.review_text }}\n\nCustomer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email | default: \"no email address, the review was written without an account\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

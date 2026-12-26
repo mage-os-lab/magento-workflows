@@ -2,66 +2,115 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "new-customer-welcome-series",
-        "title": "New customer welcome series",
-        "description": "Welcomes new customers, then follows up days later with a first-purchase coupon.",
-        "category": "Customer lifecycle",
-        "version": "1.0.0",
+        "title": "Welcome new customers",
+        "description": "Welcome new customers who subscribe to your newsletter. Send a coupon a few days later if they still subscribe and haven't ordered.",
+        "category": "Look after customers",
+        "version": "3.0.0",
         "requires": {
-            "schema": 4,
-            "triggers": ["customer.created"],
-            "actions": ["notify.email", "marketing.generate_coupon"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "triggers": [
+                "customer.created"
+            ],
+            "actions": [
+                "notify.email",
+                "marketing.generate_coupon"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsNewsletter",
+                "MageOS_WorkflowsSales"
+            ]
         },
         "parameters": [
-            {"key": "followup_wait", "label": "Wait before the incentive email", "type": "duration", "default": "P3D"},
-            {"key": "incentive_rule_id", "label": "Cart price rule for the first-purchase coupon", "type": "entity:salesrule", "required": true}
+            {
+                "key": "followup_wait",
+                "label": "Time until the coupon",
+                "type": "duration",
+                "default": "P3D",
+                "required": true
+            },
+            {
+                "key": "incentive_rule_id",
+                "label": "Discount",
+                "type": "entity:coupon_rule",
+                "required": false,
+                "note": "What the code is worth. You can also choose it later."
+            }
         ]
     },
     "workflow": {
-        "name": "New customer welcome series",
+        "name": "Welcome new customers",
         "entity_type": "customer",
         "trigger_type": "event",
         "trigger_ref": "customer.created",
-        "conditions_serialized": null,
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"}]}",
         "definition": {
-            "schema": 4,
-            "entry": "welcome_email",
+            "schema": 5,
+            "entry": "send_welcome",
             "steps": {
-                "welcome_email": {
+                "send_welcome": {
                     "type": "action",
                     "action": "notify.email",
                     "config": {
-                        "to": "{{ trigger.email|lower }}",
-                        "subject": "Welcome!",
-                        "body": "Thanks for creating an account with us -- we're glad you're here."
+                        "to": "{{ trigger.email }}",
+                        "content": "text",
+                        "subject": "Welcome to our shop",
+                        "body": "Hello {{ trigger.firstname }},\n\nThank you for creating an account. You can now save your addresses, see all your orders and keep a wish list.\n\nDo you have a question? Just reply to this email.",
+                        "with_layout": true,
+                        "subscribers_only": true
                     },
-                    "next": "wait_before_incentive"
+                    "next": "wait"
                 },
-                "wait_before_incentive": {
+                "wait": {
                     "type": "delay",
                     "config": {
                         "duration": "%param.followup_wait%"
                     },
-                    "next": "generate_incentive"
+                    "next": "check_order"
                 },
-                "generate_incentive": {
+                "check_order": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"orders_count\",\"operator\":\"==\",\"value\":\"0\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"}]}",
+                    "on_true": "create_coupon",
+                    "on_false": null
+                },
+                "create_coupon": {
                     "type": "action",
                     "action": "marketing.generate_coupon",
                     "config": {
                         "rule_id": "%param.incentive_rule_id%"
                     },
-                    "next": "send_incentive"
+                    "next": "send_coupon"
                 },
-                "send_incentive": {
+                "send_coupon": {
                     "type": "action",
                     "action": "notify.email",
                     "config": {
-                        "to": "{{ trigger.email|lower }}",
-                        "subject": "Here's 10% off your first order",
-                        "body": "Use code {{ steps.generate_incentive.coupon_code }} at checkout."
+                        "to": "{{ trigger.email }}",
+                        "content": "text",
+                        "subject": "A coupon for your first order",
+                        "body": "Hello {{ trigger.firstname }},\n\nHave you found something you like? With this code you pay less on your first order:\n\n{{ steps.create_coupon.coupon_code }}\n\nEnter it in the cart before you order.",
+                        "with_layout": true,
+                        "subscribers_only": true
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "send_welcome": {
+                        "title": "Email a welcome"
+                    },
+                    "check_order": {
+                        "title": "Still subscribed and no order?"
+                    },
+                    "create_coupon": {
+                        "title": "Create a coupon code"
+                    },
+                    "send_coupon": {
+                        "title": "Email the coupon"
+                    }
                 }
             }
         },

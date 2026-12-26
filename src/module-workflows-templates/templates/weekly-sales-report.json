@@ -1,0 +1,113 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "weekly-sales-report",
+        "title": "Get a weekly sales report by email",
+        "description": "Every Monday morning, you get the sales of the last seven days next to the week before, and the number of new customers.",
+        "category": "See your numbers",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "data.sales_figures",
+                "data.find_customers",
+                "data.find_orders",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get a weekly sales report by email",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"week\",\"at\":\"07:00\",\"days\":[1]}]}",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "this_week",
+            "steps": {
+                "this_week": {
+                    "type": "action",
+                    "action": "data.sales_figures",
+                    "config": {
+                        "period": "last_7_days"
+                    },
+                    "next": "week_before"
+                },
+                "week_before": {
+                    "type": "action",
+                    "action": "data.sales_figures",
+                    "config": {
+                        "period": "previous_7_days"
+                    },
+                    "next": "new_customers"
+                },
+                "new_customers": {
+                    "type": "action",
+                    "action": "data.find_customers",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"-7 days\"}]}",
+                        "limit": 1
+                    },
+                    "next": "open_orders"
+                },
+                "open_orders": {
+                    "type": "action",
+                    "action": "data.find_orders",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"processing\"}]}",
+                        "limit": 1
+                    },
+                    "next": "send_report"
+                },
+                "send_report": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Your week: {{ steps.this_week.revenue }}",
+                        "body": "Good morning,\n\nThis was your week from {{ steps.this_week.from }} to {{ steps.this_week.to }}. The numbers in brackets are from the week before.\n\nOrders: {{ steps.this_week.orders }} ({{ steps.week_before.orders }})\nRevenue: {{ steps.this_week.revenue }} ({{ steps.week_before.revenue }})\nAverage order: {{ steps.this_week.average }} ({{ steps.week_before.average }})\nDiscounts: {{ steps.this_week.discounts }} ({{ steps.week_before.discounts }})\nRefunds: {{ steps.this_week.refunded }} ({{ steps.week_before.refunded }})\n\nNew customers: {{ steps.new_customers.count }}\nOrders to ship: {{ steps.open_orders.count }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "this_week": {
+                        "title": "Add up the last seven days"
+                    },
+                    "week_before": {
+                        "title": "Add up the seven days before"
+                    },
+                    "new_customers": {
+                        "title": "Get the new customers"
+                    },
+                    "open_orders": {
+                        "title": "Get the orders to ship"
+                    },
+                    "send_report": {
+                        "title": "Email the report"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

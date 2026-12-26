@@ -1,0 +1,65 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "new-company-alert",
+        "title": "Get an email about new companies",
+        "description": "When a new company is added to your shop, your team gets an email and can check and approve it.",
+        "category": "Sell to companies",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "company.created"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsB2b"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get an email about new companies",
+        "entity_type": "company",
+        "trigger_type": "event",
+        "trigger_ref": "company.created",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "New company: {{ trigger.name }}",
+                        "body": "There is a new company in your shop: {{ trigger.name }}\n\nEmail: {{ trigger.email }}\nWebsite: {{ trigger.website | default: \"none\" }}\nStatus: {{ trigger.status }}\n\nOpen the company in the admin to check and approve it.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

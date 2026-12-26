@@ -1,0 +1,97 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "customers-who-return-a-lot",
+        "title": "Spot customers who return a lot",
+        "description": "When a customer asks for many returns within six months, your team gets an email with a list of these returns.",
+        "category": "Handle returns",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.return.requested"
+            ],
+            "actions": [
+                "data.find_returns",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsRma",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "return_count",
+                "label": "How many returns are too many?",
+                "type": "number",
+                "min": 2,
+                "max": 100,
+                "default": "3",
+                "required": true
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Spot customers who return a lot",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.return.requested",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "find_returns",
+            "steps": {
+                "find_returns": {
+                    "type": "action",
+                    "action": "data.find_returns",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_email\",\"operator\":\"==\",\"value\":\"{{ trigger.return.customer_email }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"-6 months\"}]}",
+                        "limit": 100
+                    },
+                    "next": "check_number"
+                },
+                "check_number": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_returns.count\",\"operator\":\">=\",\"value\":\"%param.return_count%\"}]}",
+                    "on_true": "tell_team",
+                    "on_false": null
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "{{ steps.find_returns.count }} returns from {{ trigger.return.customer_email }}",
+                        "body": "{{ trigger.return.customer_name }} has asked for {{ steps.find_returns.count }} returns within six months:\n\n{{ steps.find_returns.items | table: \"increment_id: Return, order_increment_id: Order, created_at: Date, reason_label: Reason, status_label: Status\" }}\n\nMaybe the product pages are unclear, or the sizes run small. A short call can help.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_returns": {
+                        "title": "Get their returns of six months"
+                    },
+                    "check_number": {
+                        "title": "Too many?"
+                    },
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

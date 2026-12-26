@@ -1,0 +1,63 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "slack-sold-out-products",
+        "title": "Get a Slack message when a product sells out",
+        "description": "When customers can no longer buy a product, your team gets a message on Slack.",
+        "category": "Manage stock",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "inventory.out_of_stock"
+            ],
+            "actions": [
+                "notify.slack"
+            ],
+            "modules": [
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsInventory",
+                "MageOS_WorkflowsSlack"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "channel",
+                "label": "Slack channel",
+                "type": "entity:slack_channel",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get a Slack message when a product sells out",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "inventory.out_of_stock",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.slack",
+                    "config": {
+                        "channel": "%param.channel%",
+                        "message": "Sold out: *{{ trigger.name }}* ({{ trigger.sku }})",
+                        "open_button": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Tell your team on Slack"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

@@ -1,0 +1,77 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "ai-flag-angry-reviews",
+        "title": "Flag angry reviews",
+        "description": "AI reads every new review. When a customer is angry or has a serious problem, you see a message in the admin.",
+        "category": "Handle reviews",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "catalog.product.review_submitted"
+            ],
+            "actions": [
+                "ai.ask",
+                "notify.admin"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsAi",
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsReview"
+            ]
+        }
+    },
+    "workflow": {
+        "name": "Flag angry reviews",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "catalog.product.review_submitted",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "read_review",
+            "steps": {
+                "read_review": {
+                    "type": "action",
+                    "action": "ai.ask",
+                    "config": {
+                        "question": "Is the customer who wrote this review angry, or is there a serious problem, such as a broken product or a delivery that never came?\n\nTitle: {{ trigger.review_title }}\nReview: {{ trigger.review_text }}",
+                        "answers": "yes,no"
+                    },
+                    "next": "check_answer"
+                },
+                "check_answer": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.read_review.answer\",\"operator\":\"==\",\"value\":\"yes\"}]}",
+                    "on_true": "tell_you",
+                    "on_false": null
+                },
+                "tell_you": {
+                    "type": "action",
+                    "action": "notify.admin",
+                    "config": {
+                        "title": "Angry review for {{ trigger.name }}",
+                        "description": "{{ trigger.review_nickname }}, {{ trigger.rating }} of 5 stars: {{ trigger.review_title }}. {{ trigger.review_text }}"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "read_review": {
+                        "title": "Let AI read the review"
+                    },
+                    "check_answer": {
+                        "title": "Is it angry?"
+                    },
+                    "tell_you": {
+                        "title": "Show a message in the admin"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

@@ -1,0 +1,112 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "sales-ending-soon",
+        "title": "Know which sales are about to end",
+        "description": "Every morning, you get a list of special prices and cart price rules that end in the next few days.",
+        "category": "Keep products in order",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "data.find_products",
+                "data.find_cart_price_rules",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "days",
+                "label": "How many days ahead?",
+                "type": "number",
+                "min": 1,
+                "step": 1,
+                "default": "3",
+                "required": true
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Know which sales are about to end",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"day\",\"at\":\"08:00\"}]}",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "find_products",
+            "steps": {
+                "find_products": {
+                    "type": "action",
+                    "action": "data.find_products",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"special_price\",\"operator\":\"!empty\",\"value\":\"\"},{\"type\":\"search.field\",\"attribute\":\"special_to_date\",\"operator\":\">=\",\"value\":\"today\"},{\"type\":\"search.field\",\"attribute\":\"special_to_date\",\"operator\":\"<=\",\"value\":\"+%param.days% days\"}]}",
+                        "sort": "special_to_date",
+                        "direction": "asc",
+                        "limit": 1000
+                    },
+                    "next": "find_rules"
+                },
+                "find_rules": {
+                    "type": "action",
+                    "action": "data.find_cart_price_rules",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"is_active\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"to_date\",\"operator\":\">=\",\"value\":\"today\"},{\"type\":\"search.field\",\"attribute\":\"to_date\",\"operator\":\"<=\",\"value\":\"+%param.days% days\"}]}",
+                        "sort": "to_date",
+                        "direction": "asc",
+                        "limit": 1000
+                    },
+                    "next": "check_number"
+                },
+                "check_number": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\NoRecord\\\\Combine\",\"aggregator\":\"any\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_products.count\",\"operator\":\">\",\"value\":\"0\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_rules.count\",\"operator\":\">\",\"value\":\"0\"}]}",
+                    "on_true": "send_list",
+                    "on_false": null
+                },
+                "send_list": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Sales that end soon",
+                        "body": "Good morning,\n\nThese offers end in the next %param.days% days.\n\nSpecial prices:\n{{ steps.find_products.items | table: \"name: Product, sku: SKU, special_price: Special price, special_to_date: Last day\" | default: \"None\" }}\n\nCart price rules:\n{{ steps.find_rules.items | table: \"name: Rule, to_date: Last day\" | default: \"None\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_products": {
+                        "title": "Get special prices that end soon"
+                    },
+                    "find_rules": {
+                        "title": "Get cart price rules that end soon"
+                    },
+                    "check_number": {
+                        "title": "Any found?"
+                    },
+                    "send_list": {
+                        "title": "Email the list"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

@@ -1,0 +1,87 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "orders-on-hold-reminder",
+        "title": "Remind your team of orders on hold",
+        "description": "Every weekday morning, your team gets a list of orders that have been on hold for more than a day.",
+        "category": "Ship on time",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "data.find_orders",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Remind your team of orders on hold",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"week\",\"at\":\"08:00\",\"days\":[1,2,3,4,5]}]}",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "find_orders",
+            "steps": {
+                "find_orders": {
+                    "type": "action",
+                    "action": "data.find_orders",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"holded\"},{\"type\":\"search.field\",\"attribute\":\"updated_at\",\"operator\":\"<=\",\"value\":\"-1 day\"}]}",
+                        "sort": "created_at",
+                        "direction": "asc",
+                        "limit": 1000
+                    },
+                    "next": "check_number"
+                },
+                "check_number": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\NoRecord\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_orders.count\",\"operator\":\">\",\"value\":\"0\"}]}",
+                    "on_true": "send_list",
+                    "on_false": null
+                },
+                "send_list": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Orders on hold: {{ steps.find_orders.count }}",
+                        "body": "Good morning,\n\nThese orders are on hold. Please release or cancel them:\n\n{{ steps.find_orders.items | table: \"increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_orders": {
+                        "title": "Get the orders on hold"
+                    },
+                    "check_number": {
+                        "title": "Any found?"
+                    },
+                    "send_list": {
+                        "title": "Email the list"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

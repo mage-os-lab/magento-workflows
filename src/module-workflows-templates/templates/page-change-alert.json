@@ -1,0 +1,65 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "page-change-alert",
+        "title": "Get an email when a page changes",
+        "description": "When somebody changes a CMS page, you get an email. You notice changes to your legal texts or home page right away.",
+        "category": "Keep the shop tidy",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "cms.page.updated"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCms"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get an email when a page changes",
+        "entity_type": "cms_page",
+        "trigger_type": "event",
+        "trigger_ref": "cms.page.updated",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Page changed: {{ trigger.title }}",
+                        "body": "Somebody has changed the page \"{{ trigger.title }}\" ({{ trigger.identifier }}).\n\nYou can find it in the admin under Content > Pages.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

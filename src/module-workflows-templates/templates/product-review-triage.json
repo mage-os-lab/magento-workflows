@@ -2,75 +2,95 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "product-review-triage",
-        "title": "Product review triage",
-        "description": "Switches on review score: rewards five-star reviewers with a coupon, alerts CX on a low score.",
-        "category": "Marketing & reviews",
-        "version": "1.0.0",
+        "title": "Thank customers for good reviews",
+        "description": "When you approve a good review, the customer gets an email with a coupon as a thank-you. Everybody gets it only once.",
+        "category": "Handle reviews",
+        "version": "3.0.0",
         "requires": {
-            "schema": 4,
-            "triggers": ["catalog.product.review_submitted"],
-            "actions": ["marketing.generate_coupon", "notify.email", "notify.admin"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "triggers": [
+                "review.status_changed"
+            ],
+            "actions": [
+                "marketing.generate_coupon",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsReview",
+                "MageOS_WorkflowsSales"
+            ]
         },
         "parameters": [
-            {"key": "alert_threshold", "label": "Rating at or below which CX is alerted", "type": "number", "min": 1, "step": 1, "default": "2"},
-            {"key": "reward_rule_id", "label": "Cart price rule for the five-star reward", "type": "entity:salesrule", "required": true}
+            {
+                "key": "stars",
+                "label": "Minimum stars for a good review",
+                "type": "number",
+                "min": 1,
+                "max": 5,
+                "step": 1,
+                "default": "5",
+                "required": true
+            },
+            {
+                "key": "reward_rule_id",
+                "label": "Discount",
+                "type": "entity:coupon_rule",
+                "required": false,
+                "note": "What the code is worth. You can also choose it later."
+            }
         ]
     },
     "workflow": {
-        "name": "Product review triage",
+        "name": "Thank customers for good reviews",
         "entity_type": "catalog_product",
         "trigger_type": "event",
-        "trigger_ref": "catalog.product.review_submitted",
-        "conditions_serialized": null,
+        "trigger_ref": "review.status_changed",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.to_status\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.rating\",\"operator\":\">=\",\"value\":\"%param.stars%\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.customer_email\",\"operator\":\"!empty\",\"value\":\"\"}]}",
         "definition": {
-            "schema": 4,
-            "entry": "route",
+            "schema": 5,
+            "entry": "create_coupon",
             "steps": {
-                "route": {
-                    "type": "switch",
-                    "cases": [
-                        {
-                            "key": "five_star",
-                            "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\TriggerData\",\"attribute\":\"rating\",\"operator\":\"==\",\"value\":\"5\"}",
-                            "next": "reward_customer"
-                        },
-                        {
-                            "key": "low_score",
-                            "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\TriggerData\",\"attribute\":\"rating\",\"operator\":\"<=\",\"value\":\"%param.alert_threshold%\"}",
-                            "next": "alert_cx"
-                        }
-                    ],
-                    "revalidate_entity": false,
-                    "default": null
-                },
-                "reward_customer": {
+                "create_coupon": {
                     "type": "action",
                     "action": "marketing.generate_coupon",
                     "config": {
-                        "rule_id": "%param.reward_rule_id%"
+                        "rule_id": "%param.reward_rule_id%",
+                        "once_per": "{{ trigger.customer_email }}"
                     },
-                    "next": "send_thanks"
+                    "next": "check_coupon"
                 },
-                "send_thanks": {
+                "check_coupon": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.create_coupon.coupon_code\",\"operator\":\"!empty\",\"value\":\"\"}]}",
+                    "on_true": "thank_customer",
+                    "on_false": null
+                },
+                "thank_customer": {
                     "type": "action",
                     "action": "notify.email",
                     "config": {
-                        "to": "{{ trigger.customer_email|lower }}",
-                        "subject": "Thanks for the five-star review!",
-                        "body": "Enjoy a little something on your next order with code {{ steps.reward_customer.coupon_code }}."
+                        "to": "{{ trigger.customer_email }}",
+                        "content": "text",
+                        "subject": "Thank you for your review",
+                        "body": "Hello {{ trigger.customer_firstname }},\n\nThank you for your great review of \"{{ trigger.name }}\". It helps other customers to choose.\n\nWith this code you pay less on your next order:\n\n{{ steps.create_coupon.coupon_code }}\n\nEnter it in the cart before you order.",
+                        "with_layout": true
                     },
                     "next": null
-                },
-                "alert_cx": {
-                    "type": "action",
-                    "action": "notify.admin",
-                    "config": {
-                        "title": "Low review score submitted",
-                        "description": "Product {{ trigger.sku }} received a low review score."
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "create_coupon": {
+                        "title": "Create a coupon code"
                     },
-                    "next": null
+                    "check_coupon": {
+                        "title": "First code for this customer?"
+                    },
+                    "thank_customer": {
+                        "title": "Email a thank-you"
+                    }
                 }
             }
         },

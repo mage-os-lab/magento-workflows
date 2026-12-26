@@ -1,0 +1,71 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "slack-daily-sales",
+        "title": "Get yesterday's sales on Slack",
+        "description": "Every morning, your team sees on Slack how many orders came in yesterday and what they were worth.",
+        "category": "See your numbers",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "data.sales_figures",
+                "notify.slack"
+            ],
+            "modules": [
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler",
+                "MageOS_WorkflowsSlack"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "channel",
+                "label": "Slack channel",
+                "type": "entity:slack_channel",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get yesterday's sales on Slack",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"day\",\"at\":\"08:00\"}]}",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "sales",
+            "steps": {
+                "sales": {
+                    "type": "action",
+                    "action": "data.sales_figures",
+                    "config": {
+                        "period": "yesterday"
+                    },
+                    "next": "tell_team"
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.slack",
+                    "config": {
+                        "channel": "%param.channel%",
+                        "message": "*Yesterday: {{ steps.sales.revenue }}*\nOrders: {{ steps.sales.orders }}\nAverage order: {{ steps.sales.average }}\nProducts sold: {{ steps.sales.items }}"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "sales": {
+                        "title": "Add up the orders"
+                    },
+                    "tell_team": {
+                        "title": "Tell your team on Slack"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

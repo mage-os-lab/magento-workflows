@@ -1,0 +1,72 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "remove-expired-sale-prices",
+        "title": "Remove expired special prices",
+        "description": "Every night, special prices whose last day has passed are removed. Your products stay tidy and nobody reactivates an old price by mistake.",
+        "category": "Keep products in order",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "data.find_products",
+                "product.set_special_price"
+            ],
+            "modules": [
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsScheduler"
+            ]
+        }
+    },
+    "workflow": {
+        "name": "Remove expired special prices",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"day\",\"at\":\"02:00\"}]}",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "find_products",
+            "steps": {
+                "find_products": {
+                    "type": "action",
+                    "action": "data.find_products",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"special_price\",\"operator\":\"!empty\",\"value\":\"\"},{\"type\":\"search.field\",\"attribute\":\"special_to_date\",\"operator\":\"<\",\"value\":\"today\"}]}",
+                        "limit": 1000
+                    },
+                    "next": "for_each"
+                },
+                "for_each": {
+                    "type": "foreach",
+                    "list": "steps.find_products.items",
+                    "body": "end_sale",
+                    "next": null
+                },
+                "end_sale": {
+                    "type": "action",
+                    "action": "product.set_special_price",
+                    "config": {
+                        "clear": true,
+                        "store_id": "0"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_products": {
+                        "title": "Get products with an old special price"
+                    },
+                    "for_each": {
+                        "title": "For each product"
+                    },
+                    "end_sale": {
+                        "title": "Remove the special price"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

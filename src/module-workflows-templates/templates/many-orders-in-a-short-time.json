@@ -1,0 +1,108 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "many-orders-in-a-short-time",
+        "title": "Spot many orders in a short time",
+        "description": "If somebody places several orders within an hour, the newest one is put on hold and your team gets an email.",
+        "category": "Stop risky orders",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "data.find_orders",
+                "order.hold",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "order_count",
+                "label": "Number of orders within an hour",
+                "type": "number",
+                "min": 2,
+                "step": 1,
+                "default": "3",
+                "required": true
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Spot many orders in a short time",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "find_orders",
+            "steps": {
+                "find_orders": {
+                    "type": "action",
+                    "action": "data.find_orders",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_email\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_email }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"-1 hour\"}]}",
+                        "limit": 100
+                    },
+                    "next": "check_number"
+                },
+                "check_number": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_orders.count\",\"operator\":\">=\",\"value\":\"%param.order_count%\"}]}",
+                    "on_true": "hold_order",
+                    "on_false": null
+                },
+                "hold_order": {
+                    "type": "action",
+                    "action": "order.hold",
+                    "config": {
+                        "reason": "{{ steps.find_orders.count }} orders with this email address within an hour. Please check it before shipping."
+                    },
+                    "next": "tell_team"
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "{{ steps.find_orders.count }} orders from {{ trigger.customer_email }} within an hour",
+                        "body": "{{ trigger.customer_email }} has placed {{ steps.find_orders.count }} orders within an hour:\n\n{{ steps.find_orders.items | table: \"increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered\" }}\n\nOrder {{ trigger.increment_id }} is on hold. If everything looks fine, open it and release it.\n\n{{ workflow.record_url | button: \"Open the order\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_orders": {
+                        "title": "Get their orders of the last hour"
+                    },
+                    "check_number": {
+                        "title": "Too many?"
+                    },
+                    "hold_order": {
+                        "title": "Put the order on hold"
+                    },
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

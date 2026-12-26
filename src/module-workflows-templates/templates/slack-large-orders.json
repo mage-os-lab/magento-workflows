@@ -1,0 +1,71 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "slack-large-orders",
+        "title": "Get a Slack message about large orders",
+        "description": "When somebody places a large order, your team gets a message on Slack.",
+        "category": "Look after customers",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "notify.slack"
+            ],
+            "modules": [
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsSlack"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "min_total",
+                "label": "Smallest order you want to know about",
+                "type": "number",
+                "min": 0,
+                "default": "500",
+                "required": true,
+                "kind": "money"
+            },
+            {
+                "key": "channel",
+                "label": "Slack channel",
+                "type": "entity:slack_channel",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get a Slack message about large orders",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"%param.min_total%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.slack",
+                    "config": {
+                        "channel": "%param.channel%",
+                        "message": "Large order {{ trigger.increment_id }}: *{{ trigger.grand_total }}*\n{{ trigger.customer_firstname | default: \"Guest\" }} {{ trigger.customer_lastname }}\nProducts: {{ trigger.total_qty_ordered }}",
+                        "open_button": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Tell your team on Slack"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

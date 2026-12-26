@@ -2,52 +2,70 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "order-stuck-in-processing-escalation",
-        "title": "Order stuck in processing escalation",
-        "description": "Waits for an order's status to change; escalates to admin and tags an internal comment if it's still stuck after the SLA window.",
-        "category": "Operations",
-        "version": "1.0.0",
+        "title": "Find orders stuck in processing",
+        "description": "If an order stays in processing for too long, you get a message in the admin and the order gets a comment.",
+        "category": "Ship on time",
+        "version": "2.0.0",
         "requires": {
-            "schema": 4,
-            "triggers": ["sales.order.status_changed"],
-            "actions": ["notify.admin", "order.add_comment"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "triggers": [
+                "sales.order.status_changed"
+            ],
+            "actions": [
+                "notify.admin",
+                "order.add_comment"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
         },
         "parameters": [
-            {"key": "escalation_wait", "label": "How long an order may sit before escalating", "type": "duration", "default": "P5D"},
-            {"key": "escalation_note", "label": "Internal comment left on escalation", "type": "string", "default": "Escalated: order stuck in processing beyond SLA."}
+            {
+                "key": "escalation_wait",
+                "label": "How long an order may stay in processing",
+                "type": "duration",
+                "default": "P5D",
+                "required": true
+            },
+            {
+                "key": "escalation_note",
+                "label": "Comment for your team",
+                "type": "string",
+                "default": "This order has been in processing for too long. Please check what is missing.",
+                "required": true
+            }
         ]
     },
     "workflow": {
-        "name": "Order stuck in processing escalation",
+        "name": "Find orders stuck in processing",
         "entity_type": "sales_order",
         "trigger_type": "event",
         "trigger_ref": "sales.order.status_changed",
-        "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\TriggerData\",\"attribute\":\"to_status\",\"operator\":\"==\",\"value\":\"processing\"}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.to_status\",\"operator\":\"==\",\"value\":\"processing\"}]}",
         "definition": {
-            "schema": 4,
-            "entry": "watch_for_change",
+            "schema": 5,
+            "entry": "watch_order",
             "steps": {
-                "watch_for_change": {
+                "watch_order": {
                     "type": "wait",
                     "config": {
                         "event": "sales.order.status_changed",
                         "timeout": "%param.escalation_wait%"
                     },
-                    "on_event": "resolved",
-                    "on_timeout": "escalate"
+                    "on_event": null,
+                    "on_timeout": "tell_team"
                 },
-                "resolved": {"type": "stop"},
-                "escalate": {
+                "tell_team": {
                     "type": "action",
                     "action": "notify.admin",
                     "config": {
-                        "title": "Order stuck in processing",
-                        "description": "Order {{ trigger.increment_id }} has not changed status within the SLA window."
+                        "title": "Order {{ trigger.increment_id }} is stuck in processing",
+                        "description": "The status hasn't changed for a while. Please check what is missing."
                     },
-                    "next": "tag_comment"
+                    "next": "add_note"
                 },
-                "tag_comment": {
+                "add_note": {
                     "type": "action",
                     "action": "order.add_comment",
                     "config": {
@@ -55,6 +73,19 @@
                         "is_visible_on_front": false
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "watch_order": {
+                        "title": "Wait until the status changes"
+                    },
+                    "tell_team": {
+                        "title": "Show a message in the admin"
+                    },
+                    "add_note": {
+                        "title": "Note it on the order"
+                    }
                 }
             }
         },

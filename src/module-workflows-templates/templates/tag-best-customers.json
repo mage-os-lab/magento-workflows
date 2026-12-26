@@ -1,0 +1,64 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "tag-best-customers",
+        "title": "Tag your best customers",
+        "description": "Customers whose orders add up to a certain amount get the tag \"VIP\".",
+        "category": "Look after customers",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "customer.add_tags"
+            ],
+            "modules": [
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsTags"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "amount",
+                "label": "Total of all orders that makes a customer a VIP",
+                "type": "number",
+                "min": 0,
+                "default": "1000",
+                "required": true,
+                "kind": "money"
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Tag your best customers",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"lifetime_sales\",\"operator\":\">=\",\"value\":\"%param.amount%\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"tags\",\"operator\":\"!()\",\"value\":\"VIP\"}]}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tag_customer",
+            "steps": {
+                "tag_customer": {
+                    "type": "action",
+                    "action": "customer.add_tags",
+                    "config": {
+                        "tags": "VIP"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tag_customer": {
+                        "title": "Tag the customer"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

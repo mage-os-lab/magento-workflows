@@ -1,0 +1,106 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "wishlist-reminder",
+        "title": "Remind customers of their wish list",
+        "description": "Three days after a customer saves a product on the wish list, they get a reminder. Skipped if the product is sold out or they have ordered since.",
+        "category": "Sell more",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "wishlist.item_added"
+            ],
+            "actions": [
+                "data.find_orders",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsInventory",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsWishlist"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "reminder_wait",
+                "label": "Time until the reminder",
+                "type": "duration",
+                "default": "P3D",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Remind customers of their wish list",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "wishlist.item_added",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "wait",
+            "steps": {
+                "wait": {
+                    "type": "delay",
+                    "config": {
+                        "duration": "%param.reminder_wait%"
+                    },
+                    "next": "check_stock"
+                },
+                "check_stock": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Attribute\",\"attribute\":\"is_in_stock\",\"operator\":\"==\",\"value\":\"1\"}]}",
+                    "on_true": "find_order",
+                    "on_false": null
+                },
+                "find_order": {
+                    "type": "action",
+                    "action": "data.find_orders",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_id\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_id }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ workflow.started_at }}\"}]}",
+                        "limit": 1
+                    },
+                    "next": "check_order"
+                },
+                "check_order": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_order.count\",\"operator\":\"==\",\"value\":\"0\"}]}",
+                    "on_true": "send_reminder",
+                    "on_false": null
+                },
+                "send_reminder": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ trigger.customer_email }}",
+                        "content": "text",
+                        "subject": "Still on your wish list: {{ trigger.name }}",
+                        "body": "Hello {{ trigger.customer_firstname }},\n\nYou saved \"{{ trigger.name }}\" on your wish list a few days ago. It is still available:\n\n{{ trigger.image_url }}\n\n{{ trigger.product_url | button: \"Show me the product\" }}\n\nYou can also log in to your account and open your wish list.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "check_stock": {
+                        "title": "Still in stock?"
+                    },
+                    "find_order": {
+                        "title": "Look for a new order"
+                    },
+                    "check_order": {
+                        "title": "No order since then?"
+                    },
+                    "send_reminder": {
+                        "title": "Email a reminder"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

@@ -1,0 +1,64 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "publish-good-reviews",
+        "title": "Publish good reviews automatically",
+        "description": "Reviews with four or five stars from customers with an account appear in your shop right away. You check all others yourself.",
+        "category": "Handle reviews",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "catalog.product.review_submitted"
+            ],
+            "actions": [
+                "review.set_status"
+            ],
+            "modules": [
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsReview"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "min_rating",
+                "label": "Minimum stars for a good review",
+                "type": "number",
+                "min": 1,
+                "max": 5,
+                "step": 1,
+                "default": "4",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Publish good reviews automatically",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "catalog.product.review_submitted",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.rating\",\"operator\":\">=\",\"value\":\"%param.min_rating%\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.customer_id\",\"operator\":\">\",\"value\":\"0\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "approve",
+            "steps": {
+                "approve": {
+                    "type": "action",
+                    "action": "review.set_status",
+                    "config": {
+                        "status": "approved"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "approve": {
+                        "title": "Approve the review"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

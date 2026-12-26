@@ -1,0 +1,87 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "new-orders-list",
+        "title": "Get one email a day with all new orders",
+        "description": "Instead of an email for every order: every evening, your team gets one list with the orders of the day.",
+        "category": "Ship on time",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "data.find_orders",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get one email a day with all new orders",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"day\",\"at\":\"18:00\"}]}",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "find_orders",
+            "steps": {
+                "find_orders": {
+                    "type": "action",
+                    "action": "data.find_orders",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"-1 day\"}]}",
+                        "sort": "created_at",
+                        "direction": "asc",
+                        "limit": 1000
+                    },
+                    "next": "check_number"
+                },
+                "check_number": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\NoRecord\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_orders.count\",\"operator\":\">\",\"value\":\"0\"}]}",
+                    "on_true": "send_list",
+                    "on_false": null
+                },
+                "send_list": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "New orders: {{ steps.find_orders.count }}",
+                        "body": "Good evening,\n\nThese orders came in during the last 24 hours:\n\n{{ steps.find_orders.items | table: \"increment_id: Order, customer_firstname: First name, customer_lastname: Last name, products: Products, grand_total: Total\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_orders": {
+                        "title": "Get the orders of the last 24 hours"
+                    },
+                    "check_number": {
+                        "title": "Any found?"
+                    },
+                    "send_list": {
+                        "title": "Email the list"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

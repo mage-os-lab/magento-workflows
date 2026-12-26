@@ -1,0 +1,62 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "google-sheet-refunds",
+        "title": "Keep a list of your refunds in Google Sheets",
+        "description": "Every refund becomes a row in your sheet, for example for your bookkeeping.",
+        "category": "See your numbers",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.creditmemo.created"
+            ],
+            "actions": [
+                "sheet.add_row"
+            ],
+            "modules": [
+                "MageOS_WorkflowsGoogleSheets",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "sheet",
+                "label": "Google Sheet",
+                "type": "entity:google_sheet",
+                "required": true,
+                "note": "Paste the link of your Google Sheet and choose a tab. An empty tab is best: the first entry writes the names of the columns."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Keep a list of your refunds in Google Sheets",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.creditmemo.created",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "add_row",
+            "steps": {
+                "add_row": {
+                    "type": "action",
+                    "action": "sheet.add_row",
+                    "config": {
+                        "sheet": "%param.sheet%",
+                        "values": "Refund = {{ trigger.creditmemo.increment_id }}\nDate = {{ trigger.creditmemo.created_at | date: 'Y-m-d' }}\nOrder = {{ trigger.increment_id }}\nRefunded = {{ trigger.creditmemo.grand_total | round: 2 }}\nCurrency = {{ trigger.order_currency_code }}\nPayment method = {{ trigger.payment_method }}"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "add_row": {
+                        "title": "Add the refund to the sheet"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}
