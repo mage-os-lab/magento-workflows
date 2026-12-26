@@ -213,3 +213,58 @@ test('the setup link opens the connection page independently of the card', async
   await page.waitForURL((url) => url.pathname.startsWith(route));
   await expect(page.locator('.page-title').first()).toBeVisible();
 });
+
+test('a merchant can find, replace and remove a saved connection on a phone', async ({ page }) => {
+  const name = 'Shipping_' + Date.now();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('backend/mageos_workflows/connection/index');
+  const root = page.locator('.wf-connections.is-ready');
+  const add = root.getByRole('button', { name: 'Add a password or key' });
+  const dialog = page.locator('.wf-connections__modal._show');
+  const value = dialog.locator('[name="value"]');
+  const row = root.locator('tr[data-name="' + name + '"]');
+  const note = root.locator('[data-role="message"]');
+  await add.focus();
+  await page.keyboard.press('Enter');
+  await expect(value).toBeFocused();
+  await value.fill('cancelled sample');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.wf-connections__modal')).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  await add.click();
+  await expect(value).toHaveValue('');
+  await value.fill('first fixture value');
+  await dialog.locator('[name="name"]').fill(name);
+  await page.keyboard.press('Enter');
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(note).toContainText(name);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const search = root.getByRole('searchbox');
+  await search.fill(name.toLowerCase());
+  await root.getByLabel('Filter by workflow usage').selectOption('used');
+  await expect(row).toBeHidden();
+  await root.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(search).toBeFocused();
+  await search.fill(name);
+  await expect(row).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('first fixture value');
+  await page.screenshot({ path: test.info().outputPath('connections-320.png'), fullPage: true });
+
+  // Reopen the same type with a different task. Exercise the footer action as well as Enter.
+  await add.click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.wf-connections__modal')).toHaveCount(0);
+  await row.getByRole('button', { name: 'Replace ' + name }).click();
+  await expect(dialog.locator('.modal-title')).toContainText(name);
+  await expect(dialog.locator('[name="name"]')).toBeHidden();
+  await expect(value).toHaveValue('');
+  await value.fill('second fixture value');
+  await dialog.getByRole('button', { name: 'Replace', exact: true }).click();
+  await expect(note).toContainText('uses the new access', { timeout: 30_000 });
+  await row.getByRole('button', { name: 'Remove ' + name }).click();
+  await expect(page.locator('.modal-popup._show .action-dismiss')).toBeFocused();
+  await page.locator('.modal-popup._show .action-accept').click();
+  await expect(note).toContainText('was removed', { timeout: 30_000 });
+  await expect(row).toHaveCount(0);
+});
