@@ -627,6 +627,58 @@ test('View steps fits a branching template on a phone until the merchant zooms',
   expect(editor.posted).toHaveLength(0);
 });
 
+test('a template lists every outcome at normal size and opens the right read-only step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const comment = (text: string) => ({ type: 'action', action: 'order.add_comment', config: { comment: text }, next: null });
+  const steps = {
+    ask: { type: 'approval', config: { title: 'Release the order?', timeout: 'P1D' }, on_approved: 'yes', on_rejected: 'no', on_timeout: 'late' },
+    yes: comment('Ready to ship'), no: comment('Return to stock'), late: comment('Ask the team'),
+  };
+  await editor.open({
+    template: {
+      code: 'check', version: '1.0.0', title: 'Check an order', description: 'Leave a note about the decision.', questions: [],
+      workflow: {
+        name: 'Check', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created',
+        definition: { schema: 5, entry: 'ask', steps },
+      },
+    },
+  });
+  const list = page.getByRole('button', { name: 'Steps', exact: true });
+  await expect(list).toHaveCount(0);
+  await page.getByRole('button', { name: 'View steps', exact: true }).click();
+  await list.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Steps' });
+  const items = menu.getByRole('menuitem');
+  await expect(list).toHaveAttribute('aria-expanded', 'true');
+  await expect(items).toHaveCount(5);
+  await expect(items.first()).toBeFocused();
+  await expect(items.first()).toContainText('Order Created');
+  await expect(items.filter({ hasText: 'Approved' })).toContainText('Add Order Comment');
+  await expect(items.filter({ hasText: 'Rejected' })).toContainText('Add Order Comment');
+  await expect(items.filter({ hasText: 'Time is up' })).toContainText('Add Order Comment');
+  await expect(items.filter({ hasText: 'Approved' })).toContainText('From step 1');
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  const box = (await menu.boundingBox())!;
+  expect(box.y + box.height).toBeLessThan((await list.boundingBox())!.y);
+  expect(await items.first().evaluate((item) => parseFloat(getComputedStyle(item).fontSize))).toBeGreaterThanOrEqual(14);
+  await page.keyboard.press('Escape');
+  await expect(list).toBeFocused();
+  await expect(list).toHaveAttribute('aria-expanded', 'false');
+  await list.press('Enter');
+  await page.keyboard.press('ArrowUp');
+  await expect(items.filter({ hasText: 'Time is up' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.wfe-panel')).toContainText('Ask the team');
+  await expect(page.locator('[data-wf-card="late"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await list.click();
+  await items.filter({ hasText: 'Approved' }).click();
+  await expect(page.locator('.wfe-panel')).toContainText('Ready to ship');
+  await page.getByRole('button', { name: 'Show setup', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Use this template' })).toBeVisible();
+  expect(editor.posted).toHaveLength(0);
+});
+
 test('a template works without a discount, and the step says what it lacks', async ({ page }) => {
   const step = (text: string): object => ({ s1: { type: 'action', action: 'order.add_comment', config: { comment: '%param.text%' }, next: 's2' }, s2: { type: 'action', action: 'order.add_comment', config: { comment: text }, next: null } });
   const template = (text: string): object => ({

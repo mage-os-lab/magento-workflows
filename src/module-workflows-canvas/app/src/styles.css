@@ -481,7 +481,7 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
     .wfe-tools:has(.wfe-tools__list) .wfe-tools__label { display: none; }
 }
 @container wfe-tools (max-width: 336px) {
-    .wfe-tools__label, .wfe-tools__list span { display: none; }
+    .wfe-tools__label, .wfe-tools__list:not([aria-haspopup]) span, .wfe-tools__list[aria-haspopup] .wfe-icon { display: none; }
     .wfe .wfe-tools .wfe-tools__list { margin-right: 0; padding: 0 8px; }
 }
 

@@ -65,6 +65,7 @@ import {
 } from './CanvasParts';
 import { FindBar, type Search } from './FindBar';
 import { Icon } from './icons';
+import { TemplateSteps } from './TemplateSteps';
 import { cardHeights, noteHeights, useFonts } from './cardSize';
 import { usePlaceChoice, type Choice } from './usePlaceChoice';
 import { useView, type TemplateView } from './useView';
@@ -578,6 +579,7 @@ export function FlowCanvas(props: Props): JSX.Element {
           </div>
         )}
         <div className="wfe-tools" role="toolbar" aria-label={t('View')}>
+          {templateSteps && <TemplateSteps graph={graph} order={order} cards={described} onOpen={(id) => props.onSelect([id], true)} />}
           {props.onShowList && (
             <button type="button" className="wfe-button wfe-tools__list" aria-label={t('Steps')} title={t('Steps')} onClick={props.onShowList}>
               <Icon name="plus" size={16} />
