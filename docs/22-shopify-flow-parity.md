@@ -116,15 +116,15 @@ These counts describe examples a merchant can look up. They do not measure featu
 | Look up customer in segment | Match | [Check Customer Segment](07-actions.md#check-a-customer-segment) returns a yes/no answer about a saved set of customer and order conditions. The available filters differ from Shopify. |
 | Mark fulfillment order as fulfilled | Match | Create Shipment |
 | Mark order as paid | Match | Create Invoice, capture offline |
-| Publish product | Partial | Enable a product in Magento. Check visibility and website assignment separately. |
-| Publish product variant | Partial | Enable the child product. Check visibility and website assignment separately. |
+| Publish product | Partial | [Set Product Websites](07-actions.md#list-products-on-a-website) can add a product and its variants to a website. External channels need a connector. |
+| Publish product variant | Partial | Add the changed variant or a specific SKU to a website. Its parent also needs a listing. |
 | Release fulfillment order holds | Partial | Release Order from Hold applies to the whole order. |
 | Remove product from collection | Match | Set Product Categories |
 | Send Shopify alert for errors | Match | Add Admin Notification |
 | Send internal email | Match | Send Email |
 | Send order invoice | Match | Send Order Email |
-| Unpublish product | Partial | Disable a product. Check the store scope. |
-| Unpublish product variant | Partial | Disable the child product. Check the store scope. |
+| Unpublish product | Partial | Remove the product from selected websites. Shared variants keep their assignments. |
+| Unpublish product variant | Partial | Remove the changed variant or a specific SKU from selected websites. |
 | Update customer metafield | Match | Set Customer Attribute |
 | Update order note | Partial | Add Order Comment appends to the history. |
 | Update product metafield | Match | Set Product Attribute |
