@@ -32,9 +32,12 @@ class TriggerConfigCheck implements CheckInterface
     public function check(ValidationSubject $subject, ValidationContext $context): array
     {
         $event = (string) $subject->getTriggerRef();
-        $form = $subject->getTriggerType() === WorkflowInterface::TRIGGER_TYPE_EVENT
-            ? $this->triggerSettings->getForm($event)
-            : null;
+        if ($subject->getTriggerType() !== WorkflowInterface::TRIGGER_TYPE_EVENT
+            || $this->triggerSettings->getField($event) === null
+        ) {
+            return [];
+        }
+        $form = $this->triggerSettings->getForm($event);
         $config = $subject->getDefinition()?->getTriggerConfig();
         if ($form === null || $config === null) {
             return [];
