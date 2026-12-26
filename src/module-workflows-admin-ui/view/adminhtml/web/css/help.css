@@ -395,24 +395,7 @@
     margin-bottom: 12px;
 }
 
-/* The standard admin sets a 1024px minimum even when the viewport is narrower. */
 @media (max-width: 1023px) {
-    body.mageos_workflows-help-index {
-        min-width: 0;
-    }
-    .mageos_workflows-help-index .page-header {
-        align-items: center;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-        justify-content: space-between;
-    }
-    .mageos_workflows-help-index .page-header > div {
-        width: auto;
-    }
-    .mageos_workflows-help-index .page-header-actions {
-        margin-left: auto;
-    }
     .wf-guide__hero {
         background: linear-gradient(170deg, #fff 25%, #fff8f1 52%, #ffebcf);
         display: block;
@@ -565,54 +548,6 @@
     }
 }
 
-.mageos_workflows-help-index .wf-guide-menu {
-    display: none;
-}
-@media (max-width: 760px) {
-    .mageos_workflows-help-index.wf-menu-ready .page-wrapper {
-        margin-left: 0;
-        width: 100%;
-    }
-    .mageos_workflows-help-index.wf-menu-ready:not(.wf-menu-visible) .menu-wrapper {
-        visibility: hidden;
-    }
-    .mageos_workflows-help-index.wf-menu-visible .menu-wrapper {
-        box-shadow: 10px 0 18px #24160820;
-    }
-    .mageos_workflows-help-index.wf-menu-ready .page-header {
-        gap: 4px;
-        padding-block: 12px;
-    }
-    .mageos_workflows-help-index .page-header-hgroup {
-        align-items: center;
-        display: flex;
-        gap: 5px;
-        padding: 0;
-    }
-    .mageos_workflows-help-index .wf-guide-menu {
-        align-items: center;
-        background: transparent;
-        border: 0;
-        border-radius: 8px;
-        box-shadow: none;
-        color: #242424;
-        display: inline-flex;
-        height: 40px;
-        justify-content: center;
-        padding: 0;
-        width: 36px;
-    }
-    .mageos_workflows-help-index .admin-user-account-text {
-        clip-path: inset(50%);
-        height: 1px;
-        overflow: hidden;
-        position: absolute;
-        width: 1px;
-    }
-    .mageos_workflows-help-index .page-header .page-header-actions > div {
-        margin-inline: 0;
-    }
-}
 @media (max-width: 420px) {
     .wf-guide__topics svg {
         display: none;
