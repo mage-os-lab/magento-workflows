@@ -1,0 +1,705 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+import { expect, test, type Page } from '@playwright/test';
+import { comment, config, EditorPage, hold, ORDER, type Posted } from './page';
+
+/**
+ * What a merchant does with a workflow as a whole: turn it on and off, test it,
+ * look at versions, save files, and work on it with somebody else.
+ */
+
+test.describe.configure({ mode: 'parallel' });
+
+let editor: EditorPage;
+const errors: string[] = [];
+
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && !/\b(400|401|403|404|409|422)\b/.test(m.text()) && errors.push(m.text()));
+  editor = new EditorPage(page);
+});
+
+test.afterEach(() => expect(errors).toEqual([]));
+
+/** Replaces the comment of the step that is open. */
+const rewrite = async (page: Page, text: string): Promise<void> => {
+  await page.getByRole('textbox', { name: 'Comment' }).press('ControlOrMeta+a');
+  await page.keyboard.type(text);
+};
+const status = (value: string): string => JSON.stringify({ type: `${ORDER}Combine`, aggregator: 'all', value: '1', conditions: [{ type: `${ORDER}Attribute`, attribute: 'status', operator: '==', value }] });
+const kinds = (): string[] => editor.posted.map((p) => p.kind);
+
+test('what the shop has to say about a workflow is there when it opens', async ({ page }) => {
+  const about = (step_key: string, message: string): object => ({ severity: 'warning', code: 'X', message, step_key, edge: null, field: 'comment' });
+  const editor = await new EditorPage(page).openSteps({ s1: comment('Hello', 's2'), s2: hold() }, 's1', {}, { messages: [about('s1', 'Nobody can stop these emails.')] });
+  await expect(editor.card('Add Order Comment')).toContainText('Needs attention');
+  await editor.card('Add Order Comment').click();
+  await expect(page.locator('[data-field=comment]')).toContainText('Nobody can stop these emails.');
+  // It's about what was stored
+  await page.locator('[data-field=comment] [contenteditable]').fill('Something else');
+  await expect(editor.card('Needs attention')).toHaveCount(0);
+});
+
+test('a workflow that was deleted leads back to the others', async ({ page }) => {
+  await new EditorPage(page).open({ workflow: null });
+  await expect(page.getByText('This workflow doesn’t exist any more.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'All workflows' })).toHaveAttribute('href', '/__list');
+});
+
+test('turning on leads to what is missing, one after the other', async ({ page }) => {
+  await editor.openSteps({ s1: comment('', 's2'), s2: hold('s3'), s3: comment('') });
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('2 things are still missing before it can go live. This is the first one.');
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toBeFocused();
+  await page.keyboard.type('First');
+  await expect(page.locator('.wfe-notice p')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('This is still missing before it can go live.');
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toHaveText('');
+  await page.keyboard.type('Second');
+  expect(kinds()).not.toContain('toggle');
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('The workflow is on. It runs from now on, not for what happened before.');
+});
+
+test('a workflow without steps says what to do', async ({ page }) => {
+  await editor.open();
+  await editor.startWith('Order Paid');
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('Add at least one step.');
+  await expect(page.getByRole('button', { name: 'Add the first step' })).toBeVisible();
+});
+
+test('a start that is gone is named where people look', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Hello') }, 's1', { triggerRef: 'acme.gone' });
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText(
+    'This is still missing before it can go live. This start doesn’t work any more. The extension it belongs to is missing.'
+  );
+  expect(kinds()).not.toContain('toggle');
+});
+
+test('turning off asks about the runs that are going, and they can be stopped later', async ({ page }) => {
+  await editor.openSteps({ s1: hold() }, 's1', { status: 1, version: 1 });
+  editor.openRuns = { going: 2, retrying: 1 };
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  const question = page.getByRole('dialog', { name: 'The workflow is off' });
+  await expect(question).toContainText('3 runs are still waiting or running and will finish. Cancel them?');
+  await question.getByRole('button', { name: 'Let them finish' }).click();
+  expect(kinds()).not.toContain('cancelOpen');
+  await expect(page.locator('.wfe-state')).toHaveText('Off');
+  await page.getByRole('button', { name: '3 runs still going' }).click();
+  await question.getByRole('button', { name: 'Cancel the runs' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('3 runs are canceled.');
+  await expect(page.getByRole('button', { name: /still going/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Turn on' })).toBeVisible();
+});
+
+test('applying changes says what happens to runs that already started, until somebody decides', async ({ page }) => {
+  await editor.openSteps({ s1: comment('One') }, 's1', { status: 1, version: 1 });
+  editor.openRuns = { going: 3, retrying: 2 };
+  await editor.add('hold');
+  await page.getByRole('button', { name: 'Apply changes' }).click();
+  const [going, retrying] = [page.locator('.wfe-banner').nth(0), page.locator('.wfe-banner').nth(1)];
+  await expect(going).toContainText('Your changes are live for new runs. 3 runs that already started go on without them.');
+  await retrying.getByRole('button', { name: 'Try again now' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('The runs are tried again now.');
+  await expect(page.locator('.wfe-notice').getByRole('button', { name: 'Show runs' })).toBeVisible();
+  await expect(page.locator('.wfe-banner')).toHaveCount(1);
+  await going.getByRole('button', { name: 'Let them finish' }).click();
+  await expect(page.locator('.wfe-banner')).toHaveCount(0);
+  expect(editor.posted.find((p) => p.kind === 'apply')?.fields.get('expected_version')).toBe('1');
+});
+
+test('runs that failed can be tried again after a repair', async ({ page }) => {
+  await editor.openSteps({ s1: comment('One') }, 's1', { status: 1, version: 1 });
+  editor.openRuns = { going: 0, retrying: 0, failed: 2 };
+  await editor.add('hold');
+  await page.getByRole('button', { name: 'Apply changes' }).click();
+  await expect(page.locator('.wfe-banner')).toContainText('2 runs stopped with an error. Try them again right now, with your changes?');
+  await page.locator('.wfe-banner').getByRole('button', { name: 'Try again now' }).click();
+  await expect(page.locator('.wfe-banner')).toHaveCount(0);
+  expect(editor.posted.find((p) => p.kind === 'retryNow')?.fields.get('failed')).toBe('1');
+});
+
+test('canceling the runs of before leaves those alone that started since', async ({ page }) => {
+  await editor.openSteps({ s1: comment('One') }, 's1', { status: 1, version: 1 });
+  editor.openRuns = { going: 1, retrying: 0 };
+  await editor.add('hold');
+  await page.getByRole('button', { name: 'Apply changes' }).click();
+  await page.locator('.wfe-banner').getByRole('button', { name: 'Cancel the run' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('1 run is canceled.');
+  expect(editor.posted.find((p) => p.kind === 'cancelOpen')?.fields.get('before_version')).toBe('2');
+});
+
+test('nothing goes live that somebody else changed', async ({ page }) => {
+  await editor.openSteps({ s1: hold() }, 's1', { version: 1, updatedAt: '2026-12-24T10:00:00Z' });
+  await page.route('**/__toggle', (route) => route.fulfill({ status: 409, json: { conflict: { updatedAt: '2026-12-24T11:00:00Z', updatedBy: 'joe' } } }));
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-panel')).toContainText('joe changed this workflow in the meantime');
+  await expect(page.locator('.wfe-changes').first()).toContainText('Add Order Comment');
+  await expect(page.locator('.wfe-panel')).toContainText('You have nothing to lose');
+  await expect(page.locator('.wfe-state')).toHaveText('Off');
+  await expect(page.getByRole('button', { name: 'Turn on' })).toBeDisabled();
+});
+
+test('turning off and discarding never cost what somebody else changed', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Mine') }, 's1', { status: 1, version: 2, hasDraft: true, updatedAt: 'seen' });
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('The workflow is off.');
+  await editor.card('Add Order Comment').click();
+  await rewrite(page, 'Still mine');
+  await editor.saved();
+  // The answer said that the workflow is newer, which nobody has looked at
+  expect(editor.posted.find((p) => p.kind === 'saveJson')?.fields.get('expected_updated_at')).toBe('seen');
+
+  await editor.openSteps({ s1: comment('Mine') }, 's1', { status: 1, version: 2, hasDraft: true, updatedAt: 'seen' });
+  await page.route('**/__discardDraft', (route) => {
+    expect(new URLSearchParams(route.request().postData() ?? '').get('expected_updated_at')).toBe('seen');
+    return route.fulfill({ status: 409, json: { conflict: { updatedAt: '2026-12-24T11:00:00Z', updatedBy: 'joe' } } });
+  });
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Discard changes' }).click();
+  await expect(page.locator('.wfe-panel')).toContainText('joe changed this workflow in the meantime');
+  await expect(editor.card('Add Order Comment')).toContainText('Mine');
+});
+
+test('a workflow can be deleted where it is', async ({ page }) => {
+  await editor.openSteps({ s1: hold() });
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Delete workflow' }).click();
+  await page.getByRole('dialog', { name: 'Delete “Saved”?' }).getByRole('button', { name: 'Delete workflow' }).click();
+  await expect(page).toHaveTitle('Workflows');
+  expect(editor.posted[0].fields.get('workflow_id')).toBe('7');
+});
+
+test('says that all workflows are paused, and starts them again', async ({ page }) => {
+  await editor.open({
+    notices: { paused: 'All workflows are paused since 10:00 AM by joe.' },
+    workflow: { ...config.workflow, id: 7, name: 'Saved', entityType: 'sales_order', triggerRef: 'sales.order.created', definition: { schema: 5, entry: 's1', steps: { s1: hold() } } },
+  });
+  await expect(page.getByRole('alert')).toContainText('All workflows are paused since 10:00 AM by joe.');
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('The workflow is on. It starts nothing yet, because all workflows are paused.');
+  await page.getByRole('button', { name: 'Start them again' }).click();
+  await expect(page.locator('.wfe-banner')).toContainText('The workflows start again.');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.wfe-banner')).toHaveCount(0);
+});
+
+test('a workflow that was turned off by its errors says so', async ({ page }) => {
+  await editor.openSteps({ s1: hold() }, 's1', { status: 3, version: 1 });
+  await expect(page.locator('.wfe-state')).toHaveText('Off after errors');
+  await expect(page.getByRole('alert')).toContainText('This workflow was turned off because its runs kept failing.');
+  await expect(page.getByRole('link', { name: 'Show runs' })).toBeVisible();
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('in a narrow window with long words, every button can be reached', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await editor.openSteps({ s1: hold() }, 's1', { status: 1, version: 1, hasDraft: true }, { i18n: { 'Apply changes': 'Änderungen übernehmen', 'Turn off': 'Ausschalten' } });
+  for (const name of ['Test', 'More', 'Änderungen übernehmen', 'Ausschalten']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await editor.openSteps({ s1: hold() }, 's1', { status: 1, version: 1, hasDraft: true });
+  // Short words still fit into one line
+  expect((await page.locator('.wfe-top').boundingBox())?.height).toBe(56);
+});
+
+test('changes that aren’t live can be discarded, and brought back', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Mine') }, 's1', { status: 1, version: 2, hasDraft: true });
+  editor.versions[1] = 'Live';
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Discard changes' }).click();
+  await expect(editor.card('Add Order Comment')).toContainText('Live');
+  await expect(page.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);
+  await page.locator('.wfe-notice').getByRole('button', { name: 'Undo' }).click();
+  await expect(editor.card('Add Order Comment')).toContainText('Mine');
+  expect((await editor.saved()).steps.s1.config).toEqual({ comment: 'Mine' });
+});
+
+test('a test shows the paths that exclude each other, and its result is gone with another record', async ({ page }) => {
+  editor.records.push({ id: 13, label: '#000000013 · John' });
+  editor.testResult = {
+    messages: [], matched: true, entity: { id: 12, label: '#000000012 · Jane Doe' }, truncated: false,
+    conditions: [{ path: '0', label: 'Grand Total', operator: 'is more than', expected: '$500.00', actual: '$708.00', matched: true }],
+    steps: [
+      { step_key: 's1', type: 'approval', status: 'would_run', would: 'Asks for a decision', notes: ['One path runs after an approval.'], edge_taken: null },
+      { step_key: 's2', type: 'action', status: 'would_run', would: 'Puts it on hold', edge_taken: 'next' },
+      { step_key: 's3', type: 'action', status: 'skipped', would: 'Would do nothing', edge_taken: 'next' },
+    ],
+  };
+  await editor.openSteps({ s1: { type: 'approval', config: { title: 'Hold?' }, on_approved: 's2', on_rejected: 's3', on_timeout: null }, s2: hold(), s3: comment('No') });
+  await page.setViewportSize({ width: 1000, height: 460 });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: 'Run test' }).click();
+  await expect(page.locator('.wfe-verdict')).toHaveText('It would run');
+  const panel = page.locator('.wfe-panel');
+  await expect(panel.getByRole('heading', { name: /^Result/ })).toBeInViewport();
+  await expect(panel).toContainText('Result#000000012 · Jane DoeIt would run.It fits your conditions:Grand Total is more than $500.00Found: $708.00');
+  await expect(panel.locator('.wfe-run__path')).toHaveText([/^If approved.*Hold Order/, /^If rejected.*Add Order Comment/, /^If nobody decides in time.*the workflow ends/]);
+  await expect(panel).not.toContainText('One path runs');
+  // Every path is possible, also the one to a step that has nothing to do
+  await expect(page.locator('.wfe-line.is-taken')).toHaveCount(6);
+  await expect(editor.card('Order Created')).toHaveClass(/is-done/);
+
+  await panel.getByRole('button', { name: /000000012/ }).click();
+  await expect(panel.getByRole('heading', { name: /^Result/ })).toHaveCount(0);
+  await expect(editor.card('Hold Order')).not.toHaveClass(/is-done/);
+  await page.getByRole('option', { name: /000000013/ }).click();
+  await expect(page.locator('.wfe-verdict')).toHaveText('');
+});
+
+test('a test says why nothing would happen', async ({ page }) => {
+  editor.testResult = {
+    messages: [], matched: false, entity: { id: 12, label: '#000000012 · Jane Doe' }, truncated: false, steps: [],
+    conditions: [
+      { path: '0', label: 'Grand Total', operator: 'is more than', expected: '$500.00', actual: '$39.00', matched: false },
+      { path: '1', label: 'Country', operator: 'is', expected: 'Germany', actual: null, matched: false, checked: false },
+    ],
+  };
+  await editor.openSteps({ s1: hold() });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: 'Run test' }).click();
+  await expect(page.locator('.wfe-verdict')).toHaveText('Nothing would happen');
+  await expect(page.locator('.wfe-checks')).toContainText('Found: $39.00');
+  await expect(page.locator('.wfe-checks')).toContainText('Not checked, because another condition had decided already.');
+  await expect(editor.card('Order Created')).toHaveClass(/is-skipped/);
+});
+
+test('a test has one of three results, and says when a check ends on an empty path', async ({ page }) => {
+  const check = { step_key: 's1', type: 'branch', status: 'would_run', would: 'No, it doesn’t fit.', edge_taken: 'on_false' };
+  const result = { messages: [], matched: true, entity: { id: 12, label: '#000000012 · Jane Doe' }, truncated: false };
+  editor.testResult = { ...result, steps: [check] };
+  await editor.openSteps({ s1: { ...check, type: 'branch', conditions_serialized: status('pending'), on_true: 's2', on_false: null }, s2: hold() }, 's1', { status: 0 });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  const run = page.getByRole('button', { name: 'Run test' });
+  await run.click();
+  // Without the new answer of the server, too
+  await expect(page.locator('.wfe-verdict')).toHaveText('Nothing would happen');
+  await expect(page.locator('.wfe-panel .wfe-outcome')).toHaveText('Nothing would happen: it ends on a path without steps.');
+  await expect(editor.card('Check a condition')).toHaveClass(/is-skipped/);
+
+  editor.testResult = { ...result, result: 'nothing', headline: 'Nothing would happen for this order: Order Total is $39.00.', steps: [check] };
+  await run.click();
+  await expect(page.locator('.wfe-panel .wfe-outcome')).toHaveText('Nothing would happen for this order: Order Total is $39.00.');
+
+  // A test that failed is mentioned before the workflow is turned on
+  editor.testResult = { ...result, result: 'problem', headline: 'It would stop at Hold Order: it was shipped.', steps: [{ ...check, edge_taken: 'on_true' }, { step_key: 's2', type: 'action', status: 'would_fail', would: 'It was shipped.', edge_taken: null, stale: true }] };
+  await run.click();
+  await expect(page.locator('.wfe-verdict')).toHaveText('It wouldn’t work');
+  await expect(page.locator('.wfe-panel')).toContainText('Checked with the data from before the steps above.');
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  const question = page.getByRole('dialog', { name: 'The last test found a problem' });
+  await expect(question).toContainText('It would stop at Hold Order: it was shipped.');
+  await question.getByRole('button', { name: 'Turn it on anyway' }).click();
+  await expect.poll(() => editor.posted.some((p) => p.kind === 'toggle')).toBe(true);
+});
+
+test('there is no test with a condition nobody can check', async ({ page }) => {
+  await editor.openSteps({ s1: hold() }, 's1', { conditionsSerialized: status('') });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: 'Run test' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('There was no test. A condition has no value yet.');
+  await expect(page.getByRole('combobox', { name: 'Value for Order Status' })).toBeFocused();
+  expect(editor.posted.filter((p) => p.kind === 'test')).toEqual([]);
+});
+
+test('a run shows the path it took, also where nothing follows', async ({ page }) => {
+  const checks = [{ title: '', checks: [{ path: '0', label: 'Order Total', operator: 'is more than', expected: '$300.00', actual: '$287.00', matched: false }] }];
+  const result = { level: 'nothing', text: 'Didn’t match: Order Total is more than $300.00 (it was $287.00)' };
+  editor.runs.push({ status: 'complete', waiting_for: null, result, conditions: [], steps: [{ step_key: 's1', status: 'complete', started_at: null, finished_at: null, edge_taken: 'on_false', error_summary: null, note: 'The conditions are not met.', checks }] });
+  const steps = { s1: { type: 'branch', conditions_serialized: status('pending'), on_true: 's2', on_false: null }, s2: hold() };
+  await editor.open({ executionId: 53, run: { id: 53, status: 'Done', startedAt: '', record: { label: '', url: '' } }, workflow: { ...config.workflow, id: 7, name: 'Orders', entityType: 'sales_order', triggerRef: 'sales.order.created', definition: { schema: 5, entry: 's1', steps } } });
+  await expect(page.locator('.wfe-banner')).toContainText(`Run #53 · ${result.text}`);
+  await expect(page.getByText('Ends here')).toBeVisible();
+  await expect(page.locator('.wfe-label')).toHaveText(['Yes', 'No']);
+  await expect(page.locator('.wfe-line.is-taken')).toHaveCount(2);
+  await editor.card('Check a condition').click();
+  await expect(page.locator('.wfe-panel .wfe-outcome')).toHaveText('No, it doesn’t fit.');
+  await expect(page.locator('.wfe-panel')).not.toContainText('The conditions are not met.');
+  await expect(page.locator('.wfe-panel')).toContainText('Found: $287.00');
+});
+
+test('a test starts with the values of what happened, and they can be changed', async ({ page }) => {
+  editor.records.splice(0, 1, { id: 5, label: 'Socks', hint: '2 stars, by Ben', payload: { rating: 2, nickname: 'Ben', review_id: 9 } });
+  editor.eventValues.push(
+    { path: 'trigger.rating', label: 'Stars', group: 'Order Created', common: true, type: 'text', sample: '4' },
+    { path: 'trigger.nickname', label: 'Reviewer', group: 'Order Created', common: true, type: 'text', sample: 'Jane' },
+    { path: 'trigger.email', label: 'Email', group: 'Order Created', common: true, type: 'text', sample: 'jane@example.com' },
+  );
+  await editor.openSteps({ s1: comment('{{ trigger.rating }} stars') });
+  // The values of the event come first in the list
+  await page.route('**/__variables*', (route) => route.fulfill({ json: { variables: [...editor.eventValues, { path: 'trigger.sku', label: 'SKU', group: 'Product', common: true, type: 'text', sample: 'X' }], recent: [] } }));
+  await page.reload();
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  const panel = page.locator('.wfe-panel');
+  await expect(panel.getByRole('button', { name: /Socks\s*2 stars, by Ben/ })).toBeVisible();
+  await expect(panel.getByRole('textbox', { name: 'Stars' })).toHaveValue('2');
+  await expect(panel.getByRole('textbox', { name: 'Reviewer' })).toBeHidden();
+  await expect(panel.getByRole('textbox', { name: 'Email' })).toHaveCount(0);
+  await panel.getByRole('textbox', { name: 'Stars' }).fill('5');
+  await page.getByRole('button', { name: 'Run test' }).click();
+  await expect(page.locator('.wfe-verdict')).toHaveText('It would run');
+  expect(JSON.parse(editor.posted.find((p) => p.kind === 'test')?.fields.get('payload') ?? '')).toEqual({ rating: '5', nickname: 'Ben', review_id: 9 });
+});
+
+test('“Run now” takes nobody by surprise, and shows the way of the run', async ({ page }) => {
+  const row = { started_at: null, finished_at: null, edge_taken: 'next', error_summary: null };
+  const path = { waiting_for: null, conditions: [], steps: [] };
+  editor.records.push({ id: 13, label: '#000000013 · John', hint: '2 stars', payload: { rating: 2 } });
+  editor.runs.push({ ...path, status: 'pending' }, { ...path, status: 'waiting', waiting_for: 'approval', steps: [{ ...row, step_key: 's1', status: 'complete' }, { ...row, step_key: 's2', status: 'waiting', edge_taken: null }] });
+  await editor.openSteps({ s1: comment('Hello', 's2'), s2: hold() }, 's1', { status: 1, version: 3 });
+  const runNow = async (): Promise<void> => {
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Run now' }).click();
+  };
+  await runNow();
+  const start = page.locator('.wfe-panel').getByRole('button', { name: 'Run now' });
+  await expect(page.locator('.wfe-panel')).toContainText('This is for real: emails are sent and changes are made.');
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await expect(start).toBeDisabled();
+
+  // What was tested is taken over
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: /000000012/ }).click();
+  await page.keyboard.type('john');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Run test' })).toBeEnabled();
+  await runNow();
+  await expect(page.getByRole('button', { name: /000000013/ })).toBeVisible();
+  await start.click();
+  await expect.poll(() => editor.posted.find((p) => p.kind === 'runNow')?.fields.get('entity_id')).toBe('13');
+  // The shop looks up which of the records it is
+  const { fields } = editor.posted.find((p) => p.kind === 'runNow') as Posted;
+  expect([fields.get('payload'), fields.get('q')]).toEqual(['{"rating":2}', 'john']);
+  await expect(page.locator('.wfe-panel')).toContainText('It starts in a moment.');
+  await expect(page.locator('.wfe-panel')).toContainText('Waits for a decision.');
+  await expect(page.getByRole('link', { name: 'Show what to decide' })).toHaveAttribute('href', /./);
+  await expect(editor.card('Add Order Comment')).toHaveClass(/is-done/);
+  await expect(editor.card('Hold Order')).toHaveClass(/is-waiting/);
+
+  // The picture stays while somebody looks at a step
+  await editor.card('Hold Order').click();
+  await expect(page.locator('.wfe-panel')).toContainText('Needs a decision');
+  await page.getByRole('button', { name: 'Show the run' }).click();
+  await expect(page.locator('.wfe-panel')).toContainText('Run #53');
+  await page.getByRole('button', { name: 'Back to editing' }).click();
+  await expect(editor.card('Hold Order')).not.toHaveClass(/is-waiting/);
+  await expect(page.locator('.wfe-banner')).toHaveCount(0);
+});
+
+test('a run that was started by mistake can be canceled right there', async ({ page }) => {
+  const row = { step_key: 's1', started_at: null, finished_at: null, edge_taken: null, error_summary: null };
+  editor.runs.push({ status: 'waiting', waiting_for: 'time', conditions: [], steps: [{ ...row, status: 'waiting' }] });
+  await editor.openSteps({ s1: hold() }, 's1', { status: 1, version: 3 });
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Run now' }).click();
+  await page.getByRole('option', { name: /000000012/ }).click();
+  await page.locator('.wfe-panel').getByRole('button', { name: 'Run now' }).click();
+  await expect(page.locator('.wfe-panel')).toContainText('Waiting.');
+  await expect(page.getByRole('button', { name: 'Run it for another one' })).toHaveCount(0);
+  editor.runs.splice(0, 1, { status: 'cancelled', waiting_for: null, result: { level: 'canceled', text: 'Canceled by Jane Doe' }, conditions: [], steps: [{ ...row, status: 'skipped' }] });
+  await page.getByRole('button', { name: 'Cancel the run' }).click();
+  await expect(page.locator('.wfe-panel .wfe-outcome')).toHaveText('Canceled by Jane Doe');
+  await expect(page.getByRole('button', { name: 'Run it for another one' })).toBeVisible();
+  expect(editor.posted.find((p) => p.kind === 'cancelRun')?.fields.get('execution_id')).toBe('53');
+});
+
+test('who may only look is told what keeps the workflow off, and what isn’t live', async ({ page }) => {
+  const rest = { grants: { ...config.grants, manage: false } };
+  await editor.openSteps({ s1: comment('Mine') }, 's1', { status: 1, version: 2, hasDraft: true }, rest);
+  await expect(page.locator('.wfe-top')).toContainText('With changes that aren’t live yet');
+
+  await editor.openSteps({ s1: comment('Mine') }, 's1', { version: 2 }, rest);
+  await page.route('**/__toggle', (route) => route.fulfill({ status: 422, json: { ok: false, messages: [{ severity: 'error', code: 'X', message: 'You don’t have the permission for this step.', step_key: 's1', edge: null }] } }));
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('Add Order Comment: You don’t have the permission for this step.');
+
+  await page.route('**/__entitySearch*', (route) => route.fulfill({ status: 403, json: { error: 'You don’t have permission to see these records.' } }));
+  await page.route('**/__variables*', (route) => route.fulfill({ json: { variables: [], recent: [] } }));
+  await page.reload();
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'You don’t have permission to see these records.' })).toBeVisible();
+  await expect(page.getByRole('listbox')).toHaveCount(0); // a list without entries is none
+});
+
+test('the path of a run that did nothing says why', async ({ page }) => {
+  editor.runs.push({ status: 'skipped', waiting_for: null, steps: [], conditions: [{ path: '0', label: 'Grand Total', operator: 'is more than', expected: '$500.00', actual: '$492.00', matched: false }] });
+  await editor.openSteps({ s1: hold() }, 's1', {}, { executionId: 53, run: { id: 53, status: 'Skipped', startedAt: 'today', record: { label: 'Order', url: '' } } });
+  await expect(editor.card('Order Created')).toHaveClass(/is-skipped/);
+  await expect(page.locator('.wfe-panel')).toContainText('It didn’t fit your conditions.Grand Total is more than $500.00Found: $492.00');
+});
+
+test('the history says who did what, and shows old and new values side by side', async ({ page }) => {
+  Object.assign(editor.versions, { 1: 'Hello', 2: 'Good morning' });
+  editor.events.push({ type: 'disabled', at: '2026-12-24T13:30:00Z', author: 'jane' }, { type: 'enabled', at: '2026-12-24T11:00:00Z', author: 'joe' });
+  await editor.openSteps({ s1: comment('Good morning') }, 's1', { status: 0, version: 2 }, { shop: { locale: 'en_US', timezone: 'America/Los_Angeles', currency: 'USD' } });
+  const open = async (): Promise<void> => {
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Version history' }).click();
+  };
+  await open();
+  const entries = page.locator('.wfe-versions > li');
+  // It's off, so nothing is live
+  await expect(entries).toHaveText([/^Turned off 5:30.AM · jane/, /^Version 2 current4:00.AM · joeSummary 2/, /^Turned on 3:00.AM · joe/, /^Version 1 *3:00.AM/]);
+  await entries.nth(1).getByRole('button').click();
+  await expect(entries.nth(1)).toContainText('What it changed:ChangedAdd Order CommentComment: Hello Good morning');
+  await expect(editor.card('Add Order Comment')).toHaveClass(/is-changed/);
+  await editor.card('Add Order Comment').click();
+  await expect(page.locator('.wfe-panel .wfe-changes')).toContainText('Comment: Hello Good morning');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(entries).toHaveCount(4);
+
+  // Off: there is only one way to use it
+  await entries.nth(3).getByRole('button').click();
+  await page.getByRole('button', { name: 'Use this version again' }).click();
+  const question = page.getByRole('dialog', { name: 'Use version 1 again?' });
+  await expect(question).toContainText('Comment: Good morning Hello');
+  await question.getByRole('button', { name: 'Use it' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('You’re editing version 1.');
+  expect((await editor.saved()).steps.s1.config).toEqual({ comment: 'Hello' });
+});
+
+test('the open history follows what goes live, and says what isn’t live yet', async ({ page }) => {
+  editor.versions[1] = 'Order Total is $1,000.00 today';
+  await editor.openSteps({ s1: comment('Order Total is $1,500.00 today') }, 's1', { status: 1, version: 1, hasDraft: true });
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Version history' }).click();
+  const news = page.locator('.wfe-panel__section').filter({ hasText: 'Not live yet' });
+  // Only the words that changed are marked
+  await expect(news.locator('del')).toHaveText('$1,000.00');
+  await expect(news.locator('ins')).toHaveText('$1,500.00');
+  await expect(page.locator('.wfe-versions > li').first()).toContainText('Version 1 live');
+  editor.versions[2] = 'Order Total is $1,500.00 today';
+  await page.getByRole('button', { name: 'Apply changes' }).click();
+  await expect(page.locator('.wfe-versions > li').first()).toContainText('Version 2 live');
+  await expect(news).toHaveCount(0);
+});
+
+test('drafts of before come back, and versions say which values changed', async ({ page }) => {
+  editor.versions[1] = 'One';
+  editor.formerDrafts.push({ id: 5, createdAt: '2026-12-24T12:00:00Z', author: 'jane', summary: 'Hold Order added' });
+  await editor.openSteps({ s1: comment('Mine') }, 's1', { version: 3 });
+  await page.route('**/__versions*', async (route) => {
+    const row = { createdAt: '2026-12-24T10:00:00Z', author: 'joe', summary: 'Start: Conditions' };
+    await route.fulfill({ json: { drafts: editor.formerDrafts, versions: [
+      { ...row, version: 3, current: true, sameAs: 1 },
+      { ...row, version: 2, changes: [{ step: 'Low stock', values: [{ field: 'Quantity', from: '-5', to: '9' }] }] },
+      { ...row, version: 1, summary: 'First version' },
+    ] } });
+  });
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Version history' }).click();
+  const entries = page.locator('.wfe-versions > li');
+  await expect(entries).toContainText(['Hold Order added', 'Version 1 used again', 'Low stock: Quantity -5 9', 'First version']);
+  editor.theirs = { s1: comment('From the draft', 's2'), s2: hold() };
+  await entries.first().getByRole('button', { name: 'Use this draft again' }).click();
+  await page.getByRole('dialog', { name: 'Use this draft again?' }).getByRole('button', { name: 'Use it' }).click();
+  await expect(editor.card('Hold Order')).toBeVisible();
+  await expect(page.locator('.wfe-notice')).toContainText('The draft is back.');
+  expect(editor.posted.find((p) => p.kind === 'restore')?.fields.get('draft_id')).toBe('5');
+  // Undo has what was there before
+  await page.locator('.wfe-notice').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await editor.saved()).steps.s1.config).toEqual({ comment: 'Mine' });
+  // All drafts of one open editor belong together
+  expect(new Set(editor.posted.filter((p) => p.kind === 'saveJson').map((p) => p.fields.get('session'))).size).toBe(1);
+});
+
+test('a version is shown where it changed something', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 560 });
+  const steps = (last: string): Record<string, object> => ({ s1: comment('1', 's2'), s2: comment('2', 's3'), s3: comment('3', 's4'), s4: comment('4', 's5'), s5: comment(last) });
+  Object.assign(editor.versions, { 1: 'old', 2: 'new' });
+  await editor.openSteps(steps('new'), 's1', { status: 1, version: 2 });
+  await page.route(/__version\?/, (route) => {
+    const number = new URL(route.request().url()).searchParams.get('version');
+    return route.fulfill({ json: { name: 'Saved', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created', conditions_serialized: null, website_ids: [], definition: JSON.stringify({ schema: 5, entry: 's1', steps: steps(number === '1' ? 'old' : 'new') }) } });
+  });
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Version history' }).click();
+  await page.locator('.wfe-versions > li').first().getByRole('button').click();
+  await expect(page.locator('[data-wf-card="s5"]')).toHaveClass(/is-changed/);
+  await expect(page.locator('[data-wf-card="s5"]')).toBeInViewport({ ratio: 1 });
+});
+
+test('an older version can go live at once', async ({ page }) => {
+  Object.assign(editor.versions, { 1: 'Hello', 2: 'Good morning' });
+  await editor.openSteps({ s1: comment('Good morning') }, 's1', { status: 1, version: 2 });
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Version history' }).click();
+  await expect(page.locator('.wfe-versions > li').first()).toContainText('live');
+  await page.locator('.wfe-versions > li').nth(1).getByRole('button').click();
+  await page.getByRole('button', { name: 'Use this version again' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Make it live' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('Your changes are live.');
+  expect(kinds()).toEqual(['saveJson', 'apply']);
+  await expect(editor.card('Add Order Comment')).toContainText('Hello');
+});
+
+test('a file is made here and opened by the shop', async ({ page }) => {
+  await editor.openSteps({ s1: { type: 'action', action: 'notify.webhook', config: { url: 'https://erp.example.com/in' }, next: null } });
+  await page.getByRole('button', { name: 'More' }).click();
+  const saved = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'Save as file' }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe('saved.json');
+  await expect(page.locator('.wfe-notice')).toContainText('Whoever gets it can read these addresses: https://erp.example.com/in');
+  const path = await file.path();
+
+  await editor.open();
+  editor.fileError = 'This file is not a workflow.';
+  await page.locator('input[type=file]').setInputFiles(path);
+  await expect(page.getByRole('alert')).toHaveText('This file is not a workflow.');
+  editor.fileError = '';
+  await page.locator('input[type=file]').setInputFiles(path);
+  await expect(page).toHaveTitle('Workflows');
+  const text = editor.posted[editor.posted.length - 1].fields.get('workflow') ?? '';
+  expect(JSON.parse(text)).toMatchObject({ format: 'mageos-workflow-export/1', name: 'Saved', definition: { entry: 's1' } });
+});
+
+test('what comes from another shop is checked before it goes live', async ({ page }) => {
+  const steps = { s1: { type: 'action', action: 'notify.webhook', config: { url: 'https://erp.example.com/in' }, next: 's2' }, s2: comment('') };
+  const points = ['Step "Send HTTP Request": is https://erp.example.com/in right for this shop?', 'Ask Tom why.'];
+  await editor.openSteps(steps, 's1', {}, { todo: points });
+  const panel = page.locator('.wfe-panel');
+  await expect(panel).toContainText('Check these for your shop');
+  await expect(panel).toContainText('Add Order CommentFill in: Comment');
+  await expect(panel).toContainText('Send HTTP RequestIs https://erp.example.com/in right for this shop?Done');
+  await panel.getByRole('button', { name: /Fill in: Comment/ }).click();
+  await page.keyboard.type('Hello');
+
+  // It's still there after a break
+  await editor.saved();
+  await editor.openSteps({ ...steps, s2: comment('Hello') });
+  await page.getByRole('button', { name: '2 things to check' }).click();
+  await panel.getByRole('button', { name: /^Done: Ask Tom/ }).click();
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  const question = page.getByRole('dialog', { name: 'Did you check these?' });
+  await expect(question).toContainText('Send HTTP Request: Is https://erp.example.com/in right for this shop?');
+  await question.getByRole('button', { name: 'Yes, turn it on' }).click();
+  await expect(page.locator('.wfe-state')).toHaveText('On');
+  await expect(page.getByText('to check')).toHaveCount(0);
+});
+
+const conflict = { status: 409, json: { conflict: { updatedAt: new Date().toISOString(), updatedBy: 'joe' } } };
+const lastSaved = (): Record<string, { config: { comment: string } }> => JSON.parse(editor.posted.filter((p) => p.kind === 'saveJson').pop()?.fields.get('definition') ?? '{}').steps;
+
+test('two people: shows what each of them changed and keeps both', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Hello', 's2'), s2: comment('Bye') });
+  editor.theirs = { s1: comment('Good morning', 's2'), s2: comment('Bye') };
+  editor.answers.push(conflict);
+  await editor.card('Add Order Comment').nth(1).click();
+  await rewrite(page, 'See you');
+  const panel = page.locator('.wfe-panel');
+  await expect(panel).toContainText('joe changed this workflow in the meantime');
+  await expect(page.locator('.wfe-changes').first()).toContainText('Hello Good morning');
+  await expect(page.locator('.wfe-changes').nth(1)).toContainText('Bye See you');
+
+  await page.getByRole('button', { name: 'Show the other version' }).click();
+  await expect(editor.card('Add Order Comment').first()).toContainText('Good morning');
+  await expect(editor.card('Add Order Comment').nth(1)).toContainText('Bye');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(editor.card('Add Order Comment').nth(1)).toContainText('See you');
+  expect(editor.posted.filter((p) => p.kind === 'saveJson')).toHaveLength(1);
+
+  await expect(page.getByRole('alert')).toContainText('Until you decide, nothing of yours is saved.');
+  await page.getByRole('button', { name: 'Compare and decide' }).click();
+  await page.getByRole('button', { name: 'Keep both' }).click();
+  await editor.saved();
+  expect([lastSaved().s1.config.comment, lastSaved().s2.config.comment]).toEqual(['Good morning', 'See you']);
+  expect(editor.posted[editor.posted.length - 1].fields.get('expected_updated_at')).toBe('theirs');
+  await expect(page.locator('.wfe-banner')).toHaveCount(0);
+});
+
+test('two people, one step: only one version stays, and Undo has the other one', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Hello') });
+  editor.theirs = { s1: comment('Good morning') };
+  editor.answers.push(conflict);
+  await editor.card('Add Order Comment').click();
+  await rewrite(page, 'Hi');
+  await expect(page.getByRole('button', { name: 'Keep mine' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Keep both' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Use the other one' }).click();
+  await editor.saved();
+  await expect(editor.card('Add Order Comment')).toContainText('Good morning');
+  expect(editor.posted.filter((p) => p.kind === 'saveJson')).toHaveLength(1);
+  await page.locator('.wfe-notice').getByRole('button', { name: 'Undo' }).click();
+  await expect(editor.card('Add Order Comment')).toContainText('Hi');
+  await expect.poll(() => lastSaved().s1.config.comment).toBe('Hi');
+});
+
+test('a refused change names the step and isn’t sent again and again', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Hello', 's2'), s2: hold() });
+  editor.answers.push({ status: 403, json: { error: 'Step "Add Order Comment" uses a stored key.' } });
+  await editor.card('Add Order Comment').click();
+  await rewrite(page, 'Hi');
+  await editor.card('Hold Order').click();
+  const banner = page.getByRole('alert');
+  await expect(banner).toHaveText(/^Not saved\. Step "?“?Add Order Comment”?"? uses a stored key\./);
+  await expect(page.locator('.wfe-saving')).toHaveText('Not saved');
+  await banner.getByRole('button', { name: 'Go to the step' }).click();
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toHaveText('Hi');
+  await page.waitForTimeout(1500);
+  expect(editor.posted.filter((p) => p.kind === 'saveJson')).toHaveLength(1);
+  await banner.getByRole('button', { name: 'Back to what is saved' }).click();
+  await expect(editor.card('Add Order Comment')).toContainText('Hello');
+  await expect(page.locator('.wfe-banner')).toHaveCount(0);
+  await expect(page.locator('.wfe-saving')).toHaveText('Saved');
+});
+
+test('nothing is lost when the session ends', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Hello') });
+  editor.answers.push({ status: 401, json: { error: 'You were signed out.' } });
+  await editor.card('Add Order Comment').click();
+  await rewrite(page, 'Hi');
+  await expect(page.getByRole('alert')).toContainText('You were signed out. This window keeps your changes');
+  await page.getByRole('button', { name: 'Sign in again' }).click();
+  await expect(page.locator('.wfe-notice')).toContainText('Your changes that weren’t saved are back.');
+  await expect(editor.card('Add Order Comment')).toContainText('Hi');
+  await editor.saved();
+  expect(lastSaved().s1.config.comment).toBe('Hi');
+  await page.reload();
+  await expect(editor.card('Add Order Comment')).toContainText('Hello');
+});
+
+test('a workflow somebody deleted can be saved as a file', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Hello') });
+  editor.answers.push({ status: 404, json: { error: 'This workflow doesn’t exist.' } });
+  await editor.card('Add Order Comment').click();
+  await rewrite(page, 'Hi');
+  const download = page.waitForEvent('download');
+  await page.getByRole('alert').getByRole('button', { name: 'Save as file' }).click();
+  expect((await download).suggestedFilename()).toBe('saved.json');
+});
+
+test('a template names the addresses it brings along, but not the ones somebody just typed', async ({ page }) => {
+  await editor.open({
+    template: {
+      code: 'tell', version: '1', title: 'Tell another system', description: 'Sends new orders',
+      questions: [{ name: 'note', label: 'Comment', type: 'text', required: true, default: 'See https://mine.example/help' }],
+      workflow: {
+        name: 'Tell', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created', conditions_serialized: null,
+        definition: { schema: 5, entry: 's1', steps: { s1: comment('%param.note%', 's2'), s2: { type: 'action', action: 'notify.webhook', config: { url: 'https://sample.example/orders' }, next: null } } },
+      },
+    },
+  });
+  await page.getByRole('button', { name: 'Use this template' }).click();
+  await expect(page.locator('.wfe-jumps li')).toHaveCount(1);
+  await expect(page.locator('.wfe-jumps')).toContainText('Is https://sample.example/orders right for this shop?');
+});
+
+test('the browser asks before a change is lost that isn’t saved yet', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Hello') });
+  const asks = (): Promise<boolean> => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  expect(await asks()).toBe(false);
+  await editor.card('Add Order Comment').click();
+  await rewrite(page, 'Hi');
+  await expect.poll(asks).toBe(true);
+  await editor.saved();
+  await expect.poll(asks).toBe(false);
+});

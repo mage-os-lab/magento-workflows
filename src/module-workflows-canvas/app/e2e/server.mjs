@@ -3,12 +3,8 @@
  * See LICENSE.txt for license details.
  */
 
-// Minimal static file server for the Playwright smoke. Rooted at the canvas
-// MODULE directory so both /app/e2e/fixtures/* and the built
-// /view/adminhtml/web/js/dist/*
-// bundle are reachable by absolute path from the mock admin page. POSTs to the
-// mock save/validate endpoints are answered 200 so the smoke can assert on the
-// intercepted request (via page.route) without a running Magento.
+// Serves the built bundle to the browser tests. Everything else on the page
+// comes from e2e/page.ts.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -25,12 +21,6 @@ const TYPES = {
 };
 
 const server = createServer(async (req, res) => {
-  if (req.method === 'POST') {
-    // Mock save/validate/options endpoints — the smoke asserts on the request.
-    res.writeHead(200, { 'content-type': 'text/html' });
-    res.end('<!doctype html><title>ok</title>ok');
-    return;
-  }
   const url = new URL(req.url || '/', `http://127.0.0.1:${port}`);
   const rel = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
   const filePath = join(moduleRoot, rel);
