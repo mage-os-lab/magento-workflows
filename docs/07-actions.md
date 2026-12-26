@@ -145,7 +145,38 @@ The result is `{"items": [...], "count": n}`. `count` also counts the matches ab
 - Whoever may not see a kind of record in the admin can't use its step, not even in a test run: the permission is the one of the admin page (`Magento_Customer::manage` for customers), not `MageOS_Workflows::action_*`.
 - The editor gets fields and operators from `data/conditionMeta?entity_type=data.find_orders`, and the number of matches from `data/matchCount?entity=data.find_orders&conditions=…`.
 
-`data.sales_figures` sums up the orders of a period (`today`, `yesterday`, `last_7_days`, `previous_7_days`, `last_30_days`, `this_month`, `last_month`, `this_year`, or `custom` with `from` and `to`), optionally only those that match `conditions`. It returns `orders`, `revenue`, `average`, `items`, `tax`, `shipping`, `discounts`, `refunded`, `currency`, `from` and `to`. Canceled orders don't count, amounts are in the main currency of the shop.
+### Compare sales
+
+**Get Sales Figures** (`data.sales_figures`) totals orders placed in a period. Choose `today`, `yesterday`,
+`last_7_days`, `previous_7_days`, `last_30_days`, `this_month`, `last_month`, `this_year`, or `custom`
+with `from` and `to`. The seven and thirty day periods end yesterday. Today can still change.
+
+Use **Only Orders That Match** to narrow the report to a store view or order status. Both periods
+respect the workflow's websites and use the same conditions. The first website sets the time zone,
+or the shop default for an unrestricted workflow. The first and last days are both included.
+
+| Compare with | Setting | Dates |
+| --- | --- | --- |
+| No comparison | `none` (default) | Return only the selected period |
+| Previous period of equal length | `previous_period` | As many calendar days, ending the day before the selected period |
+| Previous full calendar month | `previous_month` | The entire month before the selected period's first day |
+| Same dates last year | `previous_year` | The same calendar dates a year earlier, with February 29 mapped to February 28 |
+| Other dates | `custom` | Set `comparison_from` and `comparison_to`. Use YYYY-MM-DD for any custom dates in a comparison |
+
+The result includes `orders`, `revenue`, `average`, `items`, `tax`, `shipping`, `discounts`, `refunded`,
+`after_refunds`, `currency`, `from` and `to`. Revenue is the sum of order grand totals including shipping
+and tax. Canceled orders never count. `after_refunds` subtracts refunds recorded against those orders,
+even if the refund was issued later. Repeating an old report can therefore give a different result.
+Amounts use the shop's global currency. If an order needs a conversion and its saved rate cannot
+convert to that currency, the comparison stops.
+
+For a comparison, prefix each value except `currency` with `comparison_` to read the other period.
+Use `orders_change`, `revenue_change` or `after_refunds_change` for the selected value minus the
+comparison value. `revenue_change_percent` is blank when the comparison revenue is zero.
+
+For example, compare the last seven days with the previous period. With revenue of 125 this week
+and 100 the week before, a step named `sales` returns `25.00` in
+`{{ steps.sales.revenue_change_percent }}`. Use **Test** to see both totals before sending a report.
 
 **Another kind of record:** extend `MageOS\Workflows\Model\Search\RecordSource` (table, fields, permission) and register an action of the type `MageOS\Workflows\Model\Action\FindRecords` with it:
 
