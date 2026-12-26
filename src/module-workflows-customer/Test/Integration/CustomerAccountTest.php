@@ -12,6 +12,8 @@ use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Api\Data\GroupInterface;
 use Magento\Customer\Api\GroupRepositoryInterface;
+use Magento\Customer\Model\Address;
+use Magento\Customer\Model\ResourceModel\Address as AddressResource;
 use MageOS\WorkflowsTriggersCore\Test\Integration\RunsWorkflows;
 use PHPUnit\Framework\TestCase;
 
@@ -64,8 +66,8 @@ class CustomerAccountTest extends TestCase
         ]);
         $jane = $this->register('jane@example.com');
         $this->work();
-        foreach (['Berlin', 'Hamburg'] as $city) {
-            $this->saveAddress($jane, $city);
+        foreach ([11 => 'Berlin', 12 => 'Hamburg'] as $addressId => $city) {
+            $this->saveAddress($jane, $addressId, $city);
             $this->work();
         }
 
@@ -123,9 +125,11 @@ class CustomerAccountTest extends TestCase
         return $customerId;
     }
 
-    private function saveAddress(int $customerId, string $city): void
+    private function saveAddress(int $customerId, int $addressId, string $city): void
     {
-        $address = $this->om()->create(\Magento\Customer\Api\Data\AddressInterface::class)
+        // CommonAsyncEvents keys its per-request registry by address_id, separate from the EAV entity_id.
+        $address = $this->om()->create(Address::class)
+            ->setData('address_id', $addressId)
             ->setCustomerId($customerId)
             ->setFirstname('Jane')
             ->setLastname('Doe')
@@ -135,7 +139,7 @@ class CustomerAccountTest extends TestCase
             ->setCountryId('DE')
             ->setRegionId(82)
             ->setTelephone('123');
-        $this->om()->get(\Magento\Customer\Api\AddressRepositoryInterface::class)->save($address);
+        $this->om()->get(AddressResource::class)->save($address);
     }
 
     private function getGroup(int $customerId): int
