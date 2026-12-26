@@ -10,20 +10,22 @@ namespace MageOS\WorkflowsApprovals\Test\Integration\Model;
 use Magento\TestFramework\Mail\Template\TransportBuilderMock;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
+use MageOS\Workflows\Model\Execution\RunControl;
+use MageOS\Workflows\Model\Queue\ExecuteConsumer;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 use MageOS\WorkflowsApprovals\Test\Integration\_files\ApprovalTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #26 (docs/20-integration-test-plan.md §6): the approval-gate lifecycle
- * end-to-end over real MySQL and the real engine. An `approval` step dispatched
- * through the real Executor (via ExecuteConsumer) parks the execution `waiting`
- * on the gate and creates one `mageos_workflow_approval` row (status `open`);
- * a decision through the real ApprovalService::decide claims the task and the
- * execution atomically, writes {resolution,...} into the parked step BEFORE the
- * resume publish, and the real ResumeConsumer routes on_approved / on_rejected
- * and completes the walk. The timeout path (no decision) expires the task and
- * routes on_timeout. Park notification email is captured via TransportBuilderMock.
+ * The approval-gate lifecycle end-to-end over real MySQL and the real engine.
+ * An `approval` step dispatched through the real Executor (via ExecuteConsumer)
+ * parks the execution `waiting` on the gate and creates one
+ * `mageos_workflow_approval` row (status `open`); a decision through the real
+ * ApprovalService::decide claims the task and the execution atomically, writes
+ * {resolution,...} into the parked step BEFORE the resume publish, and the real
+ * ResumeConsumer routes on_approved / on_rejected and completes the walk. The
+ * timeout path (no decision) expires the task and routes on_timeout. Park
+ * notification email is captured via TransportBuilderMock.
  *
  * @magentoAppArea adminhtml
  * @magentoAppIsolation enabled
@@ -86,7 +88,7 @@ class ApprovalLifecycleTest extends TestCase
         // Result-before-publish: the parked step carries the decision.
         $stepResult = $this->stepResultDecoded($executionId, 'gate');
         $this->assertSame('approved', $stepResult['resolution'] ?? null);
-        $this->assertSame('admin:1', $stepResult['decided_by'] ?? null);
+        $this->assertNotSame('admin:1', $stepResult['decided_by'] ?? 'admin:1', 'The name of the person');
         $this->assertSame('looks good', $stepResult['note'] ?? null);
 
         $this->resume($executionId);
@@ -100,6 +102,47 @@ class ApprovalLifecycleTest extends TestCase
         $this->assertArrayHasKey('approved_end', $statuses, 'on_approved routed to the approved terminal');
         $this->assertArrayNotHasKey('rejected_end', $statuses, 'the rejected branch never ran');
         $this->assertArrayNotHasKey('timeout_end', $statuses, 'the timeout branch never ran');
+
+        $values = json_decode((string) $this->reloadExecution($executionId)->getContext(), true)['steps']['gate'];
+        $this->assertSame(
+            ['looks good', $stepResult['decided_by']],
+            [$values['note'], $values['decided_by']],
+            'Later steps can use both'
+        );
+    }
+
+    public function testTheStepsAfterADecisionSeeTheOrderAsItIsNow(): void
+    {
+        $this->seedOrder(4243);
+        $definition = $this->approvalDefinition();
+        $definition['steps']['rejected_end'] = [
+            'type' => 'action',
+            'action' => 'flow.log',
+            'config' => ['message' => '{{ trigger.status }}: {{ steps.gate.note }}'],
+            'next' => null,
+        ];
+        $workflow = $this->createWorkflow(['definition' => $definition]);
+        $executionId = (int) $this->seedExecution(
+            (int) $workflow->getWorkflowId(),
+            $workflow->getDefinition(),
+            4243,
+            1
+        )->getExecutionId();
+        $this->om()->get(ExecuteConsumer::class)->process((string) $executionId);
+
+        $this->db()->update($this->table('sales_order'), ['status' => 'holded'], ['entity_id = ?' => 4243]);
+        $this->approvalService()->decide(
+            $this->taskUuid($executionId),
+            ApprovalInterface::STATUS_REJECTED,
+            'Too risky',
+            [],
+            'admin',
+            '1'
+        );
+        $this->resume($executionId);
+
+        $rows = array_column($this->stepRows($executionId), 'input', 'step_key');
+        $this->assertSame('On Hold: Too risky', json_decode((string) $rows['rejected_end'], true)['message']);
     }
 
     public function testRejectResumesWalkDownOnRejectedBranch(): void
@@ -157,9 +200,35 @@ class ApprovalLifecycleTest extends TestCase
         $this->approvalService()->decide($uuid, ApprovalInterface::STATUS_REJECTED, null, [], 'admin', '2');
     }
 
+    public function testAContinuedRunAsksAgain(): void
+    {
+        [, $executionId] = $this->parkApproval();
+        $control = $this->om()->get(RunControl::class);
+        $this->assertTrue($control->cancel($executionId));
+        $this->assertSame(ApprovalInterface::STATUS_ORPHANED, $this->taskStatus($executionId));
+
+        $this->assertTrue($control->continue($executionId));
+        $this->resume($executionId);
+
+        $this->assertSame(ApprovalInterface::STATUS_OPEN, $this->taskStatus($executionId));
+        $this->approvalService()->decide(
+            $this->taskUuid($executionId),
+            ApprovalInterface::STATUS_APPROVED,
+            null,
+            [],
+            'admin',
+            '1'
+        );
+        $this->resume($executionId);
+        $this->assertArrayHasKey('approved_end', $this->stepStatuses($executionId));
+    }
+
     public function testParkNotificationEmailIsCaptured(): void
     {
-        [, $executionId] = $this->parkApproval(['notify_emails' => ['approver@example.com']]);
+        [, $executionId] = $this->parkApproval([
+            // The answer to a question of a template is one text
+            'notify_emails' => ['approver@example.com, second@example.com'],
+        ]);
 
         // The park is a completed side effect: the gate is open and the plugin
         // fired the park notification once.
@@ -172,6 +241,7 @@ class ApprovalLifecycleTest extends TestCase
             $message,
             'A gate declaring notify_emails must send a park-notification email captured by the mock'
         );
+        $this->assertSame('second@example.com', $message->getTo()[0]->getEmail());
     }
 
     /**

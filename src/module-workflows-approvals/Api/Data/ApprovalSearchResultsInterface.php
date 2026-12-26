@@ -10,18 +10,19 @@ namespace MageOS\WorkflowsApprovals\Api\Data;
 use Magento\Framework\Api\SearchResultsInterface;
 
 /**
- * Typed search-results contract so the REST list endpoint (§5) serializes each
- * item as an ApprovalInterface rather than a generic object.
+ * Approvals found by ApprovalRepositoryInterface::getList()
+ *
+ * @api
  */
 interface ApprovalSearchResultsInterface extends SearchResultsInterface
 {
     /**
-     * @return ApprovalInterface[]
+     * @return \MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface[]
      */
     public function getItems();
 
     /**
-     * @param ApprovalInterface[] $items
+     * @param \MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface[] $items
      * @return $this
      */
     public function setItems(array $items);

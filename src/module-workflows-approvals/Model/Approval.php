@@ -124,6 +124,26 @@ class Approval extends AbstractModel implements ApprovalInterface
         return $this->setData(self::ASSIGNEE_ROLE, $assigneeRole === '' ? null : $assigneeRole);
     }
 
+    public function getAssigneeUser(): ?string
+    {
+        return ((string) $this->getData(self::ASSIGNEE_USER)) ?: null;
+    }
+
+    public function setAssigneeUser(?string $username): ApprovalInterface
+    {
+        return $this->setData(self::ASSIGNEE_USER, $username);
+    }
+
+    public function getAssigneeUserId(): ?int
+    {
+        return ((int) $this->getData(self::ASSIGNEE_USER_ID)) ?: null;
+    }
+
+    public function setAssigneeUserId(?int $userId): ApprovalInterface
+    {
+        return $this->setData(self::ASSIGNEE_USER_ID, $userId);
+    }
+
     public function getStatus(): string
     {
         return (string) $this->getData(self::STATUS);
@@ -176,6 +196,17 @@ class Approval extends AbstractModel implements ApprovalInterface
     public function setDecisionNote(?string $decisionNote): ApprovalInterface
     {
         return $this->setData(self::DECISION_NOTE, $decisionNote);
+    }
+
+    public function getInternalNote(): ?string
+    {
+        $value = $this->getData(self::INTERNAL_NOTE);
+        return $value === null ? null : (string) $value;
+    }
+
+    public function setInternalNote(?string $internalNote): ApprovalInterface
+    {
+        return $this->setData(self::INTERNAL_NOTE, $internalNote);
     }
 
     public function getDecisionPayload(): ?string

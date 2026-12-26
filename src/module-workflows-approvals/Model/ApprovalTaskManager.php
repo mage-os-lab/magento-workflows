@@ -11,30 +11,34 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\AlreadyExistsException;
 use MageOS\Workflows\Api\ApprovalTaskManagerInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
+use MageOS\Workflows\Model\Execution\Uuid;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
+use MageOS\WorkflowsApprovals\Model\Notification\InboxMessages;
+use MageOS\WorkflowsApprovals\Model\Notification\ParkNotifier;
 
 /**
- * The addon's implementation of the core task seam
- * (docs/discovery/approval-gate.md §7). Drives the three lifecycle transitions
- * core delegates: open at park, expire when the timeout wins, orphan when the
- * execution dies otherwise. Persistence is direct via ResourceConnection (the
- * same posture as the engine) so every transition is a single atomic statement.
+ * Opens and closes approvals for the engine. Each change is one SQL statement, so
+ * it can't overwrite a decision that is made at the same moment.
  */
 class ApprovalTaskManager implements ApprovalTaskManagerInterface
 {
     private const APPROVAL_TABLE = 'mageos_workflow_approval';
 
     public function __construct(
-        private readonly ResourceConnection $resourceConnection
+        private readonly ResourceConnection $resourceConnection,
+        private readonly InboxMessages $inboxMessages,
+        private readonly GateConfigReader $gateConfigReader,
+        private readonly ParkNotifier $parkNotifier,
+        private readonly Assignee $assignee
     ) {
     }
 
     /**
      * @inheritDoc
      *
-     * Idempotent on (execution_id, step_key): INSERT first and, on the unique
-     * duplicate key, fetch the existing row's uuid — never SELECT-then-INSERT,
-     * which would race a redelivered park (mirrors Dispatcher::passesDebounce).
+     * A run that is delivered twice finds its open approval again. INSERT first, because
+     * SELECT first could open two. A question that is over is asked again: someone
+     * continued a canceled run. People only hear about a new question.
      */
     public function createTask(
         WorkflowExecutionInterface $execution,
@@ -48,7 +52,21 @@ class ApprovalTaskManager implements ApprovalTaskManagerInterface
         $table = $this->resourceConnection->getTableName(self::APPROVAL_TABLE);
         $executionId = (int) $execution->getExecutionId();
 
-        $uuid = $this->generateUuidV4();
+        $config = $this->gateConfigReader->getConfigOf($execution, $stepKey);
+        $username = (string) ($config['assignee_user'] ?? '');
+        $userId = $username === '' ? null : $this->assignee->getUserId($username);
+        $uuid = Uuid::create();
+        $question = [
+            ApprovalInterface::TITLE => $title,
+            ApprovalInterface::INSTRUCTIONS => $instructions !== '' ? $instructions : null,
+            ApprovalInterface::ASSIGNEE_ROLE => $assigneeRole,
+            ApprovalInterface::ASSIGNEE_USER => $username ?: null,
+            ApprovalInterface::ASSIGNEE_USER_ID => $userId,
+            ApprovalInterface::STATUS => ApprovalInterface::STATUS_OPEN,
+            ApprovalInterface::DUE_AT => $dueAt,
+            ApprovalInterface::REMIND_AT => ReminderTime::getNext($config['remind_every'] ?? null, $dueAt),
+            ApprovalInterface::CREATED_AT => gmdate('Y-m-d H:i:s'),
+        ];
 
         try {
             $connection->insert($table, [
@@ -58,23 +76,18 @@ class ApprovalTaskManager implements ApprovalTaskManagerInterface
                 ApprovalInterface::WORKFLOW_ID => (int) $execution->getWorkflowId(),
                 ApprovalInterface::ENTITY_TYPE => $this->entityTypeOf($execution),
                 ApprovalInterface::ENTITY_ID => (int) $execution->getEntityId(),
-                ApprovalInterface::TITLE => $title,
-                ApprovalInterface::INSTRUCTIONS => $instructions !== '' ? $instructions : null,
-                ApprovalInterface::ASSIGNEE_ROLE => $assigneeRole,
-                ApprovalInterface::STATUS => ApprovalInterface::STATUS_OPEN,
-                ApprovalInterface::DUE_AT => $dueAt,
-                ApprovalInterface::CREATED_AT => gmdate('Y-m-d H:i:s'),
-            ]);
-        } catch (AlreadyExistsException $e) {
-            return $this->existingUuid($executionId, $stepKey);
-        } catch (\Magento\Framework\DB\Adapter\DuplicateException $e) {
-            return $this->existingUuid($executionId, $stepKey);
+            ] + $question);
         } catch (\Exception $e) {
-            if ($this->isDuplicateKeyException($e)) {
-                return $this->existingUuid($executionId, $stepKey);
+            if (!$e instanceof AlreadyExistsException && !$this->isDuplicateKeyException($e)) {
+                throw $e;
             }
-            throw $e;
+            $isNew = $this->askAgain($executionId, $stepKey, $question);
+            $uuid = $this->getUuid($executionId, $stepKey);
+            if (!$isNew) {
+                return $uuid;
+            }
         }
+        $this->parkNotifier->notify($execution, $stepKey, $uuid, $title, $instructions, $dueAt, $userId);
 
         return $uuid;
     }
@@ -87,16 +100,10 @@ class ApprovalTaskManager implements ApprovalTaskManagerInterface
      */
     public function expireTask(int $executionId, string $stepKey): void
     {
-        $connection = $this->resourceConnection->getConnection();
-        $connection->update(
-            $this->resourceConnection->getTableName(self::APPROVAL_TABLE),
-            [ApprovalInterface::STATUS => ApprovalInterface::STATUS_EXPIRED],
-            [
-                'execution_id = ?' => $executionId,
-                'step_key = ?' => $stepKey,
-                'status = ?' => ApprovalInterface::STATUS_OPEN,
-            ]
-        );
+        $this->close(ApprovalInterface::STATUS_EXPIRED, [
+            'execution_id = ?' => $executionId,
+            'step_key = ?' => $stepKey,
+        ]);
     }
 
     /**
@@ -106,41 +113,66 @@ class ApprovalTaskManager implements ApprovalTaskManagerInterface
      */
     public function orphanTasks(int $executionId): void
     {
-        $connection = $this->resourceConnection->getConnection();
-        $connection->update(
-            $this->resourceConnection->getTableName(self::APPROVAL_TABLE),
-            [ApprovalInterface::STATUS => ApprovalInterface::STATUS_ORPHANED],
-            [
-                'execution_id = ?' => $executionId,
-                'status = ?' => ApprovalInterface::STATUS_OPEN,
-            ]
-        );
+        $this->close(ApprovalInterface::STATUS_ORPHANED, ['execution_id = ?' => $executionId]);
     }
 
     /**
-     * The uuid of the task already open for this (execution_id, step_key) — the
-     * duplicate-key path's re-attach handle.
+     * @param array<string, int|string> $where
      */
-    private function existingUuid(int $executionId, string $stepKey): string
+    private function close(string $status, array $where): void
+    {
+        $where['status = ?'] = ApprovalInterface::STATUS_OPEN;
+        $connection = $this->resourceConnection->getConnection();
+        $table = $this->resourceConnection->getTableName(self::APPROVAL_TABLE);
+        $select = $connection->select()->from($table, [ApprovalInterface::UUID]);
+        foreach ($where as $condition => $value) {
+            $select->where($condition, $value);
+        }
+        $uuids = $connection->fetchCol($select);
+        $connection->update($table, [ApprovalInterface::STATUS => $status], $where);
+        $this->inboxMessages->markAsRead($uuids);
+    }
+
+    /**
+     * Opens the approval of this step again. An open one stays as it is.
+     *
+     * @param array<string, int|string|null> $question
+     */
+    private function askAgain(int $executionId, string $stepKey, array $question): bool
     {
         $connection = $this->resourceConnection->getConnection();
         $table = $this->resourceConnection->getTableName(self::APPROVAL_TABLE);
-        $uuid = $connection->fetchOne(
+
+        return $connection->update($table, $question + array_fill_keys([
+            ApprovalInterface::DECIDED_BY_TYPE,
+            ApprovalInterface::DECIDED_BY_ID,
+            ApprovalInterface::DECISION_NOTE,
+            ApprovalInterface::INTERNAL_NOTE,
+            ApprovalInterface::DECISION_PAYLOAD,
+            ApprovalInterface::DECIDED_AT,
+        ], null), [
+            'execution_id = ?' => $executionId,
+            'step_key = ?' => $stepKey,
+            'status != ?' => ApprovalInterface::STATUS_OPEN,
+        ]) > 0;
+    }
+
+    private function getUuid(int $executionId, string $stepKey): string
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $table = $this->resourceConnection->getTableName(self::APPROVAL_TABLE);
+
+        return (string) $connection->fetchOne(
             $connection->select()
                 ->from($table, [ApprovalInterface::UUID])
                 ->where('execution_id = ?', $executionId)
                 ->where('step_key = ?', $stepKey)
                 ->limit(1)
         );
-        return (string) $uuid;
     }
 
     /**
-     * entity_type is denormalized from the execution's pinned context workflow
-     * block (Dispatcher::createExecution writes workflow.entity_type there) —
-     * the cheapest reliable source: it is already loaded on the execution and
-     * needs no workflow-repo round-trip, and it is the type pinned at trigger
-     * time rather than the possibly-since-edited live workflow.
+     * The kind of record when the run started. The workflow may have changed since.
      */
     private function entityTypeOf(WorkflowExecutionInterface $execution): string
     {
@@ -166,16 +198,5 @@ class ApprovalTaskManager implements ApprovalTaskManagerInterface
             $e = $e->getPrevious();
         } while ($e instanceof \Exception);
         return false;
-    }
-
-    /**
-     * RFC 4122 v4 UUID from random bytes (matches Dispatcher::generateUuidV4).
-     */
-    private function generateUuidV4(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 }

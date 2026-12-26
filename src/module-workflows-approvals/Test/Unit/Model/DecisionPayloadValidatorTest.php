@@ -37,6 +37,27 @@ class DecisionPayloadValidatorTest extends TestCase
         }
     }
 
+    public function testMessagesNameTheDetailTheWayTheFormDoes(): void
+    {
+        $messages = [];
+        foreach ([
+            [['amount' => 'abc'], $this->number()],
+            [[], $this->number(true)],
+            [['gift' => 'perhaps'], [['key' => 'gift', 'label' => 'As a gift', 'type' => 'boolean']]],
+        ] as [$payload, $declaration]) {
+            try {
+                $this->validator->validate($payload, $declaration, true);
+            } catch (ApprovalDecisionException $e) {
+                $messages[] = $e->getMessage();
+            }
+        }
+
+        $this->assertSame(
+            ['"Amount" must be a number.', '"Amount" is missing.', '"As a gift" must be yes or no.'],
+            $messages
+        );
+    }
+
     private function number(bool $required = false): array
     {
         return [['key' => 'amount', 'label' => 'Amount', 'type' => 'number', 'required' => $required]];
@@ -75,6 +96,7 @@ class DecisionPayloadValidatorTest extends TestCase
         $decl = [['key' => 'flag', 'label' => 'F', 'type' => 'boolean']];
         $this->assertSame(['flag' => true], $this->validator->validate(['flag' => 'true'], $decl, true));
         $this->assertSame(['flag' => false], $this->validator->validate(['flag' => 0], $decl, true));
+        $this->assertSame(['flag' => false], $this->validator->validate(['flag' => ''], $decl, true));
     }
 
     public function testNonCoercibleNumberRejected(): void

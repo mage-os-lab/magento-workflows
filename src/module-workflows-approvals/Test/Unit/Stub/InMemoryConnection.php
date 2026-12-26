@@ -29,6 +29,9 @@ class InMemoryConnection
     /** @var array<int, array<string, mixed>> execution_id => row */
     public array $executions = [];
 
+    /** @var array<int, array<string, string>> rows of admin_user */
+    public array $users = [];
+
     /** @var array<int, string|null> execution_id => parked step result */
     public array $stepResults = [];
 
@@ -50,8 +53,13 @@ class InMemoryConnection
     public function seedApproval(array $row): int
     {
         $id = ++$this->approvalAutoId;
-        $row['approval_id'] = $id;
-        $this->approvals[$id] = $row;
+        $this->approvals[$id] = $row + [
+            'approval_id' => $id,
+            'title' => 'Approve',
+            'workflow_id' => 1,
+            'entity_type' => 'sales_order',
+            'entity_id' => 42,
+        ];
         return $id;
     }
 
@@ -181,6 +189,7 @@ class InMemoryConnection
         $source = match ($select->table) {
             self::APPROVAL_TABLE => array_values($this->approvals),
             self::EXECUTION_TABLE => array_values($this->executions),
+            'admin_user' => $this->users,
             default => [],
         };
         return array_values(array_filter(

@@ -27,11 +27,14 @@ class FakeApproval implements ApprovalInterface
     private string $title = '';
     private ?string $instructions = null;
     private ?string $assigneeRole = null;
+    private ?string $assigneeUser = null;
+    private ?int $assigneeUserId = null;
     private string $status = self::STATUS_OPEN;
     private ?string $dueAt = null;
     private ?string $decidedByType = null;
     private ?string $decidedById = null;
     private ?string $decisionNote = null;
+    private ?string $internalNote = null;
     private ?string $decisionPayload = null;
     private ?string $createdAt = null;
     private ?string $decidedAt = null;
@@ -187,6 +190,39 @@ class FakeApproval implements ApprovalInterface
     public function setDecisionNote(?string $decisionNote): self
     {
         $this->decisionNote = $decisionNote;
+        return $this;
+    }
+
+    public function getInternalNote(): ?string
+    {
+        return $this->internalNote;
+    }
+
+    public function setInternalNote(?string $internalNote): self
+    {
+        $this->internalNote = $internalNote;
+        return $this;
+    }
+
+    public function getAssigneeUser(): ?string
+    {
+        return $this->assigneeUser;
+    }
+
+    public function setAssigneeUser(?string $username): self
+    {
+        $this->assigneeUser = $username;
+        return $this;
+    }
+
+    public function getAssigneeUserId(): ?int
+    {
+        return $this->assigneeUserId;
+    }
+
+    public function setAssigneeUserId(?int $userId): self
+    {
+        $this->assigneeUserId = $userId;
         return $this;
     }
 
