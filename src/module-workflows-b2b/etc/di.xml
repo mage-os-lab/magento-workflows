@@ -1,0 +1,127 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Record type company. Its fields are described in workflow_triggers.xml. -->
+    <type name="MageOS\Workflows\Model\Rule\HydrationProvider">
+        <arguments>
+            <argument name="hydrators" xsi:type="array">
+                <item name="company" xsi:type="object">MageOS\WorkflowsB2b\Model\CompanyRecords</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\DryRun\RecentEntityProviderPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="company" xsi:type="object">MageOS\WorkflowsB2b\Model\CompanyRecords</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="company" xsi:type="string">MageOS_B2BCompany::company_manage</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\EntityLookupPool">
+        <arguments>
+            <argument name="lookups" xsi:type="array">
+                <item name="company" xsi:type="object">MageOS\WorkflowsB2b\Model\Lookup\CompanyLookup</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Rule\ConditionCombinePool">
+        <arguments>
+            <argument name="combines" xsi:type="array">
+                <item name="company" xsi:type="string">MageOS\WorkflowsB2b\Model\Rule\Condition\Company\Combine</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Webapi\EntityTypeMetadataProvider">
+        <arguments>
+            <argument name="entityTypes" xsi:type="array">
+                <item name="company" xsi:type="string">Company</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\RecordUrls">
+        <arguments>
+            <argument name="routes" xsi:type="array">
+                <item name="company" xsi:type="string">b2bcompany/company/edit/entity_id</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <type name="MageOS\Workflows\Model\Action\ActionPool">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="company.change_status" xsi:type="object">MageOS\WorkflowsB2b\Action\Company\ChangeStatus</item>
+                <item name="company.set_field" xsi:type="object">MageOS\WorkflowsB2b\Action\Company\SetField</item>
+                <item name="company.clear_field" xsi:type="object">MageOS\WorkflowsB2b\Action\Company\ClearField</item>
+                <item name="company.invite_member" xsi:type="object">MageOS\WorkflowsB2b\Action\Company\InviteMember</item>
+                <item name="company.delete" xsi:type="object">MageOS\WorkflowsB2b\Action\Company\Delete</item>
+                <item name="data.find_companies" xsi:type="object">MageOS\WorkflowsB2b\Action\Data\FindCompanies</item>
+                <item name="data.find_company_members" xsi:type="object">MageOS\WorkflowsB2b\Action\Data\FindMembers</item>
+                <item name="data.find_company_addresses" xsi:type="object">MageOS\WorkflowsB2b\Action\Data\FindAddresses</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsB2b\Action\Data\FindCompanies" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsB2b\Model\Search\CompanySource</argument>
+            <argument name="code" xsi:type="string">data.find_companies</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsB2b\Action\Data\FindMembers" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsB2b\Model\Search\MemberSource</argument>
+            <argument name="code" xsi:type="string">data.find_company_members</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsB2b\Action\Data\FindAddresses" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsB2b\Model\Search\AddressSource</argument>
+            <argument name="code" xsi:type="string">data.find_company_addresses</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- Triggers -->
+    <type name="MageOS\B2BCompany\Model\ResourceModel\Company">
+        <plugin name="mageos_workflows_company_saved" type="MageOS\WorkflowsB2b\Plugin\CompanySavedPlugin"/>
+    </type>
+    <type name="MageOS\B2BCompany\Model\ResourceModel\CompanyMember">
+        <plugin name="mageos_workflows_member_saved" type="MageOS\WorkflowsB2b\Plugin\MemberSavedPlugin"/>
+    </type>
+    <type name="MageOS\B2BCompany\Model\ResourceModel\CompanyAddress">
+        <plugin name="mageos_workflows_address_saved" type="MageOS\WorkflowsB2b\Plugin\AddressSavedPlugin"/>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="company.created" xsi:type="string" translate="true">new business customer, B2B, registration</item>
+                <item name="company.status_changed" xsi:type="string" translate="true">business approved, blocked, B2B</item>
+                <item name="company.member_added" xsi:type="string" translate="true">new employee, buyer, B2B</item>
+                <item name="company.member_role_changed" xsi:type="string" translate="true">employee, rights, B2B</item>
+                <item name="company.address_added" xsi:type="string" translate="true">business address, branch, B2B</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="company.change_status" xsi:type="string" translate="true">approve, accept, block, B2B, business</item>
+                <item name="company.set_field" xsi:type="string" translate="true">edit company, B2B, credit, payment terms</item>
+                <item name="company.clear_field" xsi:type="string" translate="true">empty, B2B</item>
+                <item name="company.invite_member" xsi:type="string" translate="true">employee, buyer, B2B</item>
+                <item name="company.delete" xsi:type="string" translate="true">remove the business, B2B</item>
+                <item name="data.find_companies" xsi:type="string" translate="true">list of companies, business customers, B2B</item>
+                <item name="data.find_company_members" xsi:type="string" translate="true">employees, buyers, B2B</item>
+                <item name="data.find_company_addresses" xsi:type="string" translate="true">branches, locations, B2B</item>
+            </argument>
+        </arguments>
+    </type>
+</config>
