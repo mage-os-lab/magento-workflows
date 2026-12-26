@@ -471,6 +471,8 @@
      "special_to_date": "Last day",
      "product_count": "Number of changed products",
      "website_ids": "IDs of the websites the product is on now",
+     "previous_website_ids": "Website IDs before this step",
+     "variants_added": "Number of variants added to at least one website",
      "category_id": "Category ID",
      "attribute_code": "Attribute code",
      "created": "Created now (1) or already there (0)",
