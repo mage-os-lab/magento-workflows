@@ -10,20 +10,25 @@ namespace MageOS\WorkflowsReview\Test\Unit\Action\Review;
 use Magento\Review\Model\Review;
 use Magento\Review\Model\ResourceModel\Review as ReviewResource;
 use Magento\Review\Model\ReviewFactory;
+use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsReview\Action\Review\SetStatus;
 use PHPUnit\Framework\TestCase;
 
 /**
- * REV-A1: review.set_status resolves the review from the TRIGGER CONTEXT
- * (review_id), not the product entity — so it works only on review-triggered
- * workflows and fails clearly otherwise. Approves/holds/rejects via the review
- * resource model; idempotent when already at the target (no save, no REV-T1
- * re-trigger); unknown/missing review_id and unknown row are terminal failures.
+ * The review comes from the trigger, the workflow itself runs on the product.
  */
 class SetStatusTest extends TestCase
 {
+    /** @var int[] status of each review whose product summary was updated */
+    public static array $aggregated = [];
+
+    public function setUp(): void
+    {
+        self::$aggregated = [];
+    }
+
     /**
      * @param array<int, int> $rows reviewId => current status_id
      */
@@ -101,6 +106,12 @@ class SetStatusTest extends TestCase
                     {
                         return $this->getData('review_id');
                     }
+
+                    public function aggregate()
+                    {
+                        SetStatusTest::$aggregated[] = $this->getData('status_id');
+                        return $this;
+                    }
                 };
             }
         };
@@ -121,11 +132,12 @@ class SetStatusTest extends TestCase
         $result = $action->execute($this->context(['review_id' => 21]), ['status' => 'approved']);
 
         $this->assertTrue($result->isSuccess());
-        $this->assertTrue($result->getOutput()['changed']);
+        $this->assertSame('approved', $result->getOutput()['status']);
         $this->assertSame(21, $result->getOutput()['review_id']);
         $this->assertSame(Review::STATUS_APPROVED, $result->getOutput()['status_id']);
         $this->assertSame(1, $resource->saveCalls);
         $this->assertSame(Review::STATUS_APPROVED, $resource->savedStatus);
+        $this->assertSame([Review::STATUS_APPROVED], self::$aggregated, 'stars and number of reviews');
     }
 
     public function testRejectMapsToNotApproved(): void
@@ -139,16 +151,15 @@ class SetStatusTest extends TestCase
         $this->assertSame(Review::STATUS_NOT_APPROVED, $resource->savedStatus);
     }
 
-    public function testIdempotentSameStatusIsNoOpSuccess(): void
+    public function testTheSameStatusIsSkipped(): void
     {
         $resource = $this->resource([21 => Review::STATUS_APPROVED]);
         $action = new SetStatus($this->factory(), $resource);
 
         $result = $action->execute($this->context(['review_id' => 21]), ['status' => 'approved']);
 
-        $this->assertTrue($result->isSuccess());
-        $this->assertFalse($result->getOutput()['changed']);
-        $this->assertSame(0, $resource->saveCalls, 'already-approved review must not be re-saved');
+        $this->assertSame(ActionResultInterface::STATUS_SKIPPED, $result->getStatus());
+        $this->assertSame(0, $resource->saveCalls, 'saving again would start the workflow again');
     }
 
     public function testMissingReviewIdInContextFailsClearly(): void
@@ -160,7 +171,7 @@ class SetStatusTest extends TestCase
 
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('review-triggered', (string) $result->getError());
+        $this->assertStringContainsString('start with a review', (string) $result->getError());
         $this->assertSame(0, $resource->saveCalls);
     }
 
@@ -184,7 +195,7 @@ class SetStatusTest extends TestCase
 
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('Review Status', (string) $result->getError());
+        $this->assertStringContainsString('status', (string) $result->getError());
     }
 
     public function testInvalidStatusConfigIsTerminal(): void
@@ -194,7 +205,7 @@ class SetStatusTest extends TestCase
         $result = $action->execute($this->context(['review_id' => 21]), ['status' => 'bogus']);
 
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('bogus', (string) $result->getError());
+        $this->assertFalse($result->isRetryable());
     }
 
     public function testSaveFailureIsRetryable(): void
@@ -228,7 +239,7 @@ class SetStatusTest extends TestCase
         $result = $action->simulate($this->context([]), ['status' => 'approved']);
 
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('review-triggered', (string) $result->getError());
+        $this->assertStringContainsString('start with a review', (string) $result->getError());
     }
 
     public function testMetadataAdvertisesCatalogEntityAndAcl(): void

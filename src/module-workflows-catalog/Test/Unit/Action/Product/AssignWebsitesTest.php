@@ -7,162 +7,87 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCatalog\Test\Unit\Action\Product;
 
-use Magento\Catalog\Api\ProductRepositoryInterface;
-use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\Store\Api\WebsiteRepositoryInterface;
-use MageOS\Workflows\Model\Execution\ExecutionContext;
-use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
+use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\WorkflowsCatalog\Action\Product\AssignWebsites;
 use MageOS\WorkflowsCatalog\Model\Option\WebsiteOptionSource;
-use MageOS\WorkflowsCatalog\Test\Unit\Stub\FakeProduct;
+use MageOS\WorkflowsCatalog\Test\Unit\Stub\CatalogFixture;
+use MageOS\WorkflowsCatalog\Test\Unit\Stub\FakeCatalogProduct;
 use PHPUnit\Framework\TestCase;
 
 /**
- * product.assign_websites (PRD-A1): id parsing/mode guards mirror
- * SetCategories; set semantics (add/remove/replace) converge on the CURRENT
- * membership; an unknown website id is a terminal failure; an already-matching
- * membership is skipped without a save.
+ * SKU-42 is on website 1. Websites 1 (Main), 2 (Outlet) and 3 (B2B) exist.
  */
 class AssignWebsitesTest extends TestCase
 {
-    private function ctx(int $entityId = 42): ExecutionContext
+    private CatalogFixture $fixture;
+
+    public function setUp(): void
     {
-        return new ExecutionContext(new WorkflowExecutionStub(entityId: $entityId));
+        $this->fixture = new CatalogFixture([new FakeCatalogProduct(values: ['website_ids' => ['1']])]);
     }
 
-    public function testMissingWebsiteIdsFails(): void
+    public function testWebsitesAreAddedRemovedAndReplaced(): void
     {
-        $action = new AssignWebsites($this->productRepo(new FakeProduct()), $this->websiteRepo([1, 2]), $this->optionSource());
-        $result = $action->execute($this->ctx(), []);
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('Websites', (string)$result->getError());
+        $added = $this->change(['website_ids' => '1, 2']);
+        $this->change(['website_ids' => '1', 'mode' => 'remove']);
+        $this->change(['website_ids' => '2,3', 'mode' => 'replace']);
+
+        $this->assertSame([[[2], []], [[], [1]], [[2, 3], [1]]], $this->fixture->writer->websiteChanges);
+        $this->assertSame([1, 2], $added->getOutput()['website_ids']);
     }
 
-    public function testNonNumericWebsiteIdFails(): void
+    public function testRunningTwiceChangesNothing(): void
     {
-        $action = new AssignWebsites($this->productRepo(new FakeProduct()), $this->websiteRepo([1, 2]), $this->optionSource());
-        $result = $action->execute($this->ctx(), ['website_ids' => '1,foo']);
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('Invalid website id', (string)$result->getError());
+        $this->assertSame('skipped', $this->change(['website_ids' => '1'])->getStatus());
+        $this->assertSame('skipped', $this->change(['website_ids' => '2', 'mode' => 'remove'])->getStatus());
+        $this->assertSame([], $this->fixture->writer->websiteChanges);
     }
 
-    public function testUnknownWebsiteIdFails(): void
+    public function testUnusableInputIsRefused(): void
     {
-        $action = new AssignWebsites($this->productRepo(new FakeProduct()), $this->websiteRepo([1]), $this->optionSource());
-        $result = $action->execute($this->ctx(), ['website_ids' => '1,9', 'mode' => 'add']);
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('Unknown website id', (string)$result->getError());
+        foreach ([
+            '"Websites" is empty' => [],
+            'no website with the ID "9"' => ['website_ids' => '1,9', 'mode' => 'replace'],
+            'no website with the ID "foo"' => ['website_ids' => 'foo'],
+            'Use add, remove or replace' => ['website_ids' => '1', 'mode' => 'x'],
+        ] as $message => $config) {
+            $result = $this->change($config);
+            $this->assertTrue($result->isFailure(), $message);
+            $this->assertFalse($result->isRetryable());
+            $this->assertStringContainsString($message, (string)$result->getError());
+        }
+        $this->assertSame([], $this->fixture->writer->websiteChanges);
     }
 
-    public function testAddComputesUnionAndSaves(): void
+    public function testTheTestModeNamesTheWebsites(): void
     {
-        $product = new FakeProduct(id: 42, sku: 'HAT-1', websiteIds: [1]);
-        $repo = $this->productRepo($product);
-        $action = new AssignWebsites($repo, $this->websiteRepo([1, 2]), $this->optionSource());
+        $result = $this->action()->simulate(CatalogFixture::ctx(), ['website_ids' => '2,3', 'mode' => 'replace']);
 
-        $result = $action->execute($this->ctx(), ['website_ids' => '2', 'mode' => 'add']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame([1, 2], $result->getOutput()['website_ids']);
-        $this->assertSame([1, 2], $product->getWebsiteIds());
-        $this->assertSame(1, $repo->saved, 'the whole set is applied in one save');
+        $this->assertSame('Put product SKU-42 only on Outlet, B2B', $result->getOutput()['would']);
+        $this->assertSame([], $this->fixture->writer->websiteChanges);
     }
 
-    public function testRemoveDropsIds(): void
+    private function change(array $config): ActionResultInterface
     {
-        $product = new FakeProduct(id: 42, sku: 'HAT-1', websiteIds: [1, 2]);
-        $action = new AssignWebsites($this->productRepo($product), $this->websiteRepo([1, 2]), $this->optionSource());
-
-        $result = $action->execute($this->ctx(), ['website_ids' => '2', 'mode' => 'remove']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame([1], array_values($result->getOutput()['website_ids']));
+        return $this->action()->execute(CatalogFixture::ctx(), $config);
     }
 
-    public function testReplaceOverwrites(): void
+    private function action(): AssignWebsites
     {
-        $product = new FakeProduct(id: 42, sku: 'HAT-1', websiteIds: [1]);
-        $action = new AssignWebsites($this->productRepo($product), $this->websiteRepo([1, 2]), $this->optionSource());
-
-        $result = $action->execute($this->ctx(), ['website_ids' => '2', 'mode' => 'replace']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame([2], $result->getOutput()['website_ids']);
-    }
-
-    public function testAlreadyMatchingMembershipIsSkippedWithoutSave(): void
-    {
-        $product = new FakeProduct(id: 42, sku: 'HAT-1', websiteIds: [1, 2]);
-        $repo = $this->productRepo($product);
-        $action = new AssignWebsites($repo, $this->websiteRepo([1, 2]), $this->optionSource());
-
-        $result = $action->execute($this->ctx(), ['website_ids' => '1,2', 'mode' => 'add']);
-
-        $this->assertFalse($result->isSuccess());
-        $this->assertFalse($result->isFailure());
-        $this->assertSame(0, $repo->saved);
-    }
-
-    public function testProductNotFoundFails(): void
-    {
-        $action = new AssignWebsites($this->productRepo(null), $this->websiteRepo([1]), $this->optionSource());
-        $result = $action->execute($this->ctx(), ['website_ids' => '1', 'mode' => 'add']);
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('not found', (string)$result->getError());
-    }
-
-    private function optionSource(): WebsiteOptionSource
-    {
-        return new WebsiteOptionSource($this->websiteRepo([]));
-    }
-
-    private function productRepo(?FakeProduct $product): ProductRepositoryInterface
-    {
-        return new class ($product) implements ProductRepositoryInterface {
-            public int $saved = 0;
-            public function __construct(private ?FakeProduct $product)
+        $websites = new class extends WebsiteOptionSource {
+            public function __construct()
             {
             }
-            public function getById($productId, $editMode = false, $storeId = null, $forceReload = false)
+
+            protected function loadOptions(): array
             {
-                if ($this->product === null) {
-                    throw new NoSuchEntityException();
-                }
-                return $this->product;
+                return [
+                    ['value' => '1', 'label' => 'Main'],
+                    ['value' => '2', 'label' => 'Outlet'],
+                    ['value' => '3', 'label' => 'B2B'],
+                ];
             }
-            public function save($product, $saveOptions = false)
-            {
-                $this->saved++;
-                return $product;
-            }
-            public function get($sku, $editMode = false, $storeId = null, $forceReload = false) { throw new \BadMethodCallException(__METHOD__); }
-            public function delete($product) { throw new \BadMethodCallException(__METHOD__); }
-            public function deleteById($sku) { throw new \BadMethodCallException(__METHOD__); }
-            public function getList($searchCriteria) { throw new \BadMethodCallException(__METHOD__); }
         };
-    }
-
-    /**
-     * @param int[] $knownIds
-     */
-    private function websiteRepo(array $knownIds): WebsiteRepositoryInterface
-    {
-        return new class ($knownIds) implements WebsiteRepositoryInterface {
-            /** @param int[] $knownIds */
-            public function __construct(private array $knownIds)
-            {
-            }
-            public function get($code) { throw new \BadMethodCallException(__METHOD__); }
-            public function getById($id)
-            {
-                if (!in_array((int)$id, $this->knownIds, true)) {
-                    throw new NoSuchEntityException();
-                }
-                return new \stdClass();
-            }
-            public function getList() { return []; }
-            public function getDefault() { throw new \BadMethodCallException(__METHOD__); }
-            public function clean() { }
-        };
+        return new AssignWebsites($this->fixture->productTarget(), $websites, $this->fixture->writer);
     }
 }

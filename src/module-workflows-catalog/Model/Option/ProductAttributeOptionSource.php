@@ -9,25 +9,23 @@ namespace MageOS\WorkflowsCatalog\Model\Option;
 
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory as ProductAttributeCollectionFactory;
 use MageOS\Workflows\Model\Option\AbstractOptionSource;
-use MageOS\WorkflowsCatalog\Action\Product\SetAttribute;
+use MageOS\WorkflowsCatalog\Model\Attribute\WritableAttributes;
 
 /**
- * Search-typed option source: writable catalog_product attribute codes (F6),
+ * Search-typed option source: writable catalog_product attribute codes,
  * labelled "Attribute Label (code)" so the author recognises the attribute and
  * still sees the code that gets persisted. A store's attribute set can run to
  * hundreds of rows, so product.set_attribute references it with min_chars: 0
  * and the client queries as the user types (AbstractOptionSource filters + caps).
  *
- * The security denylist is NOT restated here: the picker asks the action that
- * enforces it, so the list stays declared exactly once — in di.xml, on
- * product.set_attribute — and a merchant extending it there also shrinks the
- * picker. Deny-listed codes would only ever be offered to be refused.
+ * WritableAttributes decides what is offered, the same class that later guards
+ * the write. So the picker never offers an attribute the action would refuse.
  */
 class ProductAttributeOptionSource extends AbstractOptionSource
 {
     public function __construct(
         private readonly ProductAttributeCollectionFactory $attributeCollectionFactory,
-        private readonly SetAttribute $setAttributeAction
+        private readonly WritableAttributes $attributes
     ) {
     }
 
@@ -44,7 +42,7 @@ class ProductAttributeOptionSource extends AbstractOptionSource
         $options = [];
         foreach ($this->attributeCollectionFactory->create() as $attribute) {
             $code = (string) $attribute->getAttributeCode();
-            if ($code === '' || $this->setAttributeAction->isDenied($code)) {
+            if ($code === '' || !$this->attributes->isWritable($attribute)) {
                 continue;
             }
             $label = trim((string) $attribute->getFrontendLabel());
