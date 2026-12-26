@@ -5,6 +5,7 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 selector=dev/tools/ci-packages.php
+suite="$PWD/dev/tools/suite-packages.php"
 lock="$work/composer.lock"
 
 check_shop() {
@@ -42,6 +43,28 @@ grep -Fxq 'mage-os/workflows-inventory:@dev' "$work/installed"
 if grep -Fq 'mage-os/workflows-msi:' "$work/installed"; then exit 1; fi
 grep -Fxq 'src/module-workflows-msi' "$work/actual"
 
+# The source install gives Composer a stability flag for every local dependency, including
+# the tags module two levels down. Unrelated integrations stay optional.
+(
+    cd "$work"
+    php "$suite" > default
+    php "$suite" --without-mago > plain
+    grep -Fxq 'mage-os/workflows-suite:@dev' plain
+    grep -Fxq 'mage-os/workflows-canvas:@dev' plain
+    grep -Fxq 'mage-os/module-tags:@dev' plain
+    if grep -Eq 'workflows-(mago|ai|slack|msi):|module-tags-graph-ql:' plain; then exit 1; fi
+    if php -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'; then
+        grep -Fxq 'mage-os/workflows-mago:@dev' default
+        grep -Fxq 'mage-os/workflows-ai:@dev' default
+    fi
+    [[ $(grep -Ev 'workflows-(mago|ai):' default) == "$(< plain)" ]]
+    printf '{"packages":[{"name":"magento/framework","version":"103.0.7-p1"}]}\n' > composer.lock
+    [[ $(php "$suite") == "$(< plain)" ]]
+    printf '{"packages":[%s],"platform-overrides":{"php":"8.1.34"}}\n' "$framework" > composer.lock
+    [[ $(php "$suite") == "$(< plain)" ]]
+    if php "$suite" --unknown >/dev/null 2>&1; then exit 1; fi
+)
+
 for invalid in '{}' '{"packages":[{"name":"mage-os/framework","version":"4.2.0"}]}' \
     '{"packages":[{"name":"magento/framework","version":"unknown"}]}' 'invalid json'; do
     printf '%s\n' "$invalid" > "$lock"
@@ -49,5 +72,6 @@ for invalid in '{}' '{"packages":[{"name":"mage-os/framework","version":"4.2.0"}
         echo "Package selection accepted an invalid lock" >&2
         exit 1
     fi
+    if (cd "$work" && php "$suite" >/dev/null 2>&1); then exit 1; fi
 done
 echo "Shop package selection passed."
