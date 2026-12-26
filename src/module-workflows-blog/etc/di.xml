@@ -1,0 +1,91 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Record type blog_post. Its fields are described in workflow_triggers.xml. -->
+    <type name="MageOS\Workflows\Model\Rule\HydrationProvider">
+        <arguments>
+            <argument name="hydrators" xsi:type="array">
+                <item name="blog_post" xsi:type="object">MageOS\WorkflowsBlog\Model\PostRecords</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\DryRun\RecentEntityProviderPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="blog_post" xsi:type="object">MageOS\WorkflowsBlog\Model\PostRecords</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="blog_post" xsi:type="string">MageOS_Blog::post</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\EntityLookupPool">
+        <arguments>
+            <argument name="lookups" xsi:type="array">
+                <item name="blog_post" xsi:type="object">MageOS\WorkflowsBlog\Model\Lookup\PostLookup</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Rule\ConditionCombinePool">
+        <arguments>
+            <argument name="combines" xsi:type="array">
+                <item name="blog_post" xsi:type="string">MageOS\WorkflowsBlog\Model\Rule\Condition\Post\Combine</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Webapi\EntityTypeMetadataProvider">
+        <arguments>
+            <argument name="entityTypes" xsi:type="array">
+                <item name="blog_post" xsi:type="string">Blog Post</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\RecordUrls">
+        <arguments>
+            <argument name="routes" xsi:type="array">
+                <item name="blog_post" xsi:type="string">mageos_blog/post/edit/post_id</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <type name="MageOS\Workflows\Model\Action\ActionPool">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="data.find_blog_posts" xsi:type="object">MageOS\WorkflowsBlog\Action\Data\FindBlogPosts</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsBlog\Action\Data\FindBlogPosts" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsBlog\Model\Search\PostSource</argument>
+            <argument name="code" xsi:type="string">data.find_blog_posts</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- Trigger -->
+    <type name="MageOS\Blog\Api\PostRepositoryInterface">
+        <plugin name="mageos_workflows_blog_post_published" type="MageOS\WorkflowsBlog\Plugin\PostPublishedPlugin"/>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="blog.post_published" xsi:type="string" translate="true">new article, news, blog goes online</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="data.find_blog_posts" xsi:type="string" translate="true">articles, news, list of posts</item>
+            </argument>
+        </arguments>
+    </type>
+</config>
