@@ -37,7 +37,9 @@ class EditorDisplay
         }
         if ($module === 'mageos_workflows') {
             $controller = $this->request->getControllerName();
-            if ($controller === 'help' || ($controller === 'workflow' && $this->request->getActionName() === 'index')) {
+            if (in_array($controller, ['help', 'template'], true)
+                || ($controller === 'workflow' && $this->request->getActionName() === 'index')
+            ) {
                 return RepositoryInterface::DISPLAY_MODE_BUTTON;
             }
         }
