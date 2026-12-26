@@ -8,22 +8,24 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsAdminExtension\ViewModel;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\AuthorizationInterface;
+use Magento\Framework\DB\Sql\Expression;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
+use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
+use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\EntityTypeMetadataProviderInterface;
+use MageOS\Workflows\Model\Suppression\PauseSwitch;
 use MageOS\WorkflowsAdminExtension\Model\WorkflowCountProvider;
+use MageOS\WorkflowsAdminUi\Model\EditorUrl;
+use MageOS\WorkflowsAdminUi\Model\Execution\RunState;
 
 /**
- * View model behind the grid strip (docs/discovery/entity-grid-visibility.md
- * §4). Each native grid layout hands it the page's entity type; it answers
- * whether to render, the counts and label to show, and the two deep links.
+ * The line above the orders, customers and products: how many workflows are on for them, and
+ * how many wait for a decision.
  *
- * $gridHandleMap (layout handle => entity type) is the DI-registered extension
- * surface: a third party widens grid coverage by adding a layout file plus one
- * entry here. The strip layouts pass entity_type explicitly, so the map is
- * documentation-of-record rather than a lookup the render path depends on —
- * both are kept consistent.
+ * Other modules add the line to a list of theirs with a layout file like sales_order_index.xml.
  */
 class GridStrip implements ArgumentInterface
 {
@@ -34,16 +36,15 @@ class GridStrip implements ArgumentInterface
     /** @var array<string, array{enabled:int, total:int}> per-request count memo */
     private array $countsByEntityType = [];
 
-    /**
-     * @param array<string, string> $gridHandleMap layout handle => entity type
-     */
     public function __construct(
-        private readonly array $gridHandleMap,
         private readonly WorkflowCountProvider $countProvider,
         private readonly EntityTypeMetadataProviderInterface $entityTypeMetadata,
         private readonly AuthorizationInterface $authorization,
         private readonly ScopeConfigInterface $scopeConfig,
-        private readonly UrlInterface $urlBuilder
+        private readonly UrlInterface $urlBuilder,
+        private readonly EditorUrl $editorUrl,
+        private readonly ResourceConnection $resourceConnection,
+        private readonly PauseSwitch $pauseSwitch
     ) {
     }
 
@@ -81,63 +82,98 @@ class GridStrip implements ArgumentInterface
     }
 
     /**
-     * Merchant-facing label for the entity type, from the authoritative catalogue
-     * (no duplicated label list). Falls back to the raw code for a type the
-     * catalogue does not know.
+     * How many workflows are on, as a sentence, or that they are paused
      */
-    public function getEntityLabel(string $entityType): string
+    public function getSummary(string $entityType): string
+    {
+        $records = $this->getRecordName($entityType);
+        if ($this->getEnabledCount($entityType) > 0 && $this->pauseSwitch->isPaused()) {
+            return (string) __('All workflows are paused');
+        }
+
+        return (string) match ($this->getEnabledCount($entityType)) {
+            0 => __('No workflow is on for %1', $records),
+            1 => __('1 workflow is on for %1', $records),
+            default => __('%1 workflows are on for %2', $this->getEnabledCount($entityType), $records),
+        };
+    }
+
+    /**
+     * "orders", within a sentence
+     */
+    private function getRecordName(string $entityType): string
     {
         foreach ($this->entityTypeMetadata->getEntityTypes() as $metadata) {
             if ($metadata->getCode() === $entityType) {
-                return $metadata->getLabel();
+                $label = $metadata->getLabel();
+                break;
             }
         }
-        return $entityType;
+        return (string) match ($entityType) {
+            'sales_order' => __('orders'),
+            'customer' => __('customers'),
+            'catalog_product' => __('products'),
+            default => '"' . ($label ?? $entityType) . '"',
+        };
     }
 
     /**
-     * Deep link to the workflow grid pre-filtered to this entity type via the
-     * listing's server-side filters_modifier mechanism (the same one core modal
-     * grids use; no listing changes needed).
+     * The workflows that are on for this kind of record, or all of them if none is
      */
     public function getViewUrl(string $entityType): string
     {
-        // `_query`, not a bare route param: Magento\Framework\Url::_getRoutePath()
-        // skips non-scalar route param values (is_scalar() guard) when building
-        // `key/value/` path segments, so a nested filters_modifier array passed
-        // as a route param is silently dropped and the deep link lands on an
-        // unfiltered grid. `_query` is serialized with http_build_query(), which
-        // preserves nesting.
-        return $this->urlBuilder->getUrl(
-            'mageos_workflows/workflow/index',
-            [
-                '_query' => [
-                    'filters_modifier' => [
-                        'entity_type' => ['condition_type' => 'eq', 'value' => $entityType],
-                    ],
-                ],
-            ]
-        );
+        $filters = ['entity_type' => [$entityType]];
+        if ($this->getEnabledCount($entityType) > 0) {
+            $filters['status'] = [WorkflowInterface::STATUS_ENABLED];
+        }
+        return $this->urlBuilder->getUrl('mageos_workflows/workflow/index', ['_query' => ['filters' => $filters]]);
     }
 
     /**
-     * Deep link to the new-workflow form seeded with this entity type
-     * (admin-ui's DataProvider validates the param against the catalogue).
+     * How many runs wait until somebody decides about a record of this kind, as a sentence. Empty if none does.
+     */
+    public function getDecisions(string $entityType): string
+    {
+        $count = $this->countDecisions($entityType);
+
+        return (string) match ($count) {
+            0 => '',
+            1 => __('1 waits for a decision'),
+            default => __('%1 wait for a decision', $count),
+        };
+    }
+
+    private function countDecisions(string $entityType): int
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        return (int) $connection->fetchOne(
+            $connection->select()
+                ->from(
+                    $this->resourceConnection->getTableName('mageos_workflow_execution'),
+                    [new Expression('COUNT(*)')]
+                )
+                ->where('waiting_for = ?', WorkflowExecutionInterface::WAITING_FOR_APPROVAL)
+                ->where('status = ?', WorkflowExecutionInterface::STATUS_WAITING)
+                ->where('mode = ?', WorkflowExecutionInterface::MODE_LIVE)
+                ->where('entity_type = ?', $entityType)
+        );
+    }
+
+    public function getDecisionsUrl(string $entityType): string
+    {
+        return $this->urlBuilder->getUrl('mageos_workflows/execution/index', ['_query' => ['filters' => [
+            'status' => [RunState::DECISION],
+            'entity_type' => [$entityType],
+        ]]]);
+    }
+
+    /**
+     * A new workflow for this kind of record
      */
     public function getCreateUrl(string $entityType): string
     {
-        return $this->urlBuilder->getUrl(
-            'mageos_workflows/workflow/edit',
-            ['entity_type' => $entityType]
-        );
-    }
-
-    /**
-     * @return array<string, string> layout handle => entity type
-     */
-    public function getGridHandleMap(): array
-    {
-        return $this->gridHandleMap;
+        return $this->editorUrl->get(null, $entityType);
     }
 
     /**
