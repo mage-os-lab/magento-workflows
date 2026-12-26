@@ -52,17 +52,27 @@ export function wholeFlow(flow: Box, free: Box): Viewport {
  */
 export function opening(flow: Box, free: Box, start: Box, form: number): Viewport {
   const zoom = Math.max(fitZoom(flow, free), READABLE);
-  const fits = (flow.right - flow.left) * zoom < free.right - free.left - 2 * SIDE;
-  const x = fits ? centered(flow, free, zoom) : middle(free.left, free.right) - middle(start.left, start.right) * zoom;
-  // The start stays visible, and everything else too if it can be
-  const least = free.left + SIDE - (fits ? flow.left : start.left) * zoom;
-  const beside = free.right - form - SIDE - (fits ? flow.right : start.right) * zoom;
   return {
     zoom,
-    // In a narrow window the form would leave no room for the paths
-    x: free.right - form - free.left > 1.5 * (start.right - start.left) * zoom ? Math.min(x, Math.max(beside, least)) : x,
+    x: openingX(flow, free, start, form, zoom),
     y: free.top + MARGIN + spare(flow, free, zoom) / 3 - flow.top * zoom,
   };
+}
+
+/** Leave space on both sides of a short flow, even when the form replaces the list. */
+export function openingX(flow: Box, free: Box, start: Box, form: number, zoom: number): number {
+  const fits = (flow.right - flow.left) * zoom < free.right - free.left - 2 * SIDE;
+  const x = fits ? centered(flow, free, zoom) : middle(free.left, free.right) - middle(start.left, start.right) * zoom;
+  const besideForm = free.right - form;
+  if (!form || besideForm - free.left <= 1.5 * (start.right - start.left) * zoom) {
+    return x;
+  }
+  // Halfway between the two views keeps the cards still while the form opens.
+  const balanced = free.left > 0 && fits ? middle(x, centered(flow, { ...free, left: 0, right: besideForm }, zoom)) : x;
+  // The start stays visible, and everything else too if it can be
+  const least = free.left + SIDE - (fits ? flow.left : start.left) * zoom;
+  const beside = besideForm - SIDE - (fits ? flow.right : start.right) * zoom;
+  return Math.max(least, Math.min(balanced, beside));
 }
 
 const centered = (flow: Box, free: Box, zoom: number): number => middle(free.left, free.right) - middle(flow.left, flow.right) * zoom;
@@ -153,9 +163,9 @@ export function intoRoom(flow: Pick<Box, 'left' | 'right'>, free: Box): number {
 }
 
 /** The part of the canvas that list, form and the bar at the bottom leave free. */
-export function freeArea(canvas: HTMLElement): Box {
+export function freeArea(canvas: HTMLElement): Box & { canvasWidth: number } {
   const all = canvas.getBoundingClientRect();
-  const free = { left: 0, top: 0, right: all.width, bottom: all.height - (canvas.querySelector<HTMLElement>('.wfe-tools')?.offsetHeight ?? 0) };
+  const free = { canvasWidth: all.width, left: 0, top: 0, right: all.width, bottom: all.height - (canvas.querySelector<HTMLElement>('.wfe-tools')?.offsetHeight ?? 0) };
   canvas.parentElement?.querySelectorAll(':scope > :is(.wfe-library, .wfe-panel)').forEach((element) => {
     const box = element.getBoundingClientRect();
     if (box.width === 0 || getComputedStyle(element).opacity === '0') {
