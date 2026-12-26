@@ -4,20 +4,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  addNode,
-  blankStep,
-  connect,
-  deleteNode,
-  disconnect,
-  positionsOf,
-} from '../src/graphOps';
+import { makeNode, removeStep, setTarget, START_POINT } from '../src/flow/flow';
 import { toDefinition, toGraph } from '../src/mapping';
+import { blankStep } from '../src/steps';
 import { makeConfig } from './support';
 import type { Graph, StepNode } from '../src/types';
 
 /**
- * Edit-then-serialize round-trip: build a graph BY EDITING (graphOps), not by
+ * Edit-then-serialize round-trip: build a graph BY EDITING (flow/flow.ts), not by
  * loading a fixture, then serialize via the mapping layer and assert every
  * edge lands in the schema key the server routes on (next / on_true / on_false
  * / case:<key> / default / on_approved / on_rejected / on_timeout), and that
@@ -29,7 +23,7 @@ import type { Graph, StepNode } from '../src/types';
 
 const config = makeConfig({
   knownSchemaVersion: 4,
-  workflowOptions: { entityTypes: [], triggerTypes: [], statuses: [], websites: [] },
+  workflowOptions: { entityTypes: [], websites: [] },
   i18n: {},
   approvalsAvailable: true,
   actions: { 'order.add_comment': { label: 'Add Comment', group: 'Sales' } },
@@ -42,19 +36,21 @@ function emptyGraph(): Graph {
 /** Author the full menagerie by editing: action -> branch -> switch/approval. */
 function authorGraph(): Graph {
   let g = emptyGraph();
-  g = addNode(g, blankStep('action', 'order.add_comment'), { x: 40, y: 40 }, config, 'start');
-  g = addNode(g, blankStep('branch'), { x: 40, y: 160 }, config, 'gate');
+  const put = (id: string, step: StepNode): void => {
+    g = { ...g, nodes: [...g.nodes, makeNode(id, step, config)] };
+  };
+  put('start', blankStep('action', 'order.add_comment'));
+  put('gate', blankStep('branch'));
   const switchStep: StepNode = { type: 'switch', cases: [{ key: 'high' }, { key: 'low' }], default: null };
-  g = addNode(g, switchStep, { x: 240, y: 160 }, config, 'route');
-  g = addNode(g, blankStep('approval'), { x: 40, y: 280 }, config, 'approve');
-  g = addNode(g, blankStep('delay'), { x: 240, y: 280 }, config, 'cool');
-  g = addNode(g, blankStep('stop'), { x: 140, y: 400 }, config, 'end');
+  put('route', switchStep);
+  put('approve', blankStep('approval'));
+  put('cool', blankStep('delay'));
+  put('end', blankStep('stop'));
 
   const wire = (source: string, sourceHandle: string, target: string): void => {
-    const r = connect(g, { source, sourceHandle, target });
-    expect(r.ok, `${source} -[${sourceHandle}]-> ${target}`).toBe(true);
-    g = r.graph;
+    g = setTarget(g, { source, handle: sourceHandle }, target);
   };
+  g = setTarget(g, START_POINT, 'start');
 
   wire('start', 'next', 'gate');
   wire('gate', 'on_true', 'route');
@@ -72,10 +68,10 @@ function authorGraph(): Graph {
 
 describe('edit-then-serialize — edges land in the right definition keys', () => {
   const graph = authorGraph();
-  const def = toDefinition(graph, { positions: positionsOf(graph) });
+  const def = toDefinition(graph);
 
   it('emits exactly the schema top-level keys and the authored entry', () => {
-    expect(Object.keys(def).sort()).toEqual(['entry', 'schema', 'steps', 'ui']);
+    expect(Object.keys(def).sort()).toEqual(['entry', 'schema', 'steps']);
     expect(def.schema).toBe(4);
     expect(def.entry).toBe('start');
     expect(Object.keys(def.steps).sort()).toEqual(['approve', 'cool', 'end', 'gate', 'route', 'start']);
@@ -117,19 +113,12 @@ describe('edit-then-serialize — edges land in the right definition keys', () =
     expect(def.steps.cool.config).toEqual({ duration: 'PT1H' });
   });
 
-  it('persists every authored position into ui.nodes', () => {
-    expect(def.ui?.nodes?.start).toEqual({ x: 40, y: 40 });
-    expect(def.ui?.nodes?.route).toEqual({ x: 240, y: 160 });
-    expect(def.ui?.nodes?.end).toEqual({ x: 140, y: 400 });
-  });
-
-  it('round-trips back to an equivalent graph (nodes, edges, entry, positions)', () => {
+  it('round-trips back to an equivalent graph (nodes, edges, entry)', () => {
     const g2 = toGraph(def, config);
     expect(g2.readOnly).toBe(false);
     expect(g2.entry).toBe('start');
 
-    const nodeShape = (g: Graph): Array<[string, string, number, number]> =>
-      g.nodes.map((n) => [n.id, n.type, n.position.x, n.position.y] as [string, string, number, number]).sort();
+    const nodeShape = (g: Graph): Array<[string, string]> => g.nodes.map((n) => [n.id, n.data.step.type] as [string, string]).sort();
     expect(nodeShape(g2)).toEqual(nodeShape(graph));
 
     const edgeShape = (g: Graph): Array<[string, string, string]> =>
@@ -139,16 +128,14 @@ describe('edit-then-serialize — edges land in the right definition keys', () =
 
   it('is idempotent: serializing the round-tripped graph reproduces the definition', () => {
     const g2 = toGraph(def, config);
-    expect(toDefinition(g2, { positions: positionsOf(g2), existingUi: def.ui })).toEqual(def);
+    expect(toDefinition(g2)).toEqual(def);
   });
 });
 
 describe('edit-then-serialize — edits after authoring serialize faithfully', () => {
   it('re-pointing an occupied handle replaces the target in the definition', () => {
     let g = authorGraph();
-    const r = connect(g, { source: 'gate', sourceHandle: 'on_false', target: 'cool' });
-    expect(r.ok).toBe(true);
-    g = r.graph;
+    g = setTarget(g, { source: 'gate', handle: 'on_false' }, 'cool');
     const def = toDefinition(g);
     expect(def.steps.gate.on_false).toBe('cool');
     // Still one on_false edge, not two.
@@ -157,8 +144,8 @@ describe('edit-then-serialize — edits after authoring serialize faithfully', (
 
   it('disconnecting an edge nulls a declared edge field and unsets a case target', () => {
     let g = authorGraph();
-    g = disconnect(g, 'gate::on_false');
-    g = disconnect(g, 'route::case:low');
+    g = setTarget(g, { source: 'gate', handle: 'on_false' }, null);
+    g = setTarget(g, { source: 'route', handle: 'case:low' }, null);
     const def = toDefinition(g);
     // blankStep declared on_false, so it stays as an explicit null.
     expect(def.steps.gate).toHaveProperty('on_false', null);
@@ -166,9 +153,9 @@ describe('edit-then-serialize — edits after authoring serialize faithfully', (
     expect(def.steps.route.cases).toEqual([{ key: 'high', next: 'approve' }, { key: 'low' }]);
   });
 
-  it('deleting a node nulls upstream references instead of leaving dangling targets', () => {
+  it('deleting a step and what follows nulls upstream references instead of leaving dangling targets', () => {
     let g = authorGraph();
-    g = deleteNode(g, 'cool');
+    g = removeStep(g, 'cool', null);
     const def = toDefinition(g);
     expect(def.steps.cool).toBeUndefined();
     expect(def.steps.approve.on_approved).toBeNull();
