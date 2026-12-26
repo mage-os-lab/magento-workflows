@@ -10,6 +10,7 @@
     <update handle="mageos_workflows_compact"/>
     <head>
         <css src="MageOS_WorkflowsAdminUi::css/compact-grid.css"/>
+        <css src="MageOS_WorkflowsAdminUi::css/run-list.css"/>
     </head>
     <body>
         <referenceContainer name="content">

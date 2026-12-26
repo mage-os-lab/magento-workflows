@@ -1,0 +1,36 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+
+<div class="wf-run-switch" role="group" aria-labelledby="wf-run-display">
+    <span class="wf-run-sr" id="wf-run-display" translate="'View runs as'"></span>
+    <button type="button" data-bind="attr: { 'aria-pressed': showTable ? 'false' : 'true' }, click: useCards"
+            translate="'Cards'"></button>
+    <button type="button" data-bind="attr: { 'aria-pressed': showTable ? 'true' : 'false' }, click: useTable"
+            translate="'Table'"></button>
+</div>
+<!-- ko if: showTable -->
+    <!-- ko template: template --><!-- /ko -->
+<!-- /ko -->
+<!-- ko ifnot: showTable -->
+    <ol class="wf-run-cards" if="hasData()">
+        <li class="wf-run-card" repeat="foreach: rows, item: '$row'">
+            <!-- ko if: $row() -->
+                <!-- ko foreach: { data: getVisible(), as: '$col' } -->
+                <div class="wf-run-field" data-bind="attr: { 'data-column': index }">
+                    <label class="wf-run-sr" if="index === 'ids'"
+                           data-bind="attr: { for: index + 'check' + $row().execution_id }">
+                        <span translate="'Select run'"></span> <span text="$row().execution_id"></span>
+                    </label>
+                    <span class="wf-run-caption" if="$col.label" text="$col.label"></span>
+                    <div class="wf-run-value" template="getBody()"></div>
+                </div>
+                <!-- /ko -->
+            <!-- /ko -->
+        </li>
+    </ol>
+    <p ifnot="hasData()" translate="'We couldn\'t find any records.'"></p>
+<!-- /ko -->
