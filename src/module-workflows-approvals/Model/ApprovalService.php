@@ -8,29 +8,37 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsApprovals\Model;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\MessageQueue\PublisherInterface;
 use Magento\Framework\Phrase;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
 use MageOS\Workflows\Model\Definition\Definition;
-use MageOS\WorkflowsApprovals\Api\ApprovalAuthorizationInterface;
+use MageOS\Workflows\Model\Lifecycle\Author;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalDecisionResultInterface;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 use MageOS\WorkflowsApprovals\Model\Exception\ApprovalDecisionException;
+use MageOS\WorkflowsApprovals\Model\Notification\InboxMessages;
 use Psr\Log\LoggerInterface;
 
 /**
- * The single decision path for approval gates (docs/discovery/approval-gate.md
- * §4) — the admin UI (Stage 3) and REST both call decide(), so races,
- * validation, and audit are identical. A near-clone of Dispatcher::resumeWaiting:
- * atomic task claim, atomic execution claim, result-before-publish, rollback on
- * publish failure. Persistence is direct via ResourceConnection so each claim is
- * one conditional statement.
+ * Records a decision and lets the run go on. The admin and REST both end up here.
+ *
+ * Works like Dispatcher::resumeWaiting(): claim the approval, claim the run,
+ * store the result, then publish. Each claim is one conditional UPDATE, so of
+ * two people only the first one decides. If publishing fails, all of it is
+ * taken back.
  */
 class ApprovalService
 {
     public const TOPIC_RESUME = 'mageos.workflow.resume';
+
+    /**
+     * Somebody decided: uuid, title, decision, decided_by, note, is_for_customer, internal_note, workflow_id,
+     * entity_type, entity_id
+     */
+    public const EVENT_DECIDED = 'mageos_workflows_approval_decided';
 
     private const APPROVAL_TABLE = 'mageos_workflow_approval';
     private const EXECUTION_TABLE = 'mageos_workflow_execution';
@@ -42,21 +50,26 @@ class ApprovalService
         private readonly ResourceConnection $resourceConnection,
         private readonly PublisherInterface $publisher,
         private readonly DecisionPayloadValidator $payloadValidator,
-        private readonly ApprovalAuthorizationInterface $authorization,
-        private readonly LoggerInterface $logger
+        private readonly Assignee $assignee,
+        private readonly NoteReaders $noteReaders,
+        private readonly LoggerInterface $logger,
+        private readonly Author $author,
+        private readonly InboxMessages $inboxMessages,
+        private readonly ManagerInterface $eventManager
     ) {
     }
 
     /**
-     * @param string $uuid the task handle
+     * @param string $uuid the approval
      * @param string $decision 'approved' | 'rejected'
-     * @param string|null $note free-text note (capped)
-     * @param array<string, mixed> $payload flat scalar payload (§5)
+     * @param string|null $note later steps can use it, for example in an email to the customer
+     * @param array<string, mixed> $payload values the step asks for, by key
      * @param string $actorType 'admin' | 'integration'
-     * @param string $actorId the deciding actor's id
-     * @throws NoSuchEntityException when no open/decidable task carries the uuid
-     * @throws ApprovalDecisionException on validation, authorization, or a lost race
-     * @throws \Throwable when the resume publish fails (after both claims roll back)
+     * @param string $actorId
+     * @param string|null $internalNote only for the team
+     * @return ApprovalDecisionResultInterface
+     * @throws ApprovalDecisionException when the decision isn't possible (any more)
+     * @throws NoSuchEntityException
      */
     public function decide(
         string $uuid,
@@ -64,9 +77,9 @@ class ApprovalService
         ?string $note,
         array $payload,
         string $actorType,
-        string $actorId
+        string $actorId,
+        ?string $internalNote = null
     ): ApprovalDecisionResultInterface {
-        // (a) decision domain + task load.
         if (!in_array($decision, self::DECISIONS, true)) {
             throw new ApprovalDecisionException(
                 ApprovalDecisionException::CODE_INVALID_DECISION,
@@ -78,22 +91,24 @@ class ApprovalService
         $stepKey = (string) $task[ApprovalInterface::STEP_KEY];
         $isApproved = $decision === ApprovalInterface::STATUS_APPROVED;
 
-        // (b) payload + note validation BEFORE any claim (§5): a rejected
-        // payload never touches task or execution state.
-        $declaration = $this->payloadDeclaration($executionId, $stepKey);
+        // Everything that can be wrong with the input comes before the first claim
+        $definition = $this->loadDefinition($executionId);
+        $config = $definition->hasStep($stepKey) ? (array) ($definition->getStep($stepKey)['config'] ?? []) : [];
         $this->payloadValidator->validateNote($note);
-        $coerced = $this->payloadValidator->validate($payload, $declaration, $isApproved);
+        $this->payloadValidator->validateNote($internalNote);
+        $coerced = $this->payloadValidator->validate($payload, $config['payload_fields'] ?? null, $isApproved);
 
-        // (c) role enforcement seam: enforced at decide time when the task
-        // carries a role (§5), deny-safe by default.
-        $assigneeRole = $task[ApprovalInterface::ASSIGNEE_ROLE] ?? null;
-        if ($assigneeRole !== null && $assigneeRole !== ''
-            && !$this->authorization->actorHoldsRole($actorType, $actorId, (string) $assigneeRole)
-        ) {
+        $role = $task[ApprovalInterface::ASSIGNEE_ROLE] ?? null;
+        $user = $task[ApprovalInterface::ASSIGNEE_USER] ?? null;
+        $userId = (int) ($task[ApprovalInterface::ASSIGNEE_USER_ID] ?? 0);
+        if (!$this->assignee->includes($actorType, $actorId, $role, $user, $userId)) {
             throw new ApprovalDecisionException(
                 ApprovalDecisionException::CODE_ROLE_REQUIRED,
-                new Phrase('Deciding this task requires the "%1" role.', [(string) $assigneeRole])
+                new Phrase($this->assignee->getRefusal($role, $user, $userId))
             );
+        }
+        if (!$isApproved && !empty($config['reject_needs_note'])) {
+            $this->assertRejectionHasNote($definition, $stepKey, (string) $note, (string) $internalNote);
         }
 
         $connection = $this->resourceConnection->getConnection();
@@ -102,7 +117,6 @@ class ApprovalService
         $stepTable = $this->resourceConnection->getTableName(self::STEP_TABLE);
         $now = gmdate('Y-m-d H:i:s');
 
-        // (d) task claim — first decision wins; the loser gets "already decided".
         $claimed = $connection->update(
             $approvalTable,
             [
@@ -110,6 +124,7 @@ class ApprovalService
                 ApprovalInterface::DECIDED_BY_TYPE => $actorType,
                 ApprovalInterface::DECIDED_BY_ID => $actorId,
                 ApprovalInterface::DECISION_NOTE => $note,
+                ApprovalInterface::INTERNAL_NOTE => $internalNote,
                 ApprovalInterface::DECISION_PAYLOAD => $coerced !== [] ? $this->encode($coerced) : null,
                 ApprovalInterface::DECIDED_AT => $now,
             ],
@@ -124,22 +139,23 @@ class ApprovalService
             );
             throw new ApprovalDecisionException(
                 ApprovalDecisionException::CODE_ALREADY_DECIDED,
-                new Phrase('This task was already decided (status: %1).', [$current !== '' ? $current : 'unknown'])
+                match ($current) {
+                    ApprovalInterface::STATUS_APPROVED => __('Somebody else was faster: this is approved already.'),
+                    ApprovalInterface::STATUS_REJECTED => __('Somebody else was faster: this is rejected already.'),
+                    ApprovalInterface::STATUS_EXPIRED => __('The time to decide is up.'),
+                    default => __('Nobody has to decide this any more, because the run was canceled.'),
+                }
             );
         }
 
-        // (e) execution claim — the decision-vs-timeout arbiter, the exact
-        // waiting -> pending posture the sweeper uses, ADDITIONALLY scoped to
-        // this gate: approval parks keep current_step ON the gate, so the
-        // current_step predicate rejects a STALE open task whose execution
-        // moved on and parked again at a later step (possible when the
-        // consumer's best-effort expireTask failed). Without it, this decision
-        // would claim a wait it does not own. On 0 rows — the sweeper won, or
-        // the claim was stale — roll the task claim back to open and report the
-        // conflict; the timeout path / reconciliation sweep marks the task.
+        // The run may have gone on because the time was up, or already wait at a later
+        // step. Then this decision comes too late.
         $execClaimed = $connection->update(
             $executionTable,
-            [WorkflowExecutionInterface::STATUS => WorkflowExecutionInterface::STATUS_PENDING],
+            [
+                WorkflowExecutionInterface::STATUS => WorkflowExecutionInterface::STATUS_PENDING,
+                'queued_at' => $now,
+            ],
             [
                 'execution_id = ?' => $executionId,
                 'status = ?' => WorkflowExecutionInterface::STATUS_WAITING,
@@ -150,14 +166,11 @@ class ApprovalService
             $this->rollbackTaskClaim($connection, $approvalTable, $uuid, $decision);
             throw new ApprovalDecisionException(
                 ApprovalDecisionException::CODE_EXECUTION_GONE,
-                new Phrase('This task can no longer be decided; its execution was resumed by the timeout.')
+                __('The time to decide is up, so the workflow went on without a decision.')
             );
         }
 
-        // (f) result before publish — write {resolution, note, payload,
-        // decided_by} into the parked step row, then publish. On publish
-        // failure roll BOTH claims back (the sweeper still owns the timeout).
-        $decidedBy = $actorType . ':' . $actorId;
+        $decidedBy = $this->getActorName($actorType, $actorId);
         $result = ['resolution' => $decision, 'decided_by' => $decidedBy];
         if ($note !== null && $note !== '') {
             $result['note'] = $note;
@@ -166,9 +179,6 @@ class ApprovalService
             $result['payload'] = $coerced;
         }
 
-        // step_key scoping mirrors the execution claim: only the gate's OWN
-        // parked row may carry this decision — never whatever step happens to
-        // be waiting. Covers the result write and the publish-failure clear.
         $stepWhere = [
             'execution_id = ?' => $executionId,
             'step_key = ?' => $stepKey,
@@ -202,10 +212,38 @@ class ApprovalService
             'uuid' => $uuid,
             'execution_id' => $executionId,
             'decision' => $decision,
+            'decided_by' => $actorType . ':' . $actorId,
+        ]);
+
+        $this->inboxMessages->markAsRead([$uuid]);
+        $this->tellOthers([
+            'uuid' => $uuid,
+            'title' => (string) $task[ApprovalInterface::TITLE],
+            'decision' => $decision,
             'decided_by' => $decidedBy,
+            'note' => (string) $note,
+            'is_for_customer' => in_array(NoteReaders::CUSTOMER, $this->noteReaders->get(
+                $definition,
+                $stepKey,
+                $isApproved ? DecisionEffects::APPROVED : DecisionEffects::REJECTED
+            ), true),
+            'internal_note' => (string) $internalNote,
+            'workflow_id' => (int) $task[ApprovalInterface::WORKFLOW_ID],
+            'entity_type' => (string) $task[ApprovalInterface::ENTITY_TYPE],
+            'entity_id' => (int) $task[ApprovalInterface::ENTITY_ID],
         ]);
 
         return new ApprovalDecisionResult($uuid, $decision, $executionId);
+    }
+
+    /**
+     * For the page of the run and for later steps, which can put it into an email
+     */
+    private function getActorName(string $actorType, string $actorId): string
+    {
+        return $actorType === 'admin'
+            ? $this->author->getFullName((int) $actorId)
+            : (string) Author::getLabel(Author::API);
     }
 
     /**
@@ -229,12 +267,11 @@ class ApprovalService
     }
 
     /**
-     * The gate's config.payload_fields from the execution's pinned definition
-     * snapshot, or null when the gate declares none (note-only, §5).
+     * The workflow as it was when the run started
      *
-     * @return array<int, array>|null
+     * @throws ApprovalDecisionException when the run no longer exists
      */
-    private function payloadDeclaration(int $executionId, string $stepKey): ?array
+    private function loadDefinition(int $executionId): Definition
     {
         $connection = $this->resourceConnection->getConnection();
         $table = $this->resourceConnection->getTableName(self::EXECUTION_TABLE);
@@ -247,17 +284,48 @@ class ApprovalService
         if ($snapshot === '') {
             throw new ApprovalDecisionException(
                 ApprovalDecisionException::CODE_EXECUTION_GONE,
-                new Phrase('The execution for this task no longer exists.')
+                __('The run that asked for this decision no longer exists.')
             );
         }
+        return Definition::fromJson($snapshot);
+    }
 
-        $definition = Definition::fromJson($snapshot);
-        if (!$definition->hasStep($stepKey)) {
-            return null;
+    /**
+     * @throws ApprovalDecisionException
+     */
+    private function assertRejectionHasNote(
+        Definition $definition,
+        string $stepKey,
+        string $note,
+        string $internalNote
+    ): void {
+        $isPassedOn = $this->noteReaders->get($definition, $stepKey, DecisionEffects::REJECTED) !== [];
+        // Other systems only know one note
+        if (trim($note) === '' && ($isPassedOn || trim($internalNote) === '')) {
+            throw new ApprovalDecisionException(
+                ApprovalDecisionException::CODE_NOTE_REQUIRED,
+                $isPassedOn
+                    ? __('Say why you reject this. A later step passes your note on.')
+                    : __('Say why you reject this.')
+            );
         }
-        $config = $definition->getStep($stepKey)['config'] ?? null;
-        $fields = is_array($config) ? ($config['payload_fields'] ?? null) : null;
-        return is_array($fields) && $fields !== [] ? $fields : null;
+    }
+
+    /**
+     * The decision counts, whatever goes wrong with what others do about it
+     *
+     * @param array<string, int|string|bool> $data
+     */
+    private function tellOthers(array $data): void
+    {
+        try {
+            $this->eventManager->dispatch(self::EVENT_DECIDED, $data);
+        } catch (\Throwable $e) {
+            $this->logger->error(
+                sprintf('After the decision about the approval %s: %s', $data['uuid'], $e->getMessage()),
+                ['exception' => $e]
+            );
+        }
     }
 
     /**
@@ -278,6 +346,7 @@ class ApprovalService
                 ApprovalInterface::DECIDED_BY_TYPE => null,
                 ApprovalInterface::DECIDED_BY_ID => null,
                 ApprovalInterface::DECISION_NOTE => null,
+                ApprovalInterface::INTERNAL_NOTE => null,
                 ApprovalInterface::DECISION_PAYLOAD => null,
                 ApprovalInterface::DECIDED_AT => null,
             ],

@@ -13,12 +13,8 @@ use MageOS\WorkflowsApprovals\Model\Exception\MassDecideCapExceededException;
 use Psr\Log\LoggerInterface;
 
 /**
- * The mass-decide loop behind the grid's Approve/Reject mass actions
- * (docs/discovery/approval-gate.md §6). Per row: the same claims, the same
- * audit trail, one shared note, empty payload — ApprovalService::decide() is
- * the single decision path for the grid, the decision view, and REST alike.
- * Rows whose gate did not opt into allow_bulk are skipped and counted, never
- * silently decided (server-side enforcement, not just a grid filter).
+ * Decides the selected approvals one after the other, like somebody who opens each of
+ * them. Those that can't be decided together with others are left out and counted.
  */
 class MassDecideProcessor
 {
@@ -40,7 +36,8 @@ class MassDecideProcessor
         ?string $note,
         string $actorType,
         string $actorId,
-        int $cap
+        int $cap,
+        ?string $internalNote = null
     ): MassDecideResult {
         if (count($tasks) > $cap) {
             throw new MassDecideCapExceededException(count($tasks), $cap);
@@ -48,7 +45,7 @@ class MassDecideProcessor
 
         $result = new MassDecideResult();
         foreach ($tasks as $task) {
-            $this->processOne($task, $decision, $note, $actorType, $actorId, $result);
+            $this->processOne($task, $decision, $note, $internalNote, $actorType, $actorId, $result);
         }
         return $result;
     }
@@ -57,11 +54,12 @@ class MassDecideProcessor
         ApprovalInterface $task,
         string $decision,
         ?string $note,
+        ?string $internalNote,
         string $actorType,
         string $actorId,
         MassDecideResult $result
     ): void {
-        if (!$this->bulkDecideFilter->isEligible($task)) {
+        if (!$this->bulkDecideFilter->isEligible($task, $decision)) {
             if ($task->getStatus() !== ApprovalInterface::STATUS_OPEN) {
                 $result->addAlreadyDecided();
             } else {
@@ -71,26 +69,32 @@ class MassDecideProcessor
         }
 
         try {
-            $this->approvalService->decide($task->getUuid(), $decision, $note, [], $actorType, $actorId);
+            $this->approvalService->decide(
+                $task->getUuid(),
+                $decision,
+                $note,
+                [],
+                $actorType,
+                $actorId,
+                $internalNote
+            );
             $result->addDecided();
         } catch (ApprovalDecisionException $e) {
-            if (in_array($e->getApprovalCode(), [
+            match ($e->getApprovalCode()) {
                 ApprovalDecisionException::CODE_ALREADY_DECIDED,
-                ApprovalDecisionException::CODE_EXECUTION_GONE,
-            ], true)) {
-                $result->addAlreadyDecided();
-                return;
-            }
-            $this->logRowFailure($task, $e);
-            $result->addFailed();
+                ApprovalDecisionException::CODE_EXECUTION_GONE => $result->addAlreadyDecided(),
+                ApprovalDecisionException::CODE_ROLE_REQUIRED => $result->addForSomebodyElse(),
+                ApprovalDecisionException::CODE_NOTE_REQUIRED => $result->addWithoutNote(),
+                default => $this->addFailure($task, $e, $result),
+            };
         } catch (\Throwable $e) {
-            $this->logRowFailure($task, $e);
-            $result->addFailed();
+            $this->addFailure($task, $e, $result);
         }
     }
 
-    private function logRowFailure(ApprovalInterface $task, \Throwable $e): void
+    private function addFailure(ApprovalInterface $task, \Throwable $e, MassDecideResult $result): void
     {
+        $result->addFailed();
         $this->logger->error(sprintf(
             'Mass-decide failed for task %s: %s',
             $task->getUuid(),
