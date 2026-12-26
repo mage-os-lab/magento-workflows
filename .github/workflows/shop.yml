@@ -16,6 +16,7 @@ on:
       - '.github/prepare-test-shop.sh'
       - 'dev/tests/shop/**'
       - 'dev/tools/ci-packages.php'
+      - 'dev/tools/ShopPlatform.php'
       - '.github/workflows/shop.yml'
   pull_request:
     paths:
@@ -23,6 +24,7 @@ on:
       - '.github/prepare-test-shop.sh'
       - 'dev/tests/shop/**'
       - 'dev/tools/ci-packages.php'
+      - 'dev/tools/ShopPlatform.php'
       - '.github/workflows/shop.yml'
   workflow_dispatch:
 

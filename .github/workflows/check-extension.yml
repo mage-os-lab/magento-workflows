@@ -33,6 +33,7 @@ on:
       - '.github/prepare-test-shop.sh'
       - '.github/require-test-modules.sh'
       - 'dev/tools/ci-packages.php'
+      - 'dev/tools/ShopPlatform.php'
   pull_request:
     paths:
       - 'src/**'
@@ -43,6 +44,7 @@ on:
       - '.github/prepare-test-shop.sh'
       - '.github/require-test-modules.sh'
       - 'dev/tools/ci-packages.php'
+      - 'dev/tools/ShopPlatform.php'
   workflow_dispatch:
 
 concurrency:

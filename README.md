@@ -22,23 +22,50 @@ Merchants build automations like:
 
 ## Installation
 
-**Everything** (engine + admin UI + all domain packs):
+### Install the suite from this checkout
+
+Use a development shop with a lock file. Put this revision in `extensions/magento-workflows`.
+From the shop root, register the local packages and install the editor, gallery, approvals and commerce packs.
 
 ```bash
-composer require mage-os/workflows-suite:dev-main
+composer config --json repositories.workflows '{"type":"path","url":"extensions/magento-workflows/src/*","options":{"symlink":true}}'
+composer require --no-interaction $(php extensions/magento-workflows/dev/tools/suite-packages.php)
 bin/magento setup:upgrade
 bin/magento setup:di:compile
+bin/magento workflow:health
 ```
 
-**Or pick just the packs you need** (example: orders only):
+The selector reads the shop’s `composer.lock` and the local package manifests. It prints a Composer
+requirement for each local package, including indirect dependencies, so the shop can keep its normal
+stability settings. The checkout needs to stay in place while Composer links to it.
+
+### Use MAGO
+
+The command includes MAGO and the AI drafting tools on Magento 2.4.8 or later and the equivalent
+Mage-OS framework with PHP 8.2 or later. Older shops get the editor and templates without the assistant.
+For a first install without either AI package, pass `--without-mago` to `suite-packages.php`.
+
+1. Under **Stores > Configuration > Mage-OS > AI Configuration**, select a service or add one and use **Test Connection**.
+2. Under **Stores > Configuration > Mago Assistant > General**, enable the assistant and check the service
+   under **API Settings**. With one configured service, both MAGO and Workflows can use the default.
+3. Open **Marketing > Automation > Workflows** and choose **Build with Mago**. Try “Hold orders over 500
+   for review.” Check the proposed steps, test with a sample order and turn it on only when ready.
+
+A fresh installation leaves the assistant off until configured. Read access to MAGO and Workflows lets
+a team member ask about runs. Drafting also requires permission to manage workflows. Chat alone can’t
+activate a workflow. The editor and templates work without an AI service.
+
+### Install selected packages
+
+For a shop that needs order workflows without the visual editor, use the same path repository and require these packages.
 
 ```bash
-composer require mage-os/workflows:dev-main \
-                 mage-os/workflows-admin-ui:dev-main \
-                 mage-os/workflows-actions-core:dev-main \
-                 mage-os/workflows-triggers-core:dev-main \
-                 mage-os/workflows-scheduler:dev-main \
-                 mage-os/workflows-sales:dev-main
+composer require mage-os/workflows:@dev \
+                 mage-os/workflows-admin-ui:@dev \
+                 mage-os/workflows-actions-core:@dev \
+                 mage-os/workflows-triggers-core:@dev \
+                 mage-os/workflows-scheduler:@dev \
+                 mage-os/workflows-sales:@dev
 bin/magento setup:upgrade
 bin/magento setup:di:compile
 ```
