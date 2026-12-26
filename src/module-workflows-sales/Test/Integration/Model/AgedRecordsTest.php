@@ -13,10 +13,12 @@ use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\AsyncEvents\Service\AsyncEvent\EventDispatcher;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Suppression\WorkflowSuppression;
 use MageOS\WorkflowsSales\Model\AbandonedCartDetector;
 use MageOS\WorkflowsSales\Model\AgedRecords;
 use MageOS\WorkflowsSales\Model\UnpaidInvoiceDetector;
 use MageOS\WorkflowsSales\Setup\Patch\Data\KeepPublishedAges;
+use MageOS\WorkflowsTriggersCore\Service\EventPublisher;
 use MageOS\WorkflowsTriggersCore\Test\Integration\RecordsEvents;
 use PHPUnit\Framework\TestCase;
 
@@ -79,6 +81,50 @@ class AgedRecordsTest extends TestCase
         $this->timePasses(self::CART, 3600 * 30);
         $this->detect();
         $this->assertSame([], $this->getEvents(), 'Once per cart and number of hours');
+    }
+
+    public function testWaitsAndOtherSubscribersGetTheShopAgeEvenWhenTheWorkflowHasItsOwn(): void
+    {
+        $publisher = Bootstrap::getObjectManager()->get(EventPublisher::class);
+        $id = $this->workflow(self::CART, ['hours' => 17]);
+        $this->workflow(self::CART, ['hours' => '17']);
+        self::assertSame([17], $publisher->getWantedNumbers(self::CART));
+
+        $subscription = ['event_name' => self::CART, 'status' => 1, 'metadata' => '{}', 'verification_token' => 'test'];
+        $this->insert('async_event_subscriber', $subscription + ['recipient_url' => "workflow:$id:wait:" . self::CART]);
+        self::assertEqualsCanonicalizing([4, 17], $publisher->getWantedNumbers(self::CART));
+
+        $this->insert('async_event_subscriber', $subscription + ['recipient_url' => 'https://example.org/hook']);
+        self::assertEqualsCanonicalizing([4, 17], $publisher->getWantedNumbers(self::CART));
+        self::assertTrue(WorkflowSuppression::scope(fn () => $publisher->isUsed(self::CART)));
+    }
+
+    public function testSuppressedImportsOnlyUseTheDigestOfAnActiveStart(): void
+    {
+        $publisher = Bootstrap::getObjectManager()->get(EventPublisher::class);
+        $listening = static fn (): bool => WorkflowSuppression::scope(fn () => $publisher->isUsed(self::CART));
+        $id = $this->workflow(self::CART, ['hours' => 12]);
+        self::assertTrue($publisher->isUsed(self::CART));
+        self::assertFalse($listening());
+        $this->setAggregation($id, '{"aggregate_suppressed_events": true}');
+        self::assertTrue($listening());
+        $this->setAggregation($id, null);
+        self::assertFalse($listening());
+        $this->resource->getConnection()->update(
+            $this->resource->getTableName('mageos_workflow'),
+            ['definition' => 'invalid legacy value'],
+            ['workflow_id = ?' => $id]
+        );
+        self::assertSame([4], $publisher->getWantedNumbers(self::CART));
+    }
+
+    private function setAggregation(int $id, ?string $aggregation): void
+    {
+        $this->resource->getConnection()->update(
+            $this->resource->getTableName('mageos_workflow'),
+            ['aggregation' => $aggregation],
+            ['workflow_id = ?' => $id]
+        );
     }
 
     public function testOnlyLooksAtWhatGotThatOldSinceTheLastTime(): void

@@ -9,6 +9,7 @@ shop you can throw away, they leave orders, customers and products behind.
 |---|---|
 | `install.sh <folder> <rabbitmq\|mysql>` | Installs a new Magento project, then the workflow packages, by the steps of the main README |
 | `templates.php --shop=<folder> [code ...]` | Installs every template like the gallery does, creates records that match and others that don't, and looks at what happened |
+| `performance.php --shop=<folder>` | Measures checkout, delivery, subscriptions and paginated collections in one process |
 | `serve.sh <folder> [address:port]` | Runs the shop with web server and cron until you stop it |
 | `src/module-workflows-canvas/app/shop/` | Playwright: orders over the API and a workflow built with the mouse. Starts `serve.sh` itself |
 
@@ -25,6 +26,7 @@ export SHOP_ADMIN_PASSWORD
 dev/tests/shop/install.sh /tmp/shop rabbitmq
 
 php dev/tests/shop/templates.php --shop=/tmp/shop
+php dev/tests/shop/performance.php --shop=/tmp/shop
 
 cd src/module-workflows-canvas/app
 npm ci --ignore-scripts && npx playwright install chromium
@@ -74,3 +76,29 @@ that matches and one that doesn't, and asserts what the description promises:
 ```
 
 `SeedPackFixtureTest` fails when a template has no scenario.
+
+## Measure checkout and the admin lists
+
+Run `performance.php` after the templates and before starting the browser or
+consumers. It requires the marker from `install.sh`, no workflows and no active
+subscriptions. Each line is the median of five measurements after one warm-up.
+Use the same PHP version, database and queue when comparing two revisions.
+
+- The same shop places 24 guest orders for one product. It starts without a
+  workflow, adds a rule that skips the order, lowers its threshold to add a
+  comment, then switches it off. Every order, including each first order after
+  a change, must get the expected result. The test removes its workflow and
+  keeps the orders and history.
+- Checkout includes quote preparation and payment. Delivery drains the queues
+  separately and **includes two 100 ms idle checks**. Compare query counts or
+  the difference from idle delivery. The final column counts SQL statements
+  mentioning the subscription table or a workflow table on the default connection.
+- Inside a transaction the script adds 1,000 subscriptions with three different
+  cart ages and 20,000 runs. It checks the ages and the import opt-in, then reads
+  the second page of each admin collection with 1, 20 and 100 rows, including
+  the total and weekly counts. The query count must stay constant and run
+  payloads must stay out of the list. The transaction rolls back.
+
+On a local Magento 2.4.9 shop with the MySQL queue, the workflow list used six
+statements per page and run history used two. Timings are for comparison only.
+These measurements cover the collections, not loading the admin in a browser.
