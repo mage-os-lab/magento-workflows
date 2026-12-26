@@ -1,0 +1,177 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+.wf-settings .ai-services-configurator li[role="button"]:focus-visible {
+    outline: 3px solid #215ab4;
+    outline-offset: 3px;
+}
+.wf-settings .ai-services-configurator li[role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: .55;
+}
+
+/* Only the Workflows form and setup pages opened from a workflow use this layout. */
+@media (max-width: 1023px) {
+    .wf-settings .page-main-actions {
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 0;
+        margin-bottom: 20px;
+        padding: 12px;
+    }
+    .wf-settings .page-main-actions::before,
+    .wf-settings .page-main-actions::after {
+        display: none;
+    }
+    .wf-settings .page-actions {
+        margin-inline-start: auto;
+    }
+    .wf-settings .page-actions-buttons > button {
+        margin: 0;
+    }
+    .wf-settings #config-edit-form {
+        overflow-wrap: anywhere;
+    }
+    .wf-settings .accordion .config .form-list > colgroup {
+        display: none;
+    }
+    .wf-settings .accordion .config .form-list,
+    .wf-settings .accordion .config .form-list > tbody,
+    .wf-settings .accordion .config .form-list > tbody > tr:not([hidden]),
+    .wf-settings .accordion .config .form-list > tbody > tr > td:not([hidden]) {
+        box-sizing: border-box;
+        display: block;
+        min-width: 0;
+        text-align: start;
+        width: 100%;
+    }
+    .wf-settings .accordion .config .form-list > tbody > tr {
+        padding-block: 10px;
+    }
+    .wf-settings .accordion .config .form-list > tbody > tr > td:not([hidden]) {
+        padding: 3px 0;
+        white-space: normal;
+    }
+    .wf-settings .accordion .config td.label label {
+        float: none;
+        max-width: 100%;
+        padding: 0;
+        white-space: normal;
+    }
+    .wf-settings .accordion .config td.label span[data-config-scope] {
+        align-items: baseline;
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 2px 6px;
+        max-width: 100%;
+    }
+    .wf-settings .accordion .config td.label span[data-config-scope]::before {
+        order: 1;
+        position: static;
+        text-align: start;
+        width: auto;
+    }
+    .wf-settings .accordion .config .value :is(input, select, textarea, button) {
+        box-sizing: border-box;
+        max-width: 100%;
+    }
+    .wf-settings .accordion .config .value :is(input[type="text"], input[type="password"], select, textarea) {
+        min-width: 0;
+        width: 100%;
+    }
+    .wf-settings .accordion .config .value :is(p, .note, .comment) {
+        max-width: 100%;
+        white-space: normal;
+    }
+    .wf-settings .accordion .section-config > .entry-edit-head a {
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+    /* Show the scope choice before a potentially long list of inherited providers. */
+    .wf-settings .accordion .config #row_mageos_ai_services_configuration:not([hidden]) {
+        display: flex;
+        flex-direction: column;
+    }
+    .wf-settings #row_mageos_ai_services_configuration > .value {
+        order: 1;
+    }
+    .wf-settings .ai-services-configurator .ai-service-install-hint-wrapper {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+    .wf-settings .ai-services-configurator .admin__control-table {
+        table-layout: fixed;
+    }
+    .wf-settings .ai-services-configurator .admin__control-table > tbody > tr > td,
+    .wf-settings .ai-services-configurator .admin__control-table > tfoot > tr > td {
+        padding: 12px;
+        white-space: normal;
+    }
+    .wf-settings .ai-services-configurator .ai-service-row-fields :is(tbody, tr, th, td):not([hidden]) {
+        box-sizing: border-box;
+        display: block;
+        padding: 6px 0;
+        text-align: start;
+        white-space: normal;
+        width: 100%;
+    }
+    .wf-settings .ai-services-configurator :is(.ai-service-row-actions, .ai-field-control) {
+        flex-wrap: wrap;
+    }
+    .wf-settings .ai-services-configurator .add-ai-service {
+        max-width: 100%;
+        white-space: normal;
+    }
+}
+@media (max-width: 760px) {
+    .wf-settings.wf-compact-admin.wf-menu-ready .page-wrapper {
+        margin-left: 0;
+        padding-top: 0;
+    }
+    .wf-settings .notices-wrapper {
+        min-height: 0;
+    }
+    .wf-settings .page-header .page-title-wrapper {
+        margin-top: 0;
+    }
+    .wf-settings .page-header .page-title {
+        font-size: 18px;
+        margin: 0;
+    }
+    .wf-settings .page-header-actions {
+        padding-top: 0;
+    }
+    .wf-settings .page-header .admin__action-dropdown {
+        padding-inline: 8px 18px;
+    }
+    .wf-settings .page-header .admin__action-dropdown:after {
+        right: 4px;
+    }
+    .wf-settings .page-header .search-global {
+        height: 35px;
+        margin-right: 0;
+    }
+    .wf-settings .page-header,
+    .wf-settings .page-content {
+        padding-inline: 16px;
+    }
+    .wf-settings .page-main-actions {
+        justify-content: space-between;
+        margin-inline: 0;
+        padding: 8px;
+    }
+    .wf-settings .page-main-actions .store-switcher {
+        margin: 0 32px 0 0;
+    }
+    .wf-settings.wf-menu-ready .page-main-actions .page-actions._fixed {
+        left: 0;
+    }
+    .wf-settings .page-main-actions .page-actions._fixed .page-actions-inner::before {
+        font-size: 18px;
+    }
+    .wf-settings .page-main-actions #save {
+        padding-inline: 8px;
+    }
+}

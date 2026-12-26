@@ -26,6 +26,29 @@
     display: none;
 }
 @media (max-width: 760px) {
+    .wf-compact-admin .notices-wrapper {
+        margin-inline: 16px;
+    }
+    /* Let the notice use the full row below the system message toggle. */
+    .wf-compact-admin .message-system-action-dropdown {
+        box-sizing: border-box;
+        display: block;
+        float: none;
+        margin: 0;
+        min-height: 44px;
+        padding-inline-start: 1rem;
+        width: 100%;
+        overflow-wrap: anywhere;
+    }
+    .wf-compact-admin .message-system .message {
+        overflow-wrap: anywhere;
+    }
+    .wf-compact-admin .message-system-short-wrapper .message {
+        padding-top: 0;
+    }
+    .wf-compact-admin .message-system-collapsible {
+        padding-inline: 1rem;
+    }
     .wf-compact-admin.wf-menu-ready .menu-wrapper {
         inset-block-start: 0;
         inset-inline-start: 0;
