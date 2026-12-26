@@ -16,6 +16,7 @@ import { triggerLabel } from '../flow/describe';
 import { caseName } from '../edges';
 import type { Attention } from '../flow/attention';
 import { carryText } from '../flow/carry';
+import { websiteFields } from '../flow/productWebsites';
 import { isShown, withDefaults, type Issue } from '../flow/issues';
 import { isLocked, lockedText } from '../flow/secrets';
 import { findStep } from '../flow/flow';
@@ -92,7 +93,9 @@ function StepForm(props: Props): JSX.Element {
   );
 
   const onTop = issues.filter((i) => i.field === undefined && !i.below);
-  const fields = node.data.degraded ? [] : (action?.configForm ?? []).filter((field) => isShown(field.depends, shown));
+  const form = action?.configForm ?? [];
+  const available = step.action === 'product.assign_websites' ? websiteFields(form, doc.meta, shown) : form;
+  const fields = node.data.degraded ? [] : available.filter((field) => isShown(field.depends, shown));
   const advanced = fields.filter((field) => field.advanced);
   const setting = (field: ConfigField): JSX.Element => (
     <SettingField
