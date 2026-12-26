@@ -28,10 +28,6 @@ class Workflows implements
     public const MANAGE = 'MageOS_Workflows::manage';
     public const ASSISTANT = 'MagoAssistant_Mago::assistant_read';
 
-    private const RUN_STATES = [
-        Run::STATUS_PENDING, Run::STATUS_RUNNING, Run::STATUS_WAITING,
-        Run::STATUS_COMPLETE, Run::STATUS_SKIPPED, Run::STATUS_FAILED, Run::STATUS_CANCELLED,
-    ];
     private const RUN_MODES = [Run::MODE_LIVE, Run::MODE_DRY_RUN, 'all'];
 
     /**
@@ -39,12 +35,14 @@ class Workflows implements
      * @param Catalog $catalog
      * @param DraftRequest $requests
      * @param Overview $overview
+     * @param RunGuide $runGuide
      */
     public function __construct(
         private readonly AuthorizationInterface $authorization,
         private readonly Catalog $catalog,
         private readonly DraftRequest $requests,
-        private readonly Overview $overview
+        private readonly Overview $overview,
+        private readonly RunGuide $runGuide
     ) {
     }
 
@@ -80,6 +78,7 @@ class Workflows implements
         return (string) match ($action) {
             'templates' => __('Finding templates for this shop…'),
             'runs' => __('Checking recent workflow runs…'),
+            'explain_run' => __('Checking the run and its progress…'),
             'explain' => __('Reading the workflow versions…'),
             'draft' => __('Preparing your request for the editor…'),
             default => __('Finding workflows…'),
@@ -91,7 +90,7 @@ class Workflows implements
      */
     public function getDescription(): string
     {
-        return 'Find and explain store workflows, check recent runs, discover templates or prepare a new or changed '
+        return 'Find and explain store workflows, check recent runs, explain one run, find templates or prepare a '
             . 'workflow in the visual editor. For requests to automate something use draft, even without a template. '
             . 'Never saves, activates or runs anything.';
     }
@@ -118,6 +117,10 @@ class Workflows implements
             . 'Apply the requested period and report the returned dates. '
             . 'Do not claim a time filter without a returned period. Copy more when true. '
             . 'Do not guess why a run failed. A skipped run is not a failure. '
+            . 'For a specific run number use explain_run with run_id alone, even for a test. '
+            . 'When progress is present show workflowRun in a ```mago fenced block, including for unavailable runs. '
+            . 'Copy the exact progress, guidance and admin_url tokens. Never output bare JSON. '
+            . 'Only the merchant sees these details. Do not guess missing information or repeat actions. '
             . 'For what a workflow does, use explain with its ID. Find by name first if needed. '
             . 'For explain show workflowOverview with the exact returned tokens. Copy only fields that exist. '
             . 'A draft is not live. An off workflow does not start, even with a published version. '
@@ -157,7 +160,7 @@ class Workflows implements
      */
     public function getActionAcl(array $input): ?string
     {
-        return in_array($input['action'] ?? null, ['find', 'runs', 'explain'], true) ? null : self::MANAGE;
+        return in_array($input['action'] ?? null, ['find', 'runs', 'explain', 'explain_run'], true) ? null : self::MANAGE;
     }
 
     /**
@@ -170,9 +173,9 @@ class Workflows implements
             'properties' => [
                 'action' => [
                     'type' => 'string',
-                    'enum' => ['find', 'explain', 'runs', 'templates', 'draft'],
-                    'description' => 'find existing workflows, explain what one workflow does, runs for recent '
-                        . 'activity, templates for ideas, draft to set up or change an automation.',
+                    'enum' => ['find', 'explain', 'runs', 'explain_run', 'templates', 'draft'],
+                    'description' => 'find existing workflows, explain what a workflow does, runs for recent '
+                        . 'activity, explain_run for one run and next steps, templates for ideas, draft to create or edit.',
                 ],
                 'query' => [
                     'type' => 'string',
@@ -189,9 +192,14 @@ class Workflows implements
                     'minimum' => 1,
                     'description' => 'Required for explain. Optional for find, runs or draft. Omit for a new automation.',
                 ],
+                'run_id' => [
+                    'type' => 'integer',
+                    'minimum' => 1,
+                    'description' => 'Required only for explain_run. The run number, never a workflow or order number.',
+                ],
                 'status' => [
                     'type' => 'string',
-                    'enum' => self::RUN_STATES,
+                    'enum' => RunGuide::STATES,
                     'description' => 'Optional filter for runs only. Omit for all statuses.',
                 ],
                 'mode' => [
@@ -234,6 +242,8 @@ class Workflows implements
             'draft_summary' => [PiiClass::TOKENISE, 'draft'],
             'start' => [PiiClass::PUBLIC],
             'run_id' => [PiiClass::PUBLIC],
+            'progress' => [PiiClass::TOKENISE, 'progress'],
+            'guidance' => [PiiClass::TOKENISE, 'guidance'],
             'status' => [PiiClass::PUBLIC],
             'mode' => [PiiClass::PUBLIC],
             'started_local' => [PiiClass::PUBLIC],
@@ -258,6 +268,17 @@ class Workflows implements
             || ($extra !== null && !$this->authorization->isAllowed($extra))
         ) {
             return ['error' => 'You do not have permission for this workflow action.'];
+        }
+        if (($params['action'] ?? null) === 'explain_run') {
+            $number = $params['run_id'] ?? null;
+            $runId = filter_var($number, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($runId === false || (!is_string($number) && !is_int($number)) || isset($params['workflow_id'])) {
+                return ['error' => 'Use the run number from history as run_id. Omit workflow_id.'];
+            }
+            return $this->runGuide->explain($runId);
+        }
+        if (isset($params['run_id'])) {
+            return ['error' => 'Use run_id only with explain_run.'];
         }
         $id = null;
         if (isset($params['workflow_id'])) {
@@ -285,7 +306,7 @@ class Workflows implements
             'explain' => $id === null
                 ? ['error' => 'Find the workflow first and supply its workflow_id.']
                 : $this->overview->explain($id),
-            'runs' => $status === null || in_array($status, self::RUN_STATES, true)
+            'runs' => $status === null || in_array($status, RunGuide::STATES, true)
                 ? $this->catalog->runs($id, $status, $period, $mode, $query)
                 : ['error' => 'Unknown run status.'],
             'templates' => $this->catalog->templates($query),
