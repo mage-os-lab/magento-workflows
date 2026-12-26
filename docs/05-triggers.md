@@ -67,6 +67,8 @@ website and save the segment. Then add **Send Internal Email** and choose a staf
 to notify the team after **every** subsequent purchase, start with **Order Created** and
 [check membership](07-actions.md#check-a-customer-segment) instead.
 
+You can also [ask MAGO to suggest the conditions](21-ai-assisted-authoring.md#ask-for-a-customer-segment).
+
 Choose **Customer Left Segment** to do the reverse. For example, when a customer buys again after
 90 days, remove a tag used for follow-up calls. Joining a segment does not grant consent for marketing.
 
