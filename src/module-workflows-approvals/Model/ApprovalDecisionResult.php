@@ -10,8 +10,7 @@ namespace MageOS\WorkflowsApprovals\Model;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalDecisionResultInterface;
 
 /**
- * Immutable outcome of a decision, returned by ApprovalService::decide and
- * serialized by the REST decision endpoint.
+ * What was decided
  */
 class ApprovalDecisionResult implements ApprovalDecisionResultInterface
 {
