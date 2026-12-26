@@ -63,8 +63,8 @@ describe('what the editor asks the shop', () => {
 describe('what the editor asks on its own', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
-  const busyFor = (times: number): ReturnType<typeof vi.fn> => {
-    const load = vi.fn(async () => {
+  const busyFor = (times: number) => {
+    const load = vi.fn(async (): Promise<string> => {
       if (load.mock.calls.length <= times) {
         throw new Error();
       }
