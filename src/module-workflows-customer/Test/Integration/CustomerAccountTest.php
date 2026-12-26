@@ -13,7 +13,7 @@ use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Api\Data\GroupInterface;
 use Magento\Customer\Api\GroupRepositoryInterface;
 use Magento\Customer\Model\Address;
-use Magento\Customer\Model\ResourceModel\Address as AddressResource;
+use MageOS\CommonAsyncEvents\Model\ProcessedCustomerAddressesRegistry;
 use MageOS\WorkflowsTriggersCore\Test\Integration\RunsWorkflows;
 use PHPUnit\Framework\TestCase;
 
@@ -66,13 +66,32 @@ class CustomerAccountTest extends TestCase
         ]);
         $jane = $this->register('jane@example.com');
         $this->work();
-        foreach ([11 => 'Berlin', 12 => 'Hamburg'] as $addressId => $city) {
-            $this->saveAddress($jane, $addressId, $city);
+        foreach (['Berlin', 'Hamburg'] as $city) {
+            $this->saveAddress($jane, $city);
             $this->work();
         }
 
         self::assertSame(['complete', 'complete'], array_column($this->runs($change), 'status'));
         self::assertSame(['Berlin', 'Hamburg'], array_column(array_column($this->runs($id), 'output'), 'message'));
+        $addresses = $this->om()->get(CustomerRepositoryInterface::class)->getById($jane)->getAddresses();
+        self::assertEqualsCanonicalizing(
+            ['Berlin', 'Hamburg'],
+            array_map(static fn ($address) => $address->getCity(), $addresses)
+        );
+    }
+
+    public function testEachAddressHasItsOwnRegistryEntry(): void
+    {
+        $registry = $this->om()->create(ProcessedCustomerAddressesRegistry::class);
+        $first = $this->om()->create(Address::class)->setId(11);
+        $second = $this->om()->create(Address::class)->setId(12);
+        $registry->setCustomerAddressProcessed($first);
+        self::assertTrue($registry->isCustomerProcessed($first));
+        self::assertFalse($registry->isCustomerProcessed($second));
+        self::assertFalse($first->hasData('address_id'));
+        self::assertFalse($second->hasData('address_id'));
+        $second->setData('address_id', 11);
+        self::assertTrue($registry->isCustomerProcessed($second));
     }
 
     public function testAGroupThatIsGoneFailsAndADeletedCustomerLeavesNoData(): void
@@ -125,11 +144,9 @@ class CustomerAccountTest extends TestCase
         return $customerId;
     }
 
-    private function saveAddress(int $customerId, int $addressId, string $city): void
+    private function saveAddress(int $customerId, string $city): void
     {
-        // CommonAsyncEvents keys its per-request registry by address_id, separate from the EAV entity_id.
-        $address = $this->om()->create(Address::class)
-            ->setData('address_id', $addressId)
+        $address = $this->om()->create(\Magento\Customer\Api\Data\AddressInterface::class)
             ->setCustomerId($customerId)
             ->setFirstname('Jane')
             ->setLastname('Doe')
@@ -139,7 +156,7 @@ class CustomerAccountTest extends TestCase
             ->setCountryId('DE')
             ->setRegionId(82)
             ->setTelephone('123');
-        $this->om()->get(AddressResource::class)->save($address);
+        $this->om()->get(\Magento\Customer\Api\AddressRepositoryInterface::class)->save($address);
     }
 
     private function getGroup(int $customerId): int

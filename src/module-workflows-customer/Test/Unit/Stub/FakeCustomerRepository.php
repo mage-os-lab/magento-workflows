@@ -16,6 +16,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 class FakeCustomerRepository implements CustomerRepositoryInterface
 {
     public int $saves = 0;
+    public ?object $savedProfile = null;
     /** @var int[] */
     public array $deleted = [];
     public ?\Throwable $throwOnWrite = null;
@@ -37,6 +38,7 @@ class FakeCustomerRepository implements CustomerRepositoryInterface
             throw $this->throwOnWrite;
         }
         $this->saves++;
+        $this->savedProfile = $customer;
         return $customer;
     }
 
