@@ -104,11 +104,20 @@ class DraftWriter
                 array_push($problems, ...array_diff($this->describeErrors($findings), $accepted));
                 if ($problems === []) {
                     $suggestion = $this->catalog->triggerSuggestion($fields, $answer['trigger_suggestion'] ?? null);
+                    $summary = $this->catalog->triggerSummary($fields)
+                        ?? self::toPlainText($answer['summary'] ?? '', 600);
+                    if ($this->needsWebsite($fields['definition'])) {
+                        $summary = (string) __(
+                            'Choose a website in this shop. Publishing to an external marketplace requires a connector.'
+                        );
+                        if ($current === null && count($answer['steps']) === 1) {
+                            $fields['name'] = (string) __('Set Product Websites');
+                        }
+                    }
                     return [
                         'workflow' => $fields,
                         ...($suggestion === null ? [] : ['trigger_suggestion' => $suggestion]),
-                        'summary' => $this->catalog->triggerSummary($fields)
-                            ?? self::toPlainText($answer['summary'] ?? '', 600),
+                        'summary' => $summary,
                         ...$this->review($answer['open_points'] ?? [], $openPoints, $findings, $fields['definition']),
                         'messages' => $findings,
                     ];
@@ -162,6 +171,23 @@ class DraftWriter
     }
 
     /**
+     * An incomplete local listing is editable. Do not let a generated
+     * description present it as a working sales channel integration.
+     */
+    private function needsWebsite(string $definition): bool
+    {
+        if (!str_contains($definition, 'product.assign_websites')) {
+            return false;
+        }
+        foreach (json_decode($definition, true)['steps'] ?? [] as $step) {
+            if (($step['action'] ?? '') === 'product.assign_websites' && empty($step['config']['website_ids'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Keep explicit checks and compiler warnings actionable, even when the editor already asks for
      * missing settings. Free text from the provider can repeat those questions in any language.
      * Show it with the original suggestion so choosing a value completes the task.
@@ -183,6 +209,7 @@ class DraftWriter
             $action = $key !== null ? ($steps[$key]['action'] ?? '') : '';
             if (($finding->getField() === 'segment' && ($key === null || $action === 'data.customer_segment'))
                 || ($finding->getField() === 'to' && $action === 'notify.email')
+                || ($finding->getField() === 'website_ids' && $action === 'product.assign_websites')
             ) {
                 $guided = true;
                 break;

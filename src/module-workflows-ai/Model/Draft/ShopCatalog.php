@@ -143,7 +143,36 @@ class ShopCatalog
                 $this->getActions()
             ))
             . $this->describeOrderSearch()
+            . $this->describePublishing()
             . $this->describeSuggestions();
+    }
+
+    public function canChooseWebsiteTarget(): bool
+    {
+        $form = $this->getActions()['product.assign_websites']['form'] ?? [];
+        return in_array('target', array_column($form, 'name'), true);
+    }
+
+    private function describePublishing(): string
+    {
+        if (!$this->canChooseWebsiteTarget()) {
+            return '';
+        }
+        return <<<'TEXT'
+
+
+# Publishing on the shop's own websites
+The destination must be one of this shop's websites. A third-party marketplace is not a website in this shop.
+If the merchant requests an external marketplace and no matching connector is listed, answer {"impossible":
+"Explain that a connector for that marketplace is missing."}. Never substitute a local listing, a placeholder
+website or a blank HTTP request. This is a missing capability, not a missing setting.
+For local websites use product.assign_websites alone, mode add or remove, website_ids
+as comma-separated website IDs. Do not change status, visibility or stock unless explicitly asked.
+Never replace all websites unless requested. Omit website_ids if the merchant still needs to choose.
+Always specify target. Use target product for a single product or given sku. On catalog.product.variant_added
+or catalog.product.variant_removed the product is the parent. For the changed variant use target variant
+and omit sku. To add a product together with all its sizes or colors use target with_variants and mode add.
+TEXT;
     }
 
     private function describeSuggestions(): string
