@@ -71,6 +71,8 @@ const ICONS = {
   'customer.payment_method.changed': 'card',
   'customer.payment_method.removed': 'card',
   'customer.remove_tags': 'tag',
+  'customer.segment_joined': 'user',
+  'customer.segment_left': 'user',
   'customer.set_attribute': 'user',
   'customer.set_note': 'note',
   'customer.tag_added': 'tag',

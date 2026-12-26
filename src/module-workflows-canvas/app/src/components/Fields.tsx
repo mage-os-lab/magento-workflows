@@ -17,6 +17,7 @@ import { parseColumns } from '../flow/columns';
 import { send } from '../flow/http';
 import { SalesPreview } from './SalesPreview';
 import { SegmentField } from './SegmentField';
+import { isSegmentStart } from '../flow/segmentRules';
 import { numberOf, takesEmail, unfinished } from '../flow/issues';
 import { variableLabel, type Variable } from '../flow/variables';
 import { ColumnsField } from './ColumnsField';
@@ -266,7 +267,7 @@ export function SettingField({ field, value, config, variables: all, settings = 
   return (
     <Field label={field.label} name={field.name} required={isRequired} help={help} shortcut={shortcut} error={error} group={field.type === 'multiselect'}>
       {(id) => {
-        if (place === 'data.customer_segment' && field.name === 'segment') {
+        if ((place === 'data.customer_segment' || isSegmentStart(place)) && field.name === 'segment') {
           return <SegmentField id={id} value={text} config={config} readOnly={readOnly} onChange={onChange} />;
         }
         if (field.options_search) {

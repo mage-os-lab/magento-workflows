@@ -77,6 +77,7 @@ export function TriggerPanel({ doc, config, api, variables, issues, attention, r
             field={field}
             value={startConfig[field.name]}
             config={config}
+            place={trigger.event}
             variables={[]}
             readOnly={viewing}
             onChange={(value) => {

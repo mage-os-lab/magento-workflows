@@ -11,6 +11,7 @@ import { actionOf, countsOnly, isTurnedOn } from '../steps';
 import { conditionComparison, conditionName, conditionValue, numberKind } from '../conditionLabels';
 import { numberInWords, shownNumber } from '../numbers';
 import { splitTags } from '../multiValue';
+import { isSegmentStart } from './segmentRules';
 import type { ConfigField, MountConfig, PaletteAction, StepNode, TriggerMeta } from '../types';
 import { caseName } from '../edges';
 import type { IconName } from '../components/icons';
@@ -281,7 +282,9 @@ export function describeTrigger(fields: TriggerFields, config: MountConfig): Des
     return { icon: 'hand', tone: 'start', kind: t('Starts'), title: t('When you start it yourself'), ...(only ?? { text: records ? `${t('For:')} ${records}` : '' }) };
   }
   const trigger = config.triggers.find((tr) => tr.event === fields.triggerRef);
-  const hint = hintOf(trigger, fields.config ?? {});
+  const hint = isSegmentStart(fields.triggerRef)
+    ? segmentLabel(config, fields.config?.segment) || t('Choose a customer segment')
+    : hintOf(trigger, fields.config ?? {});
   return {
     icon: iconOf(fields.triggerRef),
     tone: 'start',
