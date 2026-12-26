@@ -102,3 +102,18 @@ Use the same PHP version, database and queue when comparing two revisions.
 On a local Magento 2.4.9 shop with the MySQL queue, the workflow list used six
 statements per page and run history used two. Timings are for comparison only.
 These measurements cover the collections, not loading the admin in a browser.
+
+## Try a large workflow in Chromium
+
+From `src/module-workflows-canvas/app` with the dependencies and browser installed, run
+
+```bash
+npm run build
+npm run test:e2e -- --grep '200 steps' --repeat-each=3 --workers=1
+```
+
+The browser opens a synthetic 200-step workflow, highlights every matching
+card and jumps from the first to the last. It narrows the search, edits the
+last step and checks that the new text is searchable and the old text is gone.
+This uses the production bundle and a local test page with no database or
+network requests to a store. Use `--trace on` to inspect the individual actions.
