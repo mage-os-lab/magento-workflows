@@ -7,22 +7,41 @@
  * @var \Magento\Framework\Escaper $escaper
  */
 $popular = $block->canCreate() ? $block->getPopular() : [];
+$pictures = [
+    $block->getViewFileUrl('MageOS_WorkflowsAdminUi::images/guide/order.webp'),
+    $block->getViewFileUrl('MageOS_WorkflowsAdminUi::images/guide/condition.webp'),
+    $block->getViewFileUrl('MageOS_WorkflowsAdminUi::images/guide/hold.webp'),
+];
 ?>
 <div class="wf-gallery mageos-welcome">
-    <h2><?= $escaper->escapeHtml(__('Let your shop do routine work for you')) ?></h2>
-    <p><?= $escaper->escapeHtml(__(
-        'A workflow starts by itself when something happens, such as a new order. It checks your conditions, and then does what you chose: send an email, put the order on hold, add a tag and much more.'
-    )) ?></p>
-    <?php if ($block->canCreate()): ?>
-        <p class="mageos-welcome-actions">
-            <a class="action-primary" href="<?= $escaper->escapeUrl($block->getUrl('mageos_workflows/template/index')) ?>"><?=
-                $escaper->escapeHtml(__('Start from a template')) ?></a>
-            <a class="action-secondary" href="<?= $escaper->escapeUrl($block->getCreateUrl()) ?>"><?=
-                $escaper->escapeHtml(__('Start empty')) ?></a>
-        </p>
-    <?php else: ?>
-        <p><?= $escaper->escapeHtml(__('There is no workflow yet. You don\'t have the permission to create one.')) ?></p>
-    <?php endif; ?>
+    <section class="wf-first" aria-labelledby="wf-first-heading">
+        <div>
+            <h2 id="wf-first-heading"><?= $escaper->escapeHtml(__('Your first workflow')) ?></h2>
+            <p><?= $escaper->escapeHtml(__(
+                'Start with a shop event, choose what to check and add an action. '
+                . 'For example, hold a new order for review when its total is unusually high.'
+            )) ?></p>
+            <?php if ($block->canCreate()): ?>
+                <div class="wf-home__actions">
+                    <a class="wf-home__button wf-home__button--primary"
+                       href="<?= $escaper->escapeUrl($block->getUrl('mageos_workflows/template/index')) ?>">
+                        <?= $escaper->escapeHtml(__('Start from a template')) ?>
+                    </a>
+                    <a class="wf-home__button" href="<?= $escaper->escapeUrl($block->getCreateUrl()) ?>">
+                        <?= $escaper->escapeHtml(__('Start empty')) ?>
+                    </a>
+                    <?= $block->getChildHtml('assistant') ?>
+                </div>
+            <?php else: ?>
+                <p><?= $escaper->escapeHtml(__('Your role can view workflows. A manager can create the first one.')) ?></p>
+            <?php endif; ?>
+        </div>
+        <div class="wf-first__steps" aria-hidden="true">
+            <?php foreach ($pictures as $picture): ?>
+                <img alt="" width="118" height="118" src="<?= $escaper->escapeUrl($picture) ?>">
+            <?php endforeach; ?>
+        </div>
+    </section>
     <?php if ($popular): ?>
         <section>
             <h2><?= $escaper->escapeHtml(__('Popular first workflows')) ?></h2>

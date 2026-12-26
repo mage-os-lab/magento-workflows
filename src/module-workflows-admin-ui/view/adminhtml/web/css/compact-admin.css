@@ -1,0 +1,86 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+/* The standard admin sets a 1024px minimum even when the viewport is narrower. */
+@media (max-width: 1023px) {
+    body.wf-compact-admin {
+        min-width: 0;
+    }
+    .wf-compact-admin .page-header {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        justify-content: space-between;
+    }
+    .wf-compact-admin .page-header > div {
+        width: auto;
+    }
+    .wf-compact-admin .page-header-actions {
+        margin-left: auto;
+    }
+}
+.wf-compact-admin .wf-guide-menu {
+    display: none;
+}
+@media (max-width: 760px) {
+    .wf-compact-admin.wf-menu-ready .menu-wrapper {
+        inset-block-start: 0;
+        inset-inline-start: 0;
+        max-height: 100vh;
+        position: fixed;
+    }
+    .wf-compact-admin .page-header .page-title {
+        font-size: 21px;
+    }
+    .wf-compact-admin.wf-menu-ready .page-wrapper {
+        margin-left: 0;
+        padding-top: 0;
+        width: 100%;
+    }
+    .wf-compact-admin.wf-menu-ready:not(.wf-menu-visible) .menu-wrapper {
+        visibility: hidden;
+    }
+    .wf-compact-admin.wf-menu-visible .menu-wrapper {
+        box-shadow: 10px 0 18px #24160820;
+    }
+    .wf-compact-admin.wf-menu-ready .page-header {
+        gap: 4px;
+        padding-block: 12px;
+    }
+    .wf-compact-admin .page-header-hgroup {
+        align-items: center;
+        display: flex;
+        gap: 5px;
+        padding: 0;
+    }
+    .wf-compact-admin .wf-guide-menu {
+        align-items: center;
+        background: transparent;
+        border: 0;
+        border-radius: 8px;
+        box-shadow: none;
+        color: #242424;
+        display: inline-flex;
+        height: 40px;
+        justify-content: center;
+        padding: 0;
+        width: 36px;
+    }
+    .wf-compact-admin .admin-user-account-text {
+        clip-path: inset(50%);
+        height: 1px;
+        overflow: hidden;
+        position: absolute;
+        width: 1px;
+    }
+    .wf-compact-admin .page-header .page-header-actions > div {
+        margin-inline: 0;
+    }
+}
+.wf-compact-admin .wf-guide-menu:focus-visible {
+    outline: 3px solid #215ab4;
+    outline-offset: 3px;
+}

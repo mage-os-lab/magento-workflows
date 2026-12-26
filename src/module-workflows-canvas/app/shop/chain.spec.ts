@@ -91,7 +91,7 @@ test('a workflow built with the mouse is saved, turned on and runs', async ({ pa
   // Wait for the grid bindings, including the total and the sticky header.
   await expect(page.locator('.admin__control-support-text').filter({ hasText: /\d+ records? found/ }).first())
     .toContainText(/\d+ records? found/);
-  await page.getByRole('button', { name: 'Create workflow' }).click();
+  await page.getByRole('link', { name: 'Create workflow' }).click();
   const editor = new EditorPage(page);
   await editor.startWith('Order Created');
   await editor.card('Order Created').click();
