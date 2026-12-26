@@ -7,16 +7,13 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
-    <!-- Optional, purely presentational module. NOTHING else may depend on it
-         (docs/discovery/canvas.md §1) — the dependency arrow only ever points
-         inward, from canvas to module-workflows. -->
+    <!-- Optional. No other module may depend on it. -->
     <module name="MageOS_WorkflowsCanvas">
         <sequence>
             <module name="MageOS_Workflows"/>
             <module name="MageOS_WorkflowsAdminUi"/>
             <module name="Magento_Backend"/>
-            <!-- Only for the stock website option source the mount config
-                 reuses from the classic form (etc/adminhtml/di.xml). -->
+            <!-- For the list of websites, see etc/adminhtml/di.xml -->
             <module name="Magento_Config"/>
         </sequence>
     </module>

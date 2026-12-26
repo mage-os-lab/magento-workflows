@@ -12,8 +12,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The `approvalsAvailable` bootstrap flag gates the canvas palette's
- * "Approval gate" entry (docs/discovery/approval-gate.md §7: renders only
- * when both optional packages are present). It must key off Module\Manager
+ * "Approval gate" entry (it renders only when both optional packages are
+ * present). It must key off Module\Manager
  * module presence — NOT a nullable DI seam: the addon's di.xml injects the
  * ApprovalTaskManagerInterface argument explicitly for the core consumers
  * only, so a nullable optional ctor arg here would silently stay null even
