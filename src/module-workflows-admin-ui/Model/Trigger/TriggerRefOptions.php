@@ -29,7 +29,7 @@ class TriggerRefOptions implements OptionSourceInterface
             $group = (string) ($trigger['group'] ?? __('Other'));
             $groups[$group][] = [
                 'value' => (string) ($trigger['event'] ?? ''),
-                'label' => (string) ($trigger['label'] ?? ($trigger['event'] ?? '')),
+                'label' => (string) __($trigger['label'] ?? $trigger['event'] ?? ''),
             ];
         }
 

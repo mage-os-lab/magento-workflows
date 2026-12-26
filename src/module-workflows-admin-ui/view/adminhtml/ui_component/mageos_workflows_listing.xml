@@ -20,20 +20,14 @@
     </settings>
     <dataSource name="mageos_workflows_listing_data_source">
         <argument name="dataProvider" xsi:type="configurableObject">
-            <argument name="class" xsi:type="string">Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider</argument>
+            <argument name="class" xsi:type="string">MageOS\WorkflowsAdminUi\Model\ListingDataProvider</argument>
             <argument name="name" xsi:type="string">mageos_workflows_listing_data_source</argument>
             <argument name="primaryFieldName" xsi:type="string">workflow_id</argument>
             <argument name="requestFieldName" xsi:type="string">id</argument>
             <argument name="data" xsi:type="array">
                 <item name="config" xsi:type="array">
                     <item name="update_url" xsi:type="url" path="mui/index/render"/>
-                    <!-- REQUIRED. Magento_Ui/js/grid/data-storage caches fetched records in a
-                         map keyed by record[indexField], and its default indexField is
-                         'entity_id'. No row here has an entity_id, so without this every
-                         record keys to `undefined`, they collapse into a single slot, and
-                         the grid paints the LAST record of the response into every row —
-                         correct row count, correct totalRecords, identical rows. It also
-                         governs which ids massactions and selections submit. -->
+                    <!-- Without it the list looks for "entity_id" and shows the last row everywhere -->
                     <item name="storageConfig" xsi:type="array">
                         <item name="indexField" xsi:type="string">workflow_id</item>
                     </item>
@@ -50,112 +44,238 @@
         <settings>
             <sticky>true</sticky>
         </settings>
-        <bookmark name="bookmarks"/>
+        <bookmark name="bookmarks" class="MageOS\WorkflowsAdminUi\Ui\Component\Bookmark"/>
         <columnsControls name="columns_controls"/>
-        <filters name="listing_filters"/>
-        <massaction name="listing_massaction">
+        <filterSearch name="fulltext"/>
+        <filters name="listing_filters">
+            <settings>
+                <templates>
+                    <filters>
+                        <select>
+                            <param name="component" xsi:type="string">Magento_Ui/js/form/element/ui-select</param>
+                            <param name="template" xsi:type="string">ui/grid/filters/elements/ui-select</param>
+                        </select>
+                    </filters>
+                </templates>
+            </settings>
+        </filters>
+        <massaction name="listing_massaction" class="MageOS\WorkflowsAdminUi\Ui\Component\MassAction"
+                    component="MageOS_WorkflowsAdminUi/js/grid/massactions">
             <action name="enable">
+                <argument name="data" xsi:type="array">
+                    <item name="config" xsi:type="array">
+                        <item name="aclResource" xsi:type="string">MageOS_Workflows::enable</item>
+                    </item>
+                </argument>
                 <settings>
                     <url path="mageos_workflows/workflow/massEnable"/>
                     <type>enable</type>
-                    <label translate="true">Enable</label>
+                    <label translate="true">Turn on</label>
                 </settings>
             </action>
             <action name="disable">
+                <argument name="data" xsi:type="array">
+                    <item name="config" xsi:type="array">
+                        <item name="aclResource" xsi:type="string">MageOS_Workflows::enable</item>
+                    </item>
+                </argument>
                 <settings>
                     <url path="mageos_workflows/workflow/massDisable"/>
                     <type>disable</type>
-                    <label translate="true">Disable</label>
+                    <label translate="true">Turn off</label>
                 </settings>
             </action>
             <action name="delete">
+                <argument name="data" xsi:type="array">
+                    <item name="config" xsi:type="array">
+                        <item name="aclResource" xsi:type="string">MageOS_Workflows::manage</item>
+                        <item name="confirm" xsi:type="array">
+                            <item name="titleOne" xsi:type="string" translate="true">Delete this workflow?</item>
+                            <item name="messageOne" xsi:type="string" translate="true">Its versions are deleted, too, and runs that aren't over are canceled. What it did stays in the list of runs. You can't undo this.</item>
+                            <item name="yes" xsi:type="string" translate="true">Delete</item>
+                            <item name="danger" xsi:type="boolean">true</item>
+                        </item>
+                    </item>
+                </argument>
                 <settings>
-                    <url path="mageos_workflows/workflow/delete"/>
+                    <url path="mageos_workflows/workflow/massDelete"/>
                     <type>delete</type>
                     <label translate="true">Delete</label>
                     <confirm>
-                        <title translate="true">Delete Workflow(s)</title>
-                        <message translate="true">Are you sure you want to delete the selected workflow(s)?</message>
+                        <title translate="true">Delete %1 workflows?</title>
+                        <message translate="true">Their versions are deleted, too, and runs that aren't over are canceled. What they did stays in the list of runs. You can't undo this.</message>
                     </confirm>
                 </settings>
             </action>
         </massaction>
-        <paging name="listing_paging"/>
+        <paging name="listing_paging">
+            <settings>
+                <totalTmpl>MageOS_WorkflowsAdminUi/grid/total</totalTmpl>
+            </settings>
+        </paging>
     </listingToolbar>
+    <container name="address" component="MageOS_WorkflowsAdminUi/js/grid/address"/>
     <columns name="mageos_workflows_columns">
-        <selectionsColumn name="ids">
+        <settings>
+            <childDefaults>
+                <param name="fieldAction" xsi:type="array">
+                    <item name="provider" xsi:type="string">mageos_workflows_listing.mageos_workflows_listing.mageos_workflows_columns.actions</item>
+                    <item name="target" xsi:type="string">applyAction</item>
+                    <item name="params" xsi:type="array">
+                        <item name="0" xsi:type="string">edit</item>
+                        <item name="1" xsi:type="string">${ $.$data.rowIndex }</item>
+                    </item>
+                </param>
+            </childDefaults>
+        </settings>
+        <selectionsColumn name="ids" sortOrder="10">
             <settings>
                 <indexField>workflow_id</indexField>
             </settings>
         </selectionsColumn>
-        <column name="workflow_id">
+        <column name="workflow_id" sortOrder="20">
             <settings>
                 <filter>textRange</filter>
-                <sorting>desc</sorting>
+                <visible>false</visible>
                 <label translate="true">ID</label>
             </settings>
         </column>
-        <column name="name">
+        <column name="name" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\EditorLink"
+                component="MageOS_WorkflowsAdminUi/js/grid/columns/link" sortOrder="30">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="urlField" xsi:type="string">editor_url</item>
+                    <item name="noteField" xsi:type="string">draft_note</item>
+                    <item name="noteUrlField" xsi:type="string">draft_url</item>
+                </item>
+            </argument>
             <settings>
                 <filter>text</filter>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/link</bodyTmpl>
                 <label translate="true">Name</label>
             </settings>
         </column>
-        <column name="status" component="Magento_Ui/js/grid/columns/select">
+        <column name="tags" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\Tags"
+                component="MageOS_WorkflowsAdminUi/js/grid/columns/tags" sortOrder="40">
+            <settings>
+                <options class="MageOS\WorkflowsAdminUi\Model\Source\Tag"/>
+                <filter>select</filter>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/tags</bodyTmpl>
+                <dataType>select</dataType>
+                <sortable>false</sortable>
+                <label translate="true">Tags</label>
+            </settings>
+        </column>
+        <column name="trigger_ref" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\TriggerRef"
+                component="MageOS_WorkflowsAdminUi/js/grid/columns/link" sortOrder="50">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="noteField" xsi:type="string">next_start</item>
+                </item>
+            </argument>
+            <settings>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/link</bodyTmpl>
+                <options class="MageOS\WorkflowsAdminUi\Model\Trigger\TriggerRefOptions"/>
+                <filter>select</filter>
+                <dataType>select</dataType>
+                <label translate="true">Starts when</label>
+            </settings>
+        </column>
+        <column name="status" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\StatusSwitch"
+                component="MageOS_WorkflowsAdminUi/js/grid/columns/status-switch" sortOrder="60">
             <settings>
                 <options class="MageOS\WorkflowsAdminUi\Model\Source\WorkflowStatus"/>
                 <filter>select</filter>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/switch</bodyTmpl>
                 <dataType>select</dataType>
                 <label translate="true">Status</label>
             </settings>
         </column>
-        <column name="trigger_type" component="Magento_Ui/js/grid/columns/select">
+        <column name="last_run" class="Magento\Ui\Component\Listing\Columns\Date"
+                component="Magento_Ui/js/grid/columns/date" sortOrder="70">
+            <settings>
+                <sortable>false</sortable>
+                <dataType>date</dataType>
+                <label translate="true">Last run</label>
+            </settings>
+        </column>
+        <column name="runs" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\RunCount"
+                component="MageOS_WorkflowsAdminUi/js/grid/columns/link" sortOrder="80">
+            <settings>
+                <sortable>false</sortable>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/link</bodyTmpl>
+                <label translate="true">Runs in 7 days</label>
+            </settings>
+        </column>
+        <column name="errors" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\RunCount"
+                component="MageOS_WorkflowsAdminUi/js/grid/columns/link" sortOrder="90">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="isAlarm" xsi:type="boolean">true</item>
+                    <item name="noteField" xsi:type="string">retrying_note</item>
+                    <item name="noteUrlField" xsi:type="string">retrying_url</item>
+                    <item name="noteClass" xsi:type="string">mageos-alarm</item>
+                </item>
+            </argument>
+            <settings>
+                <sortable>false</sortable>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/link</bodyTmpl>
+                <label translate="true">Errors in 7 days</label>
+            </settings>
+        </column>
+        <column name="plain_language" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\PlainLanguage" sortOrder="100">
+            <settings>
+                <sortable>false</sortable>
+                <visible>false</visible>
+                <label translate="true">Summary</label>
+            </settings>
+        </column>
+        <column name="trigger_type" component="Magento_Ui/js/grid/columns/select" sortOrder="110">
             <settings>
                 <options class="MageOS\WorkflowsAdminUi\Model\Source\TriggerType"/>
                 <filter>select</filter>
                 <dataType>select</dataType>
-                <label translate="true">Trigger Type</label>
+                <visible>false</visible>
+                <label translate="true">Kind of start</label>
             </settings>
         </column>
-        <column name="trigger_ref" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\TriggerRef">
-            <settings>
-                <filter>text</filter>
-                <label translate="true">Trigger</label>
-            </settings>
-        </column>
-        <column name="entity_type" component="Magento_Ui/js/grid/columns/select">
+        <column name="entity_type" component="Magento_Ui/js/grid/columns/select" sortOrder="120">
             <settings>
                 <options class="MageOS\WorkflowsAdminUi\Model\Source\EntityType"/>
                 <filter>select</filter>
                 <dataType>select</dataType>
-                <label translate="true">Entity Type</label>
+                <visible>false</visible>
+                <label translate="true">Works with</label>
             </settings>
         </column>
-        <column name="version">
+        <column name="version" sortOrder="130">
             <settings>
                 <filter>textRange</filter>
+                <visible>false</visible>
                 <label translate="true">Version</label>
             </settings>
         </column>
-        <column name="plain_language" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\PlainLanguage">
-            <settings>
-                <sortable>false</sortable>
-                <filter>false</filter>
-                <label translate="true">Summary</label>
-            </settings>
-        </column>
-        <column name="updated_at" class="Magento\Ui\Component\Listing\Columns\Date">
+        <column name="changed_at" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\ChangedAt"
+                component="MageOS_WorkflowsAdminUi/js/grid/columns/date" sortOrder="140">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="noteField" xsi:type="string">changed_by_note</item>
+                </item>
+            </argument>
             <settings>
                 <filter>dateRange</filter>
+                <bodyTmpl>MageOS_WorkflowsAdminUi/grid/cells/date</bodyTmpl>
                 <dataType>date</dataType>
-                <label translate="true">Updated</label>
+                <sorting>desc</sorting>
+                <label translate="true">Last changed</label>
             </settings>
         </column>
-        <actionsColumn name="actions" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\WorkflowActions">
+        <actionsColumn name="actions" class="MageOS\WorkflowsAdminUi\Ui\Component\Listing\Column\WorkflowActions"
+                       component="MageOS_WorkflowsAdminUi/js/grid/columns/actions" sortOrder="200">
             <settings>
                 <indexField>workflow_id</indexField>
                 <sortable>false</sortable>
-                <filter>false</filter>
+                <label translate="true">Actions</label>
             </settings>
         </actionsColumn>
     </columns>

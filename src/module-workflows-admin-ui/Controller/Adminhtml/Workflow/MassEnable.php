@@ -13,10 +13,12 @@ use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Controller\ResultFactory;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Ui\Component\MassAction\Filter;
-use MageOS\Workflows\Api\Data\WorkflowInterface;
-use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 use MageOS\Workflows\Model\ResourceModel\Workflow\CollectionFactory;
 
+/**
+ * Turns workflows on. Changes that aren't live yet go live first.
+ */
 class MassEnable extends Action implements HttpPostActionInterface
 {
     public const ADMIN_RESOURCE = 'MageOS_Workflows::enable';
@@ -25,7 +27,7 @@ class MassEnable extends Action implements HttpPostActionInterface
         Action\Context $context,
         private readonly Filter $filter,
         private readonly CollectionFactory $collectionFactory,
-        private readonly WorkflowRepositoryInterface $workflowRepository
+        private readonly WorkflowLifecycle $lifecycle
     ) {
         parent::__construct($context);
     }
@@ -38,20 +40,29 @@ class MassEnable extends Action implements HttpPostActionInterface
         $collection = $this->filter->getCollection($this->collectionFactory->create());
         $updated = 0;
         foreach ($collection->getItems() as $item) {
-            $workflow = $this->workflowRepository->getById((int) $item->getId());
-            $workflow->setStatus(WorkflowInterface::STATUS_ENABLED);
+            $workflowId = (int) $item->getId();
             try {
-                $this->workflowRepository->save($workflow);
+                if ($this->lifecycle->hasDraft($workflowId)
+                    && !$this->_authorization->isAllowed(Save::ADMIN_RESOURCE)
+                ) {
+                    throw new LocalizedException(__(
+                        'It has changes that aren\'t live yet. '
+                        . 'Ask someone who may edit workflows to apply or discard them first.'
+                    ));
+                }
+                $this->lifecycle->apply($workflowId, true);
                 $updated++;
             } catch (LocalizedException $e) {
                 $this->messageManager->addErrorMessage(
-                    __('"%1" stays off. %2', $workflow->getName(), $e->getMessage())
+                    __('"%1" stays off. %2', $item->getData('name'), $e->getMessage())
                 );
             }
         }
 
         if ($updated > 0) {
-            $this->messageManager->addSuccessMessage(__('A total of %1 workflow(s) have been enabled.', $updated));
+            $this->messageManager->addSuccessMessage((string) ($updated === 1
+                ? __('1 workflow turned on.')
+                : __('%1 workflows turned on.', $updated)));
         }
         return $resultRedirect->setPath('mageos_workflows/workflow/index');
     }

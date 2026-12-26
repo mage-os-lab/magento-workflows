@@ -1,0 +1,19 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<div class="mageos-quick-filters">
+    <!-- ko foreach: { data: choices, as: 'choice' } -->
+    <button type="button"
+            data-bind="text: choice.label, attr: { 'aria-pressed': $parent.isOn(choice) ? 'true' : 'false' },
+                       click: $parent.toggle.bind($parent, choice)"></button>
+    <!-- /ko -->
+    <!-- ko if: skippedHidden -->
+    <span class="mageos-quick-filters-note">
+        <span data-bind="text: getSkippedText()"></span>
+        <a href="#" data-bind="click: showSkipped, text: skippedHidden === 1 ? $t('Show it') : $t('Show them')"></a>
+    </span>
+    <!-- /ko -->
+</div>

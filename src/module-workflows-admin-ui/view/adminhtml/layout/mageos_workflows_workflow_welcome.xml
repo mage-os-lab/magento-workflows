@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<!-- The page of the list as long as there is no workflow -->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <css src="MageOS_WorkflowsAdminUi::css/template-gallery.css"/>
+    </head>
+    <body>
+        <referenceBlock name="mageos_workflows_workflow_index">
+            <arguments>
+                <argument name="is_empty" xsi:type="boolean">true</argument>
+            </arguments>
+        </referenceBlock>
+        <referenceBlock name="mageos_workflows_overview" remove="true"/>
+        <referenceBlock name="mageos_workflows_listing" remove="true"/>
+        <referenceContainer name="content">
+            <block class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Welcome" name="mageos_workflows_welcome"
+                   template="MageOS_WorkflowsAdminUi::workflow/welcome.phtml"/>
+        </referenceContainer>
+    </body>
+</page>

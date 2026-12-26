@@ -1,0 +1,527 @@
+// /**
+//  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+//  * See LICENSE.txt for license details.
+//  */
+
+.mageos-workflow-note {
+    color: #737373;
+    font-size: 1.2rem;
+}
+
+.mageos-workflow-tag {
+    background: #f1f1f1;
+    border: 1px solid #d6d6d6;
+    border-radius: .8rem;
+    display: inline-block;
+    font-size: 1.2rem;
+    margin: .1rem .2rem .1rem 0;
+    max-width: ~'min(20rem, 14vw)';
+    overflow: hidden;
+    padding: .1rem .8rem;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.mageos-run-status {
+    background: #eee;
+    border-radius: .8rem;
+    display: inline-block;
+    font-size: 1.2rem;
+    padding: .2rem .8rem;
+    white-space: nowrap;
+
+    &._complete {
+        background: #d9f2d9;
+    }
+
+    &._failed {
+        background: #fbd9d6;
+    }
+
+    &._waiting,
+    &._running,
+    &._pending {
+        background: #fff3c7;
+    }
+
+    &._retrying,
+    &._partly {
+        background: #ffdcb8;
+    }
+
+    &._decision {
+        background: #d6e4ff;
+    }
+}
+
+.mageos-alarm {
+    &,
+    &:visited {
+        color: #c5280c;
+        font-weight: 600;
+    }
+}
+
+[class*='mageos_workflows'] .data-grid .action-menu-item {
+    white-space: nowrap;
+}
+
+.mageos-draft {
+    &,
+    &:visited {
+        color: #a85400;
+    }
+}
+
+.mageos-switch-paused {
+    filter: grayscale(1);
+    opacity: .6;
+}
+
+.mageos-menu-badge {
+    background: #c5280c;
+    border-radius: 1rem;
+    color: #fff;
+    display: inline-block;
+    font-size: 1.1rem;
+    font-weight: 600;
+    line-height: 1.8rem;
+    margin-left: .6rem;
+    min-width: 1.8rem;
+    padding: 0 .5rem;
+    text-align: center;
+
+    .level-0 > a > & {
+        margin: 0;
+        position: absolute;
+        right: .8rem;
+        top: .4rem;
+    }
+}
+
+.mageos-paused {
+    p {
+        margin: 0 0 1rem;
+    }
+
+    button {
+        margin-right: 1rem;
+    }
+
+    p:last-child {
+        margin-bottom: 0;
+    }
+}
+
+.mageos-overview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    list-style: none;
+    margin: 0 0 1.5rem;
+    padding: 0;
+
+    .message + & {
+        margin-top: 1.5rem;
+    }
+
+    li {
+        background: #fff;
+        border: 1px solid #d9d9d9;
+        border-radius: 1.2rem;
+
+        &:not(._none):hover {
+            border-color: #303030;
+        }
+    }
+
+    a,
+    span {
+        color: #303030;
+        display: block;
+        padding: 1rem 1.8rem;
+        text-decoration: none;
+    }
+
+    strong {
+        font-size: 1.8rem;
+        margin-right: .3rem;
+    }
+
+    ._failed:not(._none) strong {
+        color: #c5280c;
+    }
+
+    ._retrying strong {
+        color: #b35a00;
+    }
+
+    ._decision {
+        background: #d6e4ff;
+        border-color: #a9c6ff;
+    }
+}
+
+.mageos-overview-hint {
+    color: #616161;
+    margin: 0 0 1.5rem;
+}
+
+.mageos-welcome-actions {
+    display: flex;
+    gap: 1rem;
+    margin: 2rem 0 3rem !important;
+}
+
+.wf-gallery__cards + .mageos-workflow-note {
+    margin-top: 1rem;
+}
+
+.mageos-workflows-history {
+    margin-top: 2.4rem;
+}
+
+.mageos-quick-filters {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .8rem;
+    margin-bottom: 1.5rem;
+
+    button {
+        background: #fff;
+        border: 1px solid #c4c4c4;
+        border-radius: 2rem;
+        color: #303030;
+        font-size: 1.3rem;
+        padding: .5rem 1.4rem;
+
+        &:hover {
+            border-color: #303030;
+        }
+
+        &[aria-pressed='true'] {
+            background: #1a1a1a;
+            border-color: #1a1a1a;
+            color: #fff;
+        }
+    }
+}
+
+.mageos-quick-filters-note {
+    margin-left: auto;
+}
+
+.mageos-toast {
+    background: #1a1a1a;
+    border-radius: .8rem;
+    bottom: 3rem;
+    box-shadow: 0 .4rem 1.6rem rgba(0, 0, 0, .25);
+    color: #fff;
+    display: none;
+    left: 50%;
+    max-width: 90vw;
+    padding: 1.2rem 2rem;
+    position: fixed;
+    transform: translateX(-50%);
+    z-index: 1000;
+
+    &._show {
+        display: block;
+    }
+
+    button {
+        background: none;
+        border: 0;
+        color: #9ec5ff;
+        font-weight: 600;
+        margin-left: 1.5rem;
+        padding: 0;
+    }
+}
+
+.modal-popup.mageos-ask-danger .modal-footer .action-primary.action-accept {
+    background: #c5280c;
+    border-color: #c5280c;
+}
+
+.mageos-run-head {
+    align-items: center;
+    display: flex;
+    gap: 1.2rem;
+    margin-bottom: 2rem;
+
+    p {
+        font-size: 1.6rem;
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .mageos-run-status {
+        font-size: 1.4rem;
+        padding: .4rem 1.2rem;
+    }
+}
+
+.mageos-decision {
+    background: #fff;
+    border: .2rem solid #a9c6ff;
+    border-radius: 1.2rem;
+    padding: 2rem 2.4rem 2.4rem;
+
+    &.admin__page-section {
+        margin-bottom: 2.4rem;
+    }
+
+    h2 {
+        font-size: 2rem;
+        font-weight: 600;
+        margin: 0 0 1rem;
+        overflow-wrap: anywhere;
+    }
+}
+
+.mageos-decision-text {
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.mageos-decision-effects {
+    display: grid;
+    gap: .5rem 2rem;
+    grid-template-columns: max-content 1fr;
+    margin: 0 0 1.5rem;
+
+    dt {
+        font-weight: 600;
+    }
+
+    dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+.mageos-ask-field,
+.mageos-decision-field {
+    margin-bottom: 1.5rem;
+    max-width: 60rem;
+
+    label {
+        display: block;
+        margin-bottom: .4rem;
+    }
+
+    label span {
+        color: #616161;
+        font-weight: 400;
+    }
+
+    .admin__control-text,
+    .admin__control-textarea {
+        width: 100%;
+    }
+}
+
+.mageos-ask-field {
+    margin: 1.5rem 0 0;
+}
+
+.mageos-ask-hint,
+.mageos-decision-hint {
+    color: #616161;
+    font-size: 1.3rem;
+    margin-top: .3rem;
+}
+
+.mageos-decision-buttons {
+    display: flex;
+    gap: 2rem;
+
+    button {
+        min-width: 12rem;
+    }
+}
+
+.notifications-entry {
+    .mageos-notification-link {
+        color: #007bdb;
+        display: inline;
+        padding: 0;
+    }
+
+    > .mageos-notification-link {
+        display: block;
+        font-size: 1.2rem;
+        margin-bottom: .6rem;
+    }
+}
+
+.notifications-entry-title,
+.notifications-entry-description {
+    overflow-wrap: anywhere;
+}
+
+.mageos-record-run {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.2rem;
+    margin-bottom: 2rem;
+
+    select {
+        max-width: 40rem;
+    }
+
+    button[disabled] {
+        cursor: default;
+        opacity: .4;
+    }
+}
+
+.mageos-open-decisions {
+    margin-bottom: 1.5rem;
+}
+
+.mageos-record-runs {
+    .data-grid th {
+        line-height: 1.3;
+    }
+
+    .data-grid td {
+        vertical-align: top;
+    }
+
+    .mageos-run-more {
+        margin-top: 2rem;
+    }
+
+    .mageos-run-more ul {
+        margin: 1rem 0 0 2rem;
+    }
+}
+
+.mageos-workflows-grid-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 2rem;
+    list-style: none;
+    margin: 0 0 1rem;
+    padding: 0;
+}
+
+.mageos-run-attempt {
+    color: #616161;
+    margin: 0 0 .3rem;
+
+    + .message {
+        margin-top: 1rem;
+    }
+}
+
+.mageos-run-summary {
+    th {
+        width: 16rem;
+    }
+}
+
+.mageos-run-steps {
+    list-style: none;
+
+    > li {
+        border-left: .3rem solid #ddd;
+        margin-bottom: 1.5rem;
+        padding: .3rem 0 .3rem 1.5rem;
+    }
+}
+
+.mageos-run-step-title {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .8rem;
+    margin-bottom: .5rem;
+}
+
+.mageos-run-item,
+.mageos-run-more {
+    margin: .5rem 0;
+}
+
+.mageos-run-more > summary {
+    color: #616161;
+}
+
+// Admin themes hide the triangle that says "this opens"
+.mageos-run-item,
+.mageos-run-more,
+.mageos-run-support {
+    summary {
+        cursor: pointer;
+        display: list-item;
+        list-style: disclosure-closed inside;
+    }
+
+    &[open] > summary {
+        list-style-type: disclosure-open;
+    }
+}
+
+.mageos-run-item-step {
+    margin: .8rem 0 .8rem 2rem;
+}
+
+.mageos-run-checks {
+    margin-bottom: 1rem;
+
+    th:first-child,
+    td:first-child {
+        padding-left: 1.2rem;
+    }
+}
+
+.mageos-run-values {
+    margin-top: .5rem;
+
+    dl {
+        display: grid;
+        gap: .3rem 1.5rem;
+        grid-template-columns: minmax(12rem, max-content) 1fr;
+        margin: .3rem 0 0;
+    }
+
+    dt {
+        color: #737373;
+    }
+
+    dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+    }
+}
+
+.mageos-run-support {
+    margin-top: 2rem;
+}
+
+.mageos-lost-runs .admin__table-secondary {
+    background: transparent;
+    margin: 1rem 0;
+    width: auto;
+
+    td {
+        padding: .5rem 2rem .5rem 0;
+    }
+}
+
+.mageos-ownerless ul {
+    list-style: none;
+    margin: 1rem 0;
+    padding: 0;
+}
+
+.mageos-run-context {
+    white-space: pre-wrap;
+}

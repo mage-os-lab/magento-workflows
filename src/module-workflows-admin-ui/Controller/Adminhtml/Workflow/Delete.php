@@ -12,6 +12,7 @@ use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Controller\ResultFactory;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use Psr\Log\LoggerInterface;
 
 class Delete extends Action implements HttpPostActionInterface
 {
@@ -19,7 +20,8 @@ class Delete extends Action implements HttpPostActionInterface
 
     public function __construct(
         Action\Context $context,
-        private readonly WorkflowRepositoryInterface $workflowRepository
+        private readonly WorkflowRepositoryInterface $workflowRepository,
+        private readonly LoggerInterface $logger
     ) {
         parent::__construct($context);
     }
@@ -35,6 +37,7 @@ class Delete extends Action implements HttpPostActionInterface
                 $this->workflowRepository->deleteById($workflowId);
                 $this->messageManager->addSuccessMessage(__('The workflow has been deleted.'));
             } catch (\Exception $e) {
+                $this->logger->critical($e);
                 $this->messageManager->addErrorMessage(__('The workflow could not be deleted.'));
                 return $resultRedirect->setPath('mageos_workflows/workflow/edit', ['workflow_id' => $workflowId]);
             }

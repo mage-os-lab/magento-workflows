@@ -1,0 +1,43 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ *
+ * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Welcome $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$popular = $block->canCreate() ? $block->getPopular() : [];
+?>
+<div class="wf-gallery mageos-welcome">
+    <h2><?= $escaper->escapeHtml(__('Let your shop do routine work for you')) ?></h2>
+    <p><?= $escaper->escapeHtml(__(
+        'A workflow starts by itself when something happens, such as a new order. It checks your conditions, and then does what you chose: send an email, put the order on hold, add a tag and much more.'
+    )) ?></p>
+    <?php if ($block->canCreate()): ?>
+        <p class="mageos-welcome-actions">
+            <a class="action-primary" href="<?= $escaper->escapeUrl($block->getUrl('mageos_workflows/template/index')) ?>"><?=
+                $escaper->escapeHtml(__('Start from a template')) ?></a>
+            <a class="action-secondary" href="<?= $escaper->escapeUrl($block->getCreateUrl()) ?>"><?=
+                $escaper->escapeHtml(__('Start empty')) ?></a>
+        </p>
+    <?php else: ?>
+        <p><?= $escaper->escapeHtml(__('There is no workflow yet. You don\'t have the permission to create one.')) ?></p>
+    <?php endif; ?>
+    <?php if ($popular): ?>
+        <section>
+            <h2><?= $escaper->escapeHtml(__('Popular first workflows')) ?></h2>
+            <ul class="wf-gallery__cards">
+                <?php foreach ($popular as $summary): ?>
+                    <li>
+                        <h3><a href="<?= $escaper->escapeUrl($block->getUseUrl($summary)) ?>"><?=
+                            $escaper->escapeHtml($block->getTitle($summary)) ?></a></h3>
+                        <p><?= $escaper->escapeHtml($block->getDescription($summary)) ?></p>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+            <p class="mageos-workflow-note"><?= $escaper->escapeHtml(__(
+                'You see every step first, and nothing runs until you turn it on.'
+            )) ?></p>
+        </section>
+    <?php endif; ?>
+</div>

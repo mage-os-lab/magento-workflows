@@ -1,0 +1,19 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<div class="data-grid-cell-content">
+    <div class="admin__actions-switch" css="{ 'mageos-switch-paused': $col.isPaused($row()) }">
+        <input class="admin__actions-switch-checkbox" type="checkbox"
+               data-bind="checked: $row().is_on, disable: !$col.canToggle || $col.isBusy($row()),
+                          event: { change: $col.toggle.bind($col, $row()) },
+                          attr: { id: 'workflow-switch-' + $row().workflow_id, 'aria-label': $row().name }"/>
+        <label class="admin__actions-switch-label" data-bind="attr: { for: 'workflow-switch-' + $row().workflow_id }">
+            <span class="admin__actions-switch-text"
+                  data-bind="attr: { 'data-text-on': $col.isPaused($row()) ? $t('Paused') : $t('On'), 'data-text-off': $t('Off') }"></span>
+        </label>
+    </div>
+    <div if="$row().status_note" class="mageos-workflow-note" text="$row().status_note"></div>
+</div>

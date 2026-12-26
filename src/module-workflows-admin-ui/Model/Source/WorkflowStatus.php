@@ -15,10 +15,10 @@ class WorkflowStatus implements OptionSourceInterface
     public function toOptionArray(): array
     {
         return [
-            ['value' => WorkflowInterface::STATUS_DISABLED, 'label' => __('Disabled')],
-            ['value' => WorkflowInterface::STATUS_ENABLED, 'label' => __('Enabled')],
-            ['value' => WorkflowInterface::STATUS_SHADOW, 'label' => __('Shadow')],
-            ['value' => WorkflowInterface::STATUS_SUSPENDED, 'label' => __('Suspended')],
+            ['value' => WorkflowInterface::STATUS_DISABLED, 'label' => __('Off')],
+            ['value' => WorkflowInterface::STATUS_ENABLED, 'label' => __('On')],
+            ['value' => WorkflowInterface::STATUS_SHADOW, 'label' => __('Trial run, changes nothing')],
+            ['value' => WorkflowInterface::STATUS_SUSPENDED, 'label' => __('Off after errors')],
         ];
     }
 }

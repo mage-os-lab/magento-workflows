@@ -4,27 +4,93 @@
  * See LICENSE.txt for license details.
  *
  * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Health $block
- *
- * Renders nothing when every check is 'ok'. See docs/15-operations.md for what each
- * check means and how to fix it.
+ * @var \Magento\Framework\Escaper $escaper
  */
-$problems = $block->getProblemChecks();
+$lost = $block->getLostRuns();
+$ownerless = $block->getOwnerlessWorkflows();
+$button = static fn (string $label, string $post): string =>
+    '<button type="button" class="action-secondary" data-post="' . $escaper->escapeHtmlAttr($post) . '"><span>'
+    . $escaper->escapeHtml($label) . '</span></button>';
 ?>
-<?php if ($problems): ?>
-    <div class="message <?= $block->hasFailure() ? 'message-error error' : 'message-warning warning' ?> mageos-workflows-health-notice">
-        <div>
-            <strong><?= $block->escapeHtml(__('Workflow engine health')) ?></strong>
-            <ul style="margin: 0.5em 0 0; padding-left: 1.2em;">
-                <?php foreach ($problems as $check): ?>
-                    <li><?= $block->escapeHtml($check['message']) ?></li>
-                <?php endforeach; ?>
-            </ul>
-            <p style="margin: 0.5em 0 0;">
-                <?= $block->escapeHtml(
-                    __('See docs/15-operations.md for what each check means and how to fix it. ')
-                    . __('You can also run "bin/magento workflow:health" from the command line.')
-                ) ?>
+<?php foreach ($block->getProblems() as $problem): ?>
+    <div class="message message-warning warning"><div><?= $escaper->escapeHtml($problem) ?></div></div>
+<?php endforeach; ?>
+<?php if ($lost['count'] > 0 || $ownerless): ?>
+    <script type="text/x-magento-init">{"*": {"mage/dataPost": {}}}</script>
+<?php endif; ?>
+<?php if ($lost['count'] > 0): ?>
+    <div class="message message-warning warning mageos-lost-runs"><div>
+        <p><?= $escaper->escapeHtml($lost['count'] === 1
+            ? __(
+                'This run got stuck more than a day ago. It won\'t go on by itself any more. '
+                . 'Decide if it still should.'
+            )
+            : __(
+                '%1 runs got stuck more than a day ago. They won\'t go on by themselves any more. '
+                . 'Decide which ones still should.',
+                $lost['count']
+            )) ?></p>
+        <table class="admin__table-secondary">
+            <tbody>
+            <?php foreach ($lost['runs'] as $run): ?>
+                <tr>
+                    <td>
+                        <a href="<?= $escaper->escapeUrl($run['url']) ?>"><?= $escaper->escapeHtml($run['time']) ?></a>
+                    </td>
+                    <td><?= $escaper->escapeHtml($run['workflow']) ?></td>
+                    <td><?= $escaper->escapeHtml($run['record']) ?></td>
+                    <?php if ($block->canStartRuns()): ?>
+                        <td>
+                            <?= /* @noEscape */ $button(
+                                (string) __('Run now'),
+                                $block->getPostData('start', $run['id'])
+                            ) ?>
+                            <?= /* @noEscape */ $button((string) __('End'), $block->getPostData('end', $run['id'])) ?>
+                        </td>
+                    <?php endif; ?>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php if ($lost['count'] > count($lost['runs'])): ?>
+            <p><?= $escaper->escapeHtml(__('These are the oldest %1.', count($lost['runs']))) ?></p>
+        <?php endif; ?>
+        <?php if ($block->canStartRuns() && $lost['count'] > 1): ?>
+            <p>
+                <?= /* @noEscape */ $button((string) __('Run all %1 now', $lost['count']), $block->getPostData(
+                    'start',
+                    null,
+                    (string) __('Run all %1 now? Their steps then happen, like sending emails.', $lost['count'])
+                )) ?>
+                <?= /* @noEscape */ $button((string) __('End all %1', $lost['count']), $block->getPostData(
+                    'end',
+                    null,
+                    (string) __('End all %1? The remaining steps won\'t run.', $lost['count'])
+                )) ?>
             </p>
-        </div>
-    </div>
+        <?php endif; ?>
+    </div></div>
+<?php endif; ?>
+<?php if ($ownerless): ?>
+    <div class="message message-warning warning mageos-ownerless"><div>
+        <p><?= $escaper->escapeHtml(__(
+            'These workflows keep running, but nobody may look after them any more. Check if the shop still needs them.'
+        )) ?></p>
+        <ul>
+        <?php foreach ($ownerless as $workflow): ?>
+            <li>
+                <?php if ($workflow['url'] !== ''): ?>
+                    <a href="<?= $escaper->escapeUrl($workflow['url']) ?>"><?=
+                        $escaper->escapeHtml($workflow['name']) ?></a>,
+                <?php else: ?>
+                    <?= $escaper->escapeHtml($workflow['name']) ?>,
+                <?php endif; ?>
+                <?= $escaper->escapeHtml($workflow['reason']) ?>
+            </li>
+        <?php endforeach; ?>
+        </ul>
+        <?php if ($block->canTakeOver()): ?>
+            <?= /* @noEscape */ $button((string) __('Keep them'), $block->getTakeOverPostData()) ?>
+        <?php endif; ?>
+    </div></div>
 <?php endif; ?>
