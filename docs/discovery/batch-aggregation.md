@@ -1,7 +1,7 @@
 # Discovery — Batch Aggregation (N Events → One Execution)
 
 **Status:** Discovery / evaluation · **Track:** capability enhancements (beyond Phase 3) · **Implementation plan:** [implementation/05-batch-aggregation.md](implementation/05-batch-aggregation.md)
-**Related:** [07 — Actions §Loop prevention](../07-actions.md#loop-prevention-storms-and-circuit-breaking) · [18 — Known Boundaries](../18-limitations.md#flow-control--orchestration) · [fan-out.md](fan-out.md) · [branching.md](branching.md)
+**Related:** [07 — Actions §Loop prevention](../07-actions.md#loop-prevention-storms-and-circuit-breaking) · [18 — Known Boundaries](../18-limitations.md#five-limits-behind-most-of-the-others) · [fan-out.md](fan-out.md) · [branching.md](branching.md)
 
 ---
 
@@ -160,7 +160,7 @@ over the flag.
 
 ## 5. Rendering a collection (actions & variables)
 
-Through-line 4 of [18](../18-limitations.md#the-five-structural-through-lines): the resolver has
+Through-line 4 of [18](../18-limitations.md#five-limits-behind-most-of-the-others): the resolver has
 no iteration. Batch context makes this acute. Resolution per channel, keeping the
 no-code-execution stance:
 

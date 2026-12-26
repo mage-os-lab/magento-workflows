@@ -1,5 +1,7 @@
 # 14 — Risks & Open Questions
 
+> **Historical plan.** For current behavior and installation, see the [documentation index](../README.md#documentation).
+
 | Risk | Mitigation |
 |---|---|
 | EAV hydration at scale | Two-phase evaluation ([Conditions](06-conditions.md#two-phase-evaluation-the-eav-at-scale-answer)); static attribute classification at save time; workflow index cache; batch caps on scheduler |

@@ -1,13 +1,13 @@
 # Discovery — Approval / Decision Gate (Human-in-the-Loop Step)
 
 **Status:** Implemented (July 2026) · **Track:** human-in-the-loop (graduated from [exploration](exploration-composition-creation-long-span.md))
-**Related:** [18 — Known Boundaries §Human-in-the-loop](../18-limitations.md#human-in-the-loop) · [08 — Execution Model §Wait steps](../08-execution-model.md#wait-steps-schema-2) · [04 — Definition Format](../04-definition-format.md) · [06 — Conditions §Delay semantics](../06-conditions.md#delay-semantics) · [dry-run.md](dry-run.md)
+**Related:** [18 — Known Boundaries §Human-in-the-loop](../18-limitations.md#approvals) · [08 — Execution Model §Wait steps](../08-execution-model.md#wait-steps-schema-2) · [04 — Definition Format](../04-definition-format.md) · [06 — Conditions §Delay semantics](../06-conditions.md#delay-semantics) · [dry-run.md](dry-run.md)
 
 ---
 
 ## 1. Reframing the gap
 
-[18 — Known Boundaries](../18-limitations.md#human-in-the-loop) lists approval chains as an
+[18 — Known Boundaries](../18-limitations.md#approvals) lists approval chains as an
 explicit v1 non-goal: the only human touchpoint is `notify.admin`, a fire-and-forget broadcast.
 The workflow can *tell* a human, but cannot *stop and branch on what the human decides* — so
 every flow that needs a sign-off ends at a notification and a manual handoff. The examples that
