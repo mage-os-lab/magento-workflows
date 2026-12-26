@@ -5,11 +5,8 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!-- Sequence pins load order after the engine (config section + repository it
-     reads), the admin UI (routes the strip links target), and Backend (owns
-     the page.main.actions container the strip injects into). All three are
-     hard requires; the native entity modules (Sales, Customer, Catalog,
-     Review) are soft — their layout handles simply never fire when absent. -->
+<!-- Sales comes first, so that "Workflow runs" is the last of the tabs of an order. Without one of the
+     other modules, their pages just aren't there. -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
     <module name="MageOS_WorkflowsAdminExtension">
@@ -17,6 +14,7 @@
             <module name="MageOS_Workflows"/>
             <module name="MageOS_WorkflowsAdminUi"/>
             <module name="Magento_Backend"/>
+            <module name="Magento_Sales"/>
         </sequence>
     </module>
 </config>

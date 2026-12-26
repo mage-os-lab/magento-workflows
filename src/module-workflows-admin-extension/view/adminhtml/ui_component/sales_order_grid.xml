@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_components.xsd">
+    <container name="mageos_workflows_url_filter" component="Magento_Ui/js/grid/url-filter-applier">
+        <argument name="data" xsi:type="array">
+            <item name="config" xsi:type="array">
+                <item name="listingNamespace" xsi:type="string">sales_order_grid</item>
+            </item>
+        </argument>
+    </container>
+    <listingToolbar name="listing_top">
+        <massaction name="listing_massaction">
+            <action name="mageos_run_workflow"
+                    class="MageOS\WorkflowsAdminExtension\Ui\Component\MassAction\RunWorkflow">
+                <argument name="data" xsi:type="array">
+                    <item name="config" xsi:type="array">
+                        <item name="entityType" xsi:type="string">sales_order</item>
+                    </item>
+                </argument>
+                <settings>
+                    <type>mageos_run_workflow</type>
+                    <label translate="true">Run a workflow</label>
+                </settings>
+            </action>
+        </massaction>
+        <filters name="listing_filters">
+            <filterSelect name="mageos_workflows_pause" provider="${ $.parentName }" template="ui/grid/filters/field"
+                          class="MageOS\WorkflowsAdminExtension\Ui\Component\PauseFilter">
+                <settings>
+                    <options class="MageOS\WorkflowsAdminExtension\Model\MissedOrders"/>
+                    <label translate="true">Came in while workflows were paused</label>
+                    <dataScope>mageos_workflows_pause</dataScope>
+                    <caption translate="true">Select...</caption>
+                </settings>
+            </filterSelect>
+        </filters>
+    </listingToolbar>
+</listing>
