@@ -118,7 +118,8 @@ class GuideTopicsTest extends TestCase
         self::assertCount(2, array_column($items, 'prompt'));
         self::assertSame([], array_column($items, 'link'));
         $items = $plugin->afterGetTopics($help, [])[0]['items'];
-        self::assertCount(4, array_column($items, 'prompt'));
+        self::assertCount(5, array_column($items, 'prompt'));
+        self::assertStringContainsString('inventory triggers', (string) $items[4]['prompt']);
         self::assertStringContainsString('email me the orders', (string) $items[0]['prompt']);
     }
 

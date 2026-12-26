@@ -19,9 +19,24 @@ example. The question stays editable until you send it.
    which version is live, what a pending change would do, or where a run stopped. Test runs are
    separate from live runs. The assistant can explain a run without retrying it.
 
+### Check what your shop supports
+
+In **How workflows work > Ask Mago**, open **What can I automate in this shop?** Try “Which inventory
+triggers are available?” Compare the answer with the start picker in the editor. A shop with inventory
+events can offer a stock alert even if it has no matching templates. The list depends on the enabled
+extensions and your role. A scheduled start counts once when the scheduler is available.
+
+Ask “Can I send a Slack message with Workflows?” The assistant can check for the step even if you have
+never used it. If a connection is missing, open setup or ask your administrator for help. **Settings saved**
+means the shop has local settings. The lookup never contacts Slack. Check delivery separately before
+relying on a notification.
+
+You can narrow a search by service, event or task. Results include up to eight matches at a time.
+Try a shorter search if you get no matches. A third-party service may need a separate connector.
+
 ### What the assistant can do
 
-The `workflows` skill exposes `find`, `runs`, `explain`, `explain_run`, `templates` and `draft`.
+The `workflows` skill exposes `find`, `runs`, `explain`, `explain_run`, `capabilities`, `templates` and `draft`.
 It has no action to publish a change, retry a run or enable a workflow. It checks the [current role](09-scope-acl-observability.md#acl)
 and MAGO skill settings. If a link expires, request another one from the same account. The request
 is cached in encrypted form for up to 30 minutes and is scoped to the admin and the target workflow.

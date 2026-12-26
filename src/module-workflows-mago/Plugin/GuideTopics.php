@@ -100,6 +100,14 @@ class GuideTopics
                 ),
                 'prompt' => __('Find workflow templates that warn me when stock is low.'),
             ];
+            $items[] = [
+                'question' => __('What can I automate in this shop?'),
+                'answer' => __(
+                    'Ask which events can start a workflow or which steps you can add. Try inventory, orders or '
+                    . 'a service such as Slack. A connection can be set up and still need a test.'
+                ),
+                'prompt' => __('Which inventory triggers can I use in Workflows in this shop?'),
+            ];
         }
         $items[] = [
             'question' => __('What should I leave out of chat?'),
