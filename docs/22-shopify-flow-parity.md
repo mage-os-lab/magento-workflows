@@ -132,7 +132,7 @@ These counts describe examples a merchant can look up. They do not measure featu
 | Update product variant metafield | Match | Set Product Attribute |
 | Wait | Match | Delay, Wait for event |
 | Get workflow run data | Match | `workflow.*` in every text: name, version, run ID, link, start time |
-| Send HTTP request | Partial | [Tell Another System](07-actions.md#http-requests) supports six HTTP methods and returns status and JSON. |
+| Send HTTP request | Partial | [Tell Another System](07-actions.md#http-requests) supports seven methods, status and JSON output, and separate choices for rejections and outages. Its retry schedule differs from [Shopify Flow](https://help.shopify.com/en/manual/shopify-flow/reference/actions/send-http-request). |
 | Add customer tags | Match | Add Customer Tags |
 | Add order tags | Match | Add Order Tags |
 | Add product tags | Match | Add Product Tags |

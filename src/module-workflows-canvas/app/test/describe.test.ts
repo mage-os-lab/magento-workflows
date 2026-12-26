@@ -46,6 +46,20 @@ describe('what a step is called', () => {
     expect(describeStep(step('data.find_products', { limit: 1000 }), makeConfig({ actionsMeta: [find] })).text).toBe('All of them\nUp to 1,000 of them');
   });
 
+  it('distinguishes rejection and outage policies without placing the request contents on the card', () => {
+    const config = makeConfig({ actionsMeta: [action({ code: 'notify.webhook', label: 'Send HTTP Request' })] });
+    const card = (values: Record<string, unknown>) => describeStep(step('notify.webhook', values), config).text;
+    expect(card({
+      url: 'https://supplier.example/orders/728?source=shop',
+      body: '{"sku":"chair"}',
+      method: 'OPTIONS',
+      on_client_error: 'continue',
+      on_server_error: 'retry',
+    })).toBe('OPTIONS supplier.example\n4xx → Continue · 5xx/429 → Retry');
+    expect(card({ url: 'https://{{ steps.a.host }}/stock', on_server_error: 'fail' })).toBe('POST\n5xx/429 → Stop');
+    expect(card({ url: 'https://supplier.example/stock', on_server_error: 'auto' })).toBe('POST supplier.example');
+  });
+
   it('shows what was chosen by its name, and asks for each name once', async () => {
     const coupon = action({ code: 'marketing.coupon', label: 'Create a Coupon Code', configForm: [{ name: 'rule', label: 'Discount', type: 'select', options_search: { source: 'coupon_rules' } }, { name: 'once_per', label: 'Only one code per person', type: 'text' }] });
     const config = makeConfig({ actionsMeta: [coupon] });

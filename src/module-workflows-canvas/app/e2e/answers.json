@@ -419,6 +419,7 @@
      "subject": "Subject",
      "sent": "Number of emails",
      "status_code": "Status code. 200 is fine, 0 means no answer",
+     "continued_after_error": "Continued after an HTTP error",
      "response": "Answer (JSON)",
      "text": "Answer, if it is plain text",
      "title": "Title",
