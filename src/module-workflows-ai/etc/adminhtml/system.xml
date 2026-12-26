@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="mageos_workflows">
+            <group id="ai" translate="label" type="text" sortOrder="90" showInDefault="1">
+                <label>AI</label>
+                <field id="service" translate="label comment" type="select" sortOrder="10" showInDefault="1">
+                    <label>AI Provider</label>
+                    <comment>For the steps "Generate Text" and "Ask AI" and for building a workflow from a description. Add providers under AI Configuration.</comment>
+                    <source_model>MageOS\WorkflowsAi\Model\Config\ServiceSource</source_model>
+                    <if_module_enabled>MageOS_AiBase</if_module_enabled>
+                </field>
+                <field id="requests_per_day" translate="label comment" type="text" sortOrder="20" showInDefault="1">
+                    <label>AI Requests per Day</label>
+                    <comment>Workflows stop asking the AI after this many requests, so a mistake can't get expensive. Descriptions and tests in the editor have the same limit, but count on their own. 0 means no limit.</comment>
+                    <validate>validate-digits</validate>
+                    <if_module_enabled>MageOS_AiBase</if_module_enabled>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>
