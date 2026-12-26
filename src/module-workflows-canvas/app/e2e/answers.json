@@ -230,6 +230,7 @@
    "secretSave": "/mageos_workflows/secret/save/",
    "matchCount": "/mageos_workflows/data/matchCount/",
    "salesPreview": "/mageos_workflows/data/salesPreview/",
+   "segments": "/mageos_workflows/data/segments/",
    "list": "/mageos_workflows/workflow/index/",
    "templates": "/mageos_workflows/template/index/",
    "edit": "/mageos_workflows_canvas/canvas/edit/",
@@ -350,6 +351,7 @@
       "placeholder": "name@example.com",
       "notice": "Enter a recipient",
       "help": "Separate several addresses with commas. Every…",
+      "local_only": true,
       "default": "text",
       "default_if_set": {
        "template_id": "template",
@@ -488,6 +490,7 @@
      "discounts": "Discounts",
      "refunded": "Refunded",
      "after_refunds": "Revenue after refunds",
+     "is_member": "In this segment",
      "comparison_from": "Comparison: First day",
      "comparison_to": "Comparison: Last day",
      "comparison_orders": "Comparison: Number of orders",
@@ -883,6 +886,21 @@
   "workflow_id": 195,
   "url": "/mageos_workflows_canvas/canvas/edit/workflow…",
   "messages": []
+ },
+ "segments": {
+  "options": [{ "value": "sg1", "label": "Returning · Main Website", "websiteId": 1 }],
+  "code": "sg1",
+  "segment": {
+   "code": "sg1", "websiteId": 1, "currency": "USD", "name": "Returning", "match": "all",
+   "rules": [{ "field": "orders", "operator": "gte", "value": "2" }]
+  },
+  "count": 1,
+  "more": false,
+  "websites": [{ "value": "1", "label": "Main Website", "currency": "USD" }],
+  "groups": [{ "value": "1", "label": "General" }],
+  "countries": [{ "value": "DE", "label": "Germany" }],
+  "canPreview": true,
+  "maxRules": 20
  },
  "salesPreview": {
   "currency": "USD",
