@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <css src="MageOS_WorkflowsAdminUi::css/help.css"/>
+    </head>
+    <body>
+        <referenceContainer name="page.main.actions" remove="true"/>
+        <referenceContainer name="content">
+            <block class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Help" name="mageos_workflows_help"
+                   template="MageOS_WorkflowsAdminUi::help.phtml"/>
+        </referenceContainer>
+    </body>
+</page>
