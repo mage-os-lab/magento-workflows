@@ -1,0 +1,21 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<!--@subject {{trans "Workflow turned off after errors: %workflow_name" workflow_name=$workflow_name}} @-->
+<!--@vars {
+"var workflow_name":"Name of the workflow",
+"var failed_runs":"How often it failed in a row",
+"var record":"Order, customer or product the last run was about",
+"var step":"Step that failed",
+"var error":"Last error",
+"var run_url":"Link to the last run"
+} @-->
+<p>{{trans "The workflow %workflow_name was turned off because it failed %failed_runs times in a row." workflow_name=$workflow_name failed_runs=$failed_runs}}</p>
+<p>{{trans "The last error: %error" error=$error}}</p>
+{{if step}}<p>{{trans "Step: %step" step=$step}}</p>{{/if}}
+{{if record}}<p>{{trans "It ran for: %record" record=$record}}</p>{{/if}}
+<p><a href="{{var run_url}}">{{trans "Open the last run"}}</a></p>
+<p>{{trans "Fix the cause, then turn the workflow on again. After that you can also repeat the runs that failed."}}</p>
