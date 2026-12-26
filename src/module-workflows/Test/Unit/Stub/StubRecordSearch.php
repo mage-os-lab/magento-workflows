@@ -19,6 +19,9 @@ class StubRecordSearch extends RecordSearch
     /** @var array<int, mixed> */
     public array $lastSearch = [];
 
+    /** @var array<int, mixed> */
+    public array $lastCount = [];
+
     /**
      * @param array<int, array<string, mixed>> $records
      */
@@ -73,6 +76,7 @@ class StubRecordSearch extends RecordSearch
         array $websiteIds = [],
         bool $isExact = false
     ): int {
+        $this->lastCount = [$conditions, $websiteIds, $isExact];
         return $this->total ?? count($this->records);
     }
 

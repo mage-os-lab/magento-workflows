@@ -25,6 +25,7 @@ class SearchCheck implements CheckInterface
 {
     public const CODE_SEARCH_INVALID = 'SEARCH_INVALID';
     public const CODE_SEARCH_LIMIT = 'SEARCH_LIMIT';
+    public const CODE_LIST_REQUIRED = 'SEARCH_LIST_REQUIRED';
 
     public function __construct(
         private readonly ActionPool $actionPool,
@@ -39,7 +40,9 @@ class SearchCheck implements CheckInterface
     public function check(ValidationSubject $subject, ValidationContext $context): array
     {
         $messages = [];
-        foreach ($subject->getDefinition()?->getSteps() ?? [] as $stepKey => $step) {
+        $steps = $subject->getDefinition()?->getSteps() ?? [];
+        $counts = [];
+        foreach ($steps as $stepKey => $step) {
             $code = (string) ($step['action'] ?? '');
             $action = $this->actionPool->has($code) ? $this->actionPool->get($code) : null;
             if (!$action instanceof ActionMetadataInterface) {
@@ -47,6 +50,16 @@ class SearchCheck implements CheckInterface
             }
             $stepKey = (string) $stepKey;
             $config = (array) ($step['config'] ?? []);
+            $countOnly = $action instanceof FindRecords && FindRecords::countsOnly($config);
+            if ($countOnly) {
+                $counts[$stepKey] = true;
+            } elseif ($action instanceof FindRecords && !in_array($config['result'] ?? 'records', ['records', ''], true)) {
+                $messages[] = ValidationMessage::error(
+                    self::CODE_SEARCH_INVALID,
+                    (string) __('Choose records and total count or count only.'),
+                    $stepKey
+                );
+            }
             foreach ($action->getConfigForm() as $field) {
                 $source = ($field['type'] ?? '') === 'conditions'
                     ? $this->searchConditionMeta->getSource((string) ($field['entity'] ?? ''))
@@ -55,7 +68,7 @@ class SearchCheck implements CheckInterface
                 $problem = $source === null ? null : $this->search->getProblem(
                     $source,
                     is_string($conditions) ? $conditions : '[0]',
-                    $action instanceof FindRecords ? trim((string) ($config['sort'] ?? '')) : ''
+                    $action instanceof FindRecords && !$countOnly ? trim((string) ($config['sort'] ?? '')) : ''
                 );
                 if ($problem !== null) {
                     $messages[] = ValidationMessage::error(
@@ -65,7 +78,7 @@ class SearchCheck implements CheckInterface
                     );
                 }
             }
-            if (!$action instanceof FindRecords) {
+            if (!$action instanceof FindRecords || $countOnly) {
                 continue;
             }
             $limit = trim((string) ($config['limit'] ?? ''));
@@ -79,6 +92,49 @@ class SearchCheck implements CheckInterface
                 );
             }
         }
+        if ($counts !== []) {
+            foreach ($steps as $key => $step) {
+                foreach ($this->recordReferences($step) as $source) {
+                    if (isset($counts[$source])) {
+                        $messages[] = ValidationMessage::error(
+                            self::CODE_LIST_REQUIRED,
+                            (string) __(
+                                'This step needs records from "%1". Choose "Records and total count" there or use its count.',
+                                $source
+                            ),
+                            (string) $key
+                        );
+                    }
+                }
+            }
+        }
         return $messages;
+    }
+
+    /**
+     * A merchant may switch to a count after adding a loop, a condition or a message.
+     * Check the referenced step names once per consumer, including serialized conditions.
+     *
+     * @param array<string, mixed> $step
+     * @return string[]
+     */
+    private function recordReferences(array $step): array
+    {
+        $references = [];
+        array_walk_recursive($step, static function (mixed $value, mixed $key) use (&$references): void {
+            if (!is_string($value) || !str_contains($value, 'steps.')) {
+                return;
+            }
+            $paths = [];
+            if (in_array($key, ['list', 'attribute'], true)) {
+                $paths[] = $value;
+            }
+            preg_match_all('/\{\{[^}]*}}|\{%[^%]*%}|"attribute"\s*:\s*"[^"]+"/', $value, $tags);
+            foreach (array_merge($paths, $tags[0]) as $tag) {
+                preg_match_all('/\bsteps\.([\w-]+)\.(?:items|first)\b/', $tag, $matches);
+                array_push($references, ...$matches[1]);
+            }
+        });
+        return array_unique($references);
     }
 }

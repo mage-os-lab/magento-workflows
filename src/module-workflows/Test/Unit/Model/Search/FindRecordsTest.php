@@ -51,8 +51,31 @@ class FindRecordsTest extends TestCase
         $this->assertArrayHasKey('email', $action->getRecordFields());
         $this->assertFalse(isset($action->getRecordFields()['note']), 'Only for conditions');
         $this->assertArrayHasKey('status_label', $action->getRecordFields());
-        $this->assertFalse(in_array('status_label', array_column($action->getConfigForm()[1]['options'], 'value'), true));
+        $fields = array_column($action->getConfigForm(), null, 'name');
+        $this->assertFalse(in_array('status_label', array_column($fields['sort']['options'], 'value'), true));
+        $this->assertSame('records', $fields['result']['default']);
         $this->assertSame('Magento_Sales::actions_view', $action->getAclResource());
+    }
+
+    public function testCountReadsNoRecordsOrExamplesAndUsesTheExactTotal(): void
+    {
+        $search = new StubRecordSearch([['entity_id' => 1]], true, 43210);
+        $action = $this->action($search);
+        $config = ['result' => 'count', 'conditions' => '{}', 'limit' => 1, 'sort' => 'total'];
+        $this->assertSame([], $action->getExample($config));
+        $this->assertSame(['count' => 43210], $action->execute($this->context(), $config)->getOutput());
+        $this->assertSame(['{}', [70], true], $search->lastCount);
+        $output = $action->simulate($this->context(), $config)->getOutput();
+        $this->assertStringContainsString('43210 found. Count only.', $output['would']);
+        $this->assertFalse(array_key_exists('items', $output));
+        $this->assertSame([], $search->lastSearch);
+        $this->assertTrue($action->execute($this->context(), ['result' => 'mistake'])->isFailure());
+
+        $denied = new StubRecordSearch([], false);
+        $this->assertTrue($this->action($denied)->simulate($this->context(), $config)->isFailure());
+        $this->assertSame([], $denied->lastCount);
+        $this->assertSame(['count' => 0], $this->action(new StubRecordSearch())
+            ->execute($this->context(), $config)->getOutput());
     }
 
     public function testItSaysHowManyThereAreAboveTheMaximum(): void
@@ -77,11 +100,12 @@ class FindRecordsTest extends TestCase
     /**
      * @return string[]
      */
-    private function findings(array $config): array
+    private function findings(array $config, array $next = ['type' => 'stop']): array
     {
         $search = new StubRecordSearch();
         $definition = ['schema' => 5, 'entry' => 'a', 'steps' => [
-            'a' => ['type' => 'action', 'action' => 'data.find_orders', 'config' => $config],
+            'a' => ['type' => 'action', 'action' => 'data.find_orders', 'config' => $config, 'next' => 'b'],
+            'b' => $next + ($next['type'] === 'action' ? ['action' => 'notify.email'] : []),
         ]];
         $pool = new ActionPool(['data.find_orders' => $this->action($search)]);
         $messages = (new SearchCheck($pool, new SearchConditionMeta($pool), $search))->check(
@@ -89,6 +113,28 @@ class FindRecordsTest extends TestCase
             new ValidationContext()
         );
         return array_map(static fn ($message): string => $message->getCode(), $messages);
+    }
+
+    public function testCountOnlyCannotFeedALoopOrAnEmailThatNeedsIndividualRecords(): void
+    {
+        $config = ['result' => 'count', 'limit' => 0];
+        $this->assertSame([], $this->findings($config));
+        $this->assertSame(['SEARCH_INVALID'], $this->findings(['result' => 'typo']));
+        $this->assertSame(['SEARCH_INVALID'], $this->findings($config + [
+            'conditions' => '{"conditions":[{"attribute":"unknown","operator":"==","value":"1"}]}',
+        ]));
+        foreach ([
+            ['type' => 'foreach', 'list' => 'steps.a.items'],
+            ['type' => 'action', 'config' => ['body' => '{{ steps.a.first.email }} {{ steps.a.items | table }}']],
+            ['type' => 'action', 'config' => ['body' => '{% for row in steps.a.items %}x{% endfor %}']],
+            ['type' => 'branch', 'conditions_serialized' => '{"attribute":"steps.a.first.email"}'],
+        ] as $step) {
+            $this->assertSame(['SEARCH_LIST_REQUIRED'], $this->findings($config, $step), (string) json_encode($step));
+            $this->assertSame([], $this->findings(['result' => 'records'], $step));
+        }
+        $this->assertSame([], $this->findings($config, [
+            'type' => 'action', 'config' => ['body' => 'steps.a.items is a path. Total: {{ steps.a.count }}'],
+        ]));
     }
 
     public function testSavingChecksTheSearch(): void

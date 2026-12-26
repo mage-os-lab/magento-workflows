@@ -10,6 +10,7 @@ namespace MageOS\Workflows\Model\Action;
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Api\BatchCapableActionInterface;
 use MageOS\Workflows\Api\ConfigFieldTypesInterface;
+use MageOS\Workflows\Api\ConfiguredOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\ReturnsRecordsInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
@@ -24,6 +25,7 @@ use MageOS\Workflows\Model\Search\SearchException;
  */
 class FindRecords extends AbstractAction implements
     ReturnsRecordsInterface,
+    ConfiguredOutputInterface,
     SimulateableActionInterface,
     BatchCapableActionInterface,
     ConfigFieldTypesInterface
@@ -75,6 +77,7 @@ class FindRecords extends AbstractAction implements
 
     public function getConfigForm(): array
     {
+        $withRecords = ['result' => ['records', '']];
         $sortable = [['value' => '', 'label' => (string) __('Newest')]];
         foreach ($this->source->getFields() as $code => $field) {
             if ($field->isSortable()) {
@@ -82,16 +85,24 @@ class FindRecords extends AbstractAction implements
             }
         }
         return [
+            ['name' => 'result', 'label' => (string) __('What do you need?'), 'type' => 'select',
+                'required' => false, 'default' => 'records', 'options' => [
+                    ['value' => 'records', 'label' => (string) __('Records and total count')],
+                    ['value' => 'count', 'label' => (string) __('Count only')],
+                ],
+                'help' => (string) __('Count only gives later steps the total without loading individual records.')],
             ['name' => 'conditions', 'label' => (string) __('Conditions'), 'type' => 'conditions', 'entity' => $this->code,
-                'required' => false, 'help' => (string) __('Without conditions the step finds all of them, up to the maximum.')],
+                'required' => false, 'help' => (string) __('Without conditions every record matches.')],
             ['name' => 'sort', 'label' => (string) __('Sort by'), 'type' => 'select', 'required' => false, 'default' => '',
-                'options' => $sortable],
+                'depends' => $withRecords, 'options' => $sortable],
             ['name' => 'direction', 'label' => (string) __('Start with'), 'type' => 'select', 'required' => false, 'default' => 'desc',
+                'depends' => $withRecords,
                 'options' => [
                     ['value' => 'desc', 'label' => (string) __('The highest or newest')],
                     ['value' => 'asc', 'label' => (string) __('The lowest or oldest')],
                 ]],
             ['name' => 'limit', 'label' => (string) __('Maximum'), 'type' => 'integer', 'required' => false,
+                'depends' => $withRecords,
                 'min' => 1, 'max' => RecordSearch::MAX_RECORDS, 'default' => RecordSearch::DEFAULT_RECORDS,
                 'help' => (string) __(
                     'Up to %1. When more match, the others are left out.',
@@ -108,9 +119,28 @@ class FindRecords extends AbstractAction implements
         ];
     }
 
+    public function getConfiguredOutputFields(array $config): array
+    {
+        $fields = $this->getOutputFields();
+        if (self::countsOnly($config)) {
+            unset($fields['items']);
+        }
+        return $fields;
+    }
+
     public function getRecordType(): string
     {
         return $this->source->getRecordType();
+    }
+
+    /**
+     * Older definitions return a list and its total.
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function countsOnly(array $config): bool
+    {
+        return ($config['result'] ?? null) === 'count';
     }
 
     public function getRecordFields(): array
@@ -128,7 +158,7 @@ class FindRecords extends AbstractAction implements
      */
     public function getExample(array $config): array
     {
-        if (!$this->source->isAvailable() || !$this->search->isAllowed($this->source)) {
+        if (self::countsOnly($config) || !$this->source->isAvailable() || !$this->search->isAllowed($this->source)) {
             return [];
         }
         $conditions = $this->stringConfig($config, 'conditions') ?? '';
@@ -153,9 +183,17 @@ class FindRecords extends AbstractAction implements
             return ActionResult::failure((string) __('This shop has no %1.', $this->source->getLabel()));
         }
         $conditions = $this->stringConfig($config, 'conditions') ?? '';
-        $limit = min($this->intConfig($config, 'limit', RecordSearch::DEFAULT_RECORDS), RecordSearch::MAX_RECORDS);
         try {
             $websiteIds = $this->search->websitesFor($ctx);
+            if (self::countsOnly($config)) {
+                return ActionResult::success([
+                    'count' => $this->search->count($this->source, $conditions, $websiteIds, true),
+                ]);
+            }
+            if (!in_array($config['result'] ?? 'records', ['records', ''], true)) {
+                return ActionResult::failure((string) __('Choose records and total count or count only.'));
+            }
+            $limit = min($this->intConfig($config, 'limit', RecordSearch::DEFAULT_RECORDS), RecordSearch::MAX_RECORDS);
             $items = $this->search->find(
                 $this->source,
                 $conditions,
@@ -203,7 +241,14 @@ class FindRecords extends AbstractAction implements
         if ($result->isFailure()) {
             return $result;
         }
-        ['items' => $items, 'count' => $count] = $result->getOutput();
+        $count = $result->getOutput()['count'];
+        if (self::countsOnly($config)) {
+            return $this->simulated(
+                (string) __('%1: %2 found. Count only.', $this->source->getLabel(), $count),
+                $result->getOutput()
+            );
+        }
+        $items = $result->getOutput()['items'];
         return $this->simulated(
             (string) ($count > count($items)
                 ? __('%1: %2 found, %3 used (the maximum)', $this->source->getLabel(), $count, count($items))
