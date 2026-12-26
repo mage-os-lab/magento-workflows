@@ -2,6 +2,7 @@
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.
  */
+.wf-run-mago:not([hidden]),
 .wf-guide__topics .wf-guide-mago:not([hidden]) {
     align-items: center;
     background: #f0edff;
@@ -34,6 +35,25 @@
     }
 }
 
+.wf-run-mago:not([hidden]) {
+    display: inline-flex;
+    gap: 8px;
+    margin: 0 0 20px;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 8px 14px;
+    width: auto;
+
+    svg {
+        fill: none;
+        flex: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.8;
+    }
+}
+
 // Leave space for the five toolbar buttons without hiding the assistant badge.
 @media (max-width: 380px) {
     .wf-compact-admin #mago-chat {
@@ -57,6 +77,10 @@
 }
 
 .mago-widget.wf-answer {
+    &.wf-answer-run .wf-answer-content {
+        white-space: pre-line;
+    }
+
     .wf-answer-row,
     .wf-answer-step,
     .wf-answer-link {

@@ -131,7 +131,7 @@ class WorkflowsToolTest extends TestCase
     public function testRegistrationAndPermissions(): void
     {
         $widgets = Bootstrap::getObjectManager()->get(AnswerWidgets::class);
-        foreach (['workflowRequest', 'workflowResults', 'workflowOverview'] as $name) {
+        foreach (['workflowRequest', 'workflowResults', 'workflowOverview', 'workflowRun'] as $name) {
             self::assertContains($name, $widgets->getTypes());
             self::assertStringContainsString('"' . $name . '"', $widgets->toPromptSection());
         }
@@ -140,7 +140,7 @@ class WorkflowsToolTest extends TestCase
         self::assertTrue($tool->isReadOnly());
         self::assertSame(Workflows::VIEW, $tool->getMagentoAcl());
         self::assertSame(Workflows::MANAGE, $tool->getActionAcl([]));
-        foreach (['find', 'explain', 'runs', 'templates', 'draft'] as $action) {
+        foreach (['find', 'explain', 'runs', 'explain_run', 'templates', 'draft'] as $action) {
             $input = ['action' => $action];
             self::assertTrue($tool->isReadOnlyAction($input));
             self::assertArrayHasKey('error', $this->tool([])->execute($input));
@@ -366,6 +366,102 @@ class WorkflowsToolTest extends TestCase
         self::assertSame('dry_run', $tests['items'][0]['mode']);
         self::assertSame('2025-01-21 21:15:00 CET', $tests['items'][0]['started_local']);
         self::assertSame($tests['items'], $tool->execute($input + ['mode' => 'all'])['items']);
+    }
+
+    /** A run number cannot stand in for a workflow. Only the exact run can supply the next steps. */
+    public function testRunGuidanceRequiresViewAndAnUnambiguousRunNumber(): void
+    {
+        $viewer = $this->tool([Workflows::VIEW]);
+        $id = $viewer->execute(['action' => 'runs'])['items'][0]['run_id'];
+        $input = ['action' => 'explain_run', 'run_id' => $id];
+        self::assertNull($viewer->getActionAcl($input));
+        self::assertArrayHasKey('error', $this->tool([])->execute($input));
+        self::assertArrayHasKey('error', $viewer->execute($input + ['workflow_id' => $id]));
+        self::assertArrayHasKey('error', $viewer->execute(['action' => 'runs', 'run_id' => $id]));
+        foreach ([null, 0, -1, true, '1.0', '7abc', []] as $wrong) {
+            self::assertArrayHasKey('error', $viewer->execute(['action' => 'explain_run', 'run_id' => $wrong]));
+        }
+        $missing = $viewer->execute(['action' => 'explain_run', 'run_id' => 999999999]);
+        self::assertStringContainsString('unavailable', $missing['progress']);
+        self::assertStringContainsString('execution/index', $missing['admin_url']);
+        self::assertArrayNotHasKey('status', $missing);
+        $run = $viewer->execute($input);
+        self::assertSame($id, $run['run_id']);
+        self::assertSame('complete', $run['status']);
+        self::assertStringContainsString('One step completed', $run['progress']);
+        self::assertStringContainsString('/execution_id/' . $id . '/', $run['admin_url']);
+        $privacy = Bootstrap::getObjectManager()->get(PrivacyFilter::class);
+        $fields = $viewer->getFieldClassification('explain_run');
+        self::assertSame([], $privacy->findUndeclaredPaths($fields, $run));
+        $masked = $privacy->filter($fields, $run);
+        foreach (['progress', 'guidance', 'admin_url'] as $key) {
+            self::assertNotSame($run[$key], $masked[$key]);
+        }
+    }
+
+    /**
+     * The same loaded tool sees the latest status, independently of the current definition.
+     *
+     * @magentoConfigFixture default/general/locale/timezone Europe/Berlin
+     */
+    public function testRunGuidanceSeparatesWaitsFailuresAndTestsWithoutSharingData(): void
+    {
+        $tool = $this->tool([Workflows::VIEW]);
+        $id = $tool->execute(['action' => 'runs'])['items'][0]['run_id'];
+        $input = ['action' => 'explain_run', 'run_id' => (string) $id];
+        $resource = Bootstrap::getObjectManager()->get(ResourceConnection::class);
+        $db = $resource->getConnection();
+        $runs = $resource->getTableName('mageos_workflow_execution');
+        $steps = $resource->getTableName('mageos_workflow_execution_step');
+        $where = ['execution_id = ?' => $id];
+        $db->update($steps, [
+            'step_key' => 'confidential',
+            'input' => '{"confidential":true}',
+            'result' => '{"confidential":true}',
+            'error' => 'confidential',
+            'status' => 'waiting',
+            'resume_at' => '2025-01-21 20:15:00',
+        ], $where);
+        $db->update($runs, ['context' => '{"confidential":true}', 'status' => 'waiting'], $where);
+        foreach (['approval' => 'approver', 'event' => 'event', 'retry' => 'automatic retry', 'time' => 'timing'] as $wait => $hint) {
+            $db->update($runs, ['waiting_for' => $wait], $where);
+            $run = $tool->execute($input);
+            self::assertStringNotContainsString('confidential', (string) json_encode($run));
+            self::assertStringContainsString($hint, $run['guidance']);
+            self::assertSame(in_array($wait, ['retry', 'time'], true), str_contains($run['progress'], '21:15:00 CET'));
+        }
+        $db->update($steps, ['status' => 'failed'], $where);
+        $db->update($runs, ['status' => 'failed'], $where);
+        $failed = $tool->execute($input);
+        self::assertStringContainsString('already finished', $failed['guidance']);
+        self::assertStringNotContainsString('confidential', (string) json_encode($failed));
+        $db->update($runs, ['status' => 'complete'], $where);
+        self::assertStringContainsString('with errors', $tool->execute($input)['progress']);
+        $db->update($runs, ['status' => 'failed', 'mode' => 'dry_run'], $where);
+        $test = $tool->execute($input);
+        self::assertStringContainsString('Test run', $test['progress']);
+        self::assertStringContainsString('This was a test', $test['guidance']);
+        self::assertStringNotContainsString('retry', $test['guidance']);
+    }
+
+    /** Seeing the shortcut for a run does not grant drafting access. */
+    public function testExplainShortcutNeedsTheAssistantAndWorkflowAccessOnly(): void
+    {
+        $config = $this->createStub(RepositoryInterface::class);
+        $config->method('getAssistantName')->willReturn('Store helper');
+        $config->method('isEnabled')->willReturn(true, true, true, false);
+        $acl = $this->createStub(AuthorizationInterface::class);
+        $allowed = [Workflows::VIEW];
+        $acl->method('isAllowed')->willReturnCallback(static function ($resource) use (&$allowed): bool {
+            return in_array($resource, $allowed, true);
+        });
+        $guide = new Guide($config, $acl, $this->createStub(EditorUrl::class), $this->createStub(Provider::class));
+        self::assertNull($guide->getRunAssistantName());
+        $allowed = [Workflows::ASSISTANT];
+        self::assertNull($guide->getRunAssistantName());
+        $allowed[] = Workflows::VIEW;
+        self::assertSame('Store helper', $guide->getRunAssistantName());
+        self::assertNull($guide->getRunAssistantName());
     }
 
     /** The compatible template opens for setup without installing anything. */

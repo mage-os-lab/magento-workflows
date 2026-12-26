@@ -38,8 +38,27 @@ test('show distinct run IDs even when the name and time match', () => {
         title, href: href + (index + 1) + '/', detail: 'Complete'
     }));
     const rows = widgets().workflowResults({kind: 'run', items});
-    const titles = Array.from(rows, row => row.value[1].value[0].value);
+    const titles = Array.from(rows, row => row.value[0].value[1].value[0].value);
     assert.deepEqual(titles, ['Run #1 · Order mail', 'Run #2 · Order mail', 'Run #3']);
+    assert.equal(rows[1].value[1]['data-mago-send'], 'What happened in workflow run #2?');
+});
+
+test('explain a run only on a run link and with both shop tokens', () => {
+    const render = widgets().workflowRun;
+    const href = adminPath + 'mageos_workflows/execution/view/execution_id/51/key/af42/';
+    const answer = {href, progress: 'mago://progress_0', guidance: '[guidance_2]'};
+    const result = render(answer);
+    assert.equal(result[0].value, 'Run #51');
+    assert.equal(result[2].href, location.origin + href);
+    const history = adminPath + 'mageos_workflows/execution/index/';
+    const missing = render({...answer, href: history});
+    assert.equal(missing[0].value, 'Run history');
+    assert.equal(missing[2].href, location.origin + history);
+    assert.equal(render({...answer, href: 'https://other.example' + href}), null);
+    assert.equal(render({...answer, href: editor + 'workflow_id/51/'}), null);
+    assert.equal(render({...answer, href: href + 'execution_id/29/'}), null);
+    assert.equal(render({...answer, guidance: 'Send the order again'}), null);
+    assert.equal(render({...answer, progress: '[guidance_2]'}), null);
 });
 
 test('preserve status and local start time when the assistant uses alternate detail labels', () => {
