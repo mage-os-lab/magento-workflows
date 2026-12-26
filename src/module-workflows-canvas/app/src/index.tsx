@@ -5,32 +5,30 @@
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ReactFlowProvider } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './styles.css';
 import { CanvasApp } from './components/CanvasApp';
-import { setTranslations } from './i18n';
+import { setShopFormat } from './flow/formats';
+import { setTimezone, setTranslations } from './i18n';
 import { MOUNT_SELECTOR, readMountConfig } from './mountConfig';
+import { setNumberStyle } from './numbers';
 
-/**
- * IIFE entry. Finds the CSP-safe mount div, reads its data-config, and mounts
- * React. No inline script, no eval — this file is bundled to a single
- * self-contained view/adminhtml/web/js/dist/canvas.js.
- */
 function mount(): void {
-  const el = document.querySelector(MOUNT_SELECTOR);
+  const el = document.querySelector<HTMLElement>(MOUNT_SELECTOR);
   const config = readMountConfig(el);
   if (!el || !config) {
     return;
   }
-  // Install the server's phrase map BEFORE anything renders, so every t()
-  // call — components and pure modules alike — resolves translated text.
   setTranslations(config.i18n);
-  createRoot(el as HTMLElement).render(
+  setTimezone(config.shop?.timezone);
+  setShopFormat(config.shop);
+  setNumberStyle(config.numbers, config.shop);
+  // The editor has no scrollbar. The header of the admin keeps the room for one, so its icons don't jump.
+  const root = document.documentElement;
+  root.style.setProperty('--wfe-scrollbar', `${Math.max(0, window.innerWidth - root.getBoundingClientRect().width)}px`);
+  createRoot(el).render(
     <StrictMode>
-      <ReactFlowProvider>
-        <CanvasApp config={config} />
-      </ReactFlowProvider>
+      <CanvasApp config={config} />
     </StrictMode>,
   );
 }

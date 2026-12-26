@@ -12,15 +12,11 @@ export function makeConfig(overrides: Partial<MountConfig> = {}): MountConfig {
     workflowId: 1,
     executionId: null,
     knownSchemaVersion: 3,
-    grants: { manage: true, dryRun: true },
+    grants: { manage: true, dryRun: true, secrets: true },
     endpoints: {
       executionSteps: '/steps',
-      dryRun: '/dry',
-      validate: '/validate',
       options: '/options',
       conditionMeta: '/conditionMeta',
-      conditions: '/conditions',
-      save: '/save',
     },
     formKey: 'FKEY',
     workflow: {
@@ -41,7 +37,7 @@ export function makeConfig(overrides: Partial<MountConfig> = {}): MountConfig {
     actionsMeta: [],
     triggers: [],
     secrets: [],
-    workflowOptions: { entityTypes: [], triggerTypes: [], statuses: [], websites: [] },
+    workflowOptions: { entityTypes: ['sales_order', 'customer', 'quote'].map((value) => ({ value, label: value })), websites: [] },
     i18n: {},
     approvalsAvailable: false,
     ...overrides,
@@ -55,7 +51,6 @@ export function action(overrides: Partial<PaletteAction> = {}): PaletteAction {
     group: 'Sales',
     applicableEntities: ['sales_order'],
     configForm: [],
-    aclResource: null,
     ...overrides,
   };
 }

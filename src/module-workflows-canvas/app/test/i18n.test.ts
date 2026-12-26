@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { setTranslations, t } from '../src/i18n';
+import { dateLabel, plural, setTimezone, setTranslations, t } from '../src/i18n';
 
 /**
  * The canvas translation seam: the server's phrase map (PhraseCatalog via
@@ -37,5 +37,25 @@ describe('t / setTranslations', () => {
     setTranslations({ Undo: 'Rückgängig' });
     expect(t('Save')).toBe('Save');
     expect(t('Undo')).toBe('Rückgängig');
+  });
+});
+
+describe('dates', () => {
+  it('are those of the shop, not of the computer', () => {
+    const parts = { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' } as const;
+    document.documentElement.lang = 'en';
+    setTimezone('America/Los_Angeles');
+    expect(dateLabel('2026-12-24T18:12:00Z', parts)).toBe('Dec 24, 2026, 10:12');
+    expect(dateLabel('2026-12-25 09:00', parts)).toBe('Dec 25, 2026, 09:00');
+    expect(dateLabel('soon', parts)).toBe('soon');
+  });
+});
+
+describe('numbers', () => {
+  it('are written in the language of the admin', () => {
+    document.documentElement.lang = 'de';
+    expect(plural(15000, 'one run', '%1 runs')).toBe('15.000 runs');
+    document.documentElement.lang = 'en';
+    expect(plural(15000, 'one run', '%1 runs')).toBe('15,000 runs');
   });
 });
