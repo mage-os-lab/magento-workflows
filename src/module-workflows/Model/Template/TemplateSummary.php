@@ -28,7 +28,9 @@ class TemplateSummary
         private readonly string $category,
         private readonly string $version,
         private readonly array $requires = [],
-        private readonly array $parameters = []
+        private readonly array $parameters = [],
+        private readonly string $triggerType = '',
+        private readonly string $triggerEvent = ''
     ) {
     }
 
@@ -89,13 +91,26 @@ class TemplateSummary
         return $this->parameters;
     }
 
+    public function getTriggerType(): string
+    {
+        return $this->triggerType;
+    }
+
+    public function getTriggerEvent(): string
+    {
+        return $this->triggerEvent;
+    }
+
     /**
      * Build a summary from a decoded template envelope's `template` object.
      *
      * @param array<string, mixed> $template the envelope's `template` node
+     * @param array<string, mixed> $workflow only the start type and event are retained
      */
-    public static function fromTemplateNode(array $template): self
+    public static function fromTemplateNode(array $template, array $workflow = []): self
     {
+        $type = $workflow['trigger_type'] ?? '';
+        $event = $workflow['trigger_ref'] ?? '';
         return new self(
             (string) ($template['code'] ?? ''),
             $template['title'] ?? '',
@@ -103,7 +118,9 @@ class TemplateSummary
             (string) ($template['category'] ?? ''),
             (string) ($template['version'] ?? ''),
             is_array($template['requires'] ?? null) ? $template['requires'] : [],
-            is_array($template['parameters'] ?? null) ? $template['parameters'] : []
+            is_array($template['parameters'] ?? null) ? $template['parameters'] : [],
+            is_string($type) ? $type : '',
+            $type === 'event' && is_string($event) ? $event : ''
         );
     }
 }
