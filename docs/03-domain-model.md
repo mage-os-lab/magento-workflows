@@ -1,77 +1,80 @@
-# 03 — Domain Model
+# Data model
 
 ```
-Workflow            1 ──── n  WorkflowStep          (definition, versioned)
-Workflow            1 ──── n  WorkflowExecution     (runtime instance per trigger firing)
-WorkflowExecution   1 ──── n  WorkflowExecutionStep (per-step runtime state)
+workflow ── version (every earlier definition)
+    ├────── draft   (changes that aren't live yet)
+    └────── execution, a run (with a copy of the definition)
+                └── execution step (one row per step, in a loop one per step and item)
 ```
 
-A **Workflow** owns:
+A **workflow** has a name, a status, websites, a start (`trigger_type` is `event`, `schedule` or `manual`,
+`trigger_ref` says which event or schedule), a record type (`entity_type`), conditions and the steps
+([definition](04-definition-format.md)).
 
-- identity (name, status)
-- scope (website/store IDs)
-- trigger binding (async event name OR schedule)
-- a root condition tree (serialized rule conditions)
-- an ordered step list
+| Status | In the admin | |
+|---|---|---|
+| 0 | Off | Doesn't start. Runs that wait go on |
+| 1 | On | |
+| 2 | Trial run, changes nothing | Starts and records everything, but the steps change and send nothing |
+| 3 | Off after errors | Too many runs in a row failed, see [Circuit breaker](07-actions.md#loop-prevention-storms-and-circuit-breaking) |
 
-A **step** is `{type: action|delay|branch|stop, config: json, on_true/on_false: step refs}`. Linear chains are the degenerate case of the step graph — the schema supports branching from day one even if the v1 UI only exposes linear + delay.
+A **run** is `pending`, `running` or `waiting` while it is open, and `complete`, `failed`, `cancelled` or `skipped`
+(the conditions didn't match, or the record is gone) in the end. `waiting_for` says what a waiting run waits for:
+`time`, `event`, `approval`, or `retry` after an error. `mode` is `dry_run` for stored tests and `live` for all others,
+also for runs of a workflow in status 2.
 
-## DDL sketch
+## Drafts and versions
 
-```sql
-CREATE TABLE mageos_workflow (
-  workflow_id      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  name             VARCHAR(255) NOT NULL,
-  status           TINYINT NOT NULL DEFAULT 0,          -- 0 disabled, 1 enabled
-  trigger_type     VARCHAR(32) NOT NULL,                -- event | schedule | manual
-  trigger_ref      VARCHAR(255) NOT NULL,               -- async event name | cron expr
-  entity_type      VARCHAR(64) NOT NULL,                -- sales_order, customer, catalog_product...
-  conditions_serialized MEDIUMTEXT,                      -- rule condition tree (same format as salesrule)
-  definition       JSON NOT NULL,                        -- step graph
-  version          INT UNSIGNED NOT NULL DEFAULT 1,
-  loop_guard_depth TINYINT NOT NULL DEFAULT 1,
-  created_at / updated_at TIMESTAMP
-);
-CREATE TABLE mageos_workflow_website (workflow_id, website_id, PK(workflow_id, website_id));
+- The editor saves into a **draft**. The workflow that runs changes only with "Apply changes".
+- Every saved change of the live workflow raises `version` and stores what it was before in `mageos_workflow_revision`.
+- A run keeps the definition it started with. It goes on in the same way after three days, even when the workflow was
+  changed or that version was removed.
 
-CREATE TABLE mageos_workflow_execution (
-  execution_id     BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  uuid             CHAR(36) NOT NULL,                    -- correlates with async-events trace UUID
-  workflow_id      INT UNSIGNED NOT NULL,
-  workflow_version INT UNSIGNED NOT NULL,
-  entity_id        INT UNSIGNED NOT NULL,
-  store_id         SMALLINT UNSIGNED NOT NULL,
-  status           VARCHAR(16) NOT NULL,                 -- pending|running|waiting|complete|failed|cancelled
-  context          JSON,                                 -- variable bag (trigger snapshot + step outputs)
-  chain_depth      TINYINT NOT NULL DEFAULT 0,           -- loop guard
-  triggered_at / completed_at TIMESTAMP,
-  INDEX (workflow_id, status), INDEX (uuid), INDEX (status, triggered_at)
-);
+The REST API and the import change the live workflow directly.
 
-CREATE TABLE mageos_workflow_execution_step (
-  step_execution_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  execution_id      BIGINT UNSIGNED NOT NULL,
-  step_key          VARCHAR(64) NOT NULL,
-  status            VARCHAR(16) NOT NULL,                -- pending|running|complete|failed|skipped
-  result            JSON,                                -- action output (webhook response, coupon code, ...)
-  error             TEXT,
-  resume_at         TIMESTAMP NULL,                      -- for delay steps
-  started_at / finished_at TIMESTAMP,
-  INDEX (execution_id), INDEX (status, resume_at)        -- sweeper index
-);
-```
+## Tables
 
-## Versioning semantics
+All names start with `mageos_`.
 
-Definitions are **versioned on save**:
+| Table | Content |
+|---|---|
+| **`workflows`** | |
+| `workflow` | Workflows. `aggregation` is set for one run for all records, `fan_out` for one run per related record |
+| `workflow_website` | On which websites a workflow runs. No row means all |
+| `workflow_tag` | Tags in the list of workflows |
+| `workflow_draft`, `workflow_draft_history` | The draft and the ten before it |
+| `workflow_revision` | Earlier versions |
+| `workflow_event` | Who turned a workflow on or off, imported or restored it |
+| `workflow_deleted` | Names of deleted workflows, for the runs they leave |
+| `workflow_execution` | Runs. `context` has the values of the start, `definition_snapshot` the definition |
+| `workflow_execution_step` | Steps of runs, with input, result, error and number of attempts |
+| `workflow_execution_event` | Failed attempts, and who continued or cancelled a run |
+| `workflow_email` | To whom a run wrote, with subject and time |
+| `workflow_debounce` | Which workflow ran for which record within the last seconds |
+| `workflow_once` | Marks of steps that must not happen twice, such as an email |
+| `workflow_daily_use` | What all workflows used on a day, for limits such as the one for AI requests |
+| `workflow_batch`, `workflow_batch_item` | Records collected for one run for all |
+| `workflow_secret` | Stored passwords, keys and connections, encrypted |
+| `workflow_template_install` | From which template a workflow was made |
+| **`workflows-approvals`** | |
+| `workflow_approval` | Questions to the team and their answers |
+| **`workflows-scheduler`** | |
+| `workflow_schedule_state` | Last and next run of every schedule |
+| `workflow_schedule_match` | Records a schedule already ran for. Every record gets one run |
+| **`workflows-sales`** | |
+| `workflow_abandoned_flag`, `workflow_unpaid_invoice_flag` | Carts and invoices that already started workflows |
+| `workflow_coupon_recipient` | Who already got a coupon code from a workflow |
+| **`workflows-customer`** | |
+| `workflow_birthday_flag` | Birthdays that already started workflows |
+| `workflow_erasure` | Email addresses of deleted customers until the runs have forgotten them |
+| **`workflows-inventory`** | |
+| `workflow_stock_state` | Stock at the last look, to notice changes |
+| **`module-tags`** | |
+| `tag`, `tag_order`, `tag_customer`, `tag_product` | Tags and who has them |
+| `order_field` | Custom fields of orders |
 
-1. Bump `version`.
-2. Append the prior definition to a `mageos_workflow_revision` table — this feeds the change-history UI ([Admin UI §Merchant accessibility](11-admin-ui.md#merchant-accessibility--openness)).
-3. Pin executions to the version they started under.
+`workflows-sales` also adds an index on `sales_order.customer_email`.
 
-Executions **store the full definition snapshot** in their row — this is not optional. A mid-flight execution with a 3-day delay must resume into the exact graph it started in, with zero joins and no dependency on revision retention policy.
-
-See also:
-
-- [Definition Format](04-definition-format.md) — the `definition` JSON contract
-- [Execution Model](08-execution-model.md) — how execution/step rows drive resumption and crash safety
+When a workflow is deleted, its open runs are cancelled and all its runs stay until the
+[retention time](15-operations.md#retention--pii-pruning) is over. That is why `workflow_execution.workflow_id` has no
+foreign key. A pause of the whole shop is in Magento's table `flag`.
