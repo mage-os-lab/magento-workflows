@@ -36,11 +36,12 @@ export interface FlowView {
  * Moves the view, but only when it has to.
  *
  * @param bounds the whole flow
+ * @param content the same bounds without the extra room for path names
  * @param cards where every card is
  * @param start the card on top
  * @param focus what should be in sight: the selected card, or a new one with its "+"
  */
-export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, cards: Record<string, Box>, start: Box, focus: { key: string; box: Box } | null): FlowView {
+export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content: Box, cards: Record<string, Box>, start: Box, focus: { key: string; box: Box } | null): FlowView {
   const flow = useReactFlow();
   const store = useStoreApi();
   const width = useStore((s) => s.width);
@@ -68,11 +69,12 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, cards: R
   const latest = useRef({ bounds, cards });
   latest.current = { bounds, cards };
 
+  const frame = free && free.right - free.left <= 480 ? content : bounds;
   const framed = useRef(false);
   useEffect(() => {
     if (!framed.current && free !== null) {
       framed.current = true;
-      void flow.setViewport(opening(bounds, free, start, free.right === width ? FORM : 0));
+      void flow.setViewport(opening(frame, free, start, free.right === width ? FORM : 0));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [free]);
@@ -111,9 +113,9 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, cards: R
   useEffect(() => {
     if (framed.current && free !== null) {
       const { x, zoom } = place();
-      go(intoRoom({ left: bounds.left * zoom + x, right: bounds.right * zoom + x }, free), 0);
+      go(intoRoom({ left: frame.left * zoom + x, right: frame.right * zoom + x }, free), 0);
     }
-  }, [free, bounds.left, bounds.right, go, place]);
+  }, [free, frame.left, frame.right, go, place]);
   const settle = useCallback(() => {
     if (!canvas.current) {
       return;

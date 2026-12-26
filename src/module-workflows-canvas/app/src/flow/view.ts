@@ -146,7 +146,9 @@ export function intoSight(box: Box, free: Box, buttons: Box[] = [], margin = 12)
  * that one that is too wide leaves no room beside it.
  */
 export function intoRoom(flow: Pick<Box, 'left' | 'right'>, free: Box): number {
-  const [left, right] = [free.left + SIDE - flow.left, free.right - SIDE - flow.right];
+  const spare = free.right - free.left - (flow.right - flow.left);
+  const margin = spare >= 0 ? Math.min(SIDE, spare / 2) : SIDE;
+  const [left, right] = [free.left + margin - flow.left, free.right - margin - flow.right];
   return Math.min(Math.max(left, right), Math.max(Math.min(left, right), 0));
 }
 

@@ -4,7 +4,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-import { comment, config, EditorPage, hold, ORDER, type Posted } from './page';
+import { check, comment, config, EditorPage, hold, ORDER, type Posted } from './page';
 
 /**
  * What a merchant does with a workflow as a whole: turn it on and off, test it,
@@ -209,6 +209,40 @@ test('in a narrow window with long words, every button can be reached', async ({
   await editor.openSteps({ s1: hold() }, 's1', { status: 1, version: 1, hasDraft: true });
   // Short words still fit into one line
   expect((await page.locator('.wfe-top').boundingBox())?.height).toBe(56);
+});
+
+test('a branch with one action fits across a phone without reducing the text size', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await editor.openSteps({ s1: check('s2'), s2: hold() }, 's1');
+  await expect.poll(() => page.locator('.react-flow__node').evaluateAll((nodes) =>
+    nodes.length >= 4 && nodes.every((node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth;
+    }),
+  )).toBe(true);
+  expect((await page.locator('.wfe-card').first().boundingBox())?.width).toBeGreaterThan(250);
+});
+
+test('the workflow state stays visible on a phone and hidden shortcuts move to More', async ({ page }) => {
+  await editor.openSteps({ s1: hold() }, 's1', { status: 1, version: 1, hasDraft: true });
+  for (const width of [320, 390, 490, 540, 620, 920]) {
+    await page.setViewportSize({ width, height: 800 });
+    const header = page.locator('.wfe-top');
+    await expect(header.locator('.wfe-state')).toBeInViewport({ ratio: 1 });
+    await expect(header.locator('.wfe-saving')).toBeInViewport({ ratio: 1 });
+    await expect(header.locator('.wfe-saving__short')).toBeVisible();
+    await expect.poll(() => header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect.poll(() => page.locator('.wfe-tools').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const arrow = header.getByRole('button', { name: 'Undo', exact: true });
+    const visible = await arrow.isVisible();
+    await header.getByRole('button', { name: 'More', exact: true }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    for (const name of ['Undo', 'Redo']) {
+      await expect(page.getByRole('menuitem', { name, exact: true })).toHaveCount(visible ? 0 : 1);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  }
 });
 
 test('changes that aren’t live can be discarded, and brought back', async ({ page }) => {

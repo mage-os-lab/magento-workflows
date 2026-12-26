@@ -148,25 +148,45 @@ html:has(.wfe-page) .page-header { border-right: var(--wfe-scrollbar, 0px) solid
 /* List and form lie over the flow, so it stays where it is when they open */
 .wfe-main { flex: 1; min-height: 0; overflow: hidden; position: relative; }
 .wfe-missing { padding: 24px; }
-.wfe-top { align-items: center; background: #fff; border-bottom: 1px solid var(--line); container: wfe-top / inline-size; display: flex; flex: none; gap: 8px; height: 56px; padding: 0 16px; }
+.wfe-top { align-items: center; background: #fff; border-bottom: 1px solid var(--line); container: wfe-top / inline-size; display: flex; flex: none; gap: 8px; min-height: 56px; padding: 4px 16px; }
 .wfe-top > * { flex: none; white-space: nowrap; }
-.wfe-top > .wfe-name { flex: 0 1 auto; min-width: 64px; }
+.wfe-top > .wfe-heading { align-items: center; display: flex; flex: 0 1 auto; gap: 8px; min-width: 72px; }
+.wfe-heading__meta { align-items: center; display: flex; flex: none; gap: 3px 8px; }
+.wfe-heading__meta:empty, .wfe-saving__short { display: none; }
+.wfe-heading > .wfe-name { min-width: 64px; }
 .wfe-top > .wfe-top__space { flex: 1; }
-/* Always one line: labels go first, then what else can be found in the menu */
+/* Keep the live and draft states legible when the assistant shares the window. */
+@container wfe-top (max-width: 1100px) {
+    .wfe-top > .wfe-heading { align-items: flex-start; flex-direction: column; gap: 0; }
+    .wfe-heading .wfe-name { max-width: 100%; }
+    .wfe-heading:has(.wfe-heading__meta:not(:empty)) .wfe-name > * { height: 25px; padding-block: 0; }
+    .wfe-heading__meta { flex-wrap: wrap; max-width: 100%; padding-inline-start: 8px; }
+    .wfe-heading__meta .wfe-state { font-size: 11px; line-height: 16px; padding: 1px 6px; white-space: normal; }
+    .wfe-heading__meta .wfe-saving { font-size: 12px; }
+    .wfe-saving__full { display: none; }
+    .wfe-saving__short { display: inline; }
+}
 @container wfe-top (max-width: 960px) {
     .wfe-top__issues .wfe-top__long { display: none; }
     .wfe-top > .wfe-top__issues::after { content: attr(data-count); }
 }
 @container wfe-top (max-width: 760px) {
-    .wfe-top__long, .wfe-saving:not(.is-error) { display: none; }
+    .wfe-top__long { display: none; }
     .wfe .wfe-top > .wfe-button:not(.is-primary) { padding: 6px 9px; }
-}
-@container wfe-top (max-width: 480px) {
-    .wfe-top > :is(.wfe-state, .wfe-top__undo) { display: none; }
-    .wfe .wfe-top > .wfe-button { margin-left: -3px; padding: 6px 8px; }
-    .wfe-top > .wfe-name { flex: 1 1 64px; margin: 0 -8px; }
-    .wfe-top > h1.wfe-name { margin-inline: -4px 5px; }
+    .wfe-top > .wfe-heading { flex: 1 1 90px; }
     .wfe-top > .wfe-top__space { display: none; }
+    .wfe-heading__meta .wfe-top__runs { white-space: normal; }
+}
+@container wfe-top (max-width: 540px) {
+    .wfe-top > .wfe-top__undo { display: none; }
+    .wfe .wfe-top > .wfe-button { margin-left: -3px; padding: 6px 8px; }
+    .wfe-top > .wfe-heading { flex: 1 1 68px; min-width: 68px; margin: 0 -8px; }
+    .wfe-top > .wfe-heading:has(h1) { margin-inline: -4px 5px; }
+    .wfe-heading__meta { column-gap: 4px; }
+    .wfe-heading__meta .wfe-saving { font-size: 11px; }
+}
+@container wfe-top (max-width: 366px) {
+    .wfe-top > .wfe-heading:has(.wfe-state) { flex-basis: calc(100% - 44px); }
 }
 h1.wfe-name { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
 .wfe-name { display: inline-grid; font-size: 16px; font-weight: 600; max-width: 380px; min-width: 0; }
@@ -178,9 +198,9 @@ h1.wfe-name { display: block; font-size: 16px; overflow: hidden; text-overflow: 
 .wfe-state.is-on { background: var(--good-soft); color: var(--good); }
 .wfe-state:is(.is-trial, .is-stopped) { background: var(--warn-soft); color: var(--warn); }
 .wfe .wfe-top__runs { font-size: 13px; }
-.wfe-top > .wfe-state.is-preview { background: var(--warn-soft); color: var(--warn); }
-.wfe-top > .wfe-saving { color: var(--muted); flex: 0 1 auto; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.wfe-top > .wfe-saving.is-error { color: var(--bad); white-space: normal; }
+.wfe-heading .wfe-state.is-preview { background: var(--warn-soft); color: var(--warn); }
+.wfe-saving { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; white-space: normal; }
+.wfe-saving.is-error { color: var(--bad); }
 .wfe-banner { align-items: center; background: var(--accent-soft); display: flex; flex: none; gap: 12px; padding: 8px 16px; }
 .wfe-banner.is-warning { background: var(--warn-soft); }
 .wfe-banner > span { flex: 1; }
@@ -442,12 +462,19 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
 [data-far] .wfe-note:is(:hover, :focus-within) { height: auto; min-height: var(--height); }
 [data-far] .wfe-note:is(:hover, :focus-within) > .wfe-note__text { -webkit-line-clamp: none; }
 /* A bar of its own, so it never lies on a step */
-.wfe-tools { align-items: center; background: #fff; border-top: 1px solid var(--line); bottom: 0; container-type: inline-size; display: flex; gap: 2px; height: 41px; left: var(--left); padding: 0 8px; position: absolute; right: var(--right); z-index: 5; }
+.wfe-tools { align-items: center; background: #fff; border-top: 1px solid var(--line); bottom: 0; container: wfe-tools / inline-size; display: flex; gap: 2px; height: 41px; left: var(--left); overflow-x: auto; padding: 0 8px; position: absolute; right: var(--right); scrollbar-width: thin; z-index: 5; }
 .wfe-tools > .wfe-top__space { flex: 1; }
 .wfe .wfe-tools button { font-size: 13px; font-weight: 500; gap: 6px; height: 32px; justify-content: center; min-width: 36px; padding: 0 8px; }
 .wfe .wfe-tools button.is-zoom { font-variant-numeric: tabular-nums; min-width: 56px; white-space: nowrap; }
 .wfe .wfe-tools button:is(:hover, [aria-pressed=true]) { background: #ebebeb; }
 .wfe .wfe-tools .wfe-tools__list { margin-right: 6px; padding: 0 12px; }
+@container wfe-tools (max-width: 430px) {
+    .wfe-tools:has(.wfe-tools__list) .wfe-tools__label { display: none; }
+}
+@container wfe-tools (max-width: 336px) {
+    .wfe-tools__label, .wfe-tools__list span { display: none; }
+    .wfe .wfe-tools .wfe-tools__list { margin-right: 0; padding: 0 8px; }
+}
 
 .wfe-create { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding: 16px; }
 .wfe-create .wfe-foot { align-items: center; display: flex; justify-content: space-between; }
@@ -700,6 +727,10 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
     .wfe-panel { max-width: 55%; }
     .wfe-editor.has-panel { --right: min(400px, 55%); }
 }
+@container wfe-page (max-width: 710px) {
+    .wfe-editor:not(.has-panel) .wfe-library { bottom: 41px; }
+    .wfe-editor:not(.has-panel) .wfe-tools { left: 0; }
+}
 /* A narrow window has more room above than beside the form */
 @container wfe-page (max-width: 600px) {
     .wfe-top h1.wfe-name { display: -webkit-box; line-height: 1.3; overflow-wrap: anywhere; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -709,7 +740,7 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
     .wfe-banner { flex-wrap: wrap; }
     .wfe-banner > span { flex-basis: 100%; }
     /* A second line for long words, instead of buttons nobody can reach */
-    .wfe-top { flex-wrap: wrap; gap: 4px; height: auto; justify-content: flex-end; min-height: 56px; padding: 8px; }
+    .wfe-top { flex-wrap: wrap; gap: 4px; justify-content: flex-end; padding: 4px 8px; }
 }
 @media (max-width: 380px) {
     .wf-compact-admin:has(.wfe-page) .page-header .page-title {
