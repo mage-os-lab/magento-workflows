@@ -26,12 +26,17 @@ class DeleteButton extends GenericButton implements ButtonProviderInterface
         }
 
         $deleteUrl = $this->getUrl('mageos_workflows/workflow/delete', ['workflow_id' => $workflowId]);
-        $message = __('Are you sure you want to delete this workflow?');
+        $message = __('Delete this workflow? You can\'t undo this.');
 
         return [
             'label' => __('Delete'),
             'class' => 'delete',
-            'on_click' => sprintf("deleteConfirm('%s', '%s');", $message, $deleteUrl),
+            // With "data" it is sent as a POST, which deleting needs
+            'on_click' => sprintf(
+                'deleteConfirm(%s, %s, {"data": {}});',
+                json_encode((string) $message, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP),
+                json_encode($deleteUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES)
+            ),
             'sort_order' => 20,
         ];
     }

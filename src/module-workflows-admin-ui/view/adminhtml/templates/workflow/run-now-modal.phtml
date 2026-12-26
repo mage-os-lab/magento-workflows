@@ -26,21 +26,22 @@ $containerId = \MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\RunNowModal::CO
          style="display:none"
          data-mage-init='<?= /* @noEscape */ $init ?>'
          data-run-url="<?= $block->escapeUrl($block->getRunUrl()) ?>"
-         data-title="<?= $block->escapeHtmlAttr(__('Run Now')) ?>"
+         data-title="<?= $block->escapeHtmlAttr(__('Run now')) ?>"
          data-label-run="<?= $block->escapeHtmlAttr(__('Run')) ?>"
          data-label-cancel="<?= $block->escapeHtmlAttr(__('Cancel')) ?>"
-         data-label-invalid="<?= $block->escapeHtmlAttr(__('Enter a numeric entity ID.')) ?>">
-        <p><?= $block->escapeHtml(__('Enter the ID of the entity (e.g. order or customer ID) to run this workflow against:')) ?></p>
+         data-label-invalid="<?= $block->escapeHtmlAttr(__('Enter an ID.')) ?>">
+        <?php if ($block->needsRecord()): ?>
+        <p><?= $block->escapeHtml(__('Which order, customer or product should it run for? Choose one or enter its ID.')) ?></p>
 
         <div class="admin__field">
             <label class="admin__field-label" for="mageos-run-now-entity-id">
-                <span><?= $block->escapeHtml(__('Entity ID (%1)', $block->getEntityType())) ?></span>
+                <span><?= $block->escapeHtml(__('ID')) ?></span>
             </label>
             <div class="admin__field-control">
                 <?php if ($recent !== []): ?>
                     <select id="mageos-run-now-recent" class="admin__control-select"
                             data-role="run-now-recent">
-                        <option value=""><?= $block->escapeHtml(__('— recent %1 —', $block->getEntityType())) ?></option>
+                        <option value=""><?= $block->escapeHtml(__('Choose one of the latest')) ?></option>
                         <?php foreach ($recent as $row): ?>
                             <option value="<?= $block->escapeHtmlAttr((string) $row['id']) ?>">
                                 <?= $block->escapeHtml($row['label']) ?>
@@ -50,9 +51,12 @@ $containerId = \MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\RunNowModal::CO
                 <?php endif; ?>
                 <input type="text" id="mageos-run-now-entity-id" class="admin__control-text"
                        data-role="run-now-entity-id" inputmode="numeric" autocomplete="off"
-                       placeholder="<?= $block->escapeHtmlAttr(__('Entity ID')) ?>"/>
+                       placeholder="<?= $block->escapeHtmlAttr(__('ID')) ?>"/>
                 <div class="admin__field-error" role="alert" data-role="run-now-error"></div>
             </div>
         </div>
+        <?php else: ?>
+            <p><?= $block->escapeHtml(__('The workflow runs once, right now.')) ?></p>
+        <?php endif; ?>
     </div>
 <?php endif; ?>
