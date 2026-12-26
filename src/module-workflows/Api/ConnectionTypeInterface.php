@@ -37,9 +37,10 @@ interface ConnectionTypeInterface
     public function isFile(): bool;
 
     /**
-     * How to get the value, one entry per step. A link is shown after its text.
+     * How to get the value, one entry per step. Optionally add a link or a public value to copy.
+     * Only include information that can be shown to everyone who manages connections.
      *
-     * @return array<int, array{text: string, link?: string, url?: string}>
+     * @return array<int, array{text: string, link?: string, url?: string, copy?: string}>
      */
     public function getInstructions(): array;
 
