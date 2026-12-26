@@ -1,0 +1,27 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ *
+ * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Overview $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+?>
+<ul class="mageos-overview">
+    <?php foreach ($block->getNumbers() as $code => $number): ?>
+        <li class="_<?= $escaper->escapeHtmlAttr($code) ?><?= $number['count'] === 0 ? ' _none' : '' ?>">
+            <?php $text = '<strong>' . $number['count'] . '</strong> ' . $escaper->escapeHtml($number['label']); ?>
+            <?php if ($number['url'] !== ''): ?>
+                <a href="<?= $escaper->escapeUrl($number['url']) ?>"><?= /* @noEscape */ $text ?></a>
+            <?php else: ?>
+                <span><?= /* @noEscape */ $text ?></span>
+            <?php endif; ?>
+        </li>
+    <?php endforeach; ?>
+</ul>
+<?php if ($errorEmailUrl = $block->getErrorEmailUrl()): ?>
+    <p class="mageos-overview-hint">
+        <?= $escaper->escapeHtml(__('Nobody gets an email when a workflow fails.')) ?>
+        <a href="<?= $escaper->escapeUrl($errorEmailUrl) ?>"><?= $escaper->escapeHtml(__('Choose who')) ?></a>
+    </p>
+<?php endif; ?>

@@ -13,9 +13,7 @@ use Magento\Ui\Component\Listing\Columns\Column;
 use MageOS\Workflows\Model\PlainLanguageRenderer;
 
 /**
- * Adds the plain-language summary sentence (docs/11-admin-ui.md) as its own grid column.
- * Cheap: every field it needs (trigger_type, trigger_ref, entity_type, conditions_serialized,
- * definition) is already present on the raw grid row, so no extra hydration/queries per row.
+ * What the workflow does in one sentence
  */
 class PlainLanguage extends Column
 {
@@ -46,6 +44,7 @@ class PlainLanguage extends Column
                 isset($item['fan_out']) && $item['fan_out'] !== '' ? (string) $item['fan_out'] : null,
                 isset($item['aggregation']) && $item['aggregation'] !== '' ? (string) $item['aggregation'] : null
             );
+            unset($item['definition'], $item['conditions_serialized'], $item['fan_out'], $item['aggregation']);
         }
 
         return $dataSource;

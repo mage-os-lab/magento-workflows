@@ -11,6 +11,7 @@ use Magento\Backend\App\Action;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\View\Result\Page;
 use Magento\Framework\View\Result\PageFactory;
+use MageOS\Workflows\Model\ResourceModel\Workflow\CollectionFactory;
 
 class Index extends Action implements HttpGetActionInterface
 {
@@ -18,7 +19,8 @@ class Index extends Action implements HttpGetActionInterface
 
     public function __construct(
         Action\Context $context,
-        private readonly PageFactory $resultPageFactory
+        private readonly PageFactory $resultPageFactory,
+        private readonly CollectionFactory $collectionFactory
     ) {
         parent::__construct($context);
     }
@@ -26,6 +28,9 @@ class Index extends Action implements HttpGetActionInterface
     public function execute(): Page
     {
         $resultPage = $this->resultPageFactory->create();
+        if ($this->collectionFactory->create()->getSize() === 0) {
+            $resultPage->addHandle('mageos_workflows_workflow_welcome');
+        }
         $resultPage->setActiveMenu('MageOS_Workflows::workflow_index');
         $resultPage->getConfig()->getTitle()->prepend(__('Workflows'));
         return $resultPage;

@@ -1,0 +1,18 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<div class="data-grid-cell-content">
+    <a if="$col.getUrl($row())"
+       data-bind="attr: { href: $col.getUrl($row()) }, css: { 'mageos-alarm': $col.isAlarm },
+                  click: $col.followLink, clickBubble: false, text: $col.getLabel($row())"></a>
+    <span ifnot="$col.getUrl($row())" text="$col.getLabel($row())"></span>
+    <div if="$col.getNote($row())" class="mageos-workflow-note">
+        <a if="$col.getNoteUrl($row())"
+           data-bind="attr: { href: $col.getNoteUrl($row()), class: $col.noteClass }, click: $col.followLink, clickBubble: false,
+                      text: $col.getNote($row())"></a>
+        <span ifnot="$col.getNoteUrl($row())" text="$col.getNote($row())"></span>
+    </div>
+</div>

@@ -12,17 +12,11 @@ use MageOS\Workflows\Api\Data\DefinitionValidationResultInterface;
 use MageOS\Workflows\Api\Data\ValidationMessageInterface;
 use MageOS\Workflows\Api\DefinitionValidationInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 
 /**
- * Plain-language preview + validation-findings panel embedded after the
- * "Definition (JSON)" field on the workflow edit form (implementation plan 01,
- * stage 3). On load it server-renders the currently saved definition through
- * the F2 pipeline; the "Refresh preview" button re-runs the pipeline over the
- * unsaved textarea content via the Preview controller (no live-keystroke JS).
- *
- * Errors already block save (the F2 before-plugin) -- this panel is a
- * "did I build what I meant?" aid, so it surfaces both severities, warnings
- * anchored by their target step_key.
+ * The summary of the workflow in the form, and what is wrong with it. The button
+ * "Refresh the summary" asks the Preview controller.
  */
 class DefinitionPreview extends Template
 {
@@ -35,6 +29,7 @@ class DefinitionPreview extends Template
         Template\Context $context,
         private readonly WorkflowRepositoryInterface $workflowRepository,
         private readonly DefinitionValidationInterface $definitionValidation,
+        private readonly WorkflowLifecycle $lifecycle,
         array $data = []
     ) {
         parent::__construct($context, $data);
@@ -52,6 +47,17 @@ class DefinitionPreview extends Template
         }
         try {
             $workflow = $this->workflowRepository->getById($workflowId);
+            if ($workflow->getVersion() === 0) {
+                // The form shows the draft, too
+                $draft = $this->lifecycle->getEditableFields($workflow);
+                return $this->definitionValidation->validate(
+                    $draft['definition'],
+                    $draft['conditions_serialized'] ?: null,
+                    $draft['trigger_type'],
+                    $draft['trigger_ref'],
+                    $draft['entity_type']
+                );
+            }
             $definition = (string) $workflow->getDefinition();
             if (trim($definition) === '') {
                 return null;
@@ -64,11 +70,9 @@ class DefinitionPreview extends Template
                 $workflow->getEntityType()
             );
         } catch (\Throwable $e) {
-            // Never let a preview failure break the edit form; the merchant can
-            // still edit and save (which runs its own validation). \Throwable,
-            // not \Exception: this block renders inside the ui-component config
-            // (htmlContent), where an escaping \Error is swallowed by
-            // Result::__toString() and silently blanks the ENTIRE form.
+            // The form has to work without the summary. Also after an \Error: that would
+            // leave the whole form empty, because this is part of its JSON.
+            $this->_logger->error('The summary of a workflow failed: ' . $e->getMessage(), ['exception' => $e]);
             return null;
         }
     }
