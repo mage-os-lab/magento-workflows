@@ -13,7 +13,7 @@ use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\View\Result\PageFactory;
 
 /**
- * Template gallery landing page (06): the card grid. ACL reuses
+ * Template gallery landing page: the card grid. ACL reuses
  * MageOS_Workflows::manage — installing a template creates a workflow, and the
  * per-action authoring gates inside the importer still apply individually.
  */

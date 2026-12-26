@@ -23,9 +23,10 @@ use MageOS\Workflows\Model\Template\TemplateInstaller;
 use MageOS\Workflows\Model\Template\TemplateInstallRequest;
 use MageOS\Workflows\Model\Template\TemplateSourceInterface;
 use MageOS\Workflows\Model\Validation\ValidationContext;
+use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 
 /**
- * Parameter form (GET) + install POST target (06). Installs in ADMIN_CONTEXT so
+ * Parameter form (GET) + install POST target. Installs in ADMIN_CONTEXT so
  * the importer re-authorizes every action against the current admin. "Install
  * as shadow" is default-on; the gallery never enables a workflow. On success it
  * redirects to the workflow edit form with dry-run/review/enable next steps.
@@ -43,7 +44,8 @@ class Install extends Action implements HttpGetActionInterface, HttpPostActionIn
         private readonly TemplateSourceInterface $templateSource,
         private readonly TemplateInstaller $templateInstaller,
         private readonly DataPersistorInterface $dataPersistor,
-        private readonly ResolverInterface $localeResolver
+        private readonly ResolverInterface $localeResolver,
+        private readonly EditorUrl $editorUrl
     ) {
         parent::__construct($context);
     }
@@ -62,7 +64,7 @@ class Install extends Action implements HttpGetActionInterface, HttpPostActionIn
 
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::template_index');
-        $resultPage->getConfig()->getTitle()->prepend(__('Install Workflow Template'));
+        $resultPage->getConfig()->getTitle()->prepend(__('Use a template'));
         return $resultPage;
     }
 
@@ -88,7 +90,8 @@ class Install extends Action implements HttpGetActionInterface, HttpPostActionIn
                 $this->locale()
             ));
         } catch (LocalizedException $e) {
-            $this->dataPersistor->set(self::PERSISTOR_KEY, $post);
+            // Without passwords and keys, they don't belong into the session
+            $this->dataPersistor->set(self::PERSISTOR_KEY, array_diff_key($post, ['secret_value' => true]));
             $this->messageManager->addErrorMessage($e->getMessage());
             return $this->redirect('mageos_workflows/template/install', ['code' => $code]);
         }
@@ -96,26 +99,22 @@ class Install extends Action implements HttpGetActionInterface, HttpPostActionIn
         $this->dataPersistor->clear(self::PERSISTOR_KEY);
         $this->addNextStepMessages($result->getWorkflow(), $status, $result->getSecretFailures());
 
-        return $this->redirect(
-            'mageos_workflows/workflow/edit',
-            ['workflow_id' => $result->getWorkflow()->getWorkflowId()]
+        return $this->resultRedirectFactory->create()->setUrl(
+            $this->editorUrl->get((int) $result->getWorkflow()->getWorkflowId())
         );
     }
 
     /**
-     * Success screen framing (discovery §4): install lands disabled/shadow; the
-     * next steps are Dry-run and Enable, never an automatic activation.
+     * A template is never switched on by itself, so the messages say what to do next
      *
      * @param array<string, string> $secretFailures
      */
     private function addNextStepMessages(WorkflowInterface $workflow, int $status, array $secretFailures): void
     {
-        $mode = $status === WorkflowInterface::STATUS_SHADOW ? __('shadow mode') : __('disabled');
-        $this->messageManager->addSuccessMessage(__(
-            'Installed "%1" in %2. Next: dry-run it against a real entity, review it, then enable it.',
-            $workflow->getName(),
-            $mode
-        ));
+        $this->messageManager->addSuccessMessage($status === WorkflowInterface::STATUS_SHADOW
+            ? __('"%1" is ready as a trial run: it runs, but changes and sends nothing. Turn it on when you are happy '
+                . 'with the runs.', $workflow->getName())
+            : __('"%1" is ready. It is off. Test it, then turn it on.', $workflow->getName()));
         if ($secretFailures !== []) {
             $this->messageManager->addErrorMessage(__(
                 'The workflow was installed, but these secrets still need to be created: %1.',

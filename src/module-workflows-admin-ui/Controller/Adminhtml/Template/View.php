@@ -16,9 +16,7 @@ use Magento\Framework\View\Result\PageFactory;
 use MageOS\Workflows\Model\Template\TemplateSourceInterface;
 
 /**
- * Template detail (06): plain-language rendering of the defaults-substituted
- * workflow (via the core PlainLanguageRenderer), the `requires` panel, and the
- * parameter list, with an Install call-to-action.
+ * The page of a template in shops without the visual editor
  */
 class View extends Action implements HttpGetActionInterface
 {
