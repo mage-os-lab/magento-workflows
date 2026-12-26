@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="MageOS\Workflows\Model\Connection\ConnectionTypePool">
+        <arguments>
+            <argument name="types" xsi:type="array">
+                <item name="webhook" xsi:type="object">MageOS\WorkflowsWebhook\Model\WebhookConnection</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Trigger\TriggerAvailability">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="webhook" xsi:type="object">MageOS\WorkflowsWebhook\Model\WebhookStart</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Trigger\TriggerSettings">
+        <arguments>
+            <argument name="forms" xsi:type="array">
+                <item name="webhook.received" xsi:type="object">MageOS\WorkflowsWebhook\Model\WebhookStart</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Validation\WorkflowValidator">
+        <arguments>
+            <argument name="checks" xsi:type="array">
+                <item name="webhook" xsi:type="object">MageOS\WorkflowsWebhook\Model\WebhookCheck</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\WorkflowsTriggersCore\Model\SubscriptionManager">
+        <arguments>
+            <argument name="directEvents" xsi:type="array">
+                <item name="webhook.received" xsi:type="boolean">true</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="webhook.received" xsi:type="string" translate="true">integration, incoming, webhook, external system, signed message</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

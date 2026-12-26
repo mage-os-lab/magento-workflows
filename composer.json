@@ -52,6 +52,7 @@
             "src/module-workflows-triggers-core",
             "src/module-workflows-url-rewrite",
             "src/module-workflows-webapi",
+            "src/module-workflows-webhook",
             "src/module-workflows-wishlist",
             "src/metapackage-workflows-suite"
         ]
