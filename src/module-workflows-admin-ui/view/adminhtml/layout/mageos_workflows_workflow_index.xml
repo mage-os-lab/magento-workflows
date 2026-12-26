@@ -7,16 +7,22 @@
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <update handle="mageos_workflows_compact"/>
+    <head>
+        <css src="MageOS_WorkflowsAdminUi::css/workflow-home.css"/>
+    </head>
     <body>
         <referenceContainer name="content">
             <block class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Paused" name="mageos_workflows_paused"
                    template="MageOS_WorkflowsAdminUi::paused.phtml" before="-"/>
             <block class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Index" name="mageos_workflows_workflow_index"/>
             <block class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Health" name="mageos_workflows_health"
-                   template="MageOS_WorkflowsAdminUi::health.phtml" before="mageos_workflows_listing"/>
+                   template="MageOS_WorkflowsAdminUi::health.phtml" before="mageos_workflows_home_grid"/>
             <block class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Overview" name="mageos_workflows_overview"
-                   template="MageOS_WorkflowsAdminUi::workflow/overview.phtml" before="mageos_workflows_listing"/>
-            <uiComponent name="mageos_workflows_listing"/>
+                   template="MageOS_WorkflowsAdminUi::workflow/overview.phtml" before="mageos_workflows_home_grid"/>
+            <container name="mageos_workflows_home_grid" htmlTag="div" htmlClass="wf-home-grid">
+                <uiComponent name="mageos_workflows_listing"/>
+            </container>
         </referenceContainer>
     </body>
 </page>

@@ -6,22 +6,35 @@
  * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Overview $block
  * @var \Magento\Framework\Escaper $escaper
  */
+$icons = [
+    'today' => 'M2 12h5l3-8 4 16 3-8h5',
+    'failed' => 'M12 8v5m0 3v.2M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z',
+    'retrying' => 'M4 10a8 8 0 1 1 2 8M4 4v6h6M12 8v4l3 2',
+    'decision' => 'M3 5h18v13H3zM8 11l3 3 5-6',
+];
 ?>
-<ul class="mageos-overview">
-    <?php foreach ($block->getNumbers() as $code => $number): ?>
-        <li class="_<?= $escaper->escapeHtmlAttr($code) ?><?= $number['count'] === 0 ? ' _none' : '' ?>">
-            <?php $text = '<strong>' . $number['count'] . '</strong> ' . $escaper->escapeHtml($number['label']); ?>
-            <?php if ($number['url'] !== ''): ?>
-                <a href="<?= $escaper->escapeUrl($number['url']) ?>"><?= /* @noEscape */ $text ?></a>
-            <?php else: ?>
-                <span><?= /* @noEscape */ $text ?></span>
-            <?php endif; ?>
-        </li>
-    <?php endforeach; ?>
-</ul>
-<?php if ($errorEmailUrl = $block->getErrorEmailUrl()): ?>
-    <p class="mageos-overview-hint">
-        <?= $escaper->escapeHtml(__('Nobody gets an email when a workflow fails.')) ?>
-        <a href="<?= $escaper->escapeUrl($errorEmailUrl) ?>"><?= $escaper->escapeHtml(__('Choose who')) ?></a>
-    </p>
-<?php endif; ?>
+<section class="wf-activity" aria-label="<?= $escaper->escapeHtmlAttr(__('Live workflow activity')) ?>">
+    <ul class="mageos-overview">
+        <?php foreach ($block->getNumbers() as $code => $number): ?>
+            <li class="_<?= $escaper->escapeHtmlAttr($code) ?><?= $number['count'] === 0 ? ' _none' : '' ?>">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="<?= $escaper->escapeHtmlAttr($code === 'failed' && $number['count'] === 0
+                        ? 'M8 12l3 3 5-6M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z' : $icons[$code]) ?>"/>
+                </svg>
+                <?php if ($number['url'] !== ''): ?>
+                    <a href="<?= $escaper->escapeUrl($number['url']) ?>">
+                        <strong><?= (int) $number['count'] ?></strong> <?= $escaper->escapeHtml($number['label']) ?>
+                    </a>
+                <?php else: ?>
+                    <span><strong><?= (int) $number['count'] ?></strong> <?= $escaper->escapeHtml($number['label']) ?></span>
+                <?php endif; ?>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php if ($errorEmailUrl = $block->getErrorEmailUrl()): ?>
+        <a class="wf-activity__email" href="<?= $escaper->escapeUrl($errorEmailUrl) ?>">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 6l9 7 9-7"/></svg>
+            <?= $escaper->escapeHtml(__('Set up email alerts for failed runs')) ?>
+        </a>
+    <?php endif; ?>
+</section>

@@ -1,0 +1,497 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+/* Loaded only on the workflow list. Keep the native data grid and its saved views. */
+.wf-home,
+.wf-activity,
+.wf-first {
+    --ink: #202124;
+    --muted: #545962;
+    --edge: #e4e4e5;
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.45;
+}
+.wf-home,
+.wf-home__links,
+.wf-home__actions,
+.wf-activity,
+.wf-activity .mageos-overview {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.wf-home,
+.wf-activity {
+    gap: 12px 20px;
+    justify-content: space-between;
+}
+.wf-home {
+    container: workflow-tools / inline-size;
+    margin: 0 0 16px;
+}
+.wf-home__guide-short {
+    display: none;
+}
+.mageos_workflows-workflow-index .page-main-actions:not(:has(button, a)) {
+    min-height: 0;
+    margin-bottom: 6px;
+    padding-bottom: 0;
+}
+.wf-home [hidden],
+.wf-first [hidden] {
+    display: none !important;
+}
+.wf-home svg,
+.wf-first svg,
+.wf-activity svg {
+    fill: none;
+    flex: none;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    width: 18px;
+}
+.wf-home__links {
+    gap: 4px 20px;
+}
+.wf-home__links a,
+.wf-home__more summary,
+.wf-activity__email,
+.wf-home__actions .wf-home__button,
+.wf-home__actions .wf-guide-mago {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    box-sizing: border-box;
+    color: var(--ink);
+    cursor: pointer;
+    display: inline-flex;
+    font: inherit;
+    font-weight: 600;
+    gap: 8px;
+    justify-content: center;
+    line-height: 1.35;
+    min-height: 40px;
+    padding: 6px 0;
+    text-decoration: none;
+}
+.wf-home__links a:hover,
+.wf-home__more summary:hover,
+.wf-activity__email:hover {
+    color: #983b06;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.wf-home__links svg,
+.wf-activity__email svg {
+    color: var(--muted);
+}
+.wf-home__actions .wf-home__button,
+.wf-home__actions .wf-guide-mago {
+    background: #fff;
+    border: 1px solid #d5d5d6;
+    border-radius: 24px;
+    padding: 10px 17px;
+}
+.wf-home__actions .wf-home__button:hover {
+    background: #fafafa;
+    border-color: #858589;
+}
+.wf-home__actions .wf-home__button--primary {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+}
+.wf-home__actions .wf-home__button--primary:hover {
+    background: #38393c;
+    border-color: #38393c;
+}
+.wf-home__actions .wf-guide-mago {
+    background: #efedff;
+    border-color: #dfdaff;
+    color: #4936b8;
+}
+.wf-home__actions .wf-guide-mago:hover {
+    background: #e5e0ff;
+    border-color: #b6a9ff;
+}
+.wf-home__readonly {
+    background: #f0f3f7;
+    border: 1px solid #d7dce2;
+    border-radius: 20px;
+    color: #414a59;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 5px 12px;
+}
+.wf-home__more {
+    position: relative;
+}
+.wf-home__more summary {
+    gap: 4px;
+    list-style: none;
+}
+.wf-home__more summary::-webkit-details-marker {
+    display: none;
+}
+.wf-home__more[open] summary svg {
+    transform: rotate(180deg);
+}
+.wf-home__more > div {
+    background: #fff;
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    box-shadow: 0 8px 26px rgb(34 34 36 / 13%);
+    display: grid;
+    inset-inline-end: 0;
+    min-width: 184px;
+    padding: 6px;
+    position: absolute;
+    top: 100%;
+    z-index: 405;
+}
+.wf-home__more a,
+.wf-home__more button,
+.wf-home__file {
+    align-items: center;
+    background: #fff;
+    border: 0;
+    border-radius: 7px;
+    color: var(--ink);
+    cursor: pointer;
+    display: flex;
+    font: inherit;
+    justify-content: flex-start;
+    margin: 0;
+    min-height: 40px;
+    padding: 8px 12px;
+    text-align: start;
+}
+.wf-home__more a:hover,
+.wf-home__more button:hover,
+.wf-home__file:hover {
+    background: #f4f4f5;
+    color: var(--ink);
+    text-decoration: none;
+}
+.wf-home__more .wf-home__pause {
+    color: #9c3d0a;
+}
+.wf-home__file {
+    overflow: hidden;
+    position: relative;
+}
+.wf-home__file input {
+    cursor: pointer;
+    height: 100%;
+    inset: 0;
+    opacity: 0;
+    position: absolute;
+    width: 100%;
+}
+.wf-home :focus-visible,
+.wf-activity :focus-visible,
+.wf-first :focus-visible,
+.wf-home__file:focus-within {
+    outline: 3px solid #215ab4;
+    outline-offset: 3px;
+}
+.wf-activity {
+    background: #fff;
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    margin: 0 0 21px;
+    padding: 16px 21px;
+}
+.wf-activity .mageos-overview {
+    gap: 14px 28px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.wf-activity .mageos-overview li {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+    margin: 0;
+}
+.wf-activity .mageos-overview svg {
+    background: #ffefe2;
+    border-radius: 12px;
+    box-sizing: content-box;
+    color: #ac4105;
+    height: 21px;
+    padding: 10px;
+    width: 21px;
+}
+.wf-activity ._failed._none svg {
+    background: #e6f5eb;
+    color: #137047;
+}
+.wf-activity ._failed:not(._none) svg {
+    background: #ffebe8;
+    color: #b12d1a;
+}
+.wf-activity ._decision svg {
+    background: #eaf0ff;
+    color: #244eae;
+}
+.wf-activity .mageos-overview a,
+.wf-activity .mageos-overview span {
+    color: var(--muted);
+    display: grid;
+    font-size: 13px;
+    line-height: 1.35;
+}
+.wf-activity .mageos-overview strong {
+    color: var(--ink);
+    font-size: 23px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+.wf-activity ._failed:not(._none) strong {
+    color: #ac2d1d;
+}
+.wf-activity .mageos-overview a:hover {
+    color: var(--ink);
+    text-underline-offset: 3px;
+}
+.wf-activity .wf-activity__email {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+}
+.wf-first {
+    align-items: center;
+    background: radial-gradient(circle at 85% 130%, #ffe1c1, transparent 53%), #fff;
+    border: 1px solid var(--edge);
+    border-radius: 18px;
+    display: flex;
+    flex-wrap: wrap-reverse;
+    gap: 20px 36px;
+    justify-content: space-between;
+    margin: 0 0 26px;
+    padding: clamp(24px, 3vw, 48px);
+}
+.wf-first > div:first-child {
+    flex: 1 1 460px;
+}
+.wf-gallery .wf-first h2 {
+    color: var(--ink);
+    font-size: clamp(26px, 2.2vw, 36px);
+    font-weight: 700;
+    letter-spacing: -.03em;
+    margin: 0 0 10px;
+}
+.wf-first p {
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1.55;
+    max-width: 62ch;
+}
+.wf-first p + p,
+.wf-first .wf-home__actions {
+    margin-top: 20px;
+}
+.wf-first__steps {
+    align-items: center;
+    display: flex;
+    flex: 1 1 300px;
+    justify-content: space-between;
+    max-width: 460px;
+}
+.wf-first__steps img {
+    height: auto;
+    width: 30%;
+}
+/* Knockout inserts the rows before filling their cells. A table row can still grow with its text. */
+.wf-home-grid .data-grid tbody .data-row {
+    height: 60px;
+}
+.wf-home-grid .admin__data-grid-header-row:not(.row-gutter) {
+    min-height: 38px;
+}
+@container workflow-tools (max-width: 960px) {
+    .wf-home__guide-short {
+        display: inline;
+    }
+    .wf-home__guide {
+        display: none;
+    }
+    .wf-home__links {
+        gap: 12px;
+    }
+    .wf-home__actions .wf-home__button,
+    .wf-home__actions .wf-guide-mago {
+        padding-inline: 13px;
+    }
+}
+@media (max-width: 1023px) {
+    /* Scroll the table independently. Search, filters and paging stay within reach. */
+    .wf-home-grid .admin__data-grid-wrap {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+    }
+    .wf-home-grid .data-grid {
+        min-width: 800px;
+    }
+    .wf-home-grid .admin__data-grid-header-row,
+    .wf-home-grid .admin__data-grid-pager-wrap {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: space-between;
+    }
+    .wf-home-grid .admin__data-grid-header-row::before,
+    .wf-home-grid .admin__data-grid-header-row::after,
+    .wf-home-grid .admin__data-grid-header-row .col-xs-10 > .row::before,
+    .wf-home-grid .admin__data-grid-header-row .col-xs-10 > .row::after,
+    .wf-home-grid .admin__data-grid-filters-wrap .admin__data-grid-filters::before,
+    .wf-home-grid .admin__data-grid-filters-wrap .admin__data-grid-filters::after {
+        display: none;
+    }
+    .wf-home-grid .data-grid-search-control-wrap {
+        flex: 1 1 152px;
+        margin: 0;
+        order: -2;
+    }
+    .wf-home-grid .data-grid-filters-actions-wrap {
+        margin: 0;
+        order: -1;
+    }
+    .wf-home-grid .admin__data-grid-header-row .admin__data-grid-actions-wrap {
+        margin-inline: auto;
+    }
+    .wf-home-grid .admin__data-grid-header-row.row-gutter {
+        padding: 10px 12px;
+    }
+    .wf-home-grid .admin__data-grid-header-row :is(.col-xs-2, .col-xs-3, .col-xs-9) {
+        max-width: 100%;
+        padding: 0;
+        width: auto;
+    }
+    .wf-home-grid .admin__data-grid-header-row .col-xs-9 {
+        flex: 1 1 330px;
+    }
+    .wf-home-grid .admin__data-grid-header-row .col-xs-10,
+    .wf-home-grid .admin__data-grid-header-row .col-xs-10 > .row {
+        display: contents;
+    }
+    .wf-home-grid .admin__data-grid-pager-wrap {
+        gap: 5px;
+        width: 100%;
+    }
+    .wf-home-grid .admin__data-grid-pager-wrap .selectmenu {
+        min-width: 0;
+        width: 68px;
+    }
+    .wf-home-grid .selectmenu .selectmenu-value,
+    .wf-home-grid .selectmenu .selectmenu-value > * {
+        max-width: 100%;
+        min-width: 0;
+        width: 26px;
+    }
+    .wf-home-grid .admin__data-grid-pager-wrap .admin__data-grid-pager {
+        align-items: center;
+        display: flex;
+        gap: 5px;
+        margin: 0;
+    }
+    .wf-home-grid .admin__data-grid-pager-wrap .admin__data-grid-pager > * {
+        margin: 0;
+    }
+    .wf-home-grid .admin__data-grid-filters-wrap:not(._show) {
+        display: none;
+    }
+    .wf-home-grid .admin__data-grid-filters-wrap .admin__data-grid-filters {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+        margin: 0;
+        padding: 16px;
+    }
+    .wf-home-grid .admin__data-grid-filters-wrap .admin__data-grid-filters > .admin__form-field {
+        margin: 0;
+        min-width: 0;
+        padding: 0;
+        width: 100%;
+    }
+}
+@media (max-width: 800px) {
+    .wf-home__links,
+    .wf-home__actions {
+        flex-wrap: wrap;
+        gap: 8px 12px;
+    }
+    .wf-activity {
+        padding: 16px;
+    }
+    .wf-activity .mageos-overview {
+        gap: 14px;
+    }
+}
+@media (max-width: 580px) {
+    .wf-home__links {
+        justify-content: space-between;
+        width: 100%;
+    }
+    .wf-home__actions {
+        align-items: stretch;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+    .wf-home__actions .wf-guide-mago {
+        grid-column: 1 / -1;
+    }
+    .wf-first .wf-home__actions {
+        grid-template-columns: 1fr;
+    }
+    .wf-home__actions .wf-home__button {
+        font-size: 13px;
+        gap: 5px;
+        padding-inline: 9px;
+        text-align: center;
+    }
+    .wf-home__actions svg {
+        width: 16px;
+    }
+    .wf-activity {
+        gap: 8px;
+        padding: 14px 14px 7px;
+    }
+    .wf-activity .mageos-overview {
+        display: grid;
+        grid-template-columns: .9fr 1.1fr;
+        width: 100%;
+    }
+    .wf-activity .mageos-overview li {
+        gap: 8px;
+    }
+    .wf-activity .mageos-overview svg {
+        height: 18px;
+        padding: 8px;
+        width: 18px;
+    }
+    .wf-activity .wf-activity__email {
+        border-radius: 0;
+        border-top: 1px solid var(--edge);
+        justify-content: flex-start;
+        width: 100%;
+    }
+}
+@media (forced-colors: active) {
+    .wf-activity svg,
+    .wf-home__button,
+    .wf-guide-mago {
+        border: 1px solid currentColor;
+    }
+}
