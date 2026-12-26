@@ -15,6 +15,25 @@ class FakeCustomer
 {
     /** @var array<string, mixed> */
     public array $custom = [];
+    /** @var object[]|null */
+    private ?array $addresses = null;
+
+    /**
+     * @param object[]|null $addresses
+     */
+    public function setAddresses(?array $addresses): self
+    {
+        $this->addresses = $addresses;
+        return $this;
+    }
+
+    /**
+     * @return object[]|null
+     */
+    public function getAddresses(): ?array
+    {
+        return $this->addresses;
+    }
 
     /**
      * @param string[] $customCodes
