@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCatalog\Test\Unit\Model\Rule\Condition\Product;
 
+use Magento\Catalog\Model\Product\Type;
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory as ProductAttributeCollectionFactory;
 use Magento\Eav\Model\Config as EavConfig;
 use Magento\Eav\Model\ResourceModel\Entity\Attribute\Set\CollectionFactory as AttributeSetCollectionFactory;
@@ -16,6 +17,7 @@ use MageOS\Workflows\Model\Rule\AggregateProviderInterface;
 use MageOS\Workflows\Model\Rule\AggregateProviderPool;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 use MageOS\WorkflowsCatalog\Model\Rule\Condition\Product\Attribute;
+use MageOS\WorkflowsCatalog\Model\Search\CategoryOptions;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -75,6 +77,18 @@ class AttributeTest extends TestCase
         $this->assertTrue(in_array('B2B Website', $labels, true));
     }
 
+    public function testCategoriesAndProductTypesAreChosenByName(): void
+    {
+        $attribute = $this->attribute();
+        $attribute->setAttribute('category_ids');
+        $this->assertSame([['value' => '3', 'label' => 'Default Category / Gear']], $attribute->getValueSelectOptions());
+
+        $attribute = $this->attribute();
+        $attribute->setAttribute('type_id');
+        $this->assertSame('select', $attribute->getValueElementType());
+        $this->assertSame([['value' => 'simple', 'label' => 'Simple Product']], $attribute->getValueSelectOptions());
+    }
+
     public function testAggregateLeavesUseTheProviderDeclaredInputTypes(): void
     {
         $this->assertSame('numeric', $this->inputTypeOf('qty'));
@@ -131,7 +145,27 @@ class AttributeTest extends TestCase
                 }
             },
             $pool ?? $this->poolWithStockProvider(),
-            $this->websiteRepository()
+            $this->websiteRepository(),
+            new class extends CategoryOptions {
+                public function __construct()
+                {
+                }
+
+                public function toOptionArray(): array
+                {
+                    return [['value' => '3', 'label' => 'Default Category / Gear']];
+                }
+            },
+            new class extends Type {
+                public function __construct()
+                {
+                }
+
+                public function toOptionArray()
+                {
+                    return [['value' => 'simple', 'label' => 'Simple Product']];
+                }
+            }
         );
     }
 

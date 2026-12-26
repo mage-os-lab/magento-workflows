@@ -10,33 +10,29 @@ namespace MageOS\WorkflowsCatalog\Action\Product;
 use Magento\Catalog\Api\Data\ProductLinkInterface;
 use Magento\Catalog\Api\Data\ProductLinkInterfaceFactory;
 use Magento\Catalog\Api\ProductLinkManagementInterface;
+use Magento\Catalog\Api\ProductLinkRepositoryInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\ConfigFieldTypesInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Action\AbstractAction;
 use MageOS\Workflows\Model\Action\ActionResult;
+use MageOS\WorkflowsCatalog\Model\Product\ProductTarget;
+use MageOS\WorkflowsCatalog\Model\Product\ProductWriter;
 
 /**
- * product.set_product_links — adds to, removes from, or replaces the product's
- * related / cross-sell / up-sell links for ONE link type (PRD-A2). Set
- * semantics mirror product.set_categories: add/remove compute the target set
- * from the CURRENT links of that type (idempotent under redelivery); replace
- * overwrites that type.
- *
- * Via ProductLinkManagementInterface + ProductLinkInterfaceFactory. Because
- * setProductLinks replaces the product's WHOLE link collection, the existing
- * links of the OTHER two types are read back and re-submitted unchanged so a
- * related-links edit can't wipe cross-sells/up-sells.
- *
- * Guards (lean skip-and-report, documented): a target sku that does not exist
- * is SKIPPED with a warning recorded in the action output (not a hard failure)
- * — one bad sku in a batch must not fail the whole step; a self-link (target ==
- * this product's sku) is likewise skipped. When nothing changes and no target
- * was skipped, the action is a no-op (skipped result).
+ * product.set_product_links — adds, removes or replaces the related products,
+ * cross-sells or up-sells of a product. SKUs that don't exist are left out and
+ * reported, so one typo doesn't stop the others.
  */
-class SetProductLinks extends AbstractAction implements SimulateableActionInterface
+class SetProductLinks extends AbstractAction implements
+    SimulateableActionInterface,
+    DescribesOutputInterface,
+    ConfigFieldTypesInterface
 {
     private const MODE_ADD = 'add';
     private const MODE_REMOVE = 'remove';
@@ -45,9 +41,12 @@ class SetProductLinks extends AbstractAction implements SimulateableActionInterf
     private const LINK_TYPES = ['related', 'crosssell', 'upsell'];
 
     public function __construct(
+        private readonly ProductTarget $productTarget,
         private readonly ProductRepositoryInterface $productRepository,
         private readonly ProductLinkManagementInterface $linkManagement,
-        private readonly ProductLinkInterfaceFactory $linkFactory
+        private readonly ProductLinkRepositoryInterface $linkRepository,
+        private readonly ProductLinkInterfaceFactory $linkFactory,
+        private readonly ProductWriter $productWriter
     ) {
     }
 
@@ -58,7 +57,12 @@ class SetProductLinks extends AbstractAction implements SimulateableActionInterf
 
     public function getLabel(): string
     {
-        return (string)__('Set Product Links');
+        return (string)__('Set Related Products');
+    }
+
+    public function getDescription(): string
+    {
+        return (string)__('Changes the related products, up-sells or cross-sells of a product.');
     }
 
     public function getGroup(): string
@@ -66,239 +70,193 @@ class SetProductLinks extends AbstractAction implements SimulateableActionInterf
         return (string)__('Catalog');
     }
 
-    public function getApplicableEntities(): array
-    {
-        return ['catalog_product'];
-    }
-
     public function getConfigForm(): array
     {
         return [
-            ['name' => 'link_type', 'label' => 'Link Type', 'type' => 'select', 'required' => true,
+            [
+                'name' => 'link_type',
+                'label' => (string)__('Kind'),
+                'type' => 'select',
+                'required' => true,
                 'default' => 'related',
                 'options' => [
-                    ['value' => 'related', 'label' => 'Related Products'],
-                    ['value' => 'crosssell', 'label' => 'Cross-sells'],
-                    ['value' => 'upsell', 'label' => 'Up-sells'],
-                ]],
-            ['name' => 'skus', 'label' => 'Target SKUs', 'type' => 'text', 'required' => true,
-                'notice' => 'Comma-separated SKUs; variables are interpolated. Missing SKUs are skipped with a warning.'],
-            ['name' => 'mode', 'label' => 'Mode', 'type' => 'select', 'required' => false,
+                    ['value' => 'related', 'label' => (string)__('Related Products')],
+                    ['value' => 'crosssell', 'label' => (string)__('Cross-sells')],
+                    ['value' => 'upsell', 'label' => (string)__('Up-sells')],
+                ],
+            ],
+            [
+                'name' => 'mode',
+                'label' => (string)__('What to do'),
+                'type' => 'select',
+                'required' => false,
                 'default' => self::MODE_ADD,
                 'options' => [
-                    ['value' => self::MODE_ADD, 'label' => 'Add to current links'],
-                    ['value' => self::MODE_REMOVE, 'label' => 'Remove from current links'],
-                    ['value' => self::MODE_REPLACE, 'label' => 'Replace all links of this type'],
-                ]],
+                    ['value' => self::MODE_ADD, 'label' => (string)__('Add these products')],
+                    ['value' => self::MODE_REMOVE, 'label' => (string)__('Remove these products')],
+                    ['value' => self::MODE_REPLACE, 'label' => (string)__('Replace all with these products')],
+                ],
+            ],
+            [
+                'name' => 'skus',
+                'label' => (string)__('SKUs'),
+                'type' => 'tags',
+                'required' => true,
+                'help' => (string)__('SKUs that don\'t exist are left out and shown in the run.'),
+            ],
+            $this->productTarget->getField(),
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getConfigFieldTypes(): array
+    {
+        return [ProductTarget::FIELD => self::OPTIONAL];
+    }
+
+    public function getOutputFields(): array
+    {
+        return [
+            'sku' => (string)__('Product SKU'),
+            'linked_skus' => (string)__('SKUs that are linked now'),
+            'warnings' => (string)__('SKUs that were left out'),
         ];
     }
 
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        $linkType = $this->validateLinkType($config);
-        if ($linkType instanceof ActionResult) {
-            return $linkType;
-        }
-        $mode = $this->validateMode($config);
-        if ($mode instanceof ActionResult) {
-            return $mode;
-        }
-        $targets = $this->parseSkus($config);
-        if ($targets instanceof ActionResult) {
-            return $targets;
-        }
-
-        try {
-            $product = $this->productRepository->getById($ctx->getEntityId());
-        } catch (NoSuchEntityException $e) {
-            return ActionResult::failure((string)__('Product %1 not found', $ctx->getEntityId()));
-        }
-        $ownSku = (string)$product->getSku();
-
-        // Validate + filter target skus (skip-and-report).
-        $warnings = [];
-        $validTargets = [];
-        foreach ($targets as $sku) {
-            if (strcasecmp($sku, $ownSku) === 0) {
-                $warnings[] = sprintf('Skipped self-link "%s"', $sku);
-                continue;
-            }
-            try {
-                $this->productRepository->get($sku);
-            } catch (NoSuchEntityException $e) {
-                $warnings[] = sprintf('Skipped missing SKU "%s"', $sku);
-                continue;
-            }
-            $validTargets[] = $sku;
-        }
-        $validTargets = array_values(array_unique($validTargets));
-
-        $current = $this->currentLinkedSkus($ownSku, $linkType);
-        $target = match ($mode) {
-            self::MODE_ADD => array_values(array_unique(array_merge($current, $validTargets))),
-            self::MODE_REMOVE => array_values($this->diffCaseInsensitive($current, $validTargets)),
-            self::MODE_REPLACE => $validTargets,
-        };
-
-        if ($this->sameSet($current, $target)) {
-            if ($warnings === []) {
-                return ActionResult::skipped(sprintf('No %s link changes for product %s', $linkType, $ownSku));
-            }
-            // Nothing to write, but surface what was skipped.
-            return ActionResult::success([
-                'link_type' => $linkType,
-                'mode' => $mode,
-                'linked_skus' => $target,
-                'warnings' => $warnings,
-            ]);
-        }
-
-        try {
-            $this->linkManagement->setProductLinks($ownSku, $this->buildLinks($ownSku, $linkType, $target));
-        } catch (\Exception $e) {
-            return ActionResult::failure('Could not update product links: ' . $e->getMessage(), true);
-        }
-
-        return ActionResult::success([
-            'link_type' => $linkType,
-            'mode' => $mode,
-            'linked_skus' => $target,
-            'warnings' => $warnings,
-        ]);
+        return $this->run($ctx, $config, false);
     }
 
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        $linkType = $this->validateLinkType($config);
-        if ($linkType instanceof ActionResult) {
-            return $linkType;
-        }
-        $mode = $this->validateMode($config);
-        if ($mode instanceof ActionResult) {
-            return $mode;
-        }
-        $targets = $this->parseSkus($config);
-        if ($targets instanceof ActionResult) {
-            return $targets;
-        }
-        return $this->simulated(sprintf(
-            '%s %s links [%s] on product %d',
-            ucfirst($mode),
-            $linkType,
-            implode(', ', $targets),
-            $ctx->getEntityId()
-        ));
+        return $this->run($ctx, $config, true);
     }
 
     /**
-     * @return string[] linked-product skus currently set for $linkType
+     * @param array<string, mixed> $config
      */
-    private function currentLinkedSkus(string $ownSku, string $linkType): array
-    {
-        $skus = [];
-        foreach ($this->linkManagement->getLinkedItemsByType($ownSku, $linkType) as $link) {
-            $skus[] = (string)$link->getLinkedProductSku();
-        }
-        return array_values(array_unique($skus));
-    }
-
-    /**
-     * Rebuild the WHOLE link collection: the recomputed $linkType set plus the
-     * untouched links of the other two types.
-     *
-     * @param string[] $target
-     * @return ProductLinkInterface[]
-     */
-    private function buildLinks(string $ownSku, string $linkType, array $target): array
-    {
-        $links = [];
-        $position = 1;
-        foreach ($target as $sku) {
-            /** @var ProductLinkInterface $link */
-            $link = $this->linkFactory->create();
-            $link->setSku($ownSku);
-            $link->setLinkType($linkType);
-            $link->setLinkedProductSku($sku);
-            $link->setPosition($position++);
-            $links[] = $link;
-        }
-        foreach (self::LINK_TYPES as $otherType) {
-            if ($otherType === $linkType) {
-                continue;
-            }
-            foreach ($this->linkManagement->getLinkedItemsByType($ownSku, $otherType) as $existing) {
-                $links[] = $existing;
-            }
-        }
-        return $links;
-    }
-
-    /**
-     * @param string[] $a
-     * @param string[] $b
-     * @return string[]
-     */
-    private function diffCaseInsensitive(array $a, array $b): array
-    {
-        $lowerB = array_map('strtolower', $b);
-        return array_values(array_filter(
-            $a,
-            static fn (string $sku): bool => !in_array(strtolower($sku), $lowerB, true)
-        ));
-    }
-
-    /**
-     * @param string[] $a
-     * @param string[] $b
-     */
-    private function sameSet(array $a, array $b): bool
-    {
-        $normalize = static function (array $set): array {
-            $set = array_map('strtolower', $set);
-            sort($set);
-            return $set;
-        };
-        return $normalize($a) === $normalize($b);
-    }
-
-    /**
-     * @return string[]|ActionResult trimmed non-empty target skus, or a failure
-     */
-    private function parseSkus(array $config): array|ActionResult
-    {
-        $raw = $config['skus'] ?? null;
-        $pieces = is_array($raw) ? $raw : explode(',', (string)($raw ?? ''));
-        $skus = [];
-        foreach ($pieces as $piece) {
-            $piece = trim((string)$piece);
-            if ($piece !== '') {
-                $skus[] = $piece;
-            }
-        }
-        if ($skus === []) {
-            return $this->missingConfig('skus');
-        }
-        return array_values(array_unique($skus));
-    }
-
-    private function validateLinkType(array $config): string|ActionResult
+    private function run(ExecutionContextInterface $ctx, array $config, bool $simulate): ActionResultInterface
     {
         $linkType = $this->stringConfig($config, 'link_type');
         if ($linkType === null) {
             return $this->missingConfig('link_type');
         }
         if (!in_array($linkType, self::LINK_TYPES, true)) {
-            return ActionResult::failure((string)__('Invalid link type "%1" (related|crosssell|upsell)', $linkType));
+            return ActionResult::failure(
+                (string)__('"%1" is not possible here. Use related, crosssell or upsell.', $linkType)
+            );
         }
-        return $linkType;
+        $mode = (string)$this->stringConfig($config, 'mode', self::MODE_ADD);
+        if (!in_array($mode, [self::MODE_ADD, self::MODE_REMOVE, self::MODE_REPLACE], true)) {
+            return ActionResult::failure((string)__('"%1" is not possible here. Use add, remove or replace.', $mode));
+        }
+        $chosen = $this->parseSkus($config['skus'] ?? '');
+        if ($chosen === []) {
+            return $this->missingConfig('skus');
+        }
+        try {
+            $product = $this->productTarget->resolve($config, $ctx);
+        } catch (LocalizedException $e) {
+            return ActionResult::failure($e->getMessage());
+        }
+
+        $sku = (string)$product->getSku();
+        $current = [];
+        foreach ($this->linkManagement->getLinkedItemsByType($sku, $linkType) as $link) {
+            $current[strtolower((string)$link->getLinkedProductSku())] = $link;
+        }
+        $warnings = [];
+        $found = $mode === self::MODE_REMOVE ? $chosen : $this->findSkus($chosen, $sku, $warnings);
+        if ($mode === self::MODE_REPLACE && $found === []) {
+            return ActionResult::failure((string)__('None of these products exist: %1', implode(', ', $chosen)));
+        }
+        $add = $mode === self::MODE_REMOVE ? [] : array_diff_key($found, $current);
+        $remove = match ($mode) {
+            self::MODE_ADD => [],
+            self::MODE_REMOVE => array_intersect_key($current, $found),
+            self::MODE_REPLACE => array_diff_key($current, $found),
+        };
+        $output = [
+            'sku' => $sku,
+            'link_type' => $linkType,
+            'mode' => $mode,
+            'linked_skus' => [
+                ...array_map(
+                    static fn (ProductLinkInterface $link): string => (string)$link->getLinkedProductSku(),
+                    array_values(array_diff_key($current, $remove))
+                ),
+                ...array_values($add),
+            ],
+            'warnings' => $warnings,
+        ];
+        if ($simulate) {
+            return $this->simulated((string)__(
+                'Change the links (%1) of product %2 to: %3',
+                $linkType,
+                $sku,
+                implode(', ', $output['linked_skus']) ?: __('none')
+            ), $output);
+        }
+        if ($add === [] && $remove === [] && $warnings === []) {
+            return ActionResult::skipped((string)__('The links of product %1 are already right.', $sku));
+        }
+        try {
+            foreach ($remove as $link) {
+                $this->linkRepository->delete($link);
+            }
+            $position = count($current);
+            foreach ($add as $linkedSku) {
+                $link = $this->linkFactory->create();
+                $link->setSku($sku);
+                $link->setLinkType($linkType);
+                $link->setLinkedProductSku($linkedSku);
+                $link->setPosition(++$position);
+                $this->linkRepository->save($link);
+            }
+            $this->productWriter->refresh([$product]);
+        } catch (\Exception $e) {
+            return $this->saveFailed((string)__('The links could not be saved: %1', $e->getMessage()), $e);
+        }
+        return ActionResult::success($output);
     }
 
-    private function validateMode(array $config): string|ActionResult
+    /**
+     * @param array<string, string> $skus
+     * @param string[] $warnings filled with what was left out
+     * @return array<string, string>
+     */
+    private function findSkus(array $skus, string $ownSku, array &$warnings): array
     {
-        $mode = $this->stringConfig($config, 'mode', self::MODE_ADD) ?? self::MODE_ADD;
-        if (!in_array($mode, [self::MODE_ADD, self::MODE_REMOVE, self::MODE_REPLACE], true)) {
-            return ActionResult::failure((string)__('Invalid mode "%1" (add|remove|replace)', $mode));
+        $found = [];
+        foreach ($skus as $key => $sku) {
+            if ($key === strtolower($ownSku)) {
+                $warnings[] = (string)__('%1 is the product itself', $sku);
+                continue;
+            }
+            try {
+                $found[$key] = (string)$this->productRepository->get($sku)->getSku();
+            } catch (NoSuchEntityException $e) {
+                $warnings[] = (string)__('%1 does not exist', $sku);
+            }
         }
-        return $mode;
+        return $found;
+    }
+
+    /**
+     * @return array<string, string> lower-case SKU => SKU as entered
+     */
+    private function parseSkus(mixed $value): array
+    {
+        $skus = [];
+        foreach (is_array($value) ? $value : explode(',', (string)$value) as $sku) {
+            $sku = trim((string)$sku);
+            if ($sku !== '') {
+                $skus[strtolower($sku)] = $sku;
+            }
+        }
+        return $skus;
     }
 }

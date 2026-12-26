@@ -13,48 +13,14 @@ use Magento\Framework\ObjectManagerInterface;
 use MageOS\Workflows\Model\Rule\AggregateProviderInterface;
 
 /**
- * Product stock condition leaves (PRD-C1), contributed to the catalog_product
- * root through AggregateProviderPool (E2) under entity type 'catalog_product'.
- * The provider lives in the inventory pack (it owns the queried stock data);
- * the catalog pack's product root reads it only through the engine pool, so
- * neither pack requires the other. When this pack is absent the leaves simply
- * are not offered.
+ * Conditions on the stock of a product:
  *
- *   - qty          (numeric)  legacy managed quantity;
- *   - is_in_stock  (boolean)  legacy stock status;
- *   - salable_qty  (numeric)  MSI-aware salable quantity.
+ *   - qty          quantity in the stock item
+ *   - is_in_stock  its stock status, both as "Set Stock" writes them
+ *   - salable_qty  what can still be sold, only with the inventory modules
  *
- * Data routes:
- *
- *   - qty / is_in_stock come from the legacy CatalogInventory stock item via
- *     StockRegistryInterface — the same API product.set_stock writes, so the
- *     condition reads exactly what the action wrote. Available on every store
- *     (CatalogInventory is a hard require of this pack).
- *
- *   - salable_qty comes from MSI's GetProductSalableQtyInterface, resolved ONLY
- *     behind an interface_exists() runtime guard (the product.set_stock style,
- *     @workflows-dependency-allowlist below). MSI is a genuinely removable
- *     package family, so its interfaces are never type-hinted or DI-wired here;
- *     they are looked up through the object manager at call time. When MSI is
- *     absent, salable_qty is simply ABSENT from the aggregates (not null-set) —
- *     the same fail-toward-false contract the customer aggregates document:
- *     an absent attribute only matches the negative operators, so a workflow
- *     authored against salable_qty degrades to negative-operators-only rather
- *     than fataling or silently matching.
- *
- * Stock-id resolution for salable_qty (documented limitation): MSI salable qty
- * is per (sku, stock), but a condition hydration has only a product id in
- * scope — no website/scope context. We resolve the DEFAULT stock via
- * DefaultStockProviderInterface and report salable_qty for it. On a
- * single-stock store (the default MSI topology and every non-MSI store) this is
- * exact. On a multi-stock / multi-website MSI store it evaluates the default
- * stock only; salable_qty for a non-default stock is out of scope for v1
- * (there is no per-scope condition-evaluation seam yet). This is the honest,
- * pragmatic choice: correct for the common case, explicit about the edge.
- *
- * These attributes never appear in a trigger snapshot, so conditions on them
- * always classify as needs_hydration and resolve in phase 2 (merged onto the
- * hydrated product by the catalog pack's ProductHydrator through the pool).
+ * Nothing tells which website a condition is about, so salable_qty is the one of
+ * the default stock. Without a value a field only matches "is not".
  *
  * @workflows-dependency-allowlist Magento\InventorySalesApi
  * @workflows-dependency-allowlist Magento\InventoryCatalogApi
@@ -77,7 +43,7 @@ class ProductStockAggregateProvider implements AggregateProviderInterface
     private const ATTRIBUTE_METADATA = [
         'qty' => ['label' => 'Stock: Quantity', 'input_type' => 'numeric'],
         'is_in_stock' => ['label' => 'Stock: In Stock', 'input_type' => 'boolean'],
-        'salable_qty' => ['label' => 'Stock: Salable Quantity (MSI)', 'input_type' => 'numeric'],
+        'salable_qty' => ['label' => 'Stock: Salable Quantity', 'input_type' => 'numeric'],
     ];
 
     public function __construct(

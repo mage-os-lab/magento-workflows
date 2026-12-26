@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsWishlist\Test\Unit\Model\Relation\Resolver;
 
+use Magento\Catalog\Model\ResourceModel\Product\Relation;
 use Magento\Framework\DataObject;
 use MageOS\Workflows\Api\RelationInterface;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
@@ -26,9 +27,32 @@ use PHPUnit\Framework\TestCase;
  */
 class ProductWishlistedCustomersTest extends TestCase
 {
-    private function resolver(FakeWishlistDb $db): ProductWishlistedCustomers
+    /**
+     * @param array<int, int[]> $parents variant ID => product IDs it belongs to
+     */
+    private function resolver(FakeWishlistDb $db, array $parents = []): ProductWishlistedCustomers
     {
-        return new ProductWishlistedCustomers(new FakeResourceConnection($db));
+        return new ProductWishlistedCustomers(new FakeResourceConnection($db), $this->relation($parents));
+    }
+
+    /**
+     * @param array<int, int[]> $parents
+     */
+    private function relation(array $parents = []): Relation
+    {
+        return new class($parents) extends Relation {
+            /**
+             * @param array<int, int[]> $parents
+             */
+            public function __construct(private readonly array $parents)
+            {
+            }
+
+            public function getRelationsByChildren(array $childrenIds): array
+            {
+                return array_intersect_key($this->parents, array_flip($childrenIds));
+            }
+        };
     }
 
     private function product(int $productId): DataObject
@@ -56,6 +80,21 @@ class ProductWishlistedCustomersTest extends TestCase
         $ids = $this->resolver($db)->resolveIds($this->product(55), null);
 
         $this->assertSame([10, 20], $ids);
+    }
+
+    public function testFindsCustomersWhoSavedTheConfigurableProductOfAVariant(): void
+    {
+        $db = new FakeWishlistDb();
+        $db->addWishlistItem(customerId: 1, productId: 100, type: 'configurable', variant: 55);
+        $db->addWishlistItem(customerId: 2, productId: 100, type: 'configurable');
+        $db->addWishlistItem(customerId: 3, productId: 100, type: 'configurable', variant: 56);
+        $db->addWishlistItem(customerId: 4, productId: 101, type: 'grouped');
+        $db->addWishlistItem(customerId: 5, productId: 55);
+
+        $resolver = $this->resolver($db, [55 => [100, 101]]);
+
+        $this->assertSame([1, 2, 5], $resolver->resolveIds($this->product(55), null));
+        $this->assertSame([1, 2, 3], $resolver->resolveIds($this->product(100), null));
     }
 
     public function testDedupesCustomerWithProductInMultipleWishlistItems(): void
@@ -92,7 +131,7 @@ class ProductWishlistedCustomersTest extends TestCase
     {
         // A source with no product id must not touch the database at all.
         $connection = new FakeResourceConnection(); // getConnection() throws if called
-        $resolver = new ProductWishlistedCustomers($connection);
+        $resolver = new ProductWishlistedCustomers($connection, $this->relation());
 
         $this->assertSame([], $resolver->resolveIds(new DataObject(['entity_id' => 0]), null));
         $this->assertSame(0, $connection->getConnectionCalls);

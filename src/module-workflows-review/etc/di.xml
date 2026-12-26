@@ -7,10 +7,7 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
-    <!-- Review domain pack: the REV-A1 action and the PRD-C2 / CUS-C3 (reviews
-         half) aggregate providers. -->
-
-    <!-- REV-A1: review.set_status action (approve|pending|not_approved). The
+    <!-- review.set_status action (approve|pending|not_approved). The
          review is resolved from the trigger context (review_id), not the
          product entity — see SetStatus's class docblock for the constraint. -->
     <type name="MageOS\Workflows\Model\Action\ActionPool">
@@ -21,16 +18,7 @@
         </arguments>
     </type>
 
-    <!-- PRD-C2 + CUS-C3 (reviews half): review aggregates contributed through
-         the aggregate pool (E2). Placement rule 3 — review-owned data lives with
-         the review pack and contributes onto OTHER packs' roots via the pool:
-
-           - catalog_product.reviews: reviews_count + rating_percent (approved),
-             merged onto the catalog pack's product root;
-           - customer.reviews: the customer's approved reviews_count, registered
-             ALONGSIDE sales' order_history, customer's birthday and newsletter's
-             status providers (the pool keys entity_type => provider[] and merges
-             every provider). Neither catalog nor customer packs are touched. -->
+    <!-- Conditions on reviews for products and customers -->
     <type name="MageOS\Workflows\Model\Rule\AggregateProviderPool">
         <arguments>
             <argument name="providers" xsi:type="array">
@@ -75,4 +63,23 @@
             <argument name="isStatusChange" xsi:type="boolean">true</argument>
         </arguments>
     </virtualType>
+
+    <!-- Publishes catalog.product.review_submitted -->
+    <type name="Magento\Review\Model\Review">
+        <plugin name="mageos_workflows_review_submitted"
+                type="MageOS\WorkflowsReview\Plugin\ReviewSubmittedPlugin"/>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="catalog.product.review_submitted" xsi:type="string" translate="true">new review, bad review, stars, rating, opinion, feedback, comment on a product</item>
+                <item name="review.status_changed" xsi:type="string" translate="true">review approved, review published, review rejected</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="review.set_status" xsi:type="string" translate="true">publish, accept, decline, stars, rating</item>
+            </argument>
+        </arguments>
+    </type>
 </config>
