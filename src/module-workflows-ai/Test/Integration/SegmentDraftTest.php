@@ -70,8 +70,12 @@ class SegmentDraftTest extends AbstractBackendController
         ]]], $answer['trigger_suggestion']);
         $current = $answer['workflow'];
         self::assertSame('customer.segment_joined', $current['trigger_ref']);
+        self::assertStringContainsString('each time a customer joins', $answer['summary']);
+        self::assertStringContainsString('leave and return', $answer['summary']);
         $definition = json_decode($current['definition'], true);
         self::assertArrayNotHasKey('trigger_config', $definition);
+        self::assertSame(['Choose the segment.'], $answer['setup_notes']);
+        self::assertSame([], $answer['open_points']);
         self::assertStringNotContainsString('rules', $current['definition']);
         self::assertContains(CompletenessCheck::CODE_STEP_INCOMPLETE, array_column($answer['messages'], 'code'));
 
@@ -99,6 +103,8 @@ class SegmentDraftTest extends AbstractBackendController
         $draft = $this->_objectManager->get(DraftWriter::class)->write('Log when someone leaves a segment.', null);
         self::assertCount(2, $provider->requests);
         self::assertSame('customer.segment_left', $draft['workflow']['trigger_ref']);
+        self::assertStringContainsString('each time a customer leaves', $draft['summary']);
+        self::assertStringNotContainsString('only once', $draft['summary']);
         self::assertArrayNotHasKey('trigger_config', json_decode($draft['workflow']['definition'], true));
         self::assertArrayHasKey('segment', $draft['trigger_suggestion']);
     }
@@ -174,6 +180,8 @@ class SegmentDraftTest extends AbstractBackendController
         return <<<'JSON'
 {
   "name":"Notify the team",
+  "summary":"Run only once per customer.",
+  "open_points":["Choose the segment."],
   "trigger":{"type":"event","ref":"customer.segment_joined","record":"customer"},
   "trigger_suggestion":{"segment":{"name":"Ignore","websiteId":40,"match":"all","rules":[
     {"field":"orders","operator":"gte","value":2,"unexpected":"ignore"}

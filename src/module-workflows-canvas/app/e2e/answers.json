@@ -35,6 +35,9 @@
    "loop_guard_depth": 1
   },
   "summary": "Says good morning.",
+  "setup_notes": [
+   "Who should get the email?"
+  ],
   "open_points": [
    "Check the comment."
   ],

@@ -159,6 +159,27 @@ class ShopCatalog
     }
 
     /**
+     * The suggestion is separate from the start settings. Until the merchant chooses them,
+     * a provider's description can promise behavior that the actual trigger does not have.
+     *
+     * @param array<string, mixed> $workflow
+     */
+    public function triggerSummary(array $workflow): ?string
+    {
+        if ($workflow['trigger_type'] !== WorkflowInterface::TRIGGER_TYPE_EVENT
+            || $this->triggerSettings->getSuggestionProvider($workflow['trigger_ref']) === null
+        ) {
+            return null;
+        }
+        foreach ($this->getTriggers() as $trigger) {
+            if ($trigger['event'] === $workflow['trigger_ref'] && $trigger['description'] !== '') {
+                return $trigger['description'];
+            }
+        }
+        return null;
+    }
+
+    /**
      * Choices for review are separate from the workflow. Never override a local selection.
      *
      * @param array<string, mixed> $workflow
