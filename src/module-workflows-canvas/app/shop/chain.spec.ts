@@ -118,3 +118,41 @@ test('a workflow built with the mouse is saved, turned on and runs', async ({ pa
   await page.screenshot({ path: test.info().outputPath('order.png'), fullPage: true });
   expect(await comments(page, small)).not.toContain('Built with the mouse');
 });
+
+test('a merchant can filter templates on a phone and preview one without saving', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('backend/mageos_workflows/template/index');
+  const gallery = page.locator('.wf-library.is-ready');
+  await expect(gallery).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  const search = gallery.getByRole('searchbox', { name: 'Search templates' });
+  await gallery.getByRole('combobox', { name: 'Topics' }).selectOption({ label: 'Stop risky orders' });
+  await search.fill('no matching template xyz');
+  await gallery.getByRole('button', { name: 'Show all templates' }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await gallery.getByRole('combobox', { name: 'How the workflow starts' }).selectOption('event');
+  await search.fill('hold large orders');
+  await gallery.getByRole('link', { name: 'Hold large orders', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Use this template' })).toBeVisible();
+});
+
+test('the setup link opens the connection page independently of the card', async ({ page }) => {
+  await page.goto('backend/mageos_workflows/template/index');
+  const gallery = page.locator('.wf-library.is-ready');
+  await expect(gallery).toBeVisible();
+  const link = gallery.getByRole('link', { name: 'Set it up', exact: true }).first();
+  // Older shops without AI may already have every supported connection.
+  if (!await link.count()) {
+    await expect(gallery.locator('li[data-ready="no"].is-available')).toHaveCount(0);
+    return;
+  }
+  const route = new URL((await link.getAttribute('href'))!).pathname.split('/key/')[0];
+  const ready = gallery.getByRole('checkbox', { name: 'Hide templates that need setup' });
+  await ready.check();
+  await expect(link).toBeHidden();
+  await ready.uncheck();
+  await link.click();
+  await page.waitForURL((url) => url.pathname.startsWith(route));
+  await expect(page.locator('.page-title').first()).toBeVisible();
+});

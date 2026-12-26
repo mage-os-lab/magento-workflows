@@ -81,6 +81,33 @@ class TemplateSearchTest extends TestCase
         );
     }
 
+    public function testChecksEachConnectionOncePerGalleryAndChecksAgainForTheNextRequest(): void
+    {
+        $action = new class extends StubAction implements NeedsSetupInterface {
+            public int $calls = 0;
+            public function getMissingSetup(): ?array
+            {
+                ++$this->calls;
+                return $this->calls === 1 ? null : ['text' => 'Reconnect', 'path' => 'settings', 'resource' => 'edit'];
+            }
+        };
+        $needs = new TemplateNeeds(new ActionPool(['notify.slack' => $action]), new StubAuthorization());
+        $templates = [];
+        for ($i = 1; $i <= 100; ++$i) {
+            $templates[] = TemplateSummary::fromTemplateNode([
+                'code' => 'template-' . $i,
+                'requires' => ['actions' => ['notify.slack']],
+            ]);
+        }
+        $first = $needs->getForTemplates($templates);
+        $this->assertCount(100, $first);
+        $this->assertSame([], $first['template-100']);
+        $this->assertSame(1, $action->calls);
+        $second = $needs->getForTemplates($templates);
+        $this->assertSame([['text' => 'Reconnect', 'path' => 'settings']], $second['template-100']);
+        $this->assertSame(2, $action->calls);
+    }
+
     public function testFindsTheTextsPeopleRead(): void
     {
         $workflow = [

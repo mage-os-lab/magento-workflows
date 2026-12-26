@@ -53,6 +53,8 @@ class WorkflowsToolTest extends TestCase
             $request->setModuleName('mageos_workflows');
             $request->setControllerName('help');
             self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());
+            $request->setControllerName('template');
+            self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());
             $request->setControllerName('workflow');
             $request->setActionName('index');
             self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());

@@ -28,16 +28,50 @@ class TemplateNeeds
      */
     public function get(TemplateSummary $summary): array
     {
-        $needs = [];
-        foreach ((array) ($summary->getRequires()['actions'] ?? []) as $code) {
-            $action = $this->actionPool->has((string) $code) ? $this->actionPool->get((string) $code) : null;
-            $missing = $action instanceof NeedsSetupInterface ? $action->getMissingSetup() : null;
-            if ($missing !== null) {
-                $needs[$missing['text']] = $this->authorization->isAllowed($missing['resource'])
-                    ? ['text' => $missing['text'], 'path' => $missing['path']]
-                    : ['text' => $missing['text'] . ' ' . __('Ask your administrator to set it up.'), 'path' => ''];
+        return $this->getForTemplates([$summary])[$summary->getCode()];
+    }
+
+    /**
+     * Check a connection once per action in a gallery. Keep no connection or role state between renders.
+     *
+     * @param TemplateSummary[] $templates
+     * @return array<string, array<int, array{text: string, path: string}>>
+     */
+    public function getForTemplates(array $templates): array
+    {
+        $checked = [];
+        $byTemplate = [];
+        foreach ($templates as $summary) {
+            $needs = [];
+            foreach ((array) ($summary->getRequires()['actions'] ?? []) as $code) {
+                if (!is_string($code)) {
+                    continue;
+                }
+                if (!array_key_exists($code, $checked)) {
+                    $checked[$code] = $this->check($code);
+                }
+                $missing = $checked[$code];
+                if ($missing !== null) {
+                    $needs[$missing['text']] = $missing;
+                }
             }
+            $byTemplate[$summary->getCode()] = array_values($needs);
         }
-        return array_values($needs);
+        return $byTemplate;
+    }
+
+    /**
+     * @return array{text: string, path: string}|null
+     */
+    private function check(string $code): ?array
+    {
+        $action = $this->actionPool->has($code) ? $this->actionPool->get($code) : null;
+        $missing = $action instanceof NeedsSetupInterface ? $action->getMissingSetup() : null;
+        if ($missing === null) {
+            return null;
+        }
+        return $this->authorization->isAllowed($missing['resource'])
+            ? ['text' => $missing['text'], 'path' => $missing['path']]
+            : ['text' => $missing['text'] . ' ' . __('Ask your administrator to set it up.'), 'path' => ''];
     }
 }
