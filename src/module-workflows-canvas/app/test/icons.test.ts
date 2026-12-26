@@ -77,6 +77,7 @@ const ICONS = {
   'customer.tag_removed': 'tag',
   'customer.updated': 'user',
   'data.find_blog_posts': 'database',
+  'data.customer_segment': 'user',
   'data.find_cart_price_rules': 'database',
   'data.find_carts': 'database',
   'data.find_categories': 'database',

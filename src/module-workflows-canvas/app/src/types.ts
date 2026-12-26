@@ -318,6 +318,7 @@ export interface MountConfig {
     schedulePreview?: string;
     matchCount?: string;
     salesPreview?: string;
+    segments?: string;
     secretSave?: string;
     /** Pages to link to. */
     list?: string;
@@ -396,4 +397,5 @@ export interface MountConfig {
   run?: { id: number; status: string; startedAt: string; record: { label: string; url: string } } | null;
   /** Set by the editor: the current schedule in words. */
   scheduleDescription?: string | null;
+  segments?: import('./flow/useSegments').SegmentChoices;
 }

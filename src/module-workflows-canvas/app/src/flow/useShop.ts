@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadConditionLabels } from '../conditionLabels';
+import { useSegments } from './useSegments';
 import { t } from '../i18n';
 import { useSame } from '../same';
 import type { MountConfig, WorkflowMeta } from '../types';
@@ -46,6 +47,7 @@ export interface Shop {
  */
 export function useShop(api: Api, mounted: MountConfig, workflow: WorkflowMeta, doc: Doc, open: string | null): Shop {
   const { graph, meta } = doc;
+  const segments = useSegments(mounted, graph.nodes.some((node) => node.data.step.action === 'data.customer_segment'));
   const [catalog, setCatalog] = useState<Catalog>(EMPTY_CATALOG);
   const [labels, setLabels] = useState(0);
   const [schedule, setSchedule] = useState<string | null>(null);
@@ -106,9 +108,9 @@ export function useShop(api: Api, mounted: MountConfig, workflow: WorkflowMeta, 
     };
   }, [api, meta.triggerType, meta.triggerRef, meta.websiteIds]);
   const config = useMemo<MountConfig>(
-    () => ({ ...mounted, secrets, workflow: { ...workflow, websiteIds: meta.websiteIds }, scheduleDescription: schedule }),
+    () => ({ ...mounted, secrets, segments, workflow: { ...workflow, websiteIds: meta.websiteIds }, scheduleDescription: schedule }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mounted, secrets, schedule, labels, catalog, meta.websiteIds],
+    [mounted, secrets, segments, schedule, labels, catalog, meta.websiteIds],
   );
 
   const describe = useCallback(
