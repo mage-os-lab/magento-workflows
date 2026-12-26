@@ -14,6 +14,11 @@ $prompt = $block->getData('from_list')
     ? (string) __('Create a workflow to') . ' '
     : (string) __('Create a workflow to hold orders over 500 for review.');
 ?>
+<?php if ($block->getData('from_help') && $guide->getRunAssistantName() !== null): ?>
+    <script type="text/x-magento-init">
+        {".wf-guide__prompt":{"MageOS_WorkflowsMago/js/guide":{}}}
+    </script>
+<?php endif; ?>
 <?php if ($name !== null): ?>
     <button type="button" class="wf-guide-mago" hidden aria-controls="mago-chat"
             data-mage-init='{"MageOS_WorkflowsMago/js/guide":{}}'

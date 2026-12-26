@@ -45,7 +45,7 @@ class Help extends Container
 
     /**
      * @return array<int, array{id: string, title: Phrase, items: array<int, array{
-     *     question: Phrase, answer: Phrase, link?: array{label: Phrase, url: string}|null
+     *     question: Phrase, answer: Phrase, link?: array{label: Phrase, url: string}|null, prompt?: Phrase
      * }>}>
      */
     public function getTopics(): array

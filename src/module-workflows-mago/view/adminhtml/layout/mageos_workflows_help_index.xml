@@ -9,10 +9,11 @@
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
         <referenceBlock name="mageos_workflows_help">
-            <block name="mageos_workflows_mago_start" as="guide_actions" aclResource="MageOS_Workflows::manage"
+            <block name="mageos_workflows_mago_start" as="guide_actions" aclResource="MageOS_Workflows::view"
                    template="MageOS_WorkflowsMago::guide.phtml">
                 <arguments>
                     <argument name="view_model" xsi:type="object">MageOS\WorkflowsMago\ViewModel\Guide</argument>
+                    <argument name="from_help" xsi:type="boolean">true</argument>
                 </arguments>
             </block>
         </referenceBlock>

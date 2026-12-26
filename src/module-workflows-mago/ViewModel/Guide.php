@@ -11,6 +11,7 @@ use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 use MageOS\WorkflowsAi\Model\Provider;
+use MageOS\WorkflowsMago\Model\Assistant;
 use MageOS\WorkflowsMago\Model\Workflows;
 use MagoAssistant\Mago\Api\Config\RepositoryInterface;
 
@@ -24,12 +25,14 @@ class Guide implements ArgumentInterface
      * @param AuthorizationInterface $authorization
      * @param EditorUrl $editor
      * @param Provider $provider
+     * @param Assistant $assistant
      */
     public function __construct(
         private readonly RepositoryInterface $config,
         private readonly AuthorizationInterface $authorization,
         private readonly EditorUrl $editor,
-        private readonly Provider $provider
+        private readonly Provider $provider,
+        private readonly Assistant $assistant
     ) {
     }
 
@@ -65,10 +68,20 @@ class Guide implements ArgumentInterface
      *
      * @return bool
      */
+    public function hasAccess(): bool
+    {
+        return $this->authorization->isAllowed(Workflows::ASSISTANT)
+            && $this->authorization->isAllowed(Workflows::VIEW)
+            && $this->assistant->hasSkill();
+    }
+
+    /**
+     * Only offer prompts when chat has a service.
+     *
+     * @return bool
+     */
     private function canAsk(): bool
     {
-        return $this->config->isEnabled()
-            && $this->authorization->isAllowed(Workflows::ASSISTANT)
-            && $this->authorization->isAllowed(Workflows::VIEW);
+        return $this->config->isEnabled() && $this->hasAccess() && $this->assistant->isConfigured();
     }
 }

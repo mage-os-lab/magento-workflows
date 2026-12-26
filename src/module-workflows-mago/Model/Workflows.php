@@ -24,6 +24,7 @@ class Workflows implements
     PresentableToolInterface,
     UpfrontGuidanceToolInterface
 {
+    public const NAME = 'workflows';
     public const VIEW = 'MageOS_Workflows::view';
     public const MANAGE = 'MageOS_Workflows::manage';
     public const ASSISTANT = 'MagoAssistant_Mago::assistant_read';
@@ -51,7 +52,7 @@ class Workflows implements
      */
     public function getName(): string
     {
-        return 'workflows';
+        return self::NAME;
     }
 
     /**

@@ -14,6 +14,7 @@ define(['domReady!'], function () {
             return;
         }
 
+        button.setAttribute('aria-controls', 'mago-chat');
         button.hidden = false;
         button.addEventListener('click', function () {
             if (toggle.getAttribute('aria-expanded') !== 'true') {

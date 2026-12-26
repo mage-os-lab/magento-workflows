@@ -24,13 +24,15 @@ class EditorConfig implements EditorConfigProviderInterface
      * @param Session $auth
      * @param RepositoryInterface $config
      * @param DraftRequest $requests
+     * @param Assistant $assistant
      */
     public function __construct(
         private readonly RequestInterface $request,
         private readonly AuthorizationInterface $authorization,
         private readonly Session $auth,
         private readonly RepositoryInterface $config,
-        private readonly DraftRequest $requests
+        private readonly DraftRequest $requests,
+        private readonly Assistant $assistant
     ) {
     }
 
@@ -46,6 +48,7 @@ class EditorConfig implements EditorConfigProviderInterface
             || !$this->authorization->isAllowed(Workflows::VIEW)
             || !$this->authorization->isAllowed(Workflows::MANAGE)
             || !$this->config->isEnabled()
+            || !$this->assistant->hasSkill()
         ) {
             return [];
         }
