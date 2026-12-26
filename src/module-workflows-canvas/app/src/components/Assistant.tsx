@@ -15,7 +15,7 @@ import { Jumps, type JumpProps } from './Panels';
 import { Panel, SetupLink } from './Panel';
 
 /** What the AI said about its last answer. */
-export type Remarks = Pick<DraftAnswer, 'summary' | 'openPoints'>;
+export type Remarks = Pick<DraftAnswer, 'summary' | 'openPoints' | 'setupNotes'>;
 
 /** Say in your own words what should happen. */
 /** Where the shop has no AI: what is missing, and who can do something about it. */
@@ -180,6 +180,12 @@ export function AssistantPanel({ drafting, doc, remarks, changes, rename, issues
           {todo}
           <Jumps issues={issues} titleOf={titleOf} onJump={onJump} onDone={onDone} />
         </section>
+      )}
+      {remarks?.setupNotes && remarks.setupNotes.length > 0 && (
+        <details className="wfe-setup-notes" key={remarks.summary}>
+          <summary>{t('Notes from the original suggestion')}</summary>
+          <ul>{remarks.setupNotes.map((note) => <li key={note}>{note}</li>)}</ul>
+        </details>
       )}
       {!changes && (
         <DescribeField

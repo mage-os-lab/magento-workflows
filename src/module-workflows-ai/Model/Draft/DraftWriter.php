@@ -13,6 +13,7 @@ use MageOS\Workflows\Model\Lifecycle\WorkflowFields;
 use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 use MageOS\Workflows\Model\Validation\Check\CompletenessCheck;
 use MageOS\Workflows\Model\Validation\Check\ConnectionCheck;
+use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\WorkflowsAi\Model\Provider;
 use MageOS\WorkflowsAi\Model\Validation\ProviderCheck;
 use Psr\Log\LoggerInterface;
@@ -54,7 +55,7 @@ class DraftWriter
     /**
      * @param array<string, mixed>|null $posted the workflow to change, fields as in workflow/saveJson
      * @return array{workflow: array<string, mixed>, summary: string, open_points: string[],
-     *     messages: ValidationMessageInterface[], trigger_suggestion?: array<string, mixed>}
+     *     messages: ValidationMessageInterface[], trigger_suggestion?: array<string, mixed>, setup_notes?: string[]}
      * @throws DraftFailedException
      * @throws ServiceException
      */
@@ -106,8 +107,9 @@ class DraftWriter
                     return [
                         'workflow' => $fields,
                         ...($suggestion === null ? [] : ['trigger_suggestion' => $suggestion]),
-                        'summary' => self::toPlainText($answer['summary'] ?? '', 600),
-                        'open_points' => $this->getOpenPoints($answer['open_points'] ?? [], $openPoints),
+                        'summary' => $this->catalog->triggerSummary($fields)
+                            ?? self::toPlainText($answer['summary'] ?? '', 600),
+                        ...$this->review($answer['open_points'] ?? [], $openPoints, $findings, $fields['definition']),
                         'messages' => $findings,
                     ];
                 }
@@ -160,16 +162,49 @@ class DraftWriter
     }
 
     /**
+     * Keep explicit checks and compiler warnings actionable, even when the editor already asks for
+     * missing settings. Free text from the provider can repeat those questions in any language.
+     * Show it with the original suggestion so choosing a value completes the task.
+     *
      * @param string[] $own
-     * @return string[]
+     * @param ValidationMessageInterface[] $findings
+     * @return array{open_points: string[], setup_notes?: string[]}
      */
-    private function getOpenPoints(mixed $given, array $own): array
+    private function review(mixed $given, array $own, array $findings, string $definition): array
     {
-        $points = array_map(
-            static fn (mixed $point): string => self::toPlainText($point, 300),
-            is_array($given) ? array_slice(array_values($given), 0, 10) : []
-        );
-        return array_values(array_unique(array_filter([...$points, ...$own])));
+        $guided = false;
+        $steps = null;
+        foreach ($findings as $finding) {
+            if (!$finding instanceof ValidationMessage || $finding->getCode() !== CompletenessCheck::CODE_STEP_INCOMPLETE) {
+                continue;
+            }
+            $steps ??= json_decode($definition, true)['steps'] ?? [];
+            $key = $finding->getStepKey();
+            $action = $key !== null ? ($steps[$key]['action'] ?? '') : '';
+            if (($finding->getField() === 'segment' && ($key === null || $action === 'data.customer_segment'))
+                || ($finding->getField() === 'to' && $action === 'notify.email')
+            ) {
+                $guided = true;
+                break;
+            }
+        }
+        $checks = [];
+        $notes = [];
+        foreach (is_array($given) ? array_slice($given, 0, 10) : [] as $point) {
+            $explicit = is_array($point);
+            $text = self::toPlainText($explicit ? ($point['check'] ?? '') : $point, 300);
+            if ($text === '') {
+                continue;
+            }
+            if ($guided && !$explicit) {
+                $notes[] = $text;
+            } else {
+                $checks[] = $text;
+            }
+        }
+        $checks = array_values(array_unique(array_merge($checks, $own)));
+        $notes = array_values(array_diff(array_unique($notes), $checks));
+        return ['open_points' => $checks] + ($notes ? ['setup_notes' => $notes] : []);
     }
 
     private static function toPlainText(mixed $text, int $length): string

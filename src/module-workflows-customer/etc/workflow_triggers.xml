@@ -44,9 +44,9 @@
         <field name="to_group_id" label="New group" sample="2" translate="label"/>
     </trigger>
     <trigger event="customer.segment_joined" entity="customer" label="Customer Joined Segment" group="Customer"
-             description="A customer starts matching a saved segment, for example after a second purchase." translate="label group description"/>
+             description="The first check records current members without starting a run. After that, the workflow can start each time a customer joins, including when they leave and return." translate="label group description"/>
     <trigger event="customer.segment_left" entity="customer" label="Customer Left Segment" group="Customer"
-             description="A customer stops matching a saved segment, for example by ordering again after a long break." translate="label group description"/>
+             description="The first check records current members without starting a run. After that, the workflow can start each time a customer leaves the segment." translate="label group description"/>
     <trigger event="customer.birthday_upcoming" entity="customer" label="Customer Birthday Upcoming" group="Customer"
              description="The birthday of a customer is coming up." translate="label group description">
         <setting path="mageos_workflows/scheduler/birthday_days_ahead"

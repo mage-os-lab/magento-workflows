@@ -498,7 +498,7 @@ export function Editor({ config: mounted, workflow, readOnly }: { config: MountC
       } else {
         change((d) => ({ ...made, todo: points, meta: { ...made.meta, websiteIds: d.meta.websiteIds, status: d.meta.status } }));
       }
-      setRemarks({ summary: answer.summary, openPoints: points });
+      setRemarks({ summary: answer.summary, openPoints: points, setupNotes: answer.setupNotes });
       setSide('assistant');
     } catch {
       setNotice({ text: sorry(), error: true });
