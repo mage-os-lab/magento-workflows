@@ -1,0 +1,350 @@
+{
+  "mageos_workflow": [
+    {
+      "workflow_id": 900001,
+      "name": "Delay",
+      "status": 1,
+      "trigger_type": "event",
+      "trigger_ref": "sales.order.created",
+      "entity_type": "sales_order",
+      "definition": {"schema": 4, "entry": "one", "steps": {
+        "one": {"type": "action", "action": "order.add_comment", "config": {"comment": "Before {{ trigger.increment_id }}"}, "next": "pause"},
+        "pause": {"type": "delay", "config": {"duration": "PT1H"}, "next": "check"},
+        "check": {"type": "branch", "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"state\",\"operator\":\"==\",\"value\":\"processing\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"coupon_code\",\"operator\":\"==\",\"value\":\"\"}]}", "revalidate_entity": true, "on_true": "hold", "on_false": "other"},
+        "hold": {"type": "action", "action": "order.hold", "config": {}, "next": "two"},
+        "two": {"type": "action", "action": "order.add_comment", "config": {"comment": "After {{ trigger.increment_id }}, {{ steps.one.comment }}"}, "next": null},
+        "other": {"type": "action", "action": "order.add_comment", "config": {"comment": "Not pending any more"}, "next": null}
+      }},
+      "version": 1,
+      "loop_guard_depth": 1,
+      "created_at": "2026-01-15 10:00:00",
+      "updated_at": "2026-01-15 10:00:00"
+    },
+    {
+      "workflow_id": 900002,
+      "name": "Delay at the end",
+      "status": 1,
+      "trigger_type": "event",
+      "trigger_ref": "sales.order.created",
+      "entity_type": "sales_order",
+      "definition": {"schema": 4, "entry": "one", "steps": {
+        "one": {"type": "action", "action": "order.add_comment", "config": {"comment": "Only one"}, "next": "pause"},
+        "pause": {"type": "delay", "config": {"duration": "PT1H"}, "next": null}
+      }},
+      "version": 1,
+      "loop_guard_depth": 1,
+      "created_at": "2026-01-15 10:00:00",
+      "updated_at": "2026-01-15 10:00:00"
+    },
+    {
+      "workflow_id": 900003,
+      "name": "Wait for a comment",
+      "status": 1,
+      "trigger_type": "event",
+      "trigger_ref": "sales.order.created",
+      "entity_type": "sales_order",
+      "definition": {"schema": 4, "entry": "w", "steps": {
+        "w": {"type": "wait", "config": {"event": "sales.order.comment_added", "timeout": "P1D"}, "on_event": "yes", "on_timeout": "late"},
+        "yes": {"type": "action", "action": "order.add_comment", "config": {"comment": "Somebody wrote {{ steps.w.event.comment }}"}, "next": null},
+        "late": {"type": "action", "action": "order.add_comment", "config": {"comment": "Nobody wrote"}, "next": null}
+      }},
+      "version": 1,
+      "loop_guard_depth": 1,
+      "created_at": "2026-01-15 10:00:00",
+      "updated_at": "2026-01-15 10:00:00"
+    },
+    {
+      "workflow_id": 900004,
+      "name": "Approval",
+      "status": 1,
+      "trigger_type": "event",
+      "trigger_ref": "sales.order.created",
+      "entity_type": "sales_order",
+      "definition": {"schema": 4, "entry": "gate", "steps": {
+        "gate": {"type": "approval", "config": {"title": "Release {{ trigger.increment_id }}?", "timeout": "P3D", "allow_bulk": false, "notify_emails": ["boss@example.com"], "payload_fields": [{"key": "amount", "label": "Amount", "type": "number", "required": true}]}, "on_approved": "yes", "on_rejected": "no", "on_timeout": "late"},
+        "yes": {"type": "action", "action": "order.add_comment", "config": {"comment": "Approved {{ steps.gate.payload.amount }} by {{ steps.gate.decided_by }}"}, "next": null},
+        "no": {"type": "action", "action": "order.add_comment", "config": {"comment": "Rejected: {{ steps.gate.note }}"}, "next": null},
+        "late": {"type": "action", "action": "order.add_comment", "config": {"comment": "No answer"}, "next": null}
+      }},
+      "version": 1,
+      "loop_guard_depth": 1,
+      "created_at": "2026-01-15 10:00:00",
+      "updated_at": "2026-01-15 10:00:00"
+    },
+    {
+      "workflow_id": 900005,
+      "name": "Fails",
+      "status": 1,
+      "trigger_type": "event",
+      "trigger_ref": "sales.order.created",
+      "entity_type": "sales_order",
+      "definition": {"schema": 4, "entry": "ship", "steps": {
+        "ship": {"type": "action", "action": "order.change_status", "config": {"status": "no_such_status"}, "next": null}
+      }},
+      "version": 1,
+      "loop_guard_depth": 1,
+      "created_at": "2026-01-15 10:00:00",
+      "updated_at": "2026-01-15 10:00:00"
+    },
+    {
+      "workflow_id": 900006,
+      "name": "Comment",
+      "status": 1,
+      "trigger_type": "event",
+      "trigger_ref": "sales.order.comment_added",
+      "entity_type": "sales_order",
+      "definition": {"schema": 4, "entry": "text", "steps": {
+        "text": {"type": "action", "action": "flow.set_variable", "config": {"name": "text", "value": "{{ trigger.comment }}"}, "next": null}
+      }},
+      "version": 1,
+      "loop_guard_depth": 1,
+      "created_at": "2026-01-15 10:00:00",
+      "updated_at": "2026-01-15 10:00:00",
+      "conditions_serialized": {"type": "MageOS\\Workflows\\Model\\Rule\\Condition\\Order\\Combine", "aggregator": "all", "value": "1", "conditions": [{"type": "MageOS\\Workflows\\Model\\Rule\\Condition\\Order\\Attribute", "attribute": "coupon_code", "operator": "==", "value": ""}]}
+    }
+  ],
+  "async_event_subscriber": [
+    {
+      "event_name": "sales.order.created",
+      "recipient_url": "workflow:900001",
+      "verification_token": "none",
+      "status": 1,
+      "metadata": "workflow",
+      "store_id": 0,
+      "subscribed_at": "2026-01-15 10:00:00"
+    },
+    {
+      "event_name": "sales.order.created",
+      "recipient_url": "workflow:900002",
+      "verification_token": "none",
+      "status": 1,
+      "metadata": "workflow",
+      "store_id": 0,
+      "subscribed_at": "2026-01-15 10:00:00"
+    },
+    {
+      "event_name": "sales.order.created",
+      "recipient_url": "workflow:900003",
+      "verification_token": "none",
+      "status": 1,
+      "metadata": "workflow",
+      "store_id": 0,
+      "subscribed_at": "2026-01-15 10:00:00"
+    },
+    {
+      "event_name": "sales.order.comment_added",
+      "recipient_url": "workflow:900003:wait:sales.order.comment_added",
+      "verification_token": "none",
+      "status": 1,
+      "metadata": "workflow",
+      "store_id": 0,
+      "subscribed_at": "2026-01-15 10:00:00"
+    },
+    {
+      "event_name": "sales.order.created",
+      "recipient_url": "workflow:900004",
+      "verification_token": "none",
+      "status": 1,
+      "metadata": "workflow",
+      "store_id": 0,
+      "subscribed_at": "2026-01-15 10:00:00"
+    },
+    {
+      "event_name": "sales.order.created",
+      "recipient_url": "workflow:900005",
+      "verification_token": "none",
+      "status": 1,
+      "metadata": "workflow",
+      "store_id": 0,
+      "subscribed_at": "2026-01-15 10:00:00"
+    },
+    {
+      "event_name": "sales.order.comment_added",
+      "recipient_url": "workflow:900006",
+      "verification_token": "none",
+      "status": 1,
+      "metadata": "workflow",
+      "store_id": 0,
+      "subscribed_at": "2026-01-15 10:00:00"
+    }
+  ],
+  "mageos_workflow_execution": [
+    {
+      "execution_id": 910001,
+      "uuid": "4566d574-35e5-4a8d-bbdc-04474ccef9ab",
+      "workflow_id": 900001,
+      "workflow_version": 1,
+      "definition_snapshot": {"schema": 4, "entry": "one", "steps": {
+        "one": {"type": "action", "action": "order.add_comment", "config": {"comment": "Before {{ trigger.increment_id }}"}, "next": "pause"},
+        "pause": {"type": "delay", "config": {"duration": "PT1H"}, "next": "check"},
+        "check": {"type": "branch", "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"state\",\"operator\":\"==\",\"value\":\"processing\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"coupon_code\",\"operator\":\"==\",\"value\":\"\"}]}", "revalidate_entity": true, "on_true": "hold", "on_false": "other"},
+        "hold": {"type": "action", "action": "order.hold", "config": {}, "next": "two"},
+        "two": {"type": "action", "action": "order.add_comment", "config": {"comment": "After {{ trigger.increment_id }}, {{ steps.one.comment }}"}, "next": null},
+        "other": {"type": "action", "action": "order.add_comment", "config": {"comment": "Not pending any more"}, "next": null}
+      }},
+      "entity_id": "@order@",
+      "store_id": 1,
+      "status": "waiting",
+      "trigger_type": "event",
+      "mode": "live",
+      "context": {"trigger": {"entity_id": "@order@", "increment_id": "100000001", "state": "processing", "status": "processing", "customer_email": "customer@example.com", "grand_total": 100, "store_id": 1}, "steps": {"one": {"comment_id": 1, "is_visible_on_front": false}}, "workflow": {"id": 900001, "name": "Delay", "version": 1, "entity_type": "sales_order"}},
+      "chain_depth": 0,
+      "current_step": "check",
+      "triggered_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910002,
+      "uuid": "42521df9-1a54-4ac1-8147-e6708e0ce885",
+      "workflow_id": 900002,
+      "workflow_version": 1,
+      "definition_snapshot": {"schema": 4, "entry": "one", "steps": {
+        "one": {"type": "action", "action": "order.add_comment", "config": {"comment": "Only one"}, "next": "pause"},
+        "pause": {"type": "delay", "config": {"duration": "PT1H"}, "next": null}
+      }},
+      "entity_id": "@order@",
+      "store_id": 1,
+      "status": "waiting",
+      "trigger_type": "event",
+      "mode": "live",
+      "context": {"trigger": {"entity_id": "@order@", "increment_id": "100000001", "state": "processing", "status": "processing", "customer_email": "customer@example.com", "grand_total": 100, "store_id": 1}, "steps": {"one": {"comment_id": 5, "is_visible_on_front": false}}, "workflow": {"id": 900002, "name": "Delay at the end", "version": 1, "entity_type": "sales_order"}},
+      "chain_depth": 0,
+      "triggered_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910003,
+      "uuid": "a7efffbd-e6bb-4b24-ae47-d3df23f87fa0",
+      "workflow_id": 900003,
+      "workflow_version": 1,
+      "definition_snapshot": {"schema": 4, "entry": "w", "steps": {
+        "w": {"type": "wait", "config": {"event": "sales.order.comment_added", "timeout": "P1D"}, "on_event": "yes", "on_timeout": "late"},
+        "yes": {"type": "action", "action": "order.add_comment", "config": {"comment": "Somebody wrote {{ steps.w.event.comment }}"}, "next": null},
+        "late": {"type": "action", "action": "order.add_comment", "config": {"comment": "Nobody wrote"}, "next": null}
+      }},
+      "entity_id": "@order@",
+      "store_id": 1,
+      "status": "waiting",
+      "trigger_type": "event",
+      "mode": "live",
+      "context": {"trigger": {"entity_id": "@order@", "increment_id": "100000001", "state": "processing", "status": "processing", "customer_email": "customer@example.com", "grand_total": 100, "store_id": 1}, "steps": {}, "workflow": {"id": 900003, "name": "Wait for a comment", "version": 1, "entity_type": "sales_order"}},
+      "chain_depth": 0,
+      "current_step": "w",
+      "waiting_event": "sales.order.comment_added",
+      "triggered_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910004,
+      "uuid": "3d370807-6567-4f7d-a8a6-dc5a6e807fe7",
+      "workflow_id": 900004,
+      "workflow_version": 1,
+      "definition_snapshot": {"schema": 4, "entry": "gate", "steps": {
+        "gate": {"type": "approval", "config": {"title": "Release {{ trigger.increment_id }}?", "timeout": "P3D", "allow_bulk": false, "notify_emails": ["boss@example.com"], "payload_fields": [{"key": "amount", "label": "Amount", "type": "number", "required": true}]}, "on_approved": "yes", "on_rejected": "no", "on_timeout": "late"},
+        "yes": {"type": "action", "action": "order.add_comment", "config": {"comment": "Approved {{ steps.gate.payload.amount }} by {{ steps.gate.decided_by }}"}, "next": null},
+        "no": {"type": "action", "action": "order.add_comment", "config": {"comment": "Rejected: {{ steps.gate.note }}"}, "next": null},
+        "late": {"type": "action", "action": "order.add_comment", "config": {"comment": "No answer"}, "next": null}
+      }},
+      "entity_id": "@order@",
+      "store_id": 1,
+      "status": "waiting",
+      "trigger_type": "event",
+      "mode": "live",
+      "context": {"trigger": {"entity_id": "@order@", "increment_id": "100000001", "state": "processing", "status": "processing", "customer_email": "customer@example.com", "grand_total": 100, "store_id": 1}, "steps": {"gate": {"task_uuid": "d84d7418-bc79-47f2-b91e-7da7be7025db"}}, "workflow": {"id": 900004, "name": "Approval", "version": 1, "entity_type": "sales_order"}},
+      "chain_depth": 0,
+      "current_step": "gate",
+      "triggered_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910005,
+      "uuid": "422245fb-169d-4fa2-adc9-50fc302327b0",
+      "workflow_id": 900005,
+      "workflow_version": 1,
+      "definition_snapshot": {"schema": 4, "entry": "ship", "steps": {
+        "ship": {"type": "action", "action": "order.change_status", "config": {"status": "no_such_status"}, "next": null}
+      }},
+      "entity_id": "@order@",
+      "store_id": 1,
+      "status": "failed",
+      "trigger_type": "event",
+      "mode": "live",
+      "context": {"trigger": {"entity_id": "@order@", "increment_id": "100000001", "state": "processing", "status": "processing", "customer_email": "customer@example.com", "grand_total": 100, "store_id": 1}, "steps": {}, "workflow": {"id": 900005, "name": "Fails", "version": 1, "entity_type": "sales_order"}},
+      "chain_depth": 0,
+      "current_step": "ship",
+      "triggered_at": "2026-01-15 10:00:00",
+      "completed_at": "2026-01-15 10:00:00"
+    }
+  ],
+  "mageos_workflow_execution_step": [
+    {
+      "execution_id": 910001,
+      "step_key": "one",
+      "status": "complete",
+      "result": {"status": "success", "output": {"comment_id": 1, "is_visible_on_front": false}},
+      "claimed_at": "2026-01-15 10:00:00",
+      "started_at": "2026-01-15 10:00:00",
+      "finished_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910001,
+      "step_key": "pause",
+      "status": "waiting",
+      "resume_at": "2026-01-15 11:00:00",
+      "claimed_at": "2026-01-15 10:00:00",
+      "started_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910002,
+      "step_key": "one",
+      "status": "complete",
+      "result": {"status": "success", "output": {"comment_id": 5, "is_visible_on_front": false}},
+      "claimed_at": "2026-01-15 10:00:00",
+      "started_at": "2026-01-15 10:00:00",
+      "finished_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910002,
+      "step_key": "pause",
+      "status": "waiting",
+      "resume_at": "2026-01-15 11:00:00",
+      "claimed_at": "2026-01-15 10:00:00",
+      "started_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910003,
+      "step_key": "w",
+      "status": "waiting",
+      "resume_at": "2038-01-01 00:00:00",
+      "claimed_at": "2026-01-15 10:00:00",
+      "started_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910004,
+      "step_key": "gate",
+      "status": "waiting",
+      "resume_at": "2038-01-01 00:00:00",
+      "claimed_at": "2026-01-15 10:00:00",
+      "started_at": "2026-01-15 10:00:00"
+    },
+    {
+      "execution_id": 910005,
+      "step_key": "ship",
+      "status": "failed",
+      "error": "Status \"no_such_status\" is not valid for order state \"new\" (allowed: pending)",
+      "claimed_at": "2026-01-15 10:00:00",
+      "started_at": "2026-01-15 10:00:00",
+      "finished_at": "2026-01-15 10:00:00"
+    }
+  ],
+  "mageos_workflow_approval": [
+    {
+      "uuid": "d84d7418-bc79-47f2-b91e-7da7be7025db",
+      "execution_id": 910004,
+      "step_key": "gate",
+      "workflow_id": 900004,
+      "entity_type": "sales_order",
+      "entity_id": "@order@",
+      "title": "Release 100000001?",
+      "status": "open",
+      "due_at": "2038-01-01 00:00:00",
+      "created_at": "2026-01-15 10:00:00"
+    }
+  ]
+}

@@ -11,11 +11,15 @@
             "title": true,
             "instructions": true,
             "assignee_role": true,
+            "assignee_user": true,
+            "assignee_user_id": true,
             "status": true,
             "due_at": true,
+            "remind_at": true,
             "decided_by_type": true,
             "decided_by_id": true,
             "decision_note": true,
+            "internal_note": true,
             "decision_payload": true,
             "created_at": true,
             "decided_at": true
@@ -24,13 +28,15 @@
             "MAGEOS_WORKFLOW_APPROVAL_WORKFLOW_ID": true,
             "MAGEOS_WORKFLOW_APPROVAL_ENTITY_TYPE_ENTITY_ID": true,
             "MAGEOS_WORKFLOW_APPROVAL_STATUS_DUE_AT": true,
+            "MAGEOS_WORKFLOW_APPROVAL_STATUS_REMIND_AT": true,
             "MAGEOS_WORKFLOW_APPROVAL_ASSIGNEE_ROLE": true
         },
         "constraint": {
             "PRIMARY": true,
             "MAGEOS_WORKFLOW_APPROVAL_UUID": true,
             "MAGEOS_WORKFLOW_APPROVAL_EXECUTION_ID_STEP_KEY": true,
-            "MAGEOS_WF_APPROVAL_EXECUTION_ID": true
+            "MAGEOS_WF_APPROVAL_EXECUTION_ID": true,
+            "FK_181F65684B04EFDFE86AA1225721BB95": true
         }
     }
 }

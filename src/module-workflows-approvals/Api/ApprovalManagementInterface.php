@@ -10,24 +10,20 @@ namespace MageOS\WorkflowsApprovals\Api;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalDecisionResultInterface;
 
 /**
- * The REST decision entry point (§5, POST /V1/workflow-approvals/:uuid/decision).
- * The implementation resolves the actor (admin user vs integration) from the
- * web-api context and delegates to the single decision path
- * (MageOS\WorkflowsApprovals\Model\ApprovalService::decide) — the admin UI
- * (Stage 3) posts through the same service, so races, validation, and audit are
- * identical across surfaces.
+ * Decides an approval: POST /V1/workflow-approvals/:uuid/decision
+ *
+ * @api
  */
 interface ApprovalManagementInterface
 {
     /**
-     * Record a decision on the task and resume the parked execution.
+     * Decide, so that the run goes on
      *
-     * @param string $uuid the task handle
+     * @param string $uuid the approval
      * @param string $decision 'approved' | 'rejected'
-     * @param string|null $note free-text note (capped)
-     * @param mixed[] $payload flat scalar payload, allowlisted/coerced against
-     *                         the gate's declared payload_fields (§5)
-     * @return ApprovalDecisionResultInterface task uuid, final status, execution id
+     * @param string|null $note
+     * @param string[] $payload values the step asks for, by key
+     * @return \MageOS\WorkflowsApprovals\Api\Data\ApprovalDecisionResultInterface
      */
     public function decide(
         string $uuid,

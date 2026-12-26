@@ -8,13 +8,10 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsApprovals\Api;
 
 /**
- * Role-enforcement seam (§5). When a task carries an assignee_role, the decision
- * path checks the deciding actor holds it at decide time — not just filters it
- * in the UI. REST and the admin surface each supply their own check by binding
- * an implementation; the addon ships a deny-safe default
- * (MageOS\WorkflowsApprovals\Model\Authorization\DenyRoleAuthorization) so a
- * role-gated task can never be decided until a real authorization is wired
- * (Stage 3 / webapi binds the Magento authorization).
+ * Whether somebody belongs to the role an approval asks for. Asked when the
+ * decision is made, from the admin and from REST.
+ *
+ * @api
  */
 interface ApprovalAuthorizationInterface
 {

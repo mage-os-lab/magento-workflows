@@ -13,8 +13,9 @@ use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalSearchResultsInterface;
 
 /**
- * Read surface for approval tasks (§5). Tasks are addressed by uuid only; the
- * int PK never leaves the server.
+ * Reads approvals. They are addressed by their UUID, the ID never leaves the server.
+ *
+ * @api
  */
 interface ApprovalRepositoryInterface
 {
