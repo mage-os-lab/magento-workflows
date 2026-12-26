@@ -132,12 +132,37 @@ class ShopCatalog
                 array_keys($this->getRecordTypes()),
                 $this->getRecordTypes()
             ))
-            . "\n\n# Actions (code | name: what it does; * = required setting; -> = values for later steps)\n"
+            . "\n\n# Actions (code | name: what it does; * = required before activation; -> = values for later steps)\n"
             . implode("\n", array_map(
                 $this->describeAction(...),
                 array_keys($this->getActions()),
                 $this->getActions()
-            ));
+            ))
+            . $this->describeOrderSearch();
+    }
+
+    /**
+     * The order state alone cannot distinguish a partial shipment. Keep guidance
+     * with the available search fields, including on shops without Sales workflows.
+     */
+    private function describeOrderSearch(): string
+    {
+        if (!isset($this->getActions()['data.find_orders'])
+            || !isset($this->conditions->get('data.find_orders')['fields']['awaiting_first_shipment'])
+        ) {
+            return '';
+        }
+        return <<<'TEXT'
+
+
+# Order lists
+For orders still unshipped after N days, data.find_orders uses this config (example for two days):
+{"conditions":{"match":"all","conditions":[{"field":"record.awaiting_first_shipment","op":"==","value":"1"},
+{"field":"record.created_at","op":"<=","value":"-2 days"}]},"sort":"created_at","direction":"asc","limit":1000}
+This excludes virtual, canceled, complete, closed and partially shipped orders. Only add record.is_paid == "1"
+if they ask for paid orders. An order's status alone cannot tell whether it has shipped. For a table of orders
+use {{ steps.<key>.items | table: "increment_id: Order, created_at: Ordered" }}. Only include customer details if asked.
+TEXT;
     }
 
     /**
