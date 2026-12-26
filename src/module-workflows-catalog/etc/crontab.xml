@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Cron:etc/crontab.xsd">
+    <group id="default">
+        <!-- Special prices that begin today. Does nothing until a new day has begun in a website -->
+        <job name="mageos_workflows_sales" instance="MageOS\WorkflowsCatalog\Model\Product\SaleDetector" method="execute">
+            <schedule>2 * * * *</schedule>
+        </job>
+    </group>
+</config>

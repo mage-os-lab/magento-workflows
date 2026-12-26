@@ -14,7 +14,7 @@ use Magento\Framework\Api\SortOrderBuilder;
 use MageOS\Workflows\Api\RecentEntityProviderInterface;
 
 /**
- * Recent products for the dry-run entity picker (03): newest first, labelled by
+ * Recent products for the dry-run entity picker: newest first, labelled by
  * sku and name. v1 does no condition filtering — it is a convenience shortcut,
  * and manual id entry remains available for anything not in the list (same
  * contract as the sales_order provider).
