@@ -52,9 +52,7 @@ const waitForComment = (page: Page, id: number, text: string): Promise<void> =>
 
 const browserErrors = new WeakMap<Page, string[]>();
 
-test.beforeEach(async ({ page }) => {
-  const errors: string[] = [];
-  browserErrors.set(page, errors);
+const trackErrors = (page: Page, errors: string[]) => {
   page.on('pageerror', (error) => errors.push(error.name));
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push('Console error on ' + new URL(page.url()).pathname.split('/').slice(0, 4).join('/'));
@@ -66,6 +64,13 @@ test.beforeEach(async ({ page }) => {
     const reason = request.failure()?.errorText;
     if (reason !== 'net::ERR_ABORTED') errors.push(request.resourceType() + ' failed with ' + reason);
   });
+};
+
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  browserErrors.set(page, errors);
+  trackErrors(page, errors);
+  page.context().on('page', popup => trackErrors(popup, errors));
   const password = process.env.SHOP_ADMIN_PASSWORD;
   if (!password) throw new Error('Set SHOP_ADMIN_PASSWORD to the temporary password used by install.sh');
   await page.goto('backend');
@@ -203,6 +208,114 @@ test('checking Slack setup preserves a saved draft and the last line of its mess
   )).toBeGreaterThan(0);
   await expect(page.locator('.wfe-state')).toHaveText('Off');
   await page.screenshot({ path: test.info().outputPath('step-setup-390.png') });
+});
+
+const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
+
+const selectWebsite = async (page: Page) => {
+  await page.waitForLoadState('networkidle');
+  const scope = page.locator('.store-switcher');
+  await scope.locator('button').first().click();
+  await scope.locator('.store-switcher-website a').first().click();
+  await page.locator('.modal-popup._show .action-primary').first().click();
+  await expect(page.locator('#mageos_ai_services_configuration_inherit')).toBeChecked();
+  await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
+};
+
+const checkAISettings = async (page: Page) => {
+  // Older shops install the suite without AI. They still exercise the workflow settings above.
+  const ai = page.locator('#mageos_workflows_ai');
+  if (!await ai.count()) return;
+  if (!await ai.isVisible()) await page.locator('#mageos_workflows_ai-head').click();
+  const link = ai.getByRole('link', { name: /Manage AI providers/ });
+  await expect(link).toHaveAttribute('target', '_blank');
+  const opened = page.waitForEvent('popup');
+  await link.click();
+  const settings = await opened;
+  await settings.setViewportSize({ width: 390, height: 844 });
+  await expect(settings.locator('body')).toHaveClass(/wf-menu-ready/);
+  await expect(settings.locator('#save')).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(() => pageWidth(settings)).toBe(390);
+  const services = settings.locator('#mageos_ai_services');
+  if (!await services.isVisible()) await settings.locator('#mageos_ai_services-head').click();
+  const choice = services.locator('.add-ai-service:not(.ai-service-unavailable)').first();
+  if (await choice.count()) {
+    await expect(choice).toHaveRole('button');
+    await choice.press('Enter');
+    const row = services.locator('.ai-service-row-fields').last();
+    await expect(row).toBeVisible();
+    await expect(row.locator('.ai-service-name-row')).toBeHidden();
+    await expect(row.locator('input[type="password"]').first()).toBeInViewport({ ratio: 0.99 });
+    await expect.poll(() => pageWidth(settings)).toBe(390);
+    await settings.screenshot({ path: test.info().outputPath('add-provider-390.png') });
+
+    // The provider stays unavailable while this website inherits its services.
+    await settings.reload();
+    await selectWebsite(settings);
+    const inherit = services.locator('#mageos_ai_services_configuration_inherit');
+    await expect(choice).toBeDisabled();
+
+    // Save the inherited scope, with no credentials or provider rows of our own.
+    await settings.locator('#save').click();
+    await expect(settings.locator('.message-success').first()).toBeVisible();
+    await expect(settings.locator('body')).toHaveClass(/wf-menu-ready/);
+    await expect(inherit).toBeChecked();
+    await expect(choice).toBeDisabled();
+    await expect(row).toHaveCount(0);
+    await inherit.uncheck();
+    await expect(choice).toBeEnabled();
+    await choice.press('Space');
+    await expect(row).toBeVisible();
+    await expect.poll(() => pageWidth(settings)).toBe(390);
+  }
+  await settings.close();
+  await expect(link).toBeVisible();
+};
+
+const checkAssistantSettings = async (page: Page) => {
+  // A shop with MAGO installed but not enabled offers another way to reach this form.
+  await page.goto('backend/mageos_workflows/help/index/');
+  const assistant = page.locator('.wf-guide a[href*="/section/mago/"]').first();
+  if (!await assistant.count()) return;
+  await page.goto(await assistant.evaluate((link: HTMLAnchorElement) => link.href));
+  await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
+  const provider = page.locator('#mago_api a[href*="/section/mageos_ai/"]').first();
+  if (!await provider.count()) return;
+  if (!await provider.isVisible()) await page.locator('#mago_api-head').click();
+  await provider.click();
+  await expect(page.locator('#mageos_ai_services')).toBeAttached();
+  await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
+  await expect.poll(() => pageWidth(page)).toBe(320);
+  await selectWebsite(page);
+  await expect.poll(() => pageWidth(page)).toBe(320);
+};
+
+test('workflow settings keep the scope, save button and provider fields within a phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('backend/admin/system_config/edit/section/mageos_workflows/');
+  await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
+  await expect(page.locator('#save')).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('.store-switcher')).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(() => pageWidth(page)).toBe(320);
+  await page.locator('#save').click();
+  await expect(page.locator('.message-success').first()).toBeVisible();
+  await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
+  await expect.poll(() => pageWidth(page)).toBe(320);
+  // System notices render asynchronously and may be empty when caching is disabled.
+  await page.waitForLoadState('networkidle');
+  const notice = page.locator('.message-system-short-wrapper .message').first();
+  if (await notice.isVisible()) {
+    const toggle = page.locator('.message-system-action-dropdown').first();
+    await expect.poll(() => notice.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await toggle.press('Enter');
+    await expect(page.locator('.message-system-list').first()).toBeVisible();
+    await toggle.press('Space');
+    await expect(notice).toBeVisible();
+  }
+  await page.screenshot({ path: test.info().outputPath('workflow-settings-320.png') });
+
+  await checkAISettings(page);
+  await checkAssistantSettings(page);
 });
 
 test('a merchant can filter templates on a phone and preview one without saving', async ({ page }) => {
