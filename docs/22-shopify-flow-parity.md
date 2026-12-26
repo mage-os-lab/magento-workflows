@@ -13,7 +13,7 @@ These counts describe examples a merchant can look up. They do not measure featu
 
 | Type | Listed | Match | Partial | None |
 |---|---:|---:|---:|---:|
-| Triggers | 84 | 47 | 9 | 28 |
+| Triggers | 84 | 48 | 8 | 28 |
 | Actions including connectors | 115 | 69 | 19 | 27 |
 
 ## Triggers
@@ -28,7 +28,7 @@ These counts describe examples a merchant can look up. They do not measure featu
 | Customer account enabled | Match | Customer Account Confirmed |
 | Customer created | Match | Customer Created |
 | Customer deleted | Match | Customer Deleted, without personal data |
-| Customer joined segment | Partial | Customer Group Changed covers group changes. A group has different membership rules from a dynamic segment. |
+| Customer joined segment | Match | [Customer Joined Segment](05-triggers.md#customer-segment-changes) checks saved criteria about every five minutes. The first check records existing members silently. |
 | Customer payment method created | Match | Saved Payment Method Added |
 | Customer payment method revoked | Match | Saved Payment Method Removed |
 | Customer payment method updated | Match | Saved Payment Method Changed |
