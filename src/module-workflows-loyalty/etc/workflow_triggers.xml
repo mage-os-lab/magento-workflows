@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <entity type="customer" label="Customer" translate="label">
+        <field name="loyalty_points" label="Loyalty points" sample="520" translate="label"/>
+    </entity>
+    <trigger event="loyalty.points_added" entity="customer" label="Loyalty Points Added" group="Customers"
+             description="A customer gets points for an order, from staff or from a workflow."
+             translate="label group description">
+        <field name="points_added" label="Points added" sample="120" translate="label"/>
+        <field name="points_before" label="Points before" sample="400" translate="label"/>
+        <field name="points_after" label="Points after" sample="520" translate="label"/>
+    </trigger>
+</triggers>

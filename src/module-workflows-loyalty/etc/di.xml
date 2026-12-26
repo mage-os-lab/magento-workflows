@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- The balance becomes a value of the customer, for conditions and texts -->
+    <type name="MageOS\Workflows\Model\Rule\AggregateProviderPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="customer" xsi:type="array">
+                    <item name="loyalty_points" xsi:type="object">MageOS\WorkflowsLoyalty\Model\PointsBalance</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Action\ActionPool">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="loyalty.change_points" xsi:type="object">MageOS\WorkflowsLoyalty\Action\ChangePoints</item>
+            </argument>
+        </arguments>
+    </type>
+    <!-- Trigger -->
+    <type name="MageOS\Loyalty\Model\Points">
+        <plugin name="mageos_workflows_loyalty_points_added" type="MageOS\WorkflowsLoyalty\Plugin\PointsAddedPlugin"/>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="loyalty.points_added" xsi:type="string" translate="true">bonus, reward, earned points</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="loyalty.change_points" xsi:type="string" translate="true">bonus, reward, give points, take points</item>
+            </argument>
+        </arguments>
+    </type>
+</config>
