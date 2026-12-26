@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<!--
+/**
+ * CMS trigger metadata. The events come from mage-os/mageos-common-async-events.
+ */
+-->
+<triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <entity type="cms_page" label="CMS page" translate="label">
+        <field name="title" label="Page title" sample="About us" translate="label"/>
+        <field name="identifier" label="URL key" sample="about-us" translate="label"/>
+        <field name="is_active" label="Is enabled" sample="1" translate="label"/>
+        <field name="content_heading" label="Content heading" common="false" sample="About us" translate="label"/>
+        <field name="meta_title" label="Meta title" common="false" sample="About our shop" translate="label"/>
+        <field name="creation_time" label="Created on" common="false" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="update_time" label="Last changed" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="entity_id" label="Page ID" common="false" sample="5" translate="label"/>
+    </entity>
+    <trigger event="cms.page.created" entity="cms_page" label="CMS Page Created" group="Content"
+             description="A new CMS page is saved for the first time." translate="label group description"/>
+    <trigger event="cms.page.updated" entity="cms_page" label="CMS Page Updated" group="Content"
+             description="An existing CMS page is changed." translate="label group description"/>
+
+    <entity type="cms_block" label="CMS block" translate="label">
+        <field name="title" label="Block title" sample="Shipping info" translate="label"/>
+        <field name="identifier" label="Identifier" sample="shipping-info" translate="label"/>
+        <field name="is_active" label="Is enabled" sample="1" translate="label"/>
+        <field name="creation_time" label="Created on" common="false" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="update_time" label="Last changed" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="entity_id" label="Block ID" common="false" sample="5" translate="label"/>
+    </entity>
+    <trigger event="cms.block.created" entity="cms_block" label="CMS Block Created" group="Content"
+             description="A new CMS block is saved for the first time." translate="label group description"/>
+    <trigger event="cms.block.updated" entity="cms_block" label="CMS Block Updated" group="Content"
+             description="An existing CMS block is changed." translate="label group description"/>
+</triggers>

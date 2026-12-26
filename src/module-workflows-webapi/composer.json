@@ -1,0 +1,29 @@
+{
+    "name": "mage-os/workflows-webapi",
+    "description": "Mage-OS Workflow Engine API pack: an action that calls the REST API of the shop with the permissions of an integration",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "homepage": "https://github.com/mage-os-lab/magento-workflows",
+    "support": {
+        "issues": "https://github.com/mage-os-lab/magento-workflows/issues",
+        "source": "https://github.com/mage-os-lab/magento-workflows"
+    },
+    "require": {
+        "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "mage-os/workflows": "*",
+        "magento/framework": ">=103.0.5",
+        "magento/module-authorization": "*",
+        "magento/module-catalog": "*",
+        "magento/module-cms": "*",
+        "magento/module-integration": "*",
+        "magento/module-webapi": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageOS\\WorkflowsWebapi\\": ""
+        }
+    }
+}
