@@ -1,0 +1,53 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="MageOS\Workflows\Model\Connection\ConnectionTypePool">
+        <arguments>
+            <argument name="types" xsi:type="array">
+                <item name="google_sheets" xsi:type="object">MageOS\WorkflowsGoogleSheets\Model\SheetsConnection</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Action\ActionPool">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="sheet.add_row" xsi:type="object">MageOS\WorkflowsGoogleSheets\Action\AddRow</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Option\OptionSourcePool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="google_sheet_tabs"
+                      xsi:type="object">MageOS\WorkflowsGoogleSheets\Model\SheetOptionSource</item>
+                <item name="google_sheet_columns"
+                      xsi:type="object">MageOS\WorkflowsGoogleSheets\Model\ColumnOptionSource</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Option\EntityOptionSourceRegistry">
+        <arguments>
+            <argument name="map" xsi:type="array">
+                <item name="google_sheet" xsi:type="array">
+                    <item name="source" xsi:type="string">google_sheet_tabs</item>
+                    <item name="min_chars" xsi:type="number">0</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="sheet.add_row" xsi:type="string" translate="true">Excel, spreadsheet, table, list, report, export</item>
+            </argument>
+        </arguments>
+    </type>
+</config>
