@@ -1,0 +1,78 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "low-stock-email",
+        "title": "Get an email when stock runs low",
+        "description": "When only a few pieces of a product are left, your team gets an email. You choose the number.",
+        "category": "Manage stock",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "inventory.stock_threshold_crossed"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsInventory"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "threshold",
+                "label": "Pieces left",
+                "type": "number",
+                "min": 1,
+                "step": 1,
+                "default": "5",
+                "required": true,
+                "note": "You hear about it as soon as a product has this many left, or fewer."
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Get an email when stock runs low",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "inventory.stock_threshold_crossed",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "trigger_config": {
+                "threshold": "%param.threshold%"
+            },
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Low stock: {{ trigger.name }}",
+                        "body": "\"{{ trigger.name }}\" is running low.\n\nSKU: {{ trigger.sku }}\nLeft: {{ trigger.qty }} (before: {{ trigger.previous_qty }})\nWarehouse: {{ trigger.stock_name }}\n\nTime to reorder?",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

@@ -1,0 +1,71 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "remind-unpaid-orders",
+        "title": "Remind customers to pay",
+        "description": "If an order by bank transfer or check is still unpaid after a few days, the customer gets a payment reminder. One reminder per order.",
+        "category": "Get paid",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "order.send_payment_reminder",
+                "order.add_comment"
+            ],
+            "modules": [
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "days",
+                "label": "Days to wait for the payment",
+                "type": "number",
+                "min": 1,
+                "step": 1,
+                "default": "3",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Remind customers to pay",
+        "entity_type": "sales_order",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"day\",\"at\":\"10:00\"}]}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"pending\"},{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"payment_method\",\"operator\":\"()\",\"value\":\"banktransfer,checkmo\"},{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"created_at\",\"operator\":\"<=\",\"value\":\"-%param.days% days\"},{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"-30 days\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "send_reminder",
+            "steps": {
+                "send_reminder": {
+                    "type": "action",
+                    "action": "order.send_payment_reminder",
+                    "config": {},
+                    "next": "add_note"
+                },
+                "add_note": {
+                    "type": "action",
+                    "action": "order.add_comment",
+                    "config": {
+                        "comment": "The customer got a payment reminder.",
+                        "is_visible_on_front": false
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "send_reminder": {
+                        "title": "Email a payment reminder"
+                    },
+                    "add_note": {
+                        "title": "Note it on the order"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

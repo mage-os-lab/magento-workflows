@@ -2,47 +2,68 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "refund-follow-up",
-        "title": "Refund follow-up",
-        "description": "Checks in with the customer a few days after a credit memo is created.",
-        "category": "Orders & fulfillment",
-        "version": "1.0.0",
+        "title": "Check in after a refund",
+        "description": "A few days after a refund, the customer gets an email with the amount. They can tell you what went wrong.",
+        "category": "Look after customers",
+        "version": "2.0.0",
         "requires": {
-            "schema": 4,
-            "triggers": ["sales.creditmemo.created"],
-            "actions": ["notify.email"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "triggers": [
+                "sales.creditmemo.created"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
         },
         "parameters": [
-            {"key": "followup_wait", "label": "Wait before following up", "type": "duration", "default": "P2D"}
+            {
+                "key": "followup_wait",
+                "label": "Time between the refund and the email",
+                "type": "duration",
+                "default": "P2D",
+                "required": true
+            }
         ]
     },
     "workflow": {
-        "name": "Refund follow-up",
+        "name": "Check in after a refund",
         "entity_type": "sales_order",
         "trigger_type": "event",
         "trigger_ref": "sales.creditmemo.created",
         "conditions_serialized": null,
         "definition": {
-            "schema": 4,
-            "entry": "wait_before_followup",
+            "schema": 5,
+            "entry": "wait",
             "steps": {
-                "wait_before_followup": {
+                "wait": {
                     "type": "delay",
                     "config": {
                         "duration": "%param.followup_wait%"
                     },
-                    "next": "send_followup"
+                    "next": "tell_customer"
                 },
-                "send_followup": {
+                "tell_customer": {
                     "type": "action",
                     "action": "notify.email",
                     "config": {
-                        "to": "{{ trigger.customer_email|lower }}",
-                        "subject": "About your refund",
-                        "body": "Your refund for order {{ trigger.increment_id }} has been processed. Let us know if we can help with anything else."
+                        "to": "{{ trigger.customer_email }}",
+                        "content": "text",
+                        "subject": "Your refund for order {{ trigger.increment_id }}",
+                        "body": "Hello {{ trigger.customer_firstname }},\n\nWe have refunded {{ trigger.creditmemo.grand_total }} for your order {{ trigger.increment_id }}. Depending on your bank, it can take a few days until you see the money.\n\nIs there something we could have done better? Just reply to this email, we read every answer.",
+                        "with_layout": true
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_customer": {
+                        "title": "Email the customer"
+                    }
                 }
             }
         },

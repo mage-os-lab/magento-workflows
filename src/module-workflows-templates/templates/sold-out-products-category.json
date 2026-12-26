@@ -1,0 +1,86 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "sold-out-products-category",
+        "title": "Remove sold-out products from a category",
+        "description": "When a product sells out, it leaves the category you choose, such as \"Bestsellers\". Once it is back in stock, it returns.",
+        "category": "Manage stock",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "inventory.out_of_stock",
+                "inventory.back_in_stock"
+            ],
+            "actions": [
+                "product.set_categories"
+            ],
+            "modules": [
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsInventory"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "category_id",
+                "label": "Category",
+                "type": "entity:category",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Remove sold-out products from a category",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "inventory.out_of_stock",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Attribute\",\"attribute\":\"category_ids\",\"operator\":\"()\",\"value\":\"%param.category_id%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "remove",
+            "steps": {
+                "remove": {
+                    "type": "action",
+                    "action": "product.set_categories",
+                    "config": {
+                        "mode": "remove",
+                        "category_ids": "%param.category_id%"
+                    },
+                    "next": "wait_for_stock"
+                },
+                "wait_for_stock": {
+                    "type": "wait",
+                    "config": {
+                        "event": "inventory.back_in_stock",
+                        "timeout": "P180D"
+                    },
+                    "on_event": "add_again",
+                    "on_timeout": null
+                },
+                "add_again": {
+                    "type": "action",
+                    "action": "product.set_categories",
+                    "config": {
+                        "mode": "add",
+                        "category_ids": "%param.category_id%"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "remove": {
+                        "title": "Take it out of the category"
+                    },
+                    "wait_for_stock": {
+                        "title": "Wait until it is back in stock"
+                    },
+                    "add_again": {
+                        "title": "Put it back into the category"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

@@ -1,0 +1,61 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "hold-orders-by-tag",
+        "title": "Put orders on hold with a tag",
+        "description": "Give an order the tag \"Stop\" and it goes on hold. In the order list this works for many orders at once.",
+        "category": "Stop risky orders",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.tag_added"
+            ],
+            "actions": [
+                "order.hold"
+            ],
+            "modules": [
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsTags"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "tag",
+                "label": "Tag that puts an order on hold",
+                "type": "string",
+                "default": "Stop",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Put orders on hold with a tag",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.tag_added",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.tag\",\"operator\":\"==\",\"value\":\"%param.tag%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "hold_order",
+            "steps": {
+                "hold_order": {
+                    "type": "action",
+                    "action": "order.hold",
+                    "config": {
+                        "reason": "Held because of the tag \"{{ trigger.tag }}\"."
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "hold_order": {
+                        "title": "Put the order on hold"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

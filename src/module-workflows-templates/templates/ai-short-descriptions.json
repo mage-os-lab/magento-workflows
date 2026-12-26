@@ -1,0 +1,81 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "ai-short-descriptions",
+        "title": "Let AI write short descriptions for new products",
+        "description": "When you create a product that is still disabled and has no short description, AI writes one. Check the text before you enable the product.",
+        "category": "Keep products in order",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "catalog.product.created"
+            ],
+            "actions": [
+                "ai.generate_text",
+                "product.set_attribute",
+                "notify.admin"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsAi",
+                "MageOS_WorkflowsCatalog"
+            ]
+        }
+    },
+    "workflow": {
+        "name": "Let AI write short descriptions for new products",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "catalog.product.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Attribute\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"2\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.short_description\",\"operator\":\"empty\",\"value\":\"\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "write_text",
+            "steps": {
+                "write_text": {
+                    "type": "action",
+                    "action": "ai.generate_text",
+                    "config": {
+                        "prompt": "Write a short description of this product for an online shop, in two or three sentences and in the language of its name. Mention only what you find here, no prices and no promises.\n\nName: {{ trigger.name }}\nDescription: {{ trigger.description | default: \"none\" }}",
+                        "length": "short"
+                    },
+                    "next": "save_text"
+                },
+                "save_text": {
+                    "type": "action",
+                    "action": "product.set_attribute",
+                    "config": {
+                        "attribute_code": "short_description",
+                        "store_id": "0",
+                        "value": "{{ steps.write_text.text }}"
+                    },
+                    "next": "tell_you"
+                },
+                "tell_you": {
+                    "type": "action",
+                    "action": "notify.admin",
+                    "config": {
+                        "title": "Check the short description of {{ trigger.name }}",
+                        "description": "AI wrote this for {{ trigger.sku }}: {{ steps.write_text.text }}"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "write_text": {
+                        "title": "Let AI write a text"
+                    },
+                    "save_text": {
+                        "title": "Save it as short description"
+                    },
+                    "tell_you": {
+                        "title": "Remind you to check it"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

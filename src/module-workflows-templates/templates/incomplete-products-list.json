@@ -1,0 +1,109 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "incomplete-products-list",
+        "title": "Find unfinished products",
+        "description": "Every Monday morning, you get a list of products in your shop without an image, a description or a price.",
+        "category": "Keep products in order",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "data.find_products",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsScheduler"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Find unfinished products",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"week\",\"at\":\"08:00\",\"days\":[1]}]}",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "no_image",
+            "steps": {
+                "no_image": {
+                    "type": "action",
+                    "action": "data.find_products",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"visibility\",\"operator\":\"!=\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"image\",\"operator\":\"empty\",\"value\":\"\"}]}",
+                        "limit": 1000
+                    },
+                    "next": "no_description"
+                },
+                "no_description": {
+                    "type": "action",
+                    "action": "data.find_products",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"visibility\",\"operator\":\"!=\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"description\",\"operator\":\"empty\",\"value\":\"\"}]}",
+                        "limit": 1000
+                    },
+                    "next": "no_price"
+                },
+                "no_price": {
+                    "type": "action",
+                    "action": "data.find_products",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"type_id\",\"operator\":\"()\",\"value\":\"simple,virtual,downloadable\"},{\"type\":\"search.group\",\"aggregator\":\"any\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"price\",\"operator\":\"empty\",\"value\":\"\"},{\"type\":\"search.field\",\"attribute\":\"price\",\"operator\":\"==\",\"value\":\"0\"}]}]}",
+                        "limit": 1000
+                    },
+                    "next": "check_number"
+                },
+                "check_number": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\NoRecord\\\\Combine\",\"aggregator\":\"any\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.no_image.count\",\"operator\":\">\",\"value\":\"0\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.no_description.count\",\"operator\":\">\",\"value\":\"0\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.no_price.count\",\"operator\":\">\",\"value\":\"0\"}]}",
+                    "on_true": "send_list",
+                    "on_false": null
+                },
+                "send_list": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Products that need your attention",
+                        "body": "Good morning,\n\nCustomers can already see these products, but something is missing.\n\nNo image:\n{{ steps.no_image.items | table: \"name: Product, sku: SKU\" | default: \"None\" }}\n\nNo description:\n{{ steps.no_description.items | table: \"name: Product, sku: SKU\" | default: \"None\" }}\n\nNo price:\n{{ steps.no_price.items | table: \"name: Product, sku: SKU\" | default: \"None\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "no_image": {
+                        "title": "Get products without an image"
+                    },
+                    "no_description": {
+                        "title": "Get products without a description"
+                    },
+                    "no_price": {
+                        "title": "Get products without a price"
+                    },
+                    "check_number": {
+                        "title": "Any found?"
+                    },
+                    "send_list": {
+                        "title": "Email the list"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

@@ -2,77 +2,154 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "abandoned-cart-recovery-coupon",
-        "title": {"en_US": "Abandoned cart recovery with coupon", "de_DE": "Wiederherstellung abgebrochener Warenkorbe mit Gutschein"},
-        "description": "Skips low-value carts, reminds the rest, then follows up with a generated coupon.",
-        "category": "Cart recovery",
-        "version": "1.0.0",
+        "title": "Win back abandoned carts",
+        "description": "Remind newsletter subscribers about their cart. If they still haven't ordered a day later, send a coupon. One coupon per customer.",
+        "category": "Sell more",
+        "version": "3.0.0",
         "requires": {
-            "schema": 4,
-            "triggers": ["quote.abandoned"],
-            "actions": ["notify.email", "marketing.generate_coupon"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "triggers": [
+                "quote.abandoned"
+            ],
+            "actions": [
+                "notify.email",
+                "data.find_orders",
+                "marketing.generate_coupon"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsNewsletter",
+                "MageOS_WorkflowsSales"
+            ]
         },
         "parameters": [
-            {"key": "coupon_rule_id", "label": "Cart price rule for the follow-up coupon", "type": "entity:salesrule", "required": true},
-            {"key": "min_cart_total", "label": "Minimum cart total to bother reminding", "type": "number", "min": 0, "default": "50"},
-            {"key": "reminder_delay", "label": "Wait before the coupon follow-up", "type": "duration", "default": "P1D"}
+            {
+                "key": "hours",
+                "label": "Hours until the reminder",
+                "type": "number",
+                "min": 1,
+                "max": 720,
+                "step": 1,
+                "default": "3",
+                "required": true,
+                "note": "Counts from the last change of the cart."
+            },
+            {
+                "key": "min_cart_total",
+                "label": "Smallest cart worth a reminder",
+                "type": "number",
+                "min": 0,
+                "default": "50",
+                "required": true,
+                "kind": "money"
+            },
+            {
+                "key": "coupon_rule_id",
+                "label": "Discount",
+                "type": "entity:coupon_rule",
+                "required": false,
+                "note": "What the code is worth. You can also choose it later."
+            }
         ]
     },
     "workflow": {
-        "name": "Abandoned cart recovery with coupon",
+        "name": "Win back abandoned carts",
         "entity_type": "quote",
         "trigger_type": "event",
         "trigger_ref": "quote.abandoned",
-        "conditions_serialized": null,
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"%param.min_cart_total%\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"}]}]}",
         "definition": {
-            "schema": 4,
-            "entry": "check_value",
+            "schema": 5,
+            "trigger_config": {
+                "hours": "%param.hours%"
+            },
+            "entry": "send_reminder",
             "steps": {
-                "check_value": {
-                    "type": "branch",
-                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"%param.min_cart_total%\"}]}",
-                    "revalidate_entity": true,
-                    "on_true": "send_reminder",
-                    "on_false": "skip_low_value"
-                },
-                "skip_low_value": {"type": "stop"},
                 "send_reminder": {
                     "type": "action",
                     "action": "notify.email",
                     "config": {
-                        "to": "{{ trigger.customer_email|lower }}",
-                        "subject": "You left something behind",
-                        "body": "Your cart is still waiting for you. Come back and finish checking out."
+                        "to": "{{ trigger.customer_email }}",
+                        "content": "text",
+                        "subject": "You left something in your cart",
+                        "body": "Hello {{ trigger.customer_firstname }},\n\nYou still have these products in your cart:\n\n{{ trigger.items | table: \"image_url: Picture, name: Product, qty: Quantity\" }}\n\nWould you like to finish your order? Everything is still there.\n\n{{ trigger.cart_url | button: \"Open my cart\" }}",
+                        "with_layout": true,
+                        "subscribers_only": true
                     },
-                    "next": "coupon_delay"
+                    "next": "wait"
                 },
-                "coupon_delay": {
+                "wait": {
                     "type": "delay",
                     "config": {
-                        "duration": "%param.reminder_delay%",
-                        "business_days": true,
-                        "at": "09:00"
+                        "duration": "P1D"
                     },
-                    "next": "generate_coupon"
+                    "next": "find_order"
                 },
-                "generate_coupon": {
+                "find_order": {
+                    "type": "action",
+                    "action": "data.find_orders",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_email\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_email }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ trigger.updated_at }}\"}]}",
+                        "limit": 1
+                    },
+                    "next": "check_order"
+                },
+                "check_order": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_order.count\",\"operator\":\"==\",\"value\":\"0\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"}]}]}",
+                    "on_true": "create_coupon",
+                    "on_false": null
+                },
+                "create_coupon": {
                     "type": "action",
                     "action": "marketing.generate_coupon",
                     "config": {
-                        "rule_id": "%param.coupon_rule_id%"
+                        "rule_id": "%param.coupon_rule_id%",
+                        "once_per": "{{ trigger.customer_email }}"
                     },
-                    "next": "send_coupon_email"
+                    "next": "check_coupon"
                 },
-                "send_coupon_email": {
+                "check_coupon": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.create_coupon.coupon_code\",\"operator\":\"!empty\",\"value\":\"\"}]}",
+                    "on_true": "send_coupon",
+                    "on_false": null
+                },
+                "send_coupon": {
                     "type": "action",
                     "action": "notify.email",
                     "config": {
-                        "to": "{{ trigger.customer_email|lower }}",
-                        "subject": "Here's a little something to finish your order",
-                        "body": "Use code {{ steps.generate_coupon.coupon_code }} at checkout — it's on us."
+                        "to": "{{ trigger.customer_email }}",
+                        "content": "text",
+                        "subject": "A coupon for your cart",
+                        "body": "Hello {{ trigger.customer_firstname }},\n\nYour cart is still waiting for you. With this code you pay less:\n\n{{ steps.create_coupon.coupon_code }}\n\nIt is already filled in when you open your cart here:\n\n{{ steps.create_coupon.cart_url | button: \"Open my cart\" }}",
+                        "with_layout": true,
+                        "subscribers_only": true
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "send_reminder": {
+                        "title": "Email a reminder"
+                    },
+                    "find_order": {
+                        "title": "Look for a new order"
+                    },
+                    "check_order": {
+                        "title": "Still subscribed and no order?"
+                    },
+                    "create_coupon": {
+                        "title": "Create a coupon code"
+                    },
+                    "check_coupon": {
+                        "title": "First code for this customer?"
+                    },
+                    "send_coupon": {
+                        "title": "Email the coupon"
+                    }
                 }
             }
         },

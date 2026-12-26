@@ -1,0 +1,64 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "delete-unused-accounts",
+        "title": "Delete accounts that were never used",
+        "description": "Every Monday, customer accounts without an order are deleted for good once they are old enough. Newsletter subscribers keep theirs.",
+        "category": "Keep the shop tidy",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "customer.delete"
+            ],
+            "modules": [
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsNewsletter",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "days",
+                "label": "Age of the account in days",
+                "type": "number",
+                "min": 30,
+                "step": 1,
+                "default": "730",
+                "required": true,
+                "note": "730 days are two years."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Delete accounts that were never used",
+        "entity_type": "customer",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"week\",\"at\":\"04:00\",\"days\":[1]}]}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"created_at\",\"operator\":\"<=\",\"value\":\"-%param.days% days\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"orders_count\",\"operator\":\"==\",\"value\":\"0\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"0\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "delete",
+            "steps": {
+                "delete": {
+                    "type": "action",
+                    "action": "customer.delete",
+                    "config": {
+                        "confirm": true,
+                        "keep_with_orders": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "delete": {
+                        "title": "Delete the account"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

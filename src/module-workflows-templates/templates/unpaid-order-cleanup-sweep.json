@@ -2,44 +2,71 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "unpaid-order-cleanup-sweep",
-        "title": "Unpaid order cleanup sweep",
-        "description": "Hourly sweep that cancels pending orders unpaid longer than a configurable age.",
-        "category": "Operations",
-        "version": "1.0.0",
+        "title": "Cancel orders that were never paid",
+        "description": "Orders by bank transfer or check that are still unpaid after a week are canceled. The customer gets an email about it.",
+        "category": "Get paid",
+        "version": "2.0.0",
         "requires": {
-            "schema": 4,
-            "actions": ["order.cancel", "order.add_comment"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "actions": [
+                "order.cancel",
+                "order.add_comment"
+            ],
+            "modules": [
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler"
+            ]
         },
         "parameters": [
-            {"key": "stale_hours", "label": "Hours unpaid before cancelling", "type": "number", "min": 1, "step": 1, "default": "72", "note": "Pending orders older than this are cancelled outright and stamped with an auto-cancellation comment. The sweep runs hourly, so an order can sit up to an hour past the cutoff before it is picked up."}
+            {
+                "key": "stale_hours",
+                "label": "Hours to wait for the payment",
+                "type": "number",
+                "min": 1,
+                "step": 1,
+                "default": "168",
+                "required": true,
+                "note": "168 hours are 7 days."
+            }
         ]
     },
     "workflow": {
-        "name": "Unpaid order cleanup sweep",
+        "name": "Cancel orders that were never paid",
         "entity_type": "sales_order",
         "trigger_type": "schedule",
-        "trigger_ref": "0 * * * *",
-        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"pending\"},{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"created_at\",\"operator\":\"<=\",\"value\":\"-%param.stale_hours% hours\"}]}",
+        "trigger_ref": "{\"rules\":[{\"every\":\"hour\",\"minute\":0}]}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"pending\"},{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"payment_method\",\"operator\":\"()\",\"value\":\"banktransfer,checkmo\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.created_at\",\"operator\":\"<=\",\"value\":\"-%param.stale_hours% hours\"}]}",
         "definition": {
-            "schema": 4,
-            "entry": "cancel_stale",
+            "schema": 5,
+            "entry": "cancel_order",
             "steps": {
-                "cancel_stale": {
+                "cancel_order": {
                     "type": "action",
                     "action": "order.cancel",
-                    "config": {},
-                    "next": "note_reason"
+                    "config": {
+                        "reason": "Not paid within %param.stale_hours% hours."
+                    },
+                    "next": "tell_customer"
                 },
-                "note_reason": {
+                "tell_customer": {
                     "type": "action",
                     "action": "order.add_comment",
                     "config": {
-                        "comment": "Auto-cancelled: unpaid for over %param.stale_hours% hours.",
-                        "is_visible_on_front": false
+                        "comment": "We haven't received your payment, so we have canceled your order. If you still want the products, simply place a new order.",
+                        "is_visible_on_front": true,
+                        "notify": true
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "cancel_order": {
+                        "title": "Cancel the order"
+                    },
+                    "tell_customer": {
+                        "title": "Tell the customer"
+                    }
                 }
             }
         },
