@@ -5,7 +5,7 @@
         "title": "Remind customers of their wish list",
         "description": "Three days after a customer saves a product on the wish list, they get a reminder. Skipped if the product is sold out or they have ordered since.",
         "category": "Sell more",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "requires": {
             "schema": 5,
             "triggers": [
@@ -61,7 +61,7 @@
                     "action": "data.find_orders",
                     "config": {
                         "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_id\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_id }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ workflow.started_at }}\"}]}",
-                        "limit": 1
+                        "result": "count"
                     },
                     "next": "check_order"
                 },
