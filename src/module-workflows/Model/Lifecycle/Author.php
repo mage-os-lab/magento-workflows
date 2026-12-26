@@ -38,16 +38,18 @@ class Author
     }
 
     /**
-     * Who turns a workflow on. No ID unless it's a person.
+     * Keep the two ID spaces separate. A person taking over clears the previous integration and vice versa.
      *
-     * @return array{enabled_by: string, enabled_by_id: ?int}
+     * @return array{enabled_by: string, enabled_by_id: ?int, enabled_by_integration_id: ?int}
      */
     public function getOwnerData(): array
     {
-        $isPerson = (int) $this->userContext->getUserType() === UserContextInterface::USER_TYPE_ADMIN;
+        $type = (int) $this->userContext->getUserType();
+        $id = (int) $this->userContext->getUserId();
         return [
             'enabled_by' => $this->getName(),
-            'enabled_by_id' => $isPerson ? (int) $this->userContext->getUserId() : null,
+            'enabled_by_id' => $type === UserContextInterface::USER_TYPE_ADMIN ? $id : null,
+            'enabled_by_integration_id' => $type === UserContextInterface::USER_TYPE_INTEGRATION ? $id : null,
         ];
     }
 

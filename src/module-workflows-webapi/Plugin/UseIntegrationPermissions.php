@@ -10,17 +10,19 @@ namespace MageOS\WorkflowsWebapi\Plugin;
 use Magento\Framework\AuthorizationInterface;
 use MageOS\WorkflowsWebapi\Model\ActingIntegration;
 use MageOS\WorkflowsWebapi\Model\Integrations;
+use MageOS\WorkflowsWebapi\Model\OwnerAccess;
 
 /**
  * Services ask for more permissions than their route names, for example before
- * they change the design of a product. During an API call the integration must
- * have them, whoever is logged in.
+ * they change the design of a product. Both the integration and the workflow
+ * owner need them, whoever is logged in.
  */
 class UseIntegrationPermissions
 {
     public function __construct(
         private readonly ActingIntegration $acting,
-        private readonly Integrations $integrations
+        private readonly Integrations $integrations,
+        private readonly OwnerAccess $owner
     ) {
     }
 
@@ -33,6 +35,10 @@ class UseIntegrationPermissions
     public function afterIsAllowed(AuthorizationInterface $subject, $result, $resource)
     {
         $integrationId = $this->acting->getId();
-        return $integrationId === null ? $result : $this->integrations->isAllowed($integrationId, [(string)$resource]);
+        if ($integrationId === null) {
+            return $result;
+        }
+        return $this->owner->isAllowed((string) $resource)
+            && $this->integrations->isAllowed($integrationId, [(string) $resource]);
     }
 }
