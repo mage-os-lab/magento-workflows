@@ -34,6 +34,7 @@ class AssignGroupTest extends TestCase
 
     public function testMovesTheCustomerOnce(): void
     {
+        $this->customer->setAddresses([new \stdClass()]);
         $first = $this->action()->execute($this->ctx(), ['group_id' => '2']);
         $again = $this->action()->execute($this->ctx(), ['group_id' => '2']);
 
@@ -45,6 +46,8 @@ class AssignGroupTest extends TestCase
         ], $first->getOutput());
         $this->assertSame(ActionResultInterface::STATUS_SKIPPED, $again->getStatus());
         $this->assertSame(1, $this->repository->saves);
+        $this->assertNull($this->repository->savedProfile->getAddresses());
+        $this->assertCount(1, $this->customer->getAddresses());
     }
 
     public function testMissingAndUnusableGroupsFail(): void
