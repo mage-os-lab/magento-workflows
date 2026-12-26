@@ -2,6 +2,12 @@
 
 Three trigger types share one dispatch path: **event** (async-events notifier), **schedule** (cron + query), and **manual** (grid mass-action / CLI). All spawn identical executions through the same dispatcher.
 
+## Incoming messages
+
+The optional [Incoming Webhook module](23-incoming-webhooks.md) registers `webhook.received`. The sender
+signs the destination, store and data. A message reaches one workflow directly. The run still uses the
+standard queue, pause, scope and duplicate checks. Select a connection by name in `trigger_config.connection`.
+
 ## Event triggers — ride the async-events notifier seam
 
 `mageos-async-events` delivers events to destinations via **notifiers** resolved from subscription `metadata` (upstream ships `http`; the pool is a DI array keyed by the metadata value). We add one under the key `workflow`:

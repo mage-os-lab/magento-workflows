@@ -17,7 +17,7 @@
         },
         "trigger_config": {
             "type": "object",
-            "description": "Settings of what starts the workflow, such as {\"hours\": 3} for an abandoned cart. Without a value the setting of the shop counts"
+            "description": "Settings for the trigger, such as {\"hours\": 3} for an abandoned cart or {\"connection\": \"ParcelDesk\"} for an incoming webhook. Refer to a connection by name only."
         },
         "steps": {
             "type": "object",
@@ -36,10 +36,6 @@
                     {"$ref": "#/$defs/foreachStep"}
                 ]
             }
-        },
-        "trigger_config": {
-          "type": "object",
-          "description": "Own values for the settings of the trigger, such as {\"hours\": 3} for quote.abandoned. Without one, the setting of the shop counts."
         },
         "ui": {
             "type": "object",
