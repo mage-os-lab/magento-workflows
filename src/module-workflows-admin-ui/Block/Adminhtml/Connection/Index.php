@@ -11,6 +11,7 @@ use Magento\Backend\Block\Template;
 use Magento\Backend\Block\Template\Context;
 use MageOS\Workflows\Api\ConnectionTypeInterface;
 use MageOS\Workflows\Model\Connection\Connection;
+use MageOS\Workflows\Model\Connection\ConnectionManager;
 use MageOS\Workflows\Model\Connection\ConnectionStore;
 use MageOS\Workflows\Model\Connection\ConnectionTypePool;
 use MageOS\Workflows\Model\Connection\ConnectionUsage;
@@ -22,6 +23,15 @@ use MageOS\WorkflowsAdminUi\Model\EditorUrl;
  */
 class Index extends Template
 {
+    /** @var Connection[]|null */
+    private ?array $connections = null;
+
+    /** @var array<string, true> */
+    private array $names = [];
+
+    /** @var array<int, string> */
+    private array $editorUrls = [];
+
     /** @var array<string, array<int, array{workflow_id: int, name: string, enabled: bool}>>|null */
     private ?array $workflows = null;
 
@@ -45,7 +55,13 @@ class Index extends Template
      */
     public function getConnections(): array
     {
-        return $this->connectionStore->getList();
+        if ($this->connections === null) {
+            $this->connections = $this->connectionStore->getList();
+            foreach ($this->connections as $connection) {
+                $this->names[mb_strtolower($connection->name)] = true;
+            }
+        }
+        return $this->connections;
     }
 
     /**
@@ -82,22 +98,42 @@ class Index extends Template
      */
     public function getWorkflows(Connection $connection): array
     {
-        $this->workflows ??= $this->usage->getAll();
+        if (!$this->getAuthorization()->isAllowed('MageOS_Workflows::view')
+            && !$this->getAuthorization()->isAllowed('MageOS_Workflows::manage')
+        ) {
+            return [];
+        }
 
-        return array_map(
-            fn (array $workflow): array => $workflow + ['url' => $this->editorUrl->get($workflow['workflow_id'])],
-            $this->workflows[mb_strtolower($connection->name)] ?? []
-        );
+        $workflows = $this->getUsage($connection);
+        foreach ($workflows as $index => $workflow) {
+            $id = $workflow['workflow_id'];
+            $workflows[$index]['url'] = $this->editorUrls[$id] ??= $this->editorUrl->get($id);
+        }
+        return $workflows;
+    }
+
+    /**
+     * @return array<int, array{workflow_id: int, name: string, enabled: bool}>
+     */
+    private function getUsage(Connection $connection): array
+    {
+        $this->workflows ??= $this->usage->getAll();
+        return $this->workflows[mb_strtolower($connection->name)] ?? [];
+    }
+
+    /**
+     * Count both published and draft uses once per workflow.
+     */
+    public function getUsageCount(Connection $connection): int
+    {
+        return count($this->getUsage($connection));
     }
 
     public function getRemovalWarning(Connection $connection): string
     {
-        $names = array_column($this->getWorkflows($connection), 'name');
-
-        return $names === [] ? '' : (string) __(
-            'These workflows use "%1" and will fail without it: %2',
-            $connection->name,
-            implode(', ', $names)
+        return $this->getUsageCount($connection) === 0 ? '' : (string) __(
+            'Steps that use "%1" will stop working. Replace the connection to keep them running.',
+            $connection->name
         );
     }
 
@@ -106,10 +142,14 @@ class Index extends Template
      */
     public function suggestName(string $label): string
     {
-        $base = trim((string) preg_replace('/[^\w\-]+/', '_', $label), '_');
+        $this->getConnections();
+        $limit = ConnectionManager::MAX_NAME_LENGTH;
+        $base = trim(substr((string) preg_replace('/[^A-Za-z0-9_-]+/', '_', $label), 0, $limit), '_');
+        $base = $base === '' ? 'Connection' : $base;
         $name = $base;
-        for ($number = 2; $this->connectionStore->get($name) !== null; $number++) {
-            $name = $base . '_' . $number;
+        for ($number = 2; isset($this->names[strtolower($name)]); $number++) {
+            $suffix = '_' . $number;
+            $name = substr($base, 0, $limit - strlen($suffix)) . $suffix;
         }
         return $name;
     }
@@ -125,6 +165,7 @@ class Index extends Template
     public function getSettingsJson(): string
     {
         return (string) json_encode([
+            'maxFileBytes' => ConnectionManager::MAX_VALUE_BYTES,
             'saveUrl' => $this->getUrl('mageos_workflows/connection/save'),
             'testUrl' => $this->getUrl('mageos_workflows/connection/test'),
             'deleteUrl' => $this->getUrl('mageos_workflows/connection/delete'),

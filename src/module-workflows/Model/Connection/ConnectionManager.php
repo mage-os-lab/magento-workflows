@@ -17,8 +17,8 @@ use MageOS\Workflows\Model\Secrets\SecretKeyValidator;
  */
 class ConnectionManager
 {
-    private const MAX_NAME_LENGTH = 128;
-    private const MAX_VALUE_BYTES = 40000;
+    public const MAX_NAME_LENGTH = 128;
+    public const MAX_VALUE_BYTES = 40000;
 
     public function __construct(
         private readonly ConnectionStore $connectionStore,
