@@ -34,5 +34,38 @@
             "MAGEOS_WORKFLOW_SEGMENT_WEBSITE_ID_NAME": true,
             "MAGEOS_WORKFLOW_SEGMENT_WEBSITE_ID_STORE_WEBSITE_WEBSITE_ID": true
         }
+    },
+    "mageos_workflow_segment_watch": {
+        "column": {
+            "watch_id": true,
+            "workflow_id": true,
+            "segment_code": true,
+            "event": true,
+            "workflow_status": true,
+            "checked_at": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGEOS_WORKFLOW_SEGMENT_WATCH_WORKFLOW_ID": true,
+            "FK_BD898F4D2AAB62DBE258706D0D7EC815": true,
+            "FK_6304BB557B0784D0C6501A6E42A835A0": true
+        }
+    },
+    "mageos_workflow_segment_member": {
+        "column": {
+            "member_id": true,
+            "watch_id": true,
+            "customer_id": true,
+            "pending": true
+        },
+        "index": {
+            "MAGEOS_WORKFLOW_SEGMENT_MEMBER_WATCH_ID_PENDING_MEMBER_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGEOS_WORKFLOW_SEGMENT_MEMBER_WATCH_ID_CUSTOMER_ID": true,
+            "FK_57D485A04485E676FBBD167594952856": true,
+            "MAGEOS_WORKFLOW_SEGMENT_MEMBER_CSTR_ID_CSTR_ENTT_ENTT_ID": true
+        }
     }
 }

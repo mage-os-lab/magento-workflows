@@ -7,6 +7,10 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="mageos_workflow_save_after">
+        <observer name="mageos_workflows_watch_segment"
+                  instance="MageOS\WorkflowsCustomer\Observer\WatchSegment"/>
+    </event>
     <!-- Publishes customer.group_changed -->
     <event name="customer_save_after">
         <observer name="mageos_workflows_triggers_customer_group_changed"
