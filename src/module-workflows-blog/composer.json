@@ -1,0 +1,29 @@
+{
+    "name": "mage-os/workflows-blog",
+    "description": "Mage-OS Workflow Engine pack for the blog: trigger, conditions and lookup for shops that use mage-os/module-blog",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "homepage": "https://github.com/mage-os-lab/magento-workflows",
+    "support": {
+        "issues": "https://github.com/mage-os-lab/magento-workflows/issues",
+        "source": "https://github.com/mage-os-lab/magento-workflows"
+    },
+    "require": {
+        "php": "~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "mage-os/workflows": "*",
+        "mage-os/workflows-admin-ui": "*",
+        "mage-os/workflows-triggers-core": "*",
+        "mage-os/module-blog": "*",
+        "magento/framework": ">=103.0.5",
+        "magento/module-rule": "*",
+        "magento/module-store": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageOS\\WorkflowsBlog\\": ""
+        }
+    }
+}
