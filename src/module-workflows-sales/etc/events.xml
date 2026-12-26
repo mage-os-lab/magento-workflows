@@ -14,6 +14,10 @@
         <observer name="mageos_workflows_order_suspected_fraud"
                   instance="MageOS\WorkflowsSales\Observer\SuspectedFraudObserver"/>
     </event>
+    <event name="sales_order_delete_before">
+        <observer name="mageos_workflows_order_deleted"
+                  instance="MageOS\WorkflowsSales\Observer\OrderDeletedObserver"/>
+    </event>
     <event name="sales_order_status_history_save_after">
         <observer name="mageos_workflows_triggers_order_comment_added"
                   instance="MageOS\WorkflowsSales\Observer\OrderCommentAddedObserver"/>
