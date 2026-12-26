@@ -1,0 +1,102 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Record types cms_page and cms_block. Their fields are described in
+         workflow_triggers.xml. -->
+    <virtualType name="MageOS\WorkflowsCms\Model\PageSource"
+                 type="MageOS\Workflows\Model\Rule\Hydrator\CollectionRecordSource">
+        <arguments>
+            <argument name="entityType" xsi:type="string">cms_page</argument>
+            <argument name="collectionClass" xsi:type="string">Magento\Cms\Model\ResourceModel\Page\Collection</argument>
+            <argument name="idField" xsi:type="string">page_id</argument>
+            <argument name="labelField" xsi:type="string">title</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsCms\Model\BlockSource"
+                 type="MageOS\Workflows\Model\Rule\Hydrator\CollectionRecordSource">
+        <arguments>
+            <argument name="entityType" xsi:type="string">cms_block</argument>
+            <argument name="collectionClass" xsi:type="string">Magento\Cms\Model\ResourceModel\Block\Collection</argument>
+            <argument name="idField" xsi:type="string">block_id</argument>
+            <argument name="labelField" xsi:type="string">title</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\Workflows\Model\Rule\HydrationProvider">
+        <arguments>
+            <argument name="hydrators" xsi:type="array">
+                <item name="cms_page" xsi:type="object">MageOS\WorkflowsCms\Model\PageSource</item>
+                <item name="cms_block" xsi:type="object">MageOS\WorkflowsCms\Model\BlockSource</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\DryRun\RecentEntityProviderPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="cms_page" xsi:type="object">MageOS\WorkflowsCms\Model\PageSource</item>
+                <item name="cms_block" xsi:type="object">MageOS\WorkflowsCms\Model\BlockSource</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsCms\Model\PageLookup" type="MageOS\WorkflowsCms\Model\ContentLookup">
+        <arguments>
+            <argument name="table" xsi:type="string">cms_page</argument>
+            <argument name="idField" xsi:type="string">page_id</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsCms\Model\BlockLookup" type="MageOS\WorkflowsCms\Model\ContentLookup">
+        <arguments>
+            <argument name="table" xsi:type="string">cms_block</argument>
+            <argument name="idField" xsi:type="string">block_id</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="cms_page" xsi:type="string">Magento_Cms::page</item>
+                <item name="cms_block" xsi:type="string">Magento_Cms::block</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\EntityLookupPool">
+        <arguments>
+            <argument name="lookups" xsi:type="array">
+                <item name="cms_page" xsi:type="object">MageOS\WorkflowsCms\Model\PageLookup</item>
+                <item name="cms_block" xsi:type="object">MageOS\WorkflowsCms\Model\BlockLookup</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Rule\ConditionCombinePool">
+        <arguments>
+            <argument name="combines" xsi:type="array">
+                <item name="cms_page" xsi:type="string">MageOS\WorkflowsCms\Model\Rule\Condition\Page\Combine</item>
+                <item name="cms_block" xsi:type="string">MageOS\WorkflowsCms\Model\Rule\Condition\Block\Combine</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Webapi\EntityTypeMetadataProvider">
+        <arguments>
+            <argument name="entityTypes" xsi:type="array">
+                <item name="cms_page" xsi:type="string">CMS Page</item>
+                <item name="cms_block" xsi:type="string">CMS Block</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="cms.page.created" xsi:type="string" translate="true">new page, content, landing page</item>
+                <item name="cms.page.updated" xsi:type="string" translate="true">page changed, content edited</item>
+                <item name="cms.block.created" xsi:type="string" translate="true">new content, banner</item>
+                <item name="cms.block.updated" xsi:type="string" translate="true">content changed, banner</item>
+            </argument>
+        </arguments>
+    </type>
+</config>
