@@ -141,6 +141,7 @@ jobs:
           export SHOP_ADMIN_PASSWORD
           dev/tests/shop/install.sh "$SHOP" "$QUEUE"
           php dev/tests/shop/templates.php --shop="$SHOP"
+          php dev/tests/shop/performance.php --shop="$SHOP"
           cd src/module-workflows-canvas/app
           npx playwright test -c shop/playwright.config.ts
 
