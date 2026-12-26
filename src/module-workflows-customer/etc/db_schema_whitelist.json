@@ -6,7 +6,7 @@
             "days_ahead": true,
             "flagged_at": true
         },
-        "index": {},
+        "index": [],
         "constraint": {
             "PRIMARY": true
         }
@@ -18,6 +18,21 @@
         },
         "constraint": {
             "PRIMARY": true
+        }
+    },
+    "mageos_workflow_segment": {
+        "column": {
+            "code": true,
+            "name": true,
+            "website_id": true,
+            "currency": true,
+            "criteria": true,
+            "created_at": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGEOS_WORKFLOW_SEGMENT_WEBSITE_ID_NAME": true,
+            "MAGEOS_WORKFLOW_SEGMENT_WEBSITE_ID_STORE_WEBSITE_WEBSITE_ID": true
         }
     }
 }
