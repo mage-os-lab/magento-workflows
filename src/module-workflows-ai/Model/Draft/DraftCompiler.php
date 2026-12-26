@@ -199,10 +199,8 @@ class DraftCompiler
             );
         }
         if ($current?->fields['trigger_ref'] === $trigger['trigger_ref']) {
-            $config = $current->getTriggerConfig();
-            if (isset($config['connection'])) {
-                $given['connection'] = $config['connection'];
-            }
+            // An empty config can clear a duration. Keep local choices such as a segment or a connection.
+            $given = array_diff_key($current->getTriggerConfig(), array_flip($names)) + $given;
         }
         // Whether the number is a good one is checked with the whole workflow
         return array_filter($given, static fn (mixed $value): bool => $value !== null && $value !== '');
