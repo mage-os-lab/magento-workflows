@@ -278,6 +278,7 @@ namespace {
             && !str_starts_with($class, 'GuzzleHttp\\')
             && !str_starts_with($class, 'MageOS\\AsyncEvents\\')
             && !str_starts_with($class, 'MageOS\\CommonAsyncEvents\\')
+            && !str_starts_with($class, 'MageOS\\AiBase\\')
             && !str_starts_with($class, 'CloudEvents\\')
         ) {
             return;
