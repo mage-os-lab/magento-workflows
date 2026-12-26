@@ -52,6 +52,9 @@ export interface Segment {
   rules: Rule[];
 }
 
+/** Suggested conditions are local to the editor until the merchant names and saves a segment. */
+export type SegmentSuggestion = Pick<Segment, 'match' | 'rules'>;
+
 export function fields(): Record<Field, string> {
   return {
     orders: t('Orders placed'),

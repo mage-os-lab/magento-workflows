@@ -205,6 +205,7 @@ export interface RunStart {
 /** A workflow made from a description. Nothing of it is stored yet. */
 export interface DraftAnswer {
   workflow: VersionFields;
+  triggerSuggestion?: Doc['triggerSuggestion'];
   summary: string;
   /** What the merchant still has to choose. */
   openPoints: string[];
@@ -347,7 +348,9 @@ export class Api {
 
   /** @param current the workflow to change, or null for a new one */
   async draft(prompt: string, current: Doc | null, signal?: AbortSignal): Promise<DraftAnswer> {
-    const { ok, body } = await send<{ ok?: boolean; workflow?: VersionFields; summary?: string; open_points?: string[] }>(
+    const { ok, body } = await send<{
+      ok?: boolean; workflow?: VersionFields; summary?: string; open_points?: string[]; trigger_suggestion?: Doc['triggerSuggestion'];
+    }>(
       this.config,
       this.config.endpoints.aiDraft,
       { prompt, ...(current ? { current: JSON.stringify(this.fieldsOf(current, 0)) } : {}) },
@@ -356,7 +359,7 @@ export class Api {
     if (!ok || body.ok === false || !body.workflow) {
       throw new Error(body.error ?? '');
     }
-    return { workflow: body.workflow, summary: body.summary ?? '', openPoints: body.open_points ?? [] };
+    return { workflow: body.workflow, summary: body.summary ?? '', openPoints: body.open_points ?? [], triggerSuggestion: body.trigger_suggestion };
   }
 
   /** @param websites whose time zone counts */
