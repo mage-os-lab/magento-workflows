@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsTriggersCore\Service;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Sql\Expression;
 use MageOS\AsyncEvents\Api\AsyncEventPublisherInterface;
 use MageOS\Workflows\Model\Engine\WorkflowChain;
 use MageOS\Workflows\Model\Suppression\WorkflowSuppression;
@@ -29,6 +30,10 @@ class EventPublisher
     public const KEY_SUPPRESSED = '_workflow_suppressed';
 
     private const SUBSCRIBER_TABLE = 'async_event_subscriber';
+    // Keep the workflow's primary key usable even for an import with thousands of subscriptions.
+    // Only a start of the form workflow:<id> has its own settings. A wait on the same ID does not.
+    private const WORKFLOW_JOIN = "w.workflow_id = CASE WHEN s.recipient_url REGEXP '^workflow:[1-9][0-9]{0,9}$'"
+        . " THEN CAST(SUBSTRING_INDEX(s.recipient_url, ':', -1) AS UNSIGNED) END";
     private const REPEAT_SECONDS = 60;
     private const MAX_REMEMBERED = 1000;
 
@@ -65,7 +70,7 @@ class EventPublisher
         if ($this->suppression->isSuppressed()) {
             $select->joinLeft(
                 ['w' => $this->resourceConnection->getTableName('mageos_workflow')],
-                "s.recipient_url = CONCAT('workflow:', w.workflow_id)",
+                self::WORKFLOW_JOIN,
                 []
             )->where(
                 "s.recipient_url NOT LIKE 'workflow:%'"
@@ -90,16 +95,19 @@ class EventPublisher
             ->from(['s' => $this->resourceConnection->getTableName(self::SUBSCRIBER_TABLE)], [])
             ->joinLeft(
                 ['w' => $this->resourceConnection->getTableName('mageos_workflow')],
-                "s.recipient_url = CONCAT('workflow:', w.workflow_id)",
-                ['definition']
+                self::WORKFLOW_JOIN,
+                // Many different workflows have the same age. Don't sort and transfer their entire graphs.
+                [new Expression(
+                    "CASE WHEN JSON_VALID(w.definition) THEN JSON_EXTRACT(w.definition, '$.trigger_config') END"
+                )]
             )
             ->where('s.event_name = ?', $eventName)
             ->where('s.status = ?', 1);
 
         // Steps that wait for the event and subscriptions of others get the one of the shop
-        $numbers = array_map(fn (?string $definition): int => $this->triggerSettings->getValue(
+        $numbers = array_map(fn (?string $config): int => $this->triggerSettings->getValue(
             $eventName,
-            (array) (json_decode((string) $definition, true)['trigger_config'] ?? [])
+            (array) json_decode((string) $config, true)
         ), $connection->fetchCol($select));
 
         return array_values(array_unique(array_filter($numbers)));
