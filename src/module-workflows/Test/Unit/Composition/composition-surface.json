@@ -1,5 +1,7 @@
 {
     "actions": {
+        "ai.ask": "MageOS\\WorkflowsAi\\Action\\AskAi",
+        "ai.generate_text": "MageOS\\WorkflowsAi\\Action\\GenerateText",
         "api.call": "MageOS\\WorkflowsWebapi\\Action\\Api\\CallApi",
         "category.set_attribute": "MageOS\\WorkflowsCatalog\\Action\\Category\\SetAttribute",
         "customer.add_tags": "MageOS\\WorkflowsTags\\Action\\AddCustomerTags",

@@ -25,6 +25,7 @@
             "src/module-workflows-actions-core",
             "src/module-workflows-admin-extension",
             "src/module-workflows-admin-ui",
+            "src/module-workflows-ai",
             "src/module-workflows-approvals",
             "src/module-workflows-canvas",
             "src/module-workflows-catalog",

@@ -14,6 +14,8 @@ import { iconOf } from '../src/flow/describe';
  * ICONS in describe.ts.
  */
 const ICONS = {
+  'ai.ask': 'sparkles',
+  'ai.generate_text': 'sparkles',
   'api.call': 'link',
   'catalog.category.created': 'folder',
   'catalog.category.deleted': 'folder',
