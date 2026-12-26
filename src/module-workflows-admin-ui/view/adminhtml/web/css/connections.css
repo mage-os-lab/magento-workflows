@@ -16,7 +16,7 @@
 .wf-connections__services button, .wf-connections__services li > a { align-self: flex-start; margin-top: 6px; }
 .wf-connections__form { font-size: 14px; line-height: 1.5; }
 .wf-connections__form ol { margin: 0 0 20px; padding-left: 20px; }
-.wf-connections__form li { margin-bottom: 6px; }
+.wf-connections__form li { margin-bottom: 6px; overflow-wrap: anywhere; }
 .wf-connections__form .admin__field { margin: 0 0 16px; }
 .wf-connections__form .admin__field > .admin__field-label { float: none; margin: 0 0 6px; padding: 0; text-align: left; width: auto; }
 .wf-connections__form .admin__field > .admin__field-control { float: none; margin: 0; width: 100%; }
