@@ -1,7 +1,7 @@
 # Discovery — Canvas (Visual Workflow Builder)
 
 **Status:** Discovery / evaluation · **Feeds:** Phase 3 planning ([13 — Delivery Plan](../13-delivery-plan.md)) · **Implementation plan:** [implementation/07-canvas.md](implementation/07-canvas.md)
-**Related:** [11 — Admin UI](../11-admin-ui.md#v2-workflows-canvas) · [04 — Definition Format](../04-definition-format.md) · [02 — Packages](../02-packages.md) · [branching.md](branching.md) · [dry-run.md](dry-run.md)
+**Related:** [11 — Admin UI](../11-admin-ui.md#visual-editor-workflows-canvas) · [04 — Definition Format](../04-definition-format.md) · [02 — Packages](../02-packages.md) · [branching.md](branching.md) · [dry-run.md](dry-run.md)
 
 ---
 
@@ -43,7 +43,7 @@ option-search endpoint for large ones (products, rules). Decide per field during
 the interface likely grows an optional `getOptionsSource()` hint — an additive SPI change.
 
 These endpoints are useful without the canvas (CI linting via `validate`, external tooling, AI
-authoring per [11 §Accessibility](../11-admin-ui.md#merchant-accessibility--openness)) and
+authoring per [11 §Accessibility](../11-admin-ui.md#finding-your-way-around)) and
 de-risk it. Build first, in `module-workflows` / `module-workflows-admin-ui`, not in the canvas
 package.
 
@@ -91,7 +91,7 @@ Server-rendered or light-JS nested step list: linear + indented branches, add-st
 
 ### C4 — Embed/iframe an existing OSS builder (n8n-style editor, bpmn-js, …)
 
-Licensing was already litigated for n8n ([01 — locked decisions](../01-overview.md#locked-decisions));
+Licensing was already litigated for n8n ([01 — locked decisions](../01-overview.md#decisions-that-shape-the-code));
 bpmn-js (bpmn.io license requires the watermark, BPMN semantics ≠ our format) and similar bring a
 foreign format that would need bidirectional translation to definition JSON — the impedance we
 built the format to avoid. Rejected.
@@ -166,7 +166,7 @@ schema 3 ([branching.md §3](branching.md)), one spec release, one migration not
 
 ## 6. The condition-editor problem (highest integration risk — spike first)
 
-The locked position ([11 §v2](../11-admin-ui.md#v2-workflows-canvas)): the **rule widget remains
+The locked position ([11 §v2](../11-admin-ui.md#visual-editor-workflows-canvas)): the **rule widget remains
 the condition editor** — it is the only EAV-aware editor that exists, and rebuilding it in React
 means reimplementing attribute discovery, operator/type semantics, and cross-entity subtrees
 (and maintaining the twin forever). Note the wrinkle: the rule widget isn't wired into even the
@@ -180,7 +180,7 @@ Options for branch/switch/root condition editing from the canvas:
   bound to that step's tree; on apply, the serialized tree posts back and lands in the canvas
   model. One rule-widget embedding, reused by the classic form's Conditions tab. The widget's
   legacy markup stays quarantined in a layer that's already legacy-styled — consistent with the
-  "wrap it, don't inherit its sins" a11y stance ([11 §a11y](../11-admin-ui.md#merchant-accessibility--openness)).
+  "wrap it, don't inherit its sins" a11y stance ([11 §a11y](../11-admin-ui.md#finding-your-way-around)).
 - **E2 — React condition builder** fed by an attribute-metadata endpoint: modern UX, WCAG-clean,
   but duplicates the one component the architecture explicitly decided not to duplicate, and EAV
   semantics (operators per backend type, option attributes, cross-entity subtrees, ANY/ALL item
@@ -194,7 +194,7 @@ a slide-out). E3 remains behind an "edit as JSON" toggle for power users. E2 is 
 modernization path *if* E1's UX proves unacceptable — but it would be its own funded project.
 
 **Outcome:** the E1 spike could not be evidenced in this repo (the rule-widget rendering layer is
-not a dependency and cannot run in CI — see [11 §v2](../11-admin-ui.md#v2-workflows-canvas)), so
+not a dependency and cannot run in CI — see [11 §v2](../11-admin-ui.md#visual-editor-workflows-canvas)), so
 the shipped editor is **E2 on the E1 seam**: a React condition tree builder in the shared
 slide-out, driven entirely by a server metadata feed (`mageos_workflows/data/conditionMeta`,
 backed by `ConditionMetaProvider`) that projects the *existing* rule-model contract —
@@ -238,7 +238,7 @@ seam. E3 survives as the documented "Edit as JSON" toggle inside the slide-out.
   release, not pixel-tested.
 - **Maintainability:** pin React Flow major; the canvas package owns its npm lockfile and
   release cadence decoupled from the engine (the definition format is the interface —
-  [02 §Rationale](../02-packages.md#separation-rationale) explicitly allows the canvas to lag).
+  [02 §Rationale](../02-packages.md#rules-for-new-code) explicitly allows the canvas to lag).
   Contributor docs must cover the second toolchain honestly (build, test, release-artifact
   policy: dist committed per release tag).
 - **Dependency posture:** two runtime deps (react, @xyflow/react) + elkjs; no CDN, no telemetry,

@@ -1,10 +1,12 @@
 # 20 — Magento Integration Test Suite Plan
 
+> **Historical plan.** For current behavior and installation, see the [documentation index](../README.md#documentation).
+
 **Status: DELIVERED (2026-07, PR #21).** All 33 catalog suites are authored
 and green: 234 tests / 1,144 assertions against a real Magento 2.4.9 install
 (plus 3 `known-divergence` pins quarantined from the blocking gate). The
 bring-up surfaced eight shipped product defects — recorded in
-[docs/19's findings registry](19-testing-strategy.md#findings-registry).
+[docs/19's findings registry](https://github.com/mage-os-lab/magento-workflows/blob/33c85b170b7d805a192b28be7379923776daa01b/docs/19-testing-strategy.md#findings-registry).
 Environment lessons learned the hard way, now encoded in the harness:
 
 - The integration `phpunit.xml.dist` `<extensions>` block registers
@@ -38,7 +40,7 @@ claim ("the code has not been … exercised end-to-end").
 Same authoring rule as the unit lane: tests are written to the **documented
 contracts** (docs/04–10), not to the current implementation. When they
 disagree, the test encodes the doc and the disagreement lands in the
-[findings registry](19-testing-strategy.md#findings-registry). Several open
+[findings registry](https://github.com/mage-os-lab/magento-workflows/blob/33c85b170b7d805a192b28be7379923776daa01b/docs/19-testing-strategy.md#findings-registry). Several open
 findings are only provable in this lane; they are called out inline below.
 
 ## 1. What this lane must prove (and the unit lane cannot)

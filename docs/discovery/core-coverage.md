@@ -22,7 +22,7 @@ For each core entity we ask three questions:
    entity by hand?
 
 Constraints carried over from the architecture (the [five structural
-through-lines](../18-limitations.md#the-five-structural-through-lines)) — items that would violate
+through-lines](../18-limitations.md#five-limits-behind-most-of-the-others)) — items that would violate
 them are *excluded*, not listed as gaps:
 
 - **No storefront/synchronous surface** — no checkout gating, no live-cart mutation, no
@@ -310,7 +310,7 @@ new triggers must also state their loop-guard/debounce interaction in the class 
 Checkout/storefront decisioning, live-cart mutation, order/customer/quote *creation*, in-graph
 iteration and fork-join, order item mutation, category-wide bulk repricing, SMS/push channels,
 inbound triggers, admin-user/security auditing, and everything Commerce/B2B — per the
-through-lines and non-goals ([18](../18-limitations.md), [01](../01-overview.md#non-goals-for-v1)).
+through-lines and non-goals ([18](../18-limitations.md), [01](https://github.com/mage-os-lab/magento-workflows/blob/33c85b170b7d805a192b28be7379923776daa01b/docs/01-overview.md#non-goals-for-v1)).
 
 ## Suggested execution order for agent runs
 

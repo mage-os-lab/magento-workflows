@@ -1,7 +1,7 @@
 # Discovery — Template Gallery
 
 **Status:** Discovery / evaluation · **Feeds:** Phase 3 planning ([13 — Delivery Plan](../13-delivery-plan.md)) · **Implementation plan:** [implementation/06-template-gallery.md](implementation/06-template-gallery.md)
-**Related:** [04 — Definition Format](../04-definition-format.md) · [10 — Security §Import](../10-security.md#import-is-untrusted-input) · [17 — Use Cases](../17-use-cases.md) · [01 — Overview §Strategy](../01-overview.md#strategy-open-spec-commercial-layers) · [dry-run.md](dry-run.md)
+**Related:** [04 — Definition Format](../04-definition-format.md) · [10 — Security §Import](../10-security.md#import-is-untrusted-input) · [17 — Use Cases](../17-use-cases.md) · [01 — Overview §Strategy](https://github.com/mage-os-lab/magento-workflows/blob/33c85b170b7d805a192b28be7379923776daa01b/docs/01-overview.md#strategy-open-spec-commercial-layers) · [dry-run.md](dry-run.md)
 
 ---
 
@@ -81,7 +81,7 @@ Design points:
 - The template JSON Schema is published and semver'd in `spec/` alongside the definition and
   export schemas — per the open-spec strategy, third parties should be able to author templates
   from day one; the format is the product surface, the curated *catalog* is the commercial layer
-  ([01 §Strategy](../01-overview.md#strategy-open-spec-commercial-layers)).
+  ([01 §Strategy](https://github.com/mage-os-lab/magento-workflows/blob/33c85b170b7d805a192b28be7379923776daa01b/docs/01-overview.md#strategy-open-spec-commercial-layers)).
 
 ## 3. Distribution model — the strategic decision
 
