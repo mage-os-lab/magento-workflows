@@ -110,14 +110,20 @@ class GroupPage
             $scale = in_array($name, Ranking::MONEY_COLUMNS, true) ? 2 : 4;
             $terms[] = $db->quoteInto("ROUND(COALESCE($field, 0), $scale) $operator CAST(? AS DECIMAL(26,10))", $number);
         }
-        $matches = $terms === [] ? '1' : 'IF(' . implode(' AND ', $terms) . ', 1, 0)';
         $order = $db->quoteIdentifier('report.' . $column) . ($ascending ? ' ASC' : ' DESC');
         if ($column !== 'group_key') {
             $order .= ', report.group_key ASC';
         }
+        // Without HAVING all groups match. MySQL rejects an ordinal like 1 in a window's ORDER BY.
+        $count = 'COUNT(*)';
+        if ($terms) {
+            $matches = 'IF(' . implode(' AND ', $terms) . ', 1, 0)';
+            $count = "SUM($matches)";
+            $order = "$matches DESC, $order";
+        }
         $ranked = $db->select()->from(['report' => $groups])->columns([
-            'row_count' => new \Zend_Db_Expr("SUM($matches) OVER ()"),
-            'page_row' => new \Zend_Db_Expr("ROW_NUMBER() OVER (ORDER BY $matches DESC, $order)"),
+            'row_count' => new \Zend_Db_Expr("$count OVER ()"),
+            'page_row' => new \Zend_Db_Expr("ROW_NUMBER() OVER (ORDER BY $order)"),
         ]);
         if ($checkRates) {
             $ranked->columns(['invalid_rate' => new \Zend_Db_Expr('MAX(report.rate_missing) OVER ()')]);

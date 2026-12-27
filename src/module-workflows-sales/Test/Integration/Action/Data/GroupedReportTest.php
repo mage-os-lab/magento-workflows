@@ -305,6 +305,13 @@ class GroupedReportTest extends TestCase
         self::assertCount(1, array_filter($queries, static fn (\Zend_Db_Profiler_Query $query): bool =>
             str_contains($query->getQuery(), 'sales_order')));
         self::assertSame(['card', 'cash'], array_column($rows['items'], 'payment_method'));
+        self::assertSame(4, $rows['total']);
+        self::assertTrue($rows['has_more']);
+        $pastEnd = str_replace('OFFSET 1', 'OFFSET 4', $plain);
+        $last = $get->execute($this->context, ['report_mode' => 'query', 'query' => $pastEnd])->getOutput();
+        self::assertSame([], $last['items']);
+        self::assertSame(4, $last['total']);
+        self::assertFalse($last['has_more']);
         $none = str_replace('>= 9.00', '> 50', $query) . '0';
         $empty = $get->execute($this->context, ['report_mode' => 'query', 'query' => $none])->getOutput();
         self::assertSame([], $empty['items']);
