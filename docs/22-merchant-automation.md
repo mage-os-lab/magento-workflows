@@ -53,6 +53,13 @@ The lowest quantities come first. The buyer still decides how much to order.
   Send the weekday list to the person who reviews applications. Check that an overdue
   pending company appears and an approved one stays out. Approval remains a human decision.
 
+## Did a busy week bring in more money?
+
+Use [Get Sales Figures](07-actions.md#compare-sales) to compare the last seven complete
+days with the seven before them. Keep the same website and order filters. Check one
+refunded order in the earlier week. If the earlier period had no sales, show the two
+amounts instead of treating a missing percentage as zero.
+
 ## How will the team notice a problem?
 
 Send [Get an email when a workflow fails](../src/module-workflows-templates/CATALOG.md#keep-the-shop-tidy)

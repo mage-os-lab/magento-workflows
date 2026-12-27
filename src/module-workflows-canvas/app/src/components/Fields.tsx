@@ -225,7 +225,9 @@ export function SettingField({ field, value, config, variables: all, settings = 
               readOnly={readOnly}
               onChange={(v) => onChange(v ?? '')}
             />
-            {!readOnly && field.entity?.startsWith('data.') && <MatchCount source={field.entity} conditions={unfinished(text, field.entity) ? null : text} limit={String(settings.limit ?? '')} config={config} />}
+            {!readOnly && field.entity?.startsWith('data.') && place !== 'data.sales_figures' && (
+              <MatchCount source={field.entity} conditions={unfinished(text, field.entity) ? null : text} limit={String(settings.limit ?? '')} config={config} />
+            )}
           </>
         )}
       </Field>

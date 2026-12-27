@@ -890,6 +890,7 @@ class PhraseCatalog
             'switch, cases, several conditions' => (string) __('switch, cases, several conditions'),
             'today' => (string) __('today'),
             'tomorrow' => (string) __('tomorrow'),
+            'vs. %1' => (string) __('vs. %1'),
             'wait for, as soon as, until it is paid' => (string) __('wait for, as soon as, until it is paid'),
             'week ago' => (string) __('week ago'),
             'week from now' => (string) __('week from now'),

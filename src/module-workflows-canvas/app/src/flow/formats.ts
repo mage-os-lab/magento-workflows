@@ -35,7 +35,7 @@ export interface Chip {
 
 type Kind = 'text' | 'number' | 'money' | 'date' | 'time' | 'list' | 'picture';
 
-const MONEY = /(^|_)(total|subtotal|price|amount|discount|tax|shipping|paid|due|invoiced|refunded|cost|fee|balance|revenue|orders_total|value)(_|$)/;
+const MONEY = /(^|_)(total|subtotal|price|amount|discount|tax|shipping|paid|due|invoiced|refunded|cost|fee|balance|revenue|after_refunds|orders_total|value)(_|$)/;
 const NOT_MONEY = /(^|_)(qty|count|percent|weight|id|ids|rate|code|method|description|number|name|label|class|status|type|information)(_|$)/;
 
 let shop: ShopFormat = { locale: 'en-US', timezone: 'UTC', currency: 'USD' };
