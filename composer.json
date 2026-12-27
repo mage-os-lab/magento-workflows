@@ -20,6 +20,7 @@
     },
     "extra": {
         "packages": [
+            "src/module-tags",
             "src/module-workflows",
             "src/module-workflows-actions-core",
             "src/module-workflows-admin-extension",

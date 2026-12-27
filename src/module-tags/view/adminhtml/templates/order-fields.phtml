@@ -1,0 +1,22 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+/** @var \MageOS\Tags\Block\Adminhtml\OrderFields $block */
+/** @var \Magento\Framework\Escaper $escaper */
+?>
+<section class="admin__page-section mageos-fields">
+    <div class="admin__page-section-title">
+        <span class="title"><?= $escaper->escapeHtml(__('Custom Fields')) ?></span>
+    </div>
+    <div class="admin__page-section-content">
+        <p class="mageos-fields__hint"><?= $escaper->escapeHtml(__(
+            'For information that has no place of its own, such as a number in another system. '
+            . 'Customers don\'t see it.'
+        )) ?></p>
+        <div data-mage-init='<?= $escaper->escapeHtmlAttr((string) json_encode([
+            'MageOS_Tags/js/order-fields' => $block->getEditorConfig(),
+        ])) ?>'></div>
+    </div>
+</section>

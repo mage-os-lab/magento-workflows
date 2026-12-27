@@ -1,0 +1,166 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+.mageos-tags {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+}
+.mageos-tags--page {
+    margin-bottom: 2rem;
+    min-height: 3.2rem;
+}
+.mageos-tags [hidden],
+.mageos-fields [hidden] {
+    display: none;
+}
+.mageos-tags__label {
+    font-weight: 600;
+    margin-right: .4rem;
+}
+.mageos-tags__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.mageos-tags__tag {
+    align-items: center;
+    background: #e8e8e8;
+    border-radius: 1.4rem;
+    color: #303030;
+    display: inline-flex;
+    font-size: 1.3rem;
+    line-height: 1.4;
+    margin: 0;
+    max-width: 30rem;
+    overflow-wrap: anywhere;
+    padding: .4rem 1rem;
+}
+.mageos-tags__remove,
+.mageos-tags__remove:hover,
+.mageos-tags__remove:active {
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    color: #514943;
+    flex: none;
+    font-size: 1.6rem;
+    height: 2rem;
+    line-height: 1.8rem;
+    margin: -.2rem -.6rem -.2rem .4rem;
+    padding: 0;
+    width: 2rem;
+}
+.mageos-tags__remove:hover,
+.mageos-tags__remove:focus {
+    background: #514943;
+    box-shadow: none;
+    color: #fff;
+}
+.mageos-tags__add {
+    position: relative;
+}
+.mageos-tags__input.admin__control-text {
+    width: 18rem;
+}
+.mageos-tags__options {
+    background: #fff;
+    border: 1px solid #007bdb;
+    left: 0;
+    list-style: none;
+    margin: 0;
+    max-height: 28rem;
+    min-width: 100%;
+    overflow-y: auto;
+    padding: 0;
+    position: absolute;
+    top: 100%;
+    width: max-content;
+    max-width: 36rem;
+    z-index: 100;
+}
+.mageos-tags__option {
+    cursor: pointer;
+    margin: 0;
+    overflow-wrap: anywhere;
+    padding: .7rem 1rem;
+}
+.mageos-tags__option:hover,
+.mageos-tags__option[aria-selected='true'] {
+    background: #e3f2fd;
+}
+.mageos-tags__hint,
+.mageos-tags__status,
+.mageos-fields__status,
+.mageos-fields__hint {
+    color: #666;
+    font-size: 1.3rem;
+}
+.mageos-tags__status.is-error,
+.mageos-fields__status.is-error {
+    color: #c60000;
+}
+.mageos-tags--grid {
+    gap: .3rem;
+}
+.mageos-tags--grid .mageos-tags__tag {
+    display: block;
+    font-size: 1.2rem;
+    max-width: min(20rem, 14vw);
+    overflow: hidden;
+    padding: .1rem .8rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mageos-tags--dialog {
+    align-items: flex-start;
+    margin-top: 1.5rem;
+}
+.mageos-tags--dialog .mageos-tags__label,
+.mageos-tags--dialog .mageos-tags__list,
+.mageos-tags--dialog .mageos-tags__status {
+    flex-basis: 100%;
+}
+.mageos-fields__table {
+    margin-bottom: 1.5rem;
+    max-width: 90rem;
+    width: 100%;
+}
+.mageos-fields__table th {
+    width: 28rem;
+}
+.mageos-fields__table th,
+.mageos-fields__table td {
+    vertical-align: top;
+}
+.mageos-fields__table .admin__control-text,
+.mageos-fields__table .admin__control-textarea {
+    width: 100%;
+}
+.mageos-fields__value {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+.mageos-fields__actions {
+    text-align: right;
+    white-space: nowrap;
+    width: 16rem;
+}
+.mageos-fields__actions .action-link {
+    background: none;
+    border: 0;
+    color: #006bb4;
+    margin-left: 1.2rem;
+    padding: 0;
+}
+.mageos-fields__actions .action-link:hover {
+    text-decoration: underline;
+}
+.mageos-fields__status:empty {
+    display: none;
+}

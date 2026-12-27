@@ -30,6 +30,7 @@ on:
       - 'phpstan.neon.dist'
       - 'phpstan-baseline.neon'
       - '.github/workflows/check-extension.yml'
+      - '.github/prepare-test-shop.sh'
   pull_request:
     paths:
       - 'src/**'
@@ -37,6 +38,7 @@ on:
       - 'phpstan.neon.dist'
       - 'phpstan-baseline.neon'
       - '.github/workflows/check-extension.yml'
+      - '.github/prepare-test-shop.sh'
   workflow_dispatch:
 
 concurrency:
@@ -104,7 +106,9 @@ jobs:
 
       - name: Register monorepo package repositories
         working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
+          composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
 
       - name: Require all workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
@@ -146,6 +150,7 @@ jobs:
           cat > /tmp/testsuite.xml << 'EOF'
                   <testsuite name="MageOS_Workflows_Unit">
                       <directory>../../../vendor/mage-os/workflows*/Test/Unit</directory>
+                      <directory>../../../vendor/mage-os/module-tags/Test/Unit</directory>
                   </testsuite>
           EOF
           sed -i '/<testsuites>/r /tmp/testsuite.xml' dev/tests/unit/phpunit.xml.dist
@@ -186,7 +191,9 @@ jobs:
 
       - name: Register monorepo package repositories
         working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
+          composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
 
       - name: Require all workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
@@ -293,7 +300,9 @@ jobs:
 
       - name: Register monorepo package repositories
         working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
+          composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
 
       - name: Require all workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
@@ -422,7 +431,9 @@ jobs:
 
       - name: Register monorepo package repositories
         working-directory: ${{ steps.setup-magento.outputs.path }}
-        run: composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
+          composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
 
       # Same require set as the unit/compile jobs. mage-os/mageos-async-events
       # arrives transitively (workflows-triggers-core requires >=4.0), so the
@@ -468,6 +479,7 @@ jobs:
           cat > /tmp/int-testsuite.xml << 'EOF'
                   <testsuite name="MageOS_Workflows_Integration">
                       <directory>../../../vendor/mage-os/workflows*/Test/Integration</directory>
+                      <directory>../../../vendor/mage-os/module-tags/Test/Integration</directory>
                   </testsuite>
           EOF
           sed -i '/<testsuites>/r /tmp/int-testsuite.xml' dev/tests/integration/phpunit.xml.dist
