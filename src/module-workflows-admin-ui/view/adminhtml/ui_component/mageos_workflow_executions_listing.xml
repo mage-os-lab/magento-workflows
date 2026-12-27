@@ -197,7 +197,7 @@
         </paging>
     </listingToolbar>
     <container name="address" component="MageOS_WorkflowsAdminUi/js/grid/address"/>
-    <columns name="mageos_workflow_executions_columns">
+    <columns name="mageos_workflow_executions_columns" component="MageOS_WorkflowsAdminUi/js/grid/run-listing">
         <settings>
             <childDefaults>
                 <param name="fieldAction" xsi:type="array">

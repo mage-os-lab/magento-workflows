@@ -1,0 +1,141 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+.wf-run-switch {
+    background: #f0f2f6;
+    border-radius: 10px;
+    display: flex;
+    margin: 0 0 12px;
+    padding: 4px;
+}
+.wf-run-switch button {
+    background: transparent;
+    border: 0;
+    border-radius: 7px;
+    color: #536079;
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+    min-height: 36px;
+}
+.wf-run-switch button[aria-pressed="true"] {
+    background: white;
+    box-shadow: 0 1px 3px #16244126;
+    color: #162441;
+}
+.wf-run-switch button:focus-visible,
+.wf-run-card :is(a, button, input):focus-visible {
+    outline: 2px solid #185abc;
+    outline-offset: 2px;
+}
+.wf-run-cards {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.wf-run-card {
+    align-content: start;
+    align-items: center;
+    background: white;
+    border: 1px solid #dae1eb;
+    border-radius: 16px;
+    color: #162441;
+    display: grid;
+    font-size: 14px;
+    gap: 10px;
+    grid-template-columns: auto 1fr auto;
+    line-height: 1.4;
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 16px;
+}
+.wf-run-field {
+    display: grid;
+    gap: 2px;
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+.wf-run-caption {
+    color: #536079;
+    font-size: 12px;
+}
+.wf-run-field[data-column="ids"] {
+    grid-area: 1 / 1;
+}
+.wf-run-field[data-column="execution_id"] {
+    align-items: baseline;
+    display: flex;
+    gap: 4px;
+    grid-area: 1 / 2;
+    font-weight: 600;
+}
+.wf-run-field[data-column="status"] {
+    grid-area: 1 / 3;
+    justify-self: end;
+}
+.wf-run-field .mageos-run-status {
+    font-weight: 600;
+    padding: 4px 10px;
+    white-space: normal;
+}
+.wf-run-field[data-column="workflow_id"] {
+    border-top: 1px solid #e6eaf1;
+    font-size: 16px;
+    font-weight: 600;
+    padding-top: 10px;
+}
+.wf-run-field:is([data-column="triggered_at"], [data-column="completed_at"], [data-column="origin"]) {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    justify-content: space-between;
+}
+.wf-run-field[data-column="triggered_at"] {
+    border-top: 1px solid #e6eaf1;
+    margin-top: 2px;
+    padding-top: 10px;
+}
+.wf-run-card .wf-run-field[data-column="origin"] {
+    margin-top: -6px;
+}
+.wf-run-field[data-column="actions"] {
+    border-top: 1px solid #e6eaf1;
+    padding-top: 6px;
+    text-align: end;
+}
+.wf-run-field[data-column="actions"] .wf-run-value > a {
+    align-items: center;
+    display: inline-flex;
+    font-weight: 600;
+    justify-content: center;
+    min-width: 64px;
+    padding: 6px 12px;
+}
+.wf-run-field[data-column="actions"] .action-select-wrap {
+    display: inline-block;
+    position: relative;
+}
+.wf-run-field[data-column="actions"] .action-select-wrap .action-menu {
+    inset: auto 0 100% auto;
+    min-width: 180px;
+    text-align: start;
+}
+.wf-run-field[data-column="actions"] .action-menu-item {
+    min-height: 40px;
+}
+.wf-run-sr,
+.wf-run-field:is([data-column="status"], [data-column="actions"], [data-column="workflow_id"]) .wf-run-caption {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
