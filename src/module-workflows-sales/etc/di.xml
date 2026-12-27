@@ -134,6 +134,8 @@
                 <item name="data.find_invoices" xsi:type="object">MageOS\WorkflowsSales\Action\Data\FindInvoices</item>
                 <item name="data.find_shipments" xsi:type="object">MageOS\WorkflowsSales\Action\Data\FindShipments</item>
                 <item name="data.find_cart_price_rules" xsi:type="object">MageOS\WorkflowsSales\Action\Data\FindCartPriceRules</item>
+                <item name="data.sales_report" xsi:type="object">MageOS\WorkflowsSales\Action\Data\SalesReport</item>
+                <item name="data.product_report" xsi:type="object">MageOS\WorkflowsSales\Action\Data\ProductReport</item>
                 <item name="data.sales_figures" xsi:type="object">MageOS\WorkflowsSales\Action\Data\SalesFigures</item>
             </argument>
         </arguments>
@@ -436,6 +438,8 @@
                 <item name="data.find_invoices" xsi:type="string" translate="true">list of invoices, bills, unpaid, overdue</item>
                 <item name="data.find_shipments" xsi:type="string" translate="true">list of shipments, parcels, deliveries</item>
                 <item name="data.find_cart_price_rules" xsi:type="string" translate="true">discounts, promotions, coupons, offers</item>
+                <item name="data.sales_report" xsi:type="string" translate="true">analytics, sales by day, top customers, revenue by country, order totals, payment methods, refunds</item>
+                <item name="data.product_report" xsi:type="string" translate="true">analytics, best sellers, SKU, ordered products, quantity, shipments, returns, report rows</item>
                 <item name="data.sales_figures" xsi:type="string" translate="true">report, turnover, revenue, statistics, daily summary, best day, numbers</item>
             </argument>
             <argument name="triggers" xsi:type="array">

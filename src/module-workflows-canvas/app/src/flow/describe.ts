@@ -338,6 +338,16 @@ function summarizeSettings(action: PaletteAction, settings: Record<string, unkno
   if (action.code === 'notify.webhook') {
     return { text: httpSummary(settings) };
   }
+  if (['data.sales_report', 'data.product_report'].includes(action.code)) {
+    const all = withDefaults(action.configForm, settings);
+    const option = (name: string): string => {
+      const field = action.configForm.find((f) => f.name === name);
+      return field ? settingInWords(field, all[name]) : '';
+    };
+    const dates = all.period === 'custom' ? [all.from, all.to].filter(Boolean).join(' – ') : option('period');
+    const order = [option('sort'), all.direction === 'asc' ? '↑' : '↓'].join(' ');
+    return { text: [[option('group_by'), order].filter(Boolean).join(' · '), dates].filter(Boolean).join('\n') };
+  }
   if (action.code === 'data.sales_figures') {
     const all = withDefaults(action.configForm, settings);
     const period = (name: 'period' | 'comparison'): string => {

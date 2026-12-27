@@ -29,6 +29,8 @@ class SalesPreview extends AbstractJsonAction implements HttpPostActionInterface
 {
     public const ADMIN_RESOURCE = 'MageOS_Workflows::dry_run';
     public const ACTION = 'data.sales_figures';
+    private const GROUPS = ['sales' => 'data.sales_report', 'products' => 'data.product_report'];
+    private const GROUP_SETTINGS = ['period', 'from', 'to', 'conditions', 'group_by', 'sort', 'direction', 'limit'];
     private const SETTINGS = [
         'period', 'from', 'to', 'comparison', 'comparison_from', 'comparison_to', 'conditions',
     ];
@@ -67,8 +69,15 @@ class SalesPreview extends AbstractJsonAction implements HttpPostActionInterface
     protected function respond(): Json
     {
         $this->releaseSession();
+        $raw = $this->getRequest()->getPostValue('report');
+        $report = is_string($raw) && strlen($raw) <= 65536 ? json_decode($raw, true, 32) : null;
+        $grouped = $report['grouped'] ?? null;
+        if ($grouped !== null && (!is_string($grouped) || !isset(self::GROUPS[$grouped]))) {
+            return $this->failure(400, __('Check the sales report settings.'));
+        }
+        $code = $grouped === null ? self::ACTION : self::GROUPS[$grouped];
         $source = $this->sources->getSource('data.find_orders');
-        $action = $this->actions->has(self::ACTION) ? $this->actions->get(self::ACTION) : null;
+        $action = $this->actions->has($code) ? $this->actions->get($code) : null;
         if (!$source || !$source->isAvailable() || !$action instanceof SimulateableActionInterface) {
             return $this->failure(404, __('Get Sales Figures is not available in this shop.'));
         }
@@ -76,12 +85,11 @@ class SalesPreview extends AbstractJsonAction implements HttpPostActionInterface
             return $this->failure(403, __('You don\'t have permission to see orders.'));
         }
 
-        $raw = $this->getRequest()->getPostValue('report');
-        $report = is_string($raw) && strlen($raw) <= 65536 ? json_decode($raw, true, 32) : null;
+        $permitted = $grouped === null ? self::SETTINGS : self::GROUP_SETTINGS;
         $config = $report['settings'] ?? null;
         $websites = $report['websites'] ?? null;
         if (!is_array($config) || !is_array($websites) || !array_is_list($websites)
-            || array_diff(array_keys($config), self::SETTINGS) || array_filter($config, 'is_string') !== $config
+            || array_diff(array_keys($config), $permitted) || array_filter($config, 'is_string') !== $config
         ) {
             return $this->failure(400, __('Check the sales report settings.'));
         }
@@ -108,6 +116,11 @@ class SalesPreview extends AbstractJsonAction implements HttpPostActionInterface
             return $this->failure(422, (string) $result->getError());
         }
         $output = $result->getOutput();
+        if ($grouped !== null) {
+            $response = $this->json($this->groups($output, $config, $grouped));
+            $response->setHeader('Cache-Control', 'private, no-store', true);
+            return $response;
+        }
         $data = ['currency' => $output['currency'], 'selected' => $this->period($output, '')];
         if (isset($output['comparison_from'])) {
             $data['comparison'] = $this->period($output, 'comparison_');
@@ -123,6 +136,40 @@ class SalesPreview extends AbstractJsonAction implements HttpPostActionInterface
         $response = $this->json($data);
         $response->setHeader('Cache-Control', 'private, no-store', true);
         return $response;
+    }
+
+    /**
+     * Return only the selected metric and group label, with no underlying records.
+     *
+     * @param array<string, mixed> $output
+     * @param array<string, string> $config
+     * @return array<string, mixed>
+     */
+    private function groups(array $output, array $config, string $report): array
+    {
+        $format = $this->formats->get(0);
+        $metric = $config['sort'] ?? 'key';
+        if ($metric === 'key') {
+            $metric = $report === 'products' ? 'quantity' : 'revenue';
+        }
+        $money = in_array($metric, ['revenue', 'after_refunds', 'paid', 'refunded', 'net_paid', 'average', 'subtotal'], true);
+        $rows = [];
+        foreach ($output['items'] as $row) {
+            $raw = (string) $row[$metric];
+            $rows[] = [
+                'label' => (string) $row['label'],
+                'value' => $money ? $format->formatMoney($raw, $output['currency']) : $format->formatNumber($raw),
+                'number' => (float) $raw,
+            ];
+        }
+        return [
+            'rows' => $rows,
+            'total' => (int) $output['total'],
+            'from' => $format->formatDate($format->parseDate($output['from']), 'medium'),
+            'to' => $format->formatDate($format->parseDate($output['to']), 'medium'),
+            'currency' => $money ? $output['currency'] : '',
+            'metric' => $metric,
+        ];
     }
 
     /**

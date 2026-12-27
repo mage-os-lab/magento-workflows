@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { send } from '../flow/http';
 import { unfinished } from '../flow/issues';
 import { t } from '../i18n';
+import { formOf } from '../steps';
 import type { MountConfig } from '../types';
 import { Icon } from './icons';
 
@@ -27,29 +28,54 @@ interface Figures {
   change?: { revenue: string; afterRefunds: string; percent: string };
 }
 
+interface Ranked {
+  from: string;
+  to: string;
+  metric: string;
+  currency: string;
+  rows: Array<{ label: string; value: string; number: number }>;
+  total: number;
+}
+
+type PreviewData = Figures | (Ranked & { groupLabel: string; metricLabel: string });
+
 /** A date the merchant has since hidden must not keep an old report on screen. */
-export function SalesPreview({ config, settings }: { config: MountConfig; settings: Record<string, unknown> }): JSX.Element | null {
+export function SalesPreview({ config, settings, action }: { config: MountConfig; settings: Record<string, unknown>; action: string }): JSX.Element | null {
   if (!config.endpoints.salesPreview || !config.grants.manage || !config.grants.dryRun) return null;
   const dates: string[] = [];
   if (settings.period === 'custom') dates.push('from', 'to');
   if (settings.comparison === 'custom') dates.push('comparison_from', 'comparison_to');
-  const fields = ['period', 'comparison', 'conditions', ...dates];
-  const current = Object.fromEntries(fields.map((key) => [key, String(settings[key] ?? '')]));
+  const grouped = action === 'data.sales_report' ? 'sales' : action === 'data.product_report' ? 'products' : undefined;
+  const fields = grouped
+    ? ['period', 'group_by', 'sort', 'direction', 'limit', 'conditions', ...dates]
+    : ['period', 'comparison', 'conditions', ...dates];
+  const form = formOf(config, action);
+  const current = Object.fromEntries(fields.map((key) => [
+    key, String(settings[key] ?? (grouped ? form.find((f) => f.name === key)?.default : '') ?? ''),
+  ]));
   if (unfinished(current.conditions, 'data.find_orders') || dates.some((key) => !current[key].trim())) {
     return <span className="wfe-hint">{t('Finish the dates and filters to preview sales.')}</span>;
   }
   if (Object.values(current).some((value) => /\{[{%]/.test(value))) {
     return <span className="wfe-hint">{t('Use Test to preview sales with values from another step or record.')}</span>;
   }
-  const report = JSON.stringify({ settings: current, websites: config.workflow?.websiteIds ?? [] });
-  return <Preview key={report} config={config} report={report} />;
+  const report = JSON.stringify({ settings: current, websites: config.workflow?.websiteIds ?? [], grouped });
+  const label = (name: string, value: string): string =>
+    form.find((field) => field.name === name)?.options?.find((option) => option.value === value)?.label ?? value;
+  const rank = current.sort === 'key' ? (grouped === 'products' ? 'quantity' : 'revenue') : current.sort;
+  return <Preview key={report} config={config} report={report}
+    labels={grouped ? { groupLabel: label('group_by', current.group_by), metricLabel: label('sort', rank) } : undefined} />;
 }
 
 /** Only a click requests figures. Replacing the period, scope or a filter disposes of that request. */
-function Preview({ config, report }: { config: MountConfig; report: string }): JSX.Element {
+function Preview({ config, report, labels }: {
+  config: MountConfig;
+  report: string;
+  labels?: { groupLabel: string; metricLabel: string };
+}): JSX.Element {
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
-  const [data, setData] = useState<Figures | null>(null);
+  const [data, setData] = useState<PreviewData | null>(null);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -69,9 +95,10 @@ function Preview({ config, report }: { config: MountConfig; report: string }): J
     setError('');
     const fallback = t('Couldn’t load the sales figures. Try again.');
     try {
-      const { ok, body } = await send<Figures>(config, config.endpoints.salesPreview, { report }, controller.signal);
+      const { ok, body } = await send<Figures | Ranked>(config, config.endpoints.salesPreview, { report }, controller.signal);
       if (controller.signal.aborted) return;
-      if (ok && body.selected) setData(body);
+      if (ok && labels && 'rows' in body && Array.isArray(body.rows)) setData({ ...body, ...labels });
+      else if (ok && 'selected' in body && body.selected) setData(body);
       else {
         setData(null);
         setError(body.error || fallback);
@@ -93,7 +120,9 @@ function Preview({ config, report }: { config: MountConfig; report: string }): J
       <div className="wfe-sales-preview__actions">
         <button type="button" className="wfe-link" aria-disabled={busy} onClick={() => void load()}>
           <Icon name="calculator" size={16} />
-          {busy ? t('Getting sales figures…') : data ? t('Refresh sales preview') : t('Preview sales')}
+          {labels
+            ? (busy ? t('Getting report…') : data ? t('Refresh report') : t('Preview report'))
+            : (busy ? t('Getting sales figures…') : data ? t('Refresh sales preview') : t('Preview sales'))}
         </button>
         {data && !busy && (
           <button type="button" className="wfe-link" aria-haspopup="dialog" onClick={() => setExpanded(true)}>
@@ -103,13 +132,13 @@ function Preview({ config, report }: { config: MountConfig; report: string }): J
         )}
       </div>
       {error && <span role="alert" className="wfe-hint is-error">{error}</span>}
-      <div aria-live="polite" aria-busy={busy}>{data && !expanded && <Totals data={data} />}</div>
+      <div aria-live="polite" aria-busy={busy}>{data && !expanded && <ReportTable data={data} />}</div>
       {data && expanded && <SalesDialog data={data} onClose={() => setExpanded(false)} />}
     </div>
   );
 }
 
-function SalesDialog({ data, onClose }: { data: Figures; onClose: () => void }): JSX.Element {
+function SalesDialog({ data, onClose }: { data: PreviewData; onClose: () => void }): JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => dialog.current?.showModal(), []);
   return (
@@ -120,8 +149,38 @@ function SalesDialog({ data, onClose }: { data: Figures; onClose: () => void }):
           <Icon name="close" />
         </button>
       </header>
-      <Totals data={data} />
+      <ReportTable data={data} enlarged />
     </dialog>
+  );
+}
+
+function ReportTable({ data, enlarged = false }: { data: PreviewData; enlarged?: boolean }): JSX.Element {
+  if ('selected' in data) return <Totals data={data} />;
+  if (data.rows.length === 0) return <p className="wfe-hint">{t('No groups matched the report.')}</p>;
+  const range = data.from === data.to ? data.from : data.from + ' – ' + data.to;
+  const visible = enlarged ? data.rows : data.rows.slice(0, 5);
+  const largest = Math.max(0, ...data.rows.map((row) => Math.abs(row.number)));
+  return (
+    <div className="wfe-sales-figures wfe-ranking">
+      <table>
+        <caption>{range}{data.currency ? ' · ' + data.currency : ''}</caption>
+        <thead><tr><th scope="col">{data.groupLabel}</th><th scope="col">{data.metricLabel}</th></tr></thead>
+        <tbody>
+          {visible.map((row, i) => (
+            <tr key={i}>
+              <th scope="row">{row.label}</th>
+              <td>
+                {row.value}
+                <span aria-hidden="true" className={row.number < 0 ? 'is-negative' : ''}>
+                  <i style={{ width: (largest ? Math.abs(row.number) * 100 / largest : 0) + '%' }} />
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>{t('Showing %1 of %2 groups').replace('%1', String(visible.length)).replace('%2', String(data.total))}</p>
+    </div>
   );
 }
 
