@@ -196,6 +196,9 @@ abstract class GroupedReport extends AbstractAction implements
         if (!isset($output['count'], $output['total'])) {
             return '';
         }
+        if (!$output['count'] && $output['total']) {
+            return (string) __('No rows on this page. Reduce OFFSET to see the %1 matching groups.', $output['total']);
+        }
         if (!$output['count']) {
             return (string) __('No groups matched the report.');
         }

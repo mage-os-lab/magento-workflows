@@ -87,9 +87,32 @@ class ReportQueryTest extends TestCase
         self::assertSame(['2024-03', '2024-02', '2024-01'], array_column($report['items'], 'month'));
     }
 
+    public function testTheCalendarFiltersIncludingMissingDaysBeforePaging(): void
+    {
+        $plan = $this->parse('FROM sales SHOW total_sales TIMESERIES day HAVING total_sales <= 0 '
+            . 'SINCE -3d ORDER BY total_sales DESC LIMIT 2 OFFSET 1');
+        $report = $plan->project(['items' => [
+            ['key' => '2024-03-30', 'label' => '2024-03-30', 'after_refunds' => '-1.10'],
+            ['key' => '2024-03-31', 'label' => '2024-03-31', 'after_refunds' => '9.00'],
+        ], 'total' => 2, 'from' => '2024-03-28', 'to' => '2024-03-31']);
+        self::assertSame(['2024-03-29', '2024-03-30'], array_column($report['items'], 'day'));
+        self::assertSame(['0.00', '-1.10'], array_column($report['items'], 'total_sales'));
+        self::assertSame(3, $report['total']);
+        self::assertFalse($report['has_more']);
+    }
+
     public function testUnknownOrIncompleteQueriesNeverRunWithDefaultSettings(): void
     {
         foreach ([
+            'FROM sales SHOW orders GROUP BY day HAVING customers = 1 SINCE today',
+            'FROM sales SHOW orders GROUP BY day HAVING orders = 1 OR orders < 5 SINCE today',
+            'FROM sales SHOW orders GROUP BY day HAVING orders > 99999999999999999 SINCE today',
+            "FROM sales SHOW orders GROUP BY day HAVING orders > 'status' SINCE today",
+            'FROM sales SHOW orders GROUP BY day HAVING orders = 1 AND orders > 2 AND orders > 3 '
+                . 'AND orders > 4 AND orders > 5 AND orders > 6 SINCE today',
+            'FROM sales SHOW orders HAVING orders != 0 SINCE today',
+            'FROM sales SHOW orders GROUP BY day SINCE today LIMIT 2 OFFSET 10001',
+            'FROM sales SHOW orders TIMESERIES day SINCE today OFFSET 1',
             null, ['orders'], '', str_repeat(' ', 2001), 'FROM inventory SHOW orders SINCE today',
             'FROM sales SHOW orders, orders SINCE today', 'FROM sales SHOW missing SINCE today',
             'FROM sales SHOW orders WHERE other = 1 SINCE today', 'FROM sales SHOW orders WHERE status = Open SINCE today',

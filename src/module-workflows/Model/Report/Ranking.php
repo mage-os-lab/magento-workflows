@@ -106,6 +106,10 @@ class Ranking
         // This is at most 366 grouped rows, regardless of the number of source records.
         $series = ($config['time_series'] ?? false) === true && in_array($config['group_by'] ?? '', ['day', 'month'], true);
         $limit = max(1, min(self::MAX_ROWS, (int) ($config['limit'] ?? self::DEFAULT_ROWS)));
+        $page = $config['result_page'] ?? null;
+        if (!$series && $page instanceof GroupPage) {
+            return $page->fetch($groups, $metrics, $column, ($config['direction'] ?? '') === 'asc', $limit, $checkRates);
+        }
         $query = $connection->select()
             ->from(['report' => $groups])
             ->columns(['row_count' => new \Zend_Db_Expr('COUNT(*) OVER ()')])
@@ -118,6 +122,17 @@ class Ranking
             $query->columns(['invalid_rate' => new \Zend_Db_Expr('MAX(report.rate_missing) OVER ()')]);
         }
         return array_values($connection->fetchAll($query));
+    }
+
+    /**
+     * Inspect volume or rate errors before dropping an empty page's metadata.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public static function visible(array $rows): array
+    {
+        return !empty($rows[0]['metadata_only']) ? [] : $rows;
     }
 
     /** @return array<string, string> */

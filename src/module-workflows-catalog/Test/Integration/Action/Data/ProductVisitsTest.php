@@ -145,6 +145,13 @@ class ProductVisitsTest extends TestCase
         self::assertTrue($tooMany->isFailure());
         self::assertArrayNotHasKey('items', $tooMany->getOutput());
         self::assertArrayNotHasKey('items', $overflow->getOutput());
+        $hidden = $bounded->execute($this->context, [
+            'report_mode' => 'query',
+            'query' => 'FROM product_visits SHOW views GROUP BY day HAVING views > 10000 '
+                . 'SINCE 2024-06-07 UNTIL 2024-06-08 LIMIT 1 OFFSET 50',
+        ]);
+        self::assertTrue($hidden->isFailure());
+        self::assertStringContainsString('shorter period', (string) $hidden->getError());
     }
 
     /**

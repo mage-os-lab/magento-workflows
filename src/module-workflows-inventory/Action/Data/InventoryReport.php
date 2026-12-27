@@ -162,7 +162,7 @@ class InventoryReport extends GroupedReport
             default => [],
         };
         $items = [];
-        foreach ($rows as $row) {
+        foreach (Ranking::visible($rows) as $row) {
             $key = (string) $row['group_key'];
             $items[] = [
                 'key' => $key,

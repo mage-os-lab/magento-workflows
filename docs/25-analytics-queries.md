@@ -55,6 +55,23 @@ in the example uses each order's base currency. The results use the shop's globa
 The same [order selection and exchange rates](07-actions.md#rank-sales-payments-and-products)
 apply to the form and the query. A canceled order is excluded even if a filter matches it.
 
+## See the next five payment methods with at least ten orders
+
+~~~text
+FROM payments
+SHOW orders, net_payments
+GROUP BY payment_method
+HAVING orders >= 10 AND net_payments > 0
+DURING last_month
+ORDER BY net_payments DESC
+LIMIT 5 OFFSET 5
+~~~
+
+`WHERE` selects orders before counting. `HAVING` compares the totals of each group.
+With a time series it also checks days that had no orders. `OFFSET` skips matching
+groups in the chosen order. Reports are read again each time, so use a completed
+period when comparing pages.
+
 ## Find the most ordered SKUs
 
 ~~~text
@@ -130,10 +147,12 @@ A query cannot execute SQL or select an external data source.
 | `WHERE` | Optional. Compare up to five listed fields with a number or single-quoted text using `=`, `!=`, `<`, `>`, `<=` or `>=`. Join filters with `AND`. The usual conditions below the query still apply. |
 | `GROUP BY` | Pick one dimension. Only matching groups appear. The row contains the dimension value, `label` and the selected measures. |
 | `TIMESERIES` | Use `day` or `month` where available, in place of `GROUP BY`. Includes quiet periods as zero rows, oldest first. |
+| `HAVING` | After `GROUP BY` or `TIMESERIES`, compare up to five selected measures to numbers. Use the same comparison operators as `WHERE` and join them with `AND`. |
 | `DURING` | Pick a preset such as `yesterday`, `last_7_days`, `last_30_days`, `this_month`, `last_month` or `this_year`. |
 | `SINCE` and `UNTIL` | Use in place of `DURING`. Both calendar dates count. `UNTIL` defaults to today. Use `today`, `yesterday`, `YYYY-MM-DD`, `-7d` or `-1m`. A month ending before the chosen day uses its last day. |
 | `ORDER BY` | Choose a selected measure or grouping and optionally `ASC` or `DESC`. Otherwise groups rank by the first measure, highest first. Ties use the grouping value in ascending order. |
-| `LIMIT` | Return 1 to 100 rows. The default is 100. `count` is the number returned, `total` counts all groups and `has_more` indicates a partial list. |
+| `LIMIT` | Return 1 to 100 rows. The default is 100. `count` is the number returned, `total` counts all matching groups and `has_more` indicates later rows. |
+| `OFFSET` | After `LIMIT`, skip 0 to 10,000 groups. Going past the last group returns no rows and preserves the total. |
 
 `total_sales` means revenue after refunds. `total_payments` means amount paid,
 `net_payments` deducts refunds from the amount paid, and `average_order_value` uses

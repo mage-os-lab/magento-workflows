@@ -135,7 +135,7 @@ abstract class OrderReport extends GroupedReport
 
         $names = $rows === [] ? [] : $this->names($group);
         $items = [];
-        foreach ($rows as $row) {
+        foreach (Ranking::visible($rows) as $row) {
             $key = (string) $row['group_key'];
             $item = ['key' => $key, 'label' => (string) ($names[$key] ?? ($key === '' ? __('Unknown') : $key))];
             foreach ($metrics as $name => $label) {

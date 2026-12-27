@@ -119,6 +119,11 @@ class InventoryReportTest extends TestCase
             'report_mode' => 'query', 'query' => 'FROM inventory SHOW quantity, out_of_stock WHERE quantity > 4',
         ]);
         self::assertSame([['quantity' => '4.25', 'out_of_stock' => 1]], $summary->getOutput()['items']);
+        $grouped = $report->simulate($this->context, $config + [
+            'report_mode' => 'query', 'query' => 'FROM inventory SHOW quantity GROUP BY sku HAVING quantity > 4.20',
+        ]);
+        self::assertFalse($grouped->isFailure(), (string) $grouped->getError());
+        self::assertSame(['simple_10'], array_column($grouped->getOutput()['items'], 'sku'));
         $types = $report->execute($this->context, ['group_by' => 'type_id'])->getOutput()['items'];
         self::assertContains('simple', array_column($types, 'key'));
         self::assertNotContains('configurable', array_column($types, 'key'));

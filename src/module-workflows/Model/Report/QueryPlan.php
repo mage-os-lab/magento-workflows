@@ -61,7 +61,9 @@ class QueryPlan
         if ($this->dimension === null && $rows === []) {
             $rows[] = array_map($this->zero(...), $this->columns);
         }
-        return Ranking::output($rows, $this->dimension === null ? 1 : (int) $report['total']) + $report;
+        $output = Ranking::output($rows, $this->dimension === null ? 1 : (int) $report['total']) + $report;
+        $output['has_more'] = ($this->settings['result_page']->offset ?? 0) + count($rows) < $output['total'];
+        return $output;
     }
 
     private function zero(string $metric): int|string
@@ -96,6 +98,10 @@ class QueryPlan
             $dates[] = $byDate[$code] ?? (['key' => $code, 'label' => $code] + $empty);
             $date = $date->modify($month ? '+1 month' : '+1 day');
         }
+        $page = $this->settings['result_page'] ?? null;
+        if ($page instanceof GroupPage) {
+            $dates = array_values(array_filter($dates, $page->includes(...)));
+        }
         $sort = $this->settings['sort'];
         $direction = $this->settings['direction'] === 'desc' ? -1 : 1;
         if ($sort === 'key') {
@@ -107,6 +113,6 @@ class QueryPlan
             usort($dates, static fn (array $a, array $b): int =>
                 $direction * bccomp((string) $a[$sort], (string) $b[$sort], 10));
         }
-        return Ranking::output(array_slice($dates, 0, $this->settings['limit']), count($dates)) + $report;
+        return Ranking::output(array_slice($dates, $page->offset ?? 0, $this->settings['limit']), count($dates)) + $report;
     }
 }
