@@ -364,6 +364,7 @@ export interface MountConfig {
     /** "How workflows work" */
     help?: string;
     /** Makes a workflow from a description. Only set when an AI provider is connected */
+    savedTests?: string;
     testCases?: string;
     aiDraft?: string;
     /** Where to set up the AI, for whoever may do that */

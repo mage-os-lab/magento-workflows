@@ -191,6 +191,16 @@ export interface TestCases {
   miss: Record<string, string>;
 }
 
+export interface SavedTest {
+  id: number;
+  name: string;
+  record: RecentRecord;
+  values: Record<string, string>;
+  cases: TestCases | null;
+}
+
+export type LibraryItem = SavedTest | { id: number };
+
 export interface TestResult {
   /** An older server only sends the steps, see verdictOf(). */
   result?: 'runs' | 'nothing' | 'problem';
@@ -333,6 +343,18 @@ export class Api {
     return meta.triggerType === 'event'
       ? this.config.triggers.find((trigger) => trigger.event === meta.triggerRef)?.exampleOnly
       : undefined;
+  }
+
+  hasTestLibrary(): boolean {
+    return Boolean(this.config.endpoints.savedTests);
+  }
+
+  savedTests(doc: Doc, workflowId: number, operation: 'list' | 'save' | 'delete', id = 0, input?: { name: string; record: number; values: Record<string, string>; cases: TestCases | null }): Promise<{ id: number; items: LibraryItem[] }> {
+    return bodyOf(send<{ id: number; items: LibraryItem[] }>(this.config, this.config.endpoints.savedTests, {
+      workflow_id: String(workflowId), operation, test_id: String(id),
+      entity_type: doc.meta.entityType, trigger_type: doc.meta.triggerType, trigger_ref: doc.meta.triggerRef,
+      ...(input ? { input: JSON.stringify(input) } : {}),
+    }));
   }
 
   testAssistant(): string | undefined {

@@ -1029,7 +1029,7 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
               />
             )}
             {side === 'test' && (
-              <TestPanel doc={doc} api={api} recent={catalog.recent} variables={catalog.variables} describe={describe} testing={testing} onRun={test} onSelect={(step) => setSelected([step])} onClose={close} />
+              <TestPanel workflowId={id} doc={doc} api={api} recent={catalog.recent} variables={catalog.variables} describe={describe} testing={testing} onRun={test} onSelect={(step) => setSelected([step])} onClose={close} />
             )}
             {side === 'run' && (
               <RunPanel

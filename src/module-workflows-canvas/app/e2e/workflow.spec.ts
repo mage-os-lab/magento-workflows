@@ -309,6 +309,69 @@ test('a deleted order uses the example ID and never asks for a real order or off
   expect(kinds()).not.toContain('runNow');
 });
 
+test('reopen and update a saved pair without the assistant, then cancel and confirm deletion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await editor.openSteps({ s1: hold() }, 's1', { conditionsSerialized: status('processing') }, {
+    endpoints: { ...config.endpoints, savedTests: '/__savedTests' },
+  });
+  const calls: string[] = [];
+  const item = { id: 35, name: 'Pending orders', record: { id: 13, label: '#000000013' }, values: {},
+    cases: { labels: { status: 'Order Status' }, match: { status: 'processing' }, miss: { status: 'pending' } } };
+  let saved: object | undefined;
+  await page.route('**/__savedTests', async (route) => {
+    const fields = new URLSearchParams(route.request().postData() ?? '');
+    const op = fields.get('operation')!;
+    calls.push(op);
+    if (op === 'save') saved = JSON.parse(fields.get('input')!);
+    return route.fulfill({ json: { id: op === 'save' ? 35 : 0, items: op === 'delete' ? [] : [item, { id: 36 }] } });
+  });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Test' });
+  const list = panel.getByRole('button', { name: 'My tests' });
+  await expect(list).toBeVisible();
+  expect(calls).toEqual([]);
+  await list.click();
+  await expect(panel.getByText('Record or event unavailable')).toBeVisible();
+  await panel.getByRole('button', { name: /Pending orders.*000000013/ }).click();
+  const input = panel.getByRole('textbox', { name: 'Order Status', exact: true });
+  await expect(input).toHaveValue('processing');
+  expect(kinds()).not.toContain('test');
+  await input.fill('complete');
+  await panel.getByRole('button', { name: 'Save test', exact: true }).click();
+  await panel.getByRole('button', { name: 'Update test' }).click();
+  await expect(panel.getByText('Test saved.')).toBeVisible();
+  expect(saved).toEqual({ name: item.name, record: 13, values: {}, cases: { ...item.cases, match: { status: 'complete' } } });
+  await list.click();
+  const remove = panel.getByRole('button', { name: /Delete test.*Pending/ });
+  await remove.click();
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  await remove.click();
+  await panel.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(panel.getByText('Test deleted.')).toBeVisible();
+  expect(calls).toEqual(['list', 'save', 'list', 'delete']);
+  expect(kinds()).not.toContain('saveJson');
+});
+
+test('save only the reference to a real record and keep the form open after a refusal', async ({ page }) => {
+  editor.records[0].payload = { customer_email: 'private@example.test' };
+  await editor.openSteps({ s1: hold() }, 's1', {}, { endpoints: { ...config.endpoints, savedTests: '/__savedTests' } });
+  let input;
+  await page.route('**/__savedTests', async (route) => {
+    input = JSON.parse(new URLSearchParams(route.request().postData()!).get('input')!);
+    return route.fulfill({ status: 400, json: { error: 'Delete an older test.' } });
+  });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: 'Save test', exact: true }).click();
+  const save = page.getByRole('button', { name: 'Save for later' });
+  await expect(save).toBeDisabled();
+  const name = page.getByRole('textbox', { name: 'Test name' });
+  await name.fill('Manual check');
+  await save.click();
+  await expect(page.getByText('Delete an older test.')).toBeVisible();
+  await expect(name).toHaveValue('Manual check');
+  expect(input).toEqual({ name: 'Manual check', record: 12, values: {}, cases: null });
+});
+
 test('the assistant opens Test without starting a test or asking for suggestions', async ({ page }) => {
   await editor.openSteps({ s1: hold() }, 's1', { id: 8, conditionsSerialized: status('processing') }, {
     endpoints: { ...config.endpoints, testCases: '/__testCases' }, notices: { testAssistant: 'MAGO' },

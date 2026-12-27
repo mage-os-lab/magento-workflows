@@ -26,10 +26,11 @@ export function CasePicker({ api, doc, testing, onBoth }: { api: Api; doc: Doc; 
     setBusy(false);
     setError('');
     return () => pending.current?.abort();
-  }, [conditions, doc.graph, doc.meta.entityType]);
-  if (!conditions) return null;
+  }, [conditions, doc.graph, doc.meta.entityType, testing.record]);
+  if (!conditions && !cases) return null;
 
   const generate = async (): Promise<void> => {
+    if (!conditions || !api.testAssistant()) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
@@ -63,7 +64,7 @@ export function CasePicker({ api, doc, testing, onBoth }: { api: Api; doc: Doc; 
     if (result !== undefined) {
       const step = typeof result === 'string' ? null : result.steps.find((s) => s.step_key === branch);
       const edge = step?.edge_taken;
-      if (typeof result === 'string' || verdictOf(result).level === 'problem' || result.truncated || (branch && edge !== 'on_true' && edge !== 'on_false')) {
+      if (!conditions || typeof result === 'string' || verdictOf(result).level === 'problem' || result.truncated || (branch && edge !== 'on_true' && edge !== 'on_false')) {
         verdict = 'check';
       } else {
         const matched = branch ? edge === 'on_true' : result.matched;
@@ -85,7 +86,8 @@ export function CasePicker({ api, doc, testing, onBoth }: { api: Api; doc: Doc; 
 
   return (
     <section className="wfe-cases" aria-label={t('Test cases')}>
-      <h3><Icon name="sparkles" size={16} />{branch ? t('First decision') : t('Start conditions')}</h3>
+      <h3><Icon name="sparkles" size={16} />{!conditions ? t('Saved examples') : branch ? t('First decision') : t('Start conditions')}</h3>
+      {!conditions && <p>{t('The original condition is gone. Check which values still apply before testing.')}</p>}
       <div className="wfe-cases__pair" aria-live="polite">{option('match')}{option('miss')}</div>
       {Object.entries(cases.labels).map(([name, label]) => (
         <Field key={name} label={label} required>

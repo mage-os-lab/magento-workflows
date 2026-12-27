@@ -16,12 +16,13 @@ import { labelled } from './FormState';
 import { Icon, type IconName } from './icons';
 import { RecordPicker } from './RecordPicker';
 import { CasePicker } from './CasePicker';
+import { SavedTests } from './SavedTests';
 import { TestOutcome, verdictOf } from './Results';
 import { showOpened } from './showOpened';
 import { Panel } from './Panel';
 
 /** Try the workflow with a real record. Nothing is changed or sent. */
-export function TestPanel({ doc, api, recent, variables, describe, testing, onRun, onSelect, onClose }: { doc: Doc; api: Api; recent: RecentRecord[]; variables: Variable[]; describe: (id: string) => Described; testing: Testing; onRun: (both?: boolean) => void; onSelect: (id: string) => void; onClose: () => void }): JSX.Element {
+export function TestPanel({ workflowId, doc, api, recent, variables, describe, testing, onRun, onSelect, onClose }: { workflowId: number; doc: Doc; api: Api; recent: RecentRecord[]; variables: Variable[]; describe: (id: string) => Described; testing: Testing; onRun: (both?: boolean) => void; onSelect: (id: string) => void; onClose: () => void }): JSX.Element {
   const { record, values, result, isRunning } = testing;
   const example = api.testExample(doc);
   const hasRecord = !example && doc.meta.entityType !== 'none';
@@ -77,7 +78,10 @@ export function TestPanel({ doc, api, recent, variables, describe, testing, onRu
         {example ? <>{example} {t('No messages are sent.')}</> : t('Runs through the workflow with real data and shows what would happen. Nothing in your shop is changed, and nobody gets a message.')}
       </p>
       {hasRecord && <RecordPicker label={t('Test with')} doc={doc} api={api} recent={recent} record={record} takesNewest onRecord={testing.setRecord} />}
-      {hasRecord && record && api.testAssistant() && (
+      {hasRecord && workflowId > 0 && api.hasTestLibrary() && (
+        <SavedTests key={JSON.stringify([workflowId, doc.meta.triggerType, doc.meta.triggerRef, doc.meta.entityType])} api={api} doc={doc} workflowId={workflowId} testing={testing} />
+      )}
+      {hasRecord && record && (api.testAssistant() || testing.cases) && (
         <CasePicker key={record.id} api={api} doc={doc} testing={testing} onBoth={() => onRun(true)} />
       )}
       {used.map(field)}

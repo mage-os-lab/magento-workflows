@@ -915,3 +915,16 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
 .wfe-cases__pair .is-check { color: var(--bad); }
 .wfe-cases__controls { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
 .wfe .wfe-cases__controls .wfe-link { align-self: center; font-size: 13px; }
+
+/* Private test library */
+.wfe-tests, .wfe-tests__box { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.wfe-tests { margin-top: -6px; }
+.wfe-tests__bar, .wfe-tests__row { align-items: center; display: flex; gap: 10px; justify-content: space-between; }
+.wfe-tests__bar { flex-wrap: wrap; }
+.wfe-tests__box { background: var(--soft); border-radius: 12px; padding: 14px; }
+.wfe-tests__row + .wfe-tests__row { border-top: 1px solid var(--line); padding-top: 10px; }
+.wfe .wfe-tests__choose { align-items: flex-start; display: flex; flex: 1; flex-direction: column; min-width: 0; text-align: left; }
+.wfe .wfe-tests__choose strong { color: var(--accent); }
+.wfe .wfe-tests__choose:hover strong { text-decoration: underline; }
+.wfe-tests small, .wfe-tests p { color: var(--muted); font-size: 13px; }
+.wfe-tests p[role=alert] { color: var(--bad); }
