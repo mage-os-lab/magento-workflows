@@ -712,9 +712,9 @@ class Walker
         $count = count($list['items']);
         $body = $edges['body'] ?? null;
         $parent = $ctx->getIteration();
-        $problem = $ctx->getParentIteration() !== null
+        $problem = $list['error'] ?? ($ctx->getParentIteration() !== null
             ? (string) __('Only two levels of loops are allowed. Move this loop out one level.')
-            : ($body !== null ? $budget?->reserve($list['total']) : null);
+            : ($body !== null ? $budget?->reserve($list['total']) : null));
         if ($problem !== null) {
             $trace = new TraceStep($visit->getStepKey(), Definition::STEP_FOREACH, TraceStepStatus::WOULD_FAIL, $problem);
             return ['step' => $trace->setError($problem), 'edges' => [], 'production_stops' => true, 'item_steps' => []];

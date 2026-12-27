@@ -73,6 +73,7 @@ function StepForm(props: Props): JSX.Element {
   const forbidden = !props.readOnly && !mayUse(config, step);
   const readOnly = props.readOnly || locked || forbidden;
   const settings = step.config ?? {};
+  const loopLimit = String(config.limits?.loopItems ?? 1000);
   const label = doc.labels[node.id] ?? {};
   const [previewing, setPreviewing] = useState(false);
   const [naming, setNaming] = useState(Boolean(label.title || label.note));
@@ -249,8 +250,20 @@ function StepForm(props: Props): JSX.Element {
           <Field label={t('Go through')} name="list" required help={t('The steps inside the loop run once for every item.')}>
             {(id) => <VariableField id={id} value={String(step.list ?? '')} variables={variables} accepts="list" readOnly={readOnly} onChange={(v) => onStep({ ...step, list: v }, 'list')} />}
           </Field>
+          {!inLoop && (
+            <Toggle
+              label={t('Stop if the list is too long')}
+              name="stop_on_overflow"
+              help={settings.stop_on_overflow === true
+                ? t('With more than %1 items, the run stops before the first item. The steps after the loop stay skipped.').replace('%1', loopLimit)
+                : t('Only the first %1 items are processed. The workflow then continues.').replace('%1', loopLimit)}
+              checked={settings.stop_on_overflow === true}
+              readOnly={readOnly}
+              onChange={(v) => set('stop_on_overflow', v)}
+            />
+          )}
           <p className="wfe-hint">{inLoop
-            ? t('Use “Current item” for each entry in this list and “Outer item” for the entry that contains it. All inner lists share one item limit.')
+            ? t('Use “Current item” for each entry in this list and “Outer item” for the entry that contains it. All inner lists share a limit of %1 items.').replace('%1', loopLimit)
             : t('Inside the loop, find values under “Current item”. You can add one more level of loops. Waiting steps must go outside.')}</p>
         </>
       )}

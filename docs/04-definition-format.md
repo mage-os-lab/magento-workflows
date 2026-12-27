@@ -107,6 +107,11 @@ Approval-gate findings (`ApprovalCheck`, over every `approval`-typed step):
 | `TEXT_SECRET_NOT_ALLOWED` | error | `{{ secrets.* }}` in a condition, or in a field of an action that isn't made for it. Other people read emails, comments and runs ([Security §Secrets](10-security.md#secrets)) |
 | `APPROVAL_SECRET_IN_PROMPT` | error | `{{ secrets.* }}` appears in `config.title` or `config.instructions` — these render in the approvals grid and emails, and a decision is not a secret channel |
 
+For an outer loop, set `config.stop_on_overflow` to the boolean `true` to fail the run
+before processing a list that exceeds the shop's limit. The editor sets this for new
+loops. Omitting it, or choosing `false`, keeps the first items and then follows `next`.
+Inner lists always share a separate allowance and stop before a list exceeds it.
+
 Loop findings (`LoopCheck`, over every `foreach`-typed step):
 
 | Code | Severity | Meaning |

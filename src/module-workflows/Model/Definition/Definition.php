@@ -153,6 +153,11 @@ class Definition
             if ($type === self::STEP_APPROVAL) {
                 self::assertApprovalStep($step, $key);
             }
+            if ($type === self::STEP_FOREACH && is_array($step['config'] ?? null)
+                && array_key_exists('stop_on_overflow', $step['config']) && !is_bool($step['config']['stop_on_overflow'])
+            ) {
+                throw new \InvalidArgumentException(sprintf('Loop step "%s" "stop_on_overflow" must be a boolean', $key));
+            }
             // Which list makes sense is LoopCheck's concern: a draft may not have one yet
             if ($type === self::STEP_FOREACH && isset($step['list']) && !is_string($step['list'])) {
                 throw new \InvalidArgumentException(sprintf('Loop step "%s" "list" must be a string', $key));

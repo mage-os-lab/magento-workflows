@@ -302,13 +302,24 @@
             "type": "object",
             "required": ["type", "list"],
             "additionalProperties": false,
-            "description": "Runs the steps from body once per item of a list, one item after the other, then continues at next. A path of the body that ends (null) finishes one item. An item that fails is skipped and counted; the others still run. Steps in the body read the current item as {{ item.<field> }} and its position as {{ loop.index }} (starts at 1). The body can't contain foreach, delay, wait or approval steps, and none of its steps can be reached from outside. The step output exposes {count, succeeded, failed, total, errors, message}.",
+            "description": "Runs the steps from body once per item of a list, one item after the other, then continues at next. A path of the body that ends (null) finishes one item. An item that fails is skipped and counted; the others still run. Steps in the body read the current item as {{ item.<field> }} and its position as {{ loop.index }} (starts at 1). A loop may contain one inner level. Both levels exclude delays, waits and approvals. An inner body can read the outer item as {{ loop.parent.<field> }} and its position as {{ loop.parent_index }}. The step output exposes {count, succeeded, failed, total, errors, message}.",
             "properties": {
                 "type": {"const": "foreach"},
                 "list": {
                     "type": "string",
-                    "pattern": "^(trigger|steps)(\\.[a-zA-Z0-9_\\-]+)+$",
-                    "description": "Path of the list, without braces, e.g. trigger.items or steps.find.items. An empty or missing list runs the body zero times."
+                    "pattern": "^(trigger|item|steps)(\\.[a-zA-Z0-9_\\-]+)+$",
+                    "description": "Path of the list, without braces, e.g. trigger.items, steps.find.items or item.lines inside an outer loop. An empty or missing list runs the body zero times."
+                },
+                "config": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "stop_on_overflow": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Fail the run before the first item if the outer list exceeds the configured limit. New loops created in the editor set this to true. Inner lists always share a separate allowance."
+                        }
+                    }
                 },
                 "body": {
                     "$ref": "#/$defs/stepKeyOrNull",

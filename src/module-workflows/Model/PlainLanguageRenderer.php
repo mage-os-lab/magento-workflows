@@ -406,6 +406,9 @@ class PlainLanguageRenderer
                     $key = null;
                     break;
                 case Definition::STEP_FOREACH:
+                    if (($step['config']['stop_on_overflow'] ?? false) === true) {
+                        $summaries[] = (string) __('stop if the list exceeds the item limit');
+                    }
                     $summaries[] = $this->renderLoopStep($definition, $edges, $visited);
                     $key = $edges['next'];
                     break;

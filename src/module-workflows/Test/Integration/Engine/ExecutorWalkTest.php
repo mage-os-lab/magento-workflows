@@ -363,6 +363,36 @@ class ExecutorWalkTest extends TestCase
     /**
      * @magentoConfigFixture mageos_workflows/guards/loop_limit 2
      */
+    public function testAnOversizedOuterListCanFailBeforeAnyWorkEvenOnRedelivery(): void
+    {
+        $workflow = $this->createWorkflow(['name' => 'All orders or stop', 'definition' => [
+            'schema' => 5, 'entry' => 'orders', 'steps' => [
+                'orders' => [
+                    'type' => 'foreach', 'list' => 'trigger.items', 'body' => 'note', 'next' => 'done',
+                    'config' => ['stop_on_overflow' => true],
+                ],
+                'note' => $this->actionStep('success', null),
+                'done' => $this->actionStep('success', null),
+            ],
+        ]]);
+        $execution = $this->seedExecution((int) $workflow->getWorkflowId(), $workflow->getDefinition(), 125, 1, [
+            'entity_id' => 125, 'items' => [['sku' => 'one'], ['sku' => 'two'], ['sku' => 'three']],
+        ]);
+        $id = (int) $execution->getExecutionId();
+        $this->executor()->execute($id);
+        $this->executor()->execute($id);
+        self::assertSame([], $this->action->ranSteps());
+        self::assertSame('failed', $this->reloadExecution($id)->getStatus());
+        $rows = $this->stepRows($id);
+        self::assertCount(1, $rows);
+        self::assertSame('orders', $rows[0]['step_key']);
+        self::assertSame('failed', $rows[0]['status']);
+        self::assertStringContainsString('limit is 2', (string) $rows[0]['error']);
+    }
+
+    /**
+     * @magentoConfigFixture mageos_workflows/guards/loop_limit 2
+     */
     public function testHandoverDoesNotResetTheSharedLimitOrPartiallyProcessTheSecondList(): void
     {
         $workflow = $this->createWorkflow(['name' => 'Bounded order lines', 'definition' => [

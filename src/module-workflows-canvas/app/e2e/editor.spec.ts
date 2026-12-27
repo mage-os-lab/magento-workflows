@@ -89,6 +89,28 @@ test('conditions in plain words', async ({ page }) => {
   expect(tree.conditions).toEqual([expect.objectContaining({ attribute: 'grand_total', operator: '>=', value: '500' })]);
 });
 
+test('a new loop stops before a partial list and keeps the selected policy', async ({ page }) => {
+  await editor.open({ limits: { loopItems: 25 } });
+  await editor.startWith('Order Created');
+  await editor.add('repeat for each');
+  const stop = page.getByRole('switch', { name: /Stop if the list is too long/ });
+  await expect(stop).toBeChecked();
+  await expect(page.locator('.wfe-panel')).toContainText('more than 25 items');
+  expect((await editor.saved()).steps.s1.config).toEqual({ stop_on_overflow: true });
+  await stop.uncheck();
+  await expect(page.locator('.wfe-panel')).toContainText('Only the first 25 items');
+  expect((await editor.saved()).steps.s1.config).toEqual({ stop_on_overflow: false });
+});
+
+test('an existing loop keeps its partial list until the merchant opts in', async ({ page }) => {
+  await editor.openSteps({ s1: { type: 'foreach', list: 'trigger.items', body: null, next: null } });
+  await page.locator('[data-wf-card="s1"]').click();
+  const stop = page.getByRole('switch', { name: /Stop if the list is too long/ });
+  await expect(stop).not.toBeChecked();
+  await stop.check();
+  expect((await editor.saved()).steps.s1.config).toEqual({ stop_on_overflow: true });
+});
+
 test('following published changes is opt-in and appears on the wait card', async ({ page }) => {
   await editor.openSteps({ s1: { type: 'delay', config: { duration: 'P1D' }, next: null } });
   await editor.card('Wait 1 day').click();

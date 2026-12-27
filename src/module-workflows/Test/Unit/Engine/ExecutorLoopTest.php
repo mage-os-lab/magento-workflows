@@ -336,6 +336,27 @@ class ExecutorLoopTest extends TestCase
         );
     }
 
+    public function testStrictLoopsRefuseTheWholeOversizeListAndTheNextStep(): void
+    {
+        $definition = $this->definition();
+        $definition['steps']['loop']['config'] = ['stop_on_overflow' => true];
+        $this->runLoop($definition, ['A', 'B', 'C'], [], [LoopItems::CONFIG_LIMIT => 2]);
+        $this->assertSame([], $this->log);
+        $this->assertSame(WorkflowExecutionInterface::STATUS_FAILED, $this->execution->getStatus());
+        $this->assertSame('failed', $this->steps->row('loop')['status']);
+        $this->assertStringContainsString('3 items', $this->steps->row('loop')['error']);
+        $this->assertStringContainsString('limit is 2', $this->steps->row('loop')['error']);
+    }
+
+    public function testStrictLoopsAcceptTheEntireListAtTheExactLimit(): void
+    {
+        $definition = $this->definition();
+        $definition['steps']['loop']['config'] = ['stop_on_overflow' => true];
+        $this->runLoop($definition, ['A', 'B'], [], [LoopItems::CONFIG_LIMIT => 2]);
+        $this->assertSame('after:2 of 2', end($this->log));
+        $this->assertSame('complete', $this->steps->row('loop')['status']);
+    }
+
     public function testListIsCutAtTheLimitAndSaysSo(): void
     {
         $this->runLoop($this->definition(), ['A', 'B', 'C'], [], [LoopItems::CONFIG_LIMIT => 2]);

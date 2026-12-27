@@ -409,7 +409,7 @@ export interface MountConfig {
   /** Everyday words by trigger, action and field, for the search. */
   searchWords?: Partial<Record<'triggers' | 'actions' | 'values' | 'conditions', Record<string, string>>>;
   /** How many days a step can wait. */
-  limits?: { waitDays?: number; pathWaitDays?: number };
+  limits?: { loopItems?: number; waitDays?: number; pathWaitDays?: number };
   /** Actions that send an email, by code. */
   emailActions?: Record<string, boolean>;
   /** The run shown on the canvas, when the page was opened for one. */
