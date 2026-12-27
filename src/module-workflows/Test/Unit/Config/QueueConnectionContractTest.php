@@ -36,13 +36,14 @@ class QueueConnectionContractTest extends TestCase
 
     /**
      * Magento 2.4.4 can't install a shop with such files. Composer has to say
-     * so before setup:upgrade does.
+     * so before setup:upgrade does. MageOS_AiBase needs Magento 2.4.8.
      */
-    public function testEveryPackageAsksForMagento245(): void
+    public function testEveryPackageDeclaresItsMinimumFrameworkVersion(): void
     {
         foreach (PackageLocator::packageRoots() as $module => $root) {
             $composer = json_decode((string) file_get_contents($root . '/composer.json'), true);
-            $this->assertSame('>=103.0.5', $composer['require']['magento/framework'] ?? null, $module);
+            $minimum = $composer['name'] === 'mage-os/workflows-ai' ? '>=103.0.8' : '>=103.0.5';
+            $this->assertSame($minimum, $composer['require']['magento/framework'] ?? null, $module);
         }
     }
 }
