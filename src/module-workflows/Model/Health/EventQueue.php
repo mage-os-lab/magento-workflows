@@ -11,6 +11,7 @@ use Magento\Framework\Amqp\Config as AmqpConfig;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\MessageQueue\Consumer\ConfigInterface as ConsumerConfig;
+use Magento\Framework\MessageQueue\Publisher\ConfigInterface as PublisherConfig;
 use Magento\Framework\ObjectManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -34,13 +35,28 @@ class EventQueue
     /** When nobody looked for longer, nobody knows what happened in between */
     private const MAX_GAP_SECONDS = 300;
 
+    private readonly PublisherConfig $publisherConfig;
+
     public function __construct(
         private readonly DeploymentConfig $deploymentConfig,
         private readonly ConsumerConfig $consumerConfig,
         private readonly ObjectManagerInterface $objectManager,
         private readonly CacheInterface $cache,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        ?PublisherConfig $publisherConfig = null
     ) {
+        $this->publisherConfig = $publisherConfig ?? $objectManager->get(PublisherConfig::class);
+    }
+
+    /**
+     * A reachable, empty queue can mean the publisher sends all events to another connection.
+     */
+    public function connectionsMatch(): bool
+    {
+        $publisher = $this->publisherConfig->getPublisher(self::QUEUE);
+        $consumer = $this->consumerConfig->getConsumer(self::CONSUMER);
+
+        return $publisher->getConnection()->getName() === $consumer->getConnection();
     }
 
     /**

@@ -11,6 +11,9 @@ use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\MessageQueue\Consumer\Config\ConsumerConfigItemInterface;
 use Magento\Framework\MessageQueue\Consumer\ConfigInterface as ConsumerConfigInterface;
+use Magento\Framework\MessageQueue\Publisher\Config\PublisherConfigItemInterface;
+use Magento\Framework\MessageQueue\Publisher\Config\PublisherConnectionInterface;
+use Magento\Framework\MessageQueue\Publisher\ConfigInterface as PublisherConfigInterface;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
@@ -145,16 +148,13 @@ class HealthCheckTest extends TestCase
     public function testEventsThatNobodyReadsFailWithoutRabbitMq(): void
     {
         $config = $this->createStub(DeploymentConfig::class);
-        $consumer = $this->createStub(ConsumerConfigItemInterface::class);
-        $consumer->method('getConnection')->willReturn('db');
-        $consumers = $this->createStub(ConsumerConfigInterface::class);
-        $consumers->method('getConsumer')->willReturn($consumer);
         $objectManager = Bootstrap::getObjectManager();
         $this->healthCheck = $objectManager->create(HealthCheck::class, [
-            'eventQueue' => $objectManager->create(
-                EventQueue::class,
-                ['deploymentConfig' => $config, 'consumerConfig' => $consumers]
-            ),
+            'eventQueue' => $objectManager->create(EventQueue::class, [
+                'deploymentConfig' => $config,
+                'consumerConfig' => $this->consumerConfig('db'),
+                'publisherConfig' => $this->publisherConfig('db'),
+            ]),
         ]);
 
         $this->insertEvent('-5 minutes');
@@ -206,33 +206,75 @@ class HealthCheckTest extends TestCase
         $this->assertSame(HealthCheck::STATUS_FAIL, $this->checkFor(HealthCheck::CODE_QUEUE_UNREACHABLE)['status']);
     }
 
+    public function testAnEmptyRabbitMqQueueCannotHideEventsSentToTheDatabase(): void
+    {
+        $this->useRabbitMq('db', 'amqp');
+        $check = $this->checkFor(HealthCheck::CODE_QUEUE_MISMATCH);
+
+        $this->assertSame(HealthCheck::STATUS_FAIL, $check['status']);
+        $this->assertStringContainsString('event.trigger.consumer', $check['message']);
+        $this->assertStringContainsString('cache', $check['message']);
+    }
+
+    public function testAConsumerReadingTheDatabaseCannotReceiveRabbitMqEvents(): void
+    {
+        $this->useRabbitMq('amqp', 'db');
+        $this->assertSame(HealthCheck::STATUS_FAIL, $this->checkFor(HealthCheck::CODE_QUEUE_MISMATCH)['status']);
+    }
+
+    public function testARequiredButMissingHostStillHasItsOwnRemedy(): void
+    {
+        $this->useRabbitMq('db', 'amqp', false);
+        $check = $this->checkFor(HealthCheck::CODE_QUEUE_BACKEND);
+
+        $this->assertSame(HealthCheck::STATUS_FAIL, $check['status']);
+        $this->assertStringContainsString('Configure RabbitMQ', $check['message']);
+    }
+
+    private function consumerConfig(string $name): ConsumerConfigInterface
+    {
+        $consumer = $this->createStub(ConsumerConfigItemInterface::class);
+        $consumer->method('getConnection')->willReturn($name);
+        $consumers = $this->createStub(ConsumerConfigInterface::class);
+        $consumers->method('getConsumer')->willReturnMap([['event.trigger.consumer', $consumer]]);
+        return $consumers;
+    }
+
+    private function publisherConfig(string $name): PublisherConfigInterface
+    {
+        $connection = $this->createStub(PublisherConnectionInterface::class);
+        $connection->method('getName')->willReturn($name);
+        $publisher = $this->createStub(PublisherConfigItemInterface::class);
+        $publisher->method('getConnection')->willReturn($connection);
+        $publishers = $this->createStub(PublisherConfigInterface::class);
+        $publishers->method('getPublisher')->willReturnMap([['event.trigger', $publisher]]);
+        return $publishers;
+    }
+
     /**
      * @return EventQueue&object{clock: int, answer: array{int, int}|null}
      */
-    private function useRabbitMq(): EventQueue
+    private function useRabbitMq(
+        string $publisher = 'amqp',
+        string $consumer = 'amqp',
+        bool $hasHost = true
+    ): EventQueue
     {
         $objectManager = Bootstrap::getObjectManager();
+        $config = $this->createStub(DeploymentConfig::class);
+        $config->method('get')->willReturn($hasHost ? 'rabbitmq' : null);
         $queue = new class (
-            $objectManager->get(DeploymentConfig::class),
-            $objectManager->get(ConsumerConfigInterface::class),
+            $config,
+            $this->consumerConfig($consumer),
             $objectManager->get(ObjectManagerInterface::class),
             new ArrayCache(),
-            new NullLogger()
+            new NullLogger(),
+            $this->publisherConfig($publisher)
         ) extends EventQueue {
             public ?int $clock = null;
 
             /** @var array{int, int}|null */
             public ?array $answer = [0, 0];
-
-            public function usesRabbitMq(): bool
-            {
-                return true;
-            }
-
-            public function hasHost(): bool
-            {
-                return true;
-            }
 
             protected function now(): int
             {

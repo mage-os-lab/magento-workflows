@@ -70,10 +70,20 @@ class HealthTest extends TestCase
         $this->assertStringNotContainsString('RabbitMQ', $problems[0]);
     }
 
+    public function testExplainsWhenEventsGoToTheWrongQueue(): void
+    {
+        $problems = $this->problems([[HealthCheck::CODE_QUEUE_MISMATCH, HealthCheck::STATUS_FAIL]]);
+
+        $this->assertStringContainsString('queue settings', $problems[0]);
+        $this->assertStringNotContainsString('RabbitMQ', $problems[0]);
+        $this->assertStringNotContainsString('consumer', $problems[0]);
+    }
+
     public function testNeverShowsTheTechnicalMessage(): void
     {
         $codes = [
             HealthCheck::CODE_QUEUE_BACKEND,
+            HealthCheck::CODE_QUEUE_MISMATCH,
             HealthCheck::CODE_QUEUE_UNREACHABLE,
             HealthCheck::CODE_SWEEPER_SCHEDULED,
             HealthCheck::CODE_STUCK_EXECUTIONS,
