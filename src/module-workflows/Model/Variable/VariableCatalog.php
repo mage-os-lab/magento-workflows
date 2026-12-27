@@ -20,6 +20,7 @@ use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Definition\StepNames;
 use MageOS\Workflows\Model\Engine\LoopItems;
 use MageOS\Workflows\Model\Lookup\RecordUrls;
+use MageOS\Workflows\Model\Search\LineItemSourceInterface;
 use MageOS\Workflows\Model\Text\ListLayout;
 use MageOS\Workflows\Model\Text\ShopFormats;
 use MageOS\Workflows\Model\Trigger\TriggerPayload;
@@ -213,6 +214,14 @@ class VariableCatalog
             $parent = $level === 0 && count($loops) > 1;
             $this->addItem($variables, $known[$list] ?? [], $first, $list, $parent);
             $samples['item'] = $first;
+            $lines = $this->lineItems($definition, $list, $first);
+            if ($lines !== null) {
+                $known['item.lines'] = $lines;
+                if (!$parent) {
+                    $variables['item.lines'] = $lines;
+                }
+                unset($first['lines']);
+            }
             // A list on an item (for example the lines of an order). A record, such
             // as a shipping address, is not a second list.
             foreach ($first as $name => $value) {
@@ -232,6 +241,36 @@ class VariableCatalog
             }
         }
         return array_values($variables);
+    }
+
+    /**
+     * Use declared columns even if there is no example order or the first product was deleted.
+     *
+     * @param array<string, mixed> $first
+     * @return array<string, mixed>|null
+     */
+    private function lineItems(Definition $definition, string $list, array $first): ?array
+    {
+        if (!preg_match('/^steps\.([a-zA-Z0-9_-]+)\.items$/D', $list, $match)
+            || !$definition->hasStep($match[1])
+            || ($definition->getStep($match[1])['config']['result'] ?? '') !== 'with_lines'
+        ) {
+            return null;
+        }
+        $action = $this->getAction($definition, $match[1]);
+        $source = $action instanceof FindRecords ? $action->getSource() : null;
+        if (!$source instanceof LineItemSourceInterface) {
+            return null;
+        }
+        $fields = $source->getLineItemFields();
+        $empty = array_fill_keys(array_keys($fields), '');
+        $group = (string) __('Current item');
+        $label = (string) __('Line items');
+        $example = $first['lines'] ?? [];
+        return [
+            'column_labels' => $fields,
+            'sample' => !$example ? null : $this->variable('item.lines', $label, $group, true, $example)['sample'],
+        ] + $this->variable('item.lines', $label, $group, true, [$empty]);
     }
 
     /**

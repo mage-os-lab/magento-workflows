@@ -357,7 +357,8 @@ function summarizeSettings(action: PaletteAction, settings: Record<string, unkno
     const count = countsOnly(action.code, settings);
     const result = count
       ? t('Count all matches')
-      : t('Up to %1 of them').replace('%1', shownNumber(String(settings.limit ?? 10), 'number'));
+      : (settings.result === 'with_lines' ? t('Up to %1 with line items') : t('Up to %1 of them'))
+          .replace('%1', shownNumber(String(settings.limit ?? 10), 'number'));
     const summary = (text: string): string => `${text}\n${result}`;
     return shortConditions(settings.conditions as string | undefined, action.code, summary) ?? { text: count ? result : summary(t('All of them')) };
   }

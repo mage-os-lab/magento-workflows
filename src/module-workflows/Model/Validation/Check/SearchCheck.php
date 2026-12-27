@@ -10,6 +10,7 @@ namespace MageOS\Workflows\Model\Validation\Check;
 use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Action\FindRecords;
+use MageOS\Workflows\Model\Search\LineItemSourceInterface;
 use MageOS\Workflows\Model\Search\RecordSearch;
 use MageOS\Workflows\Model\Search\SearchConditionMeta;
 use MageOS\Workflows\Model\Validation\ValidationContext;
@@ -42,6 +43,7 @@ class SearchCheck implements CheckInterface
         $messages = [];
         $steps = $subject->getDefinition()?->getSteps() ?? [];
         $counts = [];
+        $withoutLines = [];
         foreach ($steps as $stepKey => $step) {
             $code = (string) ($step['action'] ?? '');
             $action = $this->actionPool->has($code) ? $this->actionPool->get($code) : null;
@@ -53,12 +55,17 @@ class SearchCheck implements CheckInterface
             $countOnly = $action instanceof FindRecords && FindRecords::countsOnly($config);
             if ($countOnly) {
                 $counts[$stepKey] = true;
-            } elseif ($action instanceof FindRecords && !in_array($config['result'] ?? 'records', ['records', ''], true)) {
+            } elseif ($action instanceof FindRecords && !$action->supportsResult($config)) {
                 $messages[] = ValidationMessage::error(
                     self::CODE_SEARCH_INVALID,
                     (string) __('Choose records and total count or count only.'),
                     $stepKey
                 );
+            }
+            if ($action instanceof FindRecords && $action->getSource() instanceof LineItemSourceInterface
+                && !$countOnly && ($config['result'] ?? null) !== 'with_lines'
+            ) {
+                $withoutLines[$stepKey] = true;
             }
             foreach ($action->getConfigForm() as $field) {
                 $source = ($field['type'] ?? '') === 'conditions'
@@ -89,6 +96,24 @@ class SearchCheck implements CheckInterface
                     self::CODE_SEARCH_LIMIT,
                     (string) __('The maximum has to be a number from 1 to %1.', RecordSearch::MAX_RECORDS),
                     $stepKey
+                );
+            }
+        }
+        // A merchant can change the result after adding a second loop.
+        $definition = $subject->getDefinition();
+        foreach ($withoutLines === [] ? [] : $steps as $key => $step) {
+            if (($step['type'] ?? '') !== 'foreach' || trim((string) ($step['list'] ?? '')) !== 'item.lines') {
+                continue;
+            }
+            $outer = $definition->getLoopOf((string) $key);
+            $list = $outer === null ? '' : trim((string) ($steps[$outer]['list'] ?? ''));
+            if (preg_match('/^steps\.([a-zA-Z0-9_-]+)\.items$/D', $list, $match)
+                && isset($withoutLines[$match[1]])
+            ) {
+                $messages[] = ValidationMessage::error(
+                    self::CODE_LIST_REQUIRED,
+                    (string) __('Choose “Records with line items and total count” in Get Orders before using this list.'),
+                    (string) $key
                 );
             }
         }

@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { outputSettings } from '../src/steps';
-import { EMPTY_CATALOG, eventValues, setVariableLabels, variableLabel, variablesFor, withLikelyList, type Variable } from '../src/flow/variables';
+import { allVariables, EMPTY_CATALOG, eventValues, setVariableLabels, variableLabel, variablesFor, withLikelyList, type Variable } from '../src/flow/variables';
 import type { Graph, MountConfig } from '../src/types';
 
 const value = (path: string, group: string, more: Partial<Variable> = {}): Variable => ({ path, label: path, group, common: true, type: 'text', sample: null, ...more });
@@ -65,6 +65,32 @@ describe('values a step can use', () => {
     const values = variablesFor({ ...EMPTY_CATALOG, variables: [orders, lines] }, flow, 'write', config, String);
     expect(values.slice(0, 4).map((v) => v.path)).toEqual(['item.sku', 'loop.index', 'loop.parent.number', 'loop.parent_index']);
     expect(values.filter((v) => v.path.startsWith('steps.'))).toEqual([]);
+  });
+
+  it('suggests a second loop over lines only when Get Orders includes them', () => {
+    for (const result of ['records', 'with_lines']) {
+      const get = { type: 'action' as const, action: 'data.find_orders', config: { result, conditions: 'private' } };
+      const flow = {
+        entry: 'get',
+        nodes: [
+          { id: 'get', data: { step: get } },
+          { id: 'outer', data: { step: { type: 'foreach', list: 'steps.get.items' } } },
+          { id: 'inner', data: { step: { type: 'foreach' } } },
+        ],
+        edges: [{ source: 'get', sourceHandle: 'next', target: 'outer' }, { source: 'outer', sourceHandle: 'body', target: 'inner' }],
+      } as unknown as Graph;
+      expect(outputSettings(get)).toEqual(result === 'with_lines' ? { result } : {});
+      expect(withLikelyList(flow, 'inner', config, []).nodes[2].data.step.list).toBe(result === 'with_lines' ? 'item.lines' : undefined);
+      if (result === 'with_lines') {
+        const shop = { ...config, actionsMeta: [{ code: 'data.find_orders', itemFields: { increment_id: 'Order Number' } }] } as unknown as MountConfig;
+        setVariableLabels(allVariables(EMPTY_CATALOG, flow, shop, String));
+        expect(variableLabel('item.lines')).toBe('Line items');
+        expect(variableLabel('loop.parent.increment_id')).toBe('Order Number');
+        setVariableLabels([]);
+      }
+      const values = variablesFor(EMPTY_CATALOG, flow, 'inner', config, String);
+      expect(values.some((v) => v.path === 'item.lines' && v.type === 'list')).toBe(result === 'with_lines');
+    }
   });
 
   it('starts with what is closest', () => {

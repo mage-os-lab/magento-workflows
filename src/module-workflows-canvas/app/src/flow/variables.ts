@@ -86,7 +86,7 @@ let kinds: Record<string, string | undefined> = {};
 
 export function setVariableLabels(variables: readonly Variable[]): void {
   // Next to the values of the record, "Name" alone doesn't say whose name it is
-  labels = Object.fromEntries(variables.map((v) => [v.path, v.path.startsWith('item.') ? `${t('Item')} · ${v.label}` : v.label]));
+  labels = Object.fromEntries(variables.map((v) => [v.path, v.path.startsWith('item.') && v.type !== 'list' && v.path !== 'item.lines' ? `${t('Item')} · ${v.label}` : v.label]));
   const known = [...new Map(variables.map((v) => [v.path, v])).values()];
   for (const [label, same] of groupBy(known, (v) => v.label)) {
     if (same.length < 2) {
@@ -120,7 +120,9 @@ export function variableLabel(path: string): string {
 
 function humanize(path: string): string {
   const last = (path.split('.').pop() ?? path).replace(/_/g, ' ');
-  return last === 'sku' ? 'SKU' : last.charAt(0).toUpperCase() + last.slice(1);
+  if (last === 'sku') return 'SKU';
+  if (last === 'qty ordered') return t('Quantity ordered');
+  return last.charAt(0).toUpperCase() + last.slice(1);
 }
 
 export async function fetchCatalog(
@@ -167,6 +169,9 @@ export function variablesFor(
   } else if (stepId !== null) {
     const loops = enclosingLoops(graph, stepId);
     loops.forEach((loop, i) => result.unshift(...itemsOf(graph, loop, config, result, i < loops.length - 1)));
+    if (loops.length === 1 && orderLines(graph, loops[0])) {
+      result.unshift({ ...variable('item.lines', t('Line items'), t('Current item')), type: 'list', record_types: ['sales_order', 'catalog_product'] });
+    }
     const available = stepsBefore(graph, stepId).filter((id) => !loops.includes(id) && enclosingLoops(graph, id).every((loop) => loops.includes(loop)));
     results.push(...available.flatMap((id) => resultsOf(graph, id, config, titleOf, catalog.variables)));
   }
@@ -196,7 +201,10 @@ export function allVariables(catalog: Catalog, graph: Graph, config: MountConfig
   return [
     ...catalog.variables,
     ...graph.nodes.flatMap(({ id, data }) => [
-      ...(data.step.type === 'foreach' ? itemsOf(graph, id, config, []) : []),
+      ...(data.step.type === 'foreach' ? itemsOf(graph, id, config, catalog.variables) : []),
+      ...(data.step.type === 'foreach' && orderLines(graph, id)
+        ? [variable('item.lines', t('Line items'), t('Current item')), ...itemsOf(graph, id, config, catalog.variables, true)]
+        : []),
       ...resultsOf(graph, id, config, titleOf, []),
     ]),
     ...config.secrets.map((name) => ({ ...variable(`secrets.${name}`, name, t('Passwords and keys')), secret: true })),
@@ -206,10 +214,14 @@ export function allVariables(catalog: Catalog, graph: Graph, config: MountConfig
 /** What the steps inside a loop know about the current item. */
 function itemsOf(graph: Graph, loop: string, config: MountConfig, variables: Variable[], parent = false): Variable[] {
   const list = String(findStep(graph, loop)?.data.step.list ?? '');
-  const columns = listVariable(variables, graph, list, config)?.columns ?? [];
+  const source = listVariable(variables, graph, list, config);
+  const columns = source?.columns ?? [];
   const group = parent ? t('Outer item') : t('Current item');
   const prefix = parent ? 'loop.parent' : 'item';
-  return [...columns.map((c) => variable(prefix + '.' + c, humanize(c), group)), variable(parent ? 'loop.parent_index' : 'loop.index', t('Position (1, 2, 3 …)'), group)];
+  return [
+    ...columns.map((c) => variable(prefix + '.' + c, source?.column_labels?.[c] ?? humanize(c), group)),
+    variable(parent ? 'loop.parent_index' : 'loop.index', t('Position (1, 2, 3 …)'), group),
+  ];
 }
 
 function resultsOf(graph: Graph, id: string, config: MountConfig, titleOf: (stepId: string) => string, record: Variable[]): Variable[] {
@@ -235,10 +247,20 @@ function resultsOf(graph: Graph, id: string, config: MountConfig, titleOf: (step
   ];
 }
 
+/** Keep a line list tied to the Get Orders step that supplies the enclosing loop. */
+export function orderLines(graph: Graph, outer?: string): boolean | null {
+  if (outer === undefined) return null;
+  const list = String(findStep(graph, outer)?.data.step.list ?? '');
+  const source = /^steps\.([^.]+)\.items$/.exec(list)?.[1];
+  const step = source && findStep(graph, source)?.data.step;
+  return step && step.action === 'data.find_orders' ? step.config?.result === 'with_lines' : null;
+}
+
 /** A new loop goes through what the closest "Get data" step found, or the only list the event has. */
 export function withLikelyList(graph: Graph, loopId: string, config: MountConfig, variables: Variable[]): Graph {
   // Don't multiply the same list by itself just because the outer loop uses it.
-  const nested = enclosingLoops(graph, loopId).length > 0;
+  const outer = enclosingLoops(graph, loopId)[0];
+  const nested = outer !== undefined;
   const before = nested ? [] : stepsBefore(graph, loopId);
   const source = readingOrder(graph)
     .filter((id) => before.includes(id))
@@ -248,7 +270,7 @@ export function withLikelyList(graph: Graph, loopId: string, config: MountConfig
       return !countsOnly(step?.action, step?.config) && Object.keys(actionOf(config, step?.action)?.itemFields ?? {}).length > 0;
     });
   const lists = variables.filter((v) => v.type === 'list' && v.kind !== 'record' && (nested ? v.path.startsWith('item.') : v.common));
-  const list = source !== undefined ? `steps.${source}.items` : lists.length === 1 ? lists[0].path : null;
+  const list = orderLines(graph, outer) ? 'item.lines' : source !== undefined ? `steps.${source}.items` : lists.length === 1 ? lists[0].path : null;
   return list === null
     ? graph
     : { ...graph, nodes: graph.nodes.map((n) => (n.id === loopId ? { ...n, data: { ...n.data, step: { ...n.data.step, list } } } : n)) };
@@ -305,7 +327,7 @@ function listVariable(
   graph: Graph,
   path: string,
   config: MountConfig,
-): { columns?: string[] } | undefined {
+): Pick<Variable, 'columns' | 'column_labels'> | undefined {
   const known = variables.find((v) => v.path === path);
   if (known) {
     return known;
@@ -313,7 +335,8 @@ function listVariable(
   const match = /^steps\.([^.]+)\.items$/.exec(path);
   const step = match && findStep(graph, match[1])?.data.step;
   if (step && countsOnly(step.action, step.config)) return undefined;
-  return { columns: columnsOfData(actionOf(config, step?.action), variables) };
+  const action = actionOf(config, step?.action);
+  return { columns: columnsOfData(action, variables), column_labels: action?.itemFields };
 }
 
 /** "Get data" steps say what one entry looks like in their metadata. */

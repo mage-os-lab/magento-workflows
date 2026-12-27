@@ -119,6 +119,7 @@ class FindRecordsTest extends TestCase
     {
         $config = ['result' => 'count', 'limit' => 0];
         $this->assertSame([], $this->findings($config));
+        $this->assertSame(['SEARCH_INVALID'], $this->findings(['result' => 'with_lines']));
         $this->assertSame(['SEARCH_INVALID'], $this->findings(['result' => 'typo']));
         $this->assertSame(['SEARCH_INVALID'], $this->findings($config + [
             'conditions' => '{"conditions":[{"attribute":"unknown","operator":"==","value":"1"}]}',
