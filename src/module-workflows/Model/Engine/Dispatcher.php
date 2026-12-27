@@ -39,6 +39,7 @@ class Dispatcher implements DispatcherInterface
     public const DEFAULT_DEBOUNCE_WINDOW = 60;
 
     private const DEBOUNCE_TABLE = 'mageos_workflow_debounce';
+    private const PAYLOAD_PREFIX = 'data:';
     private const EXECUTION_TABLE = 'mageos_workflow_execution';
     private const STEP_TABLE = 'mageos_workflow_execution_step';
 
@@ -64,6 +65,9 @@ class Dispatcher implements DispatcherInterface
     ) {
     }
 
+    /**
+     * @param array<string, mixed> $triggerPayload
+     */
     public function dispatch(
         int $workflowId,
         array $triggerPayload,
@@ -160,8 +164,9 @@ class Dispatcher implements DispatcherInterface
         $connection = $this->resourceConnection->getConnection();
         $connection->beginTransaction();
         try {
-            $execution = $this->passesDebounce($workflowId, $entityId, $change)
-                ? $this->save($workflow, $triggerPayload, $triggerType, $chainDepth, $root ?? $change)
+            $accepted = $this->claimChange($workflowId, $entityId, $change);
+            $execution = $accepted !== null
+                ? $this->save($workflow, $triggerPayload, $triggerType, $chainDepth, $root ?? $accepted)
                 : null;
             $connection->commit();
         } catch (\Throwable $e) {
@@ -250,6 +255,8 @@ class Dispatcher implements DispatcherInterface
      * event payload is written into the wait step row's result before the
      * resume publish so the consumer can route on_event and expose the
      * payload as the step's output.
+     *
+     * @param array<string, mixed> $eventPayload
      */
     public function resumeWaiting(int $workflowId, string $event, array $eventPayload): int
     {
@@ -333,6 +340,8 @@ class Dispatcher implements DispatcherInterface
 
     /**
      * Website scope check with the store of the payload
+     *
+     * @param array<string, mixed> $payload
      */
     public function matchesScope(WorkflowInterface $workflow, array $payload): bool
     {
@@ -356,21 +365,23 @@ class Dispatcher implements DispatcherInterface
         if (is_string($event['event_id'] ?? null) && $event['event_id'] !== '') {
             return 'event:' . hash('md5', $event['event_id']);
         }
-        $window = (int) $this->scopeConfig->getValue(self::CONFIG_DEBOUNCE_WINDOW);
-        if ($window <= 0) {
-            $window = self::DEFAULT_DEBOUNCE_WINDOW;
-        }
-        return intdiv(time(), $window) . ':'
-            . hash('md5', (string) json_encode($event, JSON_PARTIAL_OUTPUT_ON_ERROR));
+        return self::PAYLOAD_PREFIX . hash('md5', (string) json_encode($event, JSON_PARTIAL_OUTPUT_ON_ERROR));
+    }
+
+    protected function now(): int
+    {
+        return time();
     }
 
     /**
-     * Atomic debounce: unique key on (workflow_id, entity_id, time_bucket)
-     * makes concurrent consumers race-safe, duplicate key = debounced.
-     * A SELECT-then-INSERT check would be racy; this is not.
+     * Claim the change in the transaction that saves the run. Returns its chain root
+     * or null for a repeated delivery. A stable event ID stays claimed until pruning.
      */
-    private function passesDebounce(int $workflowId, int $entityId, string $change): bool
+    private function claimChange(int $workflowId, int $entityId, string $change): ?string
     {
+        if (str_starts_with($change, self::PAYLOAD_PREFIX)) {
+            return $this->claimPayload($workflowId, $entityId, $change);
+        }
         $connection = $this->resourceConnection->getConnection();
         $table = $this->resourceConnection->getTableName(self::DEBOUNCE_TABLE);
 
@@ -379,19 +390,53 @@ class Dispatcher implements DispatcherInterface
                 'workflow_id' => $workflowId,
                 'entity_id' => $entityId,
                 'time_bucket' => $change,
-                'created_at' => gmdate('Y-m-d H:i:s'),
+                'created_at' => gmdate('Y-m-d H:i:s', $this->now()),
             ]);
         } catch (AlreadyExistsException $e) {
-            return false;
+            return null;
         } catch (\Magento\Framework\DB\Adapter\DuplicateException $e) {
-            return false;
+            return null;
         } catch (\Exception $e) {
             if ($this->isDuplicateKeyException($e)) {
-                return false;
+                return null;
             }
             throw $e;
         }
-        return true;
+        return $change;
+    }
+
+    /**
+     * Without an event ID, compare the time since the last accepted copy of this payload.
+     * A repeat on the other side of a minute boundary still belongs to the same window.
+     */
+    private function claimPayload(int $workflowId, int $entityId, string $change): ?string
+    {
+        $window = (int) $this->scopeConfig->getValue(self::CONFIG_DEBOUNCE_WINDOW);
+        if ($window <= 0) {
+            $window = self::DEFAULT_DEBOUNCE_WINDOW;
+        }
+        $now = $this->now();
+        $cutoff = gmdate('Y-m-d H:i:s', max(1, $now - $window));
+        $connection = $this->resourceConnection->getConnection();
+        $table = $this->resourceConnection->getTableName(self::DEBOUNCE_TABLE);
+
+        // Lock the unique row. A new row is immediately eligible. An existing row keeps
+        // its timestamp, even when two workers deliver the same payload at once.
+        $connection->insertOnDuplicate($table, [
+            'workflow_id' => $workflowId,
+            'entity_id' => $entityId,
+            'time_bucket' => $change,
+            'created_at' => $cutoff,
+        ], ['time_bucket']);
+        $claimed = $connection->update($table, ['created_at' => gmdate('Y-m-d H:i:s', $now)], [
+            'workflow_id = ?' => $workflowId,
+            'entity_id = ?' => $entityId,
+            'time_bucket = ?' => $change,
+            'created_at <= ?' => $cutoff,
+        ]);
+
+        // The row is reused, but the next accepted change needs its own loop guard.
+        return $claimed === 1 ? intdiv($now, $window) . ':' . substr($change, strlen(self::PAYLOAD_PREFIX)) : null;
     }
 
     private function isDuplicateKeyException(\Exception $e): bool
@@ -408,6 +453,9 @@ class Dispatcher implements DispatcherInterface
         return false;
     }
 
+    /**
+     * @param array<string, mixed> $triggerPayload
+     */
     private function createExecution(
         WorkflowInterface $workflow,
         array $triggerPayload,
@@ -436,6 +484,9 @@ class Dispatcher implements DispatcherInterface
         return $execution;
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     */
     private function extractEntityId(array $payload): int
     {
         return (int) ($payload['entity_id'] ?? $payload['id'] ?? 0);

@@ -119,7 +119,8 @@ class PruneExecutions
                     ->limit(self::BATCH_SIZE)
             ));
             if ($ids !== []) {
-                $connection->delete($table, ['debounce_id IN (?)' => $ids]);
+                // A worker can renew a payload marker between the select and the delete.
+                $connection->delete($table, ['debounce_id IN (?)' => $ids, 'created_at < ?' => $cutoff]);
             }
         } while (count($ids) === self::BATCH_SIZE);
     }

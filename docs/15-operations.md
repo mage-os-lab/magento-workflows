@@ -348,13 +348,12 @@ Operational notes:
   100, so memory stays flat. 5,000 customers take well under a minute. Storm math is
   `events/sec × relation size`, so review the cap before enabling a fan-out workflow on a
   high-frequency trigger.
-- **Debounce window ≥ worst-case redelivery delay (load-bearing).** Fan-out expansion
-  happens inside the notifier consumer. If it crashes mid-expansion, async-events
-  redelivers and the expander **re-expands from scratch** — the per-child debounce
-  (`mageos_workflows/guards/debounce_window_seconds`, default 60) is what collapses the
-  already-dispatched children so redelivery does not double-dispatch. That safety holds
-  only while the debounce window comfortably exceeds the queue's worst-case redelivery
-  delay. If you raise redelivery backoff, raise the debounce window to match.
+- **Repeated deliveries.** If the consumer stops partway through the list, Async Events can
+  deliver it again. The engine checks each child against the original event. A stable event
+  ID is remembered for seven days. Without one, identical data can trigger the same child
+  again once `mageos_workflows/guards/debounce_window_seconds` has elapsed since its last
+  accepted dispatch. The default is 60 seconds. Keep worker clocks synchronized and allow
+  for your queue's redelivery time. A longer window also suppresses genuine repeats.
 - **Truncation is never silent.** Over-cap expansions log a `fan_out_truncated` warning
   and record `{dispatched, skipped, truncated}` on the notifier result; the dry-run
   preview and plain-language rendering both surface the cap.

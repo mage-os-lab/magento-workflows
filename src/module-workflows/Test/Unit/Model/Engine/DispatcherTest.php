@@ -205,6 +205,16 @@ namespace MageOS\Workflows\Test\Unit\Model\Engine {
                             $this->inserted[] = $bind;
                             return 1;
                         }
+
+                        public function insertOnDuplicate($table, array $data, array $fields): int
+                        {
+                            return $this->insert($table, $data);
+                        }
+
+                        public function update($table, array $bind, array $where): int
+                        {
+                            return 1;
+                        }
                     };
                 }
 

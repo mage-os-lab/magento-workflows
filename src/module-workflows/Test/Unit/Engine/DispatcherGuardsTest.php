@@ -42,7 +42,7 @@ use Psr\Log\NullLogger;
  *
  *  - Loop guard: chain_depth beyond loop_guard_depth skips dispatch and logs
  *    "loop_suppressed"; a depth AT the limit still dispatches.
- *  - Atomic debounce: the unique-key INSERT on (workflow_id, entity_id,
+ *  - Atomic debounce for event IDs: the unique-key INSERT on (workflow_id, entity_id,
  *    time_bucket) treats duplicate-key as debounced — cleanly, whether the
  *    driver surfaces AlreadyExistsException or a raw "Duplicate entry" error.
  *    Any other DB error still escapes (a broken DB must not look like a
@@ -286,7 +286,7 @@ class DispatcherGuardsTest extends TestCase
         $this->connection->insertException = new AlreadyExistsException();
         $dispatcher = $this->dispatcher($this->workflow());
 
-        $execution = $dispatcher->dispatch(42, ['entity_id' => 5]);
+        $execution = $dispatcher->dispatch(42, ['entity_id' => 5, 'event_id' => 'repeated']);
 
         $this->assertNull($execution);
         $this->assertCount(0, $this->executionRepositoryFake->saved);
@@ -303,7 +303,7 @@ class DispatcherGuardsTest extends TestCase
         );
         $dispatcher = $this->dispatcher($this->workflow());
 
-        $execution = $dispatcher->dispatch(42, ['entity_id' => 5]);
+        $execution = $dispatcher->dispatch(42, ['entity_id' => 5, 'event_id' => 'repeated']);
 
         $this->assertNull($execution);
         $this->assertCount(0, $this->executionRepositoryFake->saved);
@@ -339,11 +339,7 @@ class DispatcherGuardsTest extends TestCase
         foreach (['holded', 'pending', 'holded'] as $status) {
             $dispatcher->dispatch(42, ['entity_id' => 5, 'to_status' => $status]);
         }
-        $keys = array_map(
-            // Without the time part, which could change while the test runs
-            static fn (array $row): string => explode(':', $row['bind']['time_bucket'])[1],
-            $this->connection->inserted
-        );
+        $keys = array_column(array_column($this->connection->inserted, 'bind'), 'time_bucket');
 
         $this->assertSame($keys[0], $keys[2]);
         $this->assertFalse($keys[0] === $keys[1]);
@@ -369,6 +365,18 @@ class DispatcherGuardsTest extends TestCase
         $this->assertSame($keys[0], $keys[1]);
         $this->assertSame($keys[0], $keys[2]);
         $this->assertSame('event:' . hash('md5', 'bb22'), $keys[3]);
+        $this->assertSame(0, $this->connection->updates);
+    }
+
+    public function testARecentPayloadDoesNotSaveOrPublishAnotherRun(): void
+    {
+        $this->connection->canClaim = false;
+        $result = $this->dispatcher($this->workflow())->dispatch(42, ['entity_id' => 5]);
+
+        $this->assertNull($result);
+        $this->assertSame(1, $this->connection->updates);
+        $this->assertCount(0, $this->executionRepositoryFake->saved);
+        $this->assertCount(0, $this->publisherFake->published);
     }
 
     public function testAProductAttributeNamedOriginDoesNotHideAChange(): void
@@ -515,6 +523,9 @@ class DispatcherGuardsTest extends TestCase
  */
 class GuardFakeConnection
 {
+    public bool $canClaim = true;
+    public int $updates = 0;
+
     /** @var array<int, array{table: string, bind: array}> */
     public array $inserted = [];
 
@@ -554,6 +565,17 @@ class GuardFakeConnection
         }
         $this->inserted[] = ['table' => (string) $table, 'bind' => $bind];
         return 1;
+    }
+
+    public function insertOnDuplicate($table, array $data, array $fields): int
+    {
+        return $this->insert($table, $data);
+    }
+
+    public function update($table, array $bind, array $where): int
+    {
+        $this->updates++;
+        return (int) $this->canClaim;
     }
 }
 

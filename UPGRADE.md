@@ -6,7 +6,10 @@ of the shop first. Keep a database backup and the matching code and Composer loc
 ## Before updating
 
 1. Record which workflows are on, which runs are waiting and which approvals are open. Check whether the shop
-   has paused workflows. Stop cron and the queue consumers for the deployment.
+   has paused workflows. Let active deliveries finish, then stop cron and the queue consumers
+   for the deployment. Restart all workers on the same revision. For events without an ID, the
+   new repeat check uses the last accepted time. It cannot recognize an older version's time
+   buckets. If an event was interrupted, check its run history before replaying it.
 2. Update the workflow packages together. For a path repository, check out the intended revision first. If you
    installed the checkout with the [suite installer](README.md#install-the-suite-from-this-checkout), run it again
    to include new local requirements. Use the same MAGO option as before. For a versioned install, include the

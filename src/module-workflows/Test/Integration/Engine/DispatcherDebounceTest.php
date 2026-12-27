@@ -8,32 +8,25 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Test\Integration\Engine;
 
 use MageOS\Workflows\Api\Data\WorkflowInterface;
-use MageOS\Workflows\Api\DispatcherInterface;
 use MageOS\Workflows\Model\Engine\Dispatcher;
+use MageOS\Workflows\Test\Integration\_files\TimedDispatcher;
 use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Real mageos_workflow_debounce semantics (docs/08). A first dispatch inserts
- * and passes; a second within the window returns null and creates no execution;
- * keying is per (workflow, entity); advancing the stored time_bucket past the
- * window lets the next dispatch pass. The two-connection race is pinned instead
- * by asserting the unique key that makes the insert atomic actually exists on
- * (workflow_id, entity_id, time_bucket) — the guard is a unique key, not a
- * conditioned UPDATE, so its existence is the contract.
+ * Exercise the real unique key, transaction and cutoff for each workflow and record.
  *
  * @magentoDbIsolation enabled
- * @magentoConfigFixture mageos_workflows/guards/debounce_window_seconds 60
  */
 class DispatcherDebounceTest extends TestCase
 {
     use WorkflowEngineTestTrait;
 
-    private DispatcherInterface $dispatcher;
+    private TimedDispatcher $dispatcher;
 
     protected function setUp(): void
     {
-        $this->dispatcher = $this->om()->get(DispatcherInterface::class);
+        $this->dispatcher = $this->om()->create(TimedDispatcher::class);
     }
 
     public function testFirstDispatchPassesSecondWithinWindowIsDebounced(): void
@@ -41,10 +34,11 @@ class DispatcherDebounceTest extends TestCase
         $id = $this->enabledWorkflowId();
 
         $first = $this->dispatcher->dispatch($id, ['entity_id' => 700, 'store_id' => 1]);
+        $this->dispatcher->timestamp++;
         $second = $this->dispatcher->dispatch($id, ['entity_id' => 700, 'store_id' => 1]);
 
         $this->assertNotNull($first, 'The first dispatch in the window passes');
-        $this->assertNull($second, 'A second dispatch for the same (workflow, entity) within the window is debounced');
+        $this->assertTrue($second === null, 'Ignore a repeat one second later, even after the minute changes');
         $this->assertSame(1, $this->executionCount($id), 'Exactly one execution was created');
     }
 
@@ -60,30 +54,50 @@ class DispatcherDebounceTest extends TestCase
         $this->assertNotNull($this->dispatcher->dispatch($other, ['entity_id' => 710, 'store_id' => 1]));
     }
 
-    public function testAdvancingThePersistedBucketPastTheWindowAllowsTheNextDispatch(): void
+    public function testOnlyAcceptedChangesStartAWindowAndAChain(): void
     {
         $id = $this->enabledWorkflowId();
-        $this->assertNotNull($this->dispatcher->dispatch($id, ['entity_id' => 720, 'store_id' => 1]));
+        $payload = ['entity_id' => 720, 'store_id' => 1];
+        $first = $this->dispatcher->dispatch($id, $payload);
+        $this->assertNotNull($first);
+        $this->dispatcher->timestamp += 59;
+        $this->assertTrue($this->dispatcher->dispatch($id, $payload) === null);
+        $this->dispatcher->timestamp++;
+        $next = $this->dispatcher->dispatch($id, $payload);
+        $this->assertNotNull($next, 'Ignoring a duplicate must not extend the window');
+        $this->assertNotSame(
+            json_decode((string) $first->getContext(), true)['workflow']['root'],
+            json_decode((string) $next->getContext(), true)['workflow']['root']
+        );
+        $this->assertSame(2, $this->executionCount($id));
+    }
 
-        // Rewind the persisted slot into a PRIOR window bucket. The next
-        // dispatch computes the current bucket, which now differs, so the
-        // unique key no longer collides.
-        $connection = $this->db();
-        $table = $this->table('mageos_workflow_debounce');
-        $currentBucket = (string) $connection->fetchOne(
-            $connection->select()->from($table, 'time_bucket')
-                ->where('workflow_id = ?', $id)->where('entity_id = ?', 720)
-        );
-        $connection->update(
-            $table,
-            ['time_bucket' => (string) ((int) $currentBucket - 5)],
-            ['workflow_id = ?' => $id, 'entity_id = ?' => 720]
-        );
+    public function testChangedDataAndSeparateEventsPassButRedeliveryKeepsItsIdentity(): void
+    {
+        $id = $this->enabledWorkflowId();
+        $payload = ['entity_id' => 730, 'store_id' => 1];
+        $this->assertNotNull($this->dispatcher->dispatch($id, $payload + ['status' => 'pending']));
+        $this->assertNotNull($this->dispatcher->dispatch($id, $payload + ['status' => 'processing']));
+        $this->assertNotNull($this->dispatcher->dispatch($id, $payload + ['event_id' => 'a']));
+        $this->dispatcher->timestamp += 120;
+        $this->assertTrue($this->dispatcher->dispatch($id, $payload + ['event_id' => 'a']) === null);
+        $this->assertNotNull($this->dispatcher->dispatch($id, $payload + ['event_id' => 'b']));
+        $this->assertSame(4, $this->executionCount($id));
+    }
 
-        $this->assertNotNull(
-            $this->dispatcher->dispatch($id, ['entity_id' => 720, 'store_id' => 1]),
-            'Once the window advances, the same (workflow, entity) dispatches again'
-        );
+    /**
+     * @magentoConfigFixture mageos_workflows/guards/debounce_window_seconds 5
+     */
+    public function testRelatedRecordsUseTheConfiguredWindowAcrossDeliveries(): void
+    {
+        $id = $this->enabledWorkflowId();
+        $payload = ['entity_id' => 740, 'store_id' => 1, 'origin' => ['entity_id' => 741]];
+        $this->assertNotNull($this->dispatcher->dispatch($id, $payload));
+        $this->dispatcher->timestamp += 4;
+        $payload['origin']['trace_uuid'] = 'another-delivery';
+        $this->assertTrue($this->dispatcher->dispatch($id, $payload) === null);
+        $this->dispatcher->timestamp++;
+        $this->assertNotNull($this->dispatcher->dispatch($id, $payload));
         $this->assertSame(2, $this->executionCount($id));
     }
 

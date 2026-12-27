@@ -508,7 +508,11 @@ A **restricted mustache-style resolver** over the context bag: `trigger.*`, `ste
 Actions mutate entities; mutations fire events; events trigger workflows. Guards:
 
 - **Workflow chain:** every event carries the IDs of the workflows whose actions led to it (`WorkflowChain`, stored with the run as `context.workflow.chain`; `chain_depth` is its length). A workflow that already ran `loop_guard_depth` times (default 1) in the chain isn't started again; that's logged as `loop_suppressed`. A chain of different workflows is fine. The first event of a chain has a name (`context.workflow.root`), and per chain and record each workflow gets one place in `mageos_workflow_debounce`.
-- **Debounce, done atomically:** an event that is delivered twice starts one execution. Our own events are recognised by their `event_id` for seven days, because a database queue delivers a message whose consumer was killed again after a day. Upstream events have no ID: the same data (`workflow_id`, `entity_id` and a hash) within N seconds counts as a repeat. A unique key on `(workflow_id, entity_id, time_bucket)` makes it safe with several consumers, and the key is saved in one transaction with the execution.
+- **Repeated events.** For a given workflow and record, the engine remembers each `event_id` for
+  seven days. Without an ID it compares the event data. With the default window of 60 seconds,
+  an identical delivery at 12:01:00 is ignored if the first one was accepted at 12:00:59.
+  At 12:01:59 the same data can start another run. A repeat does not extend the window.
+  Workers claim the unique record and save the run in one transaction.
 - **Circuit breaker:** N failed runs in a row (default 10) pause the workflow (`status = suspended`). The shop gets an admin notification with a link to its runs, and an email with the last error and a link, and someone has to turn the workflow on again. A step that is tried four times is still one failed run. A misconfigured webhook must not silently burn the retry queue for days.
 - **Imports.** The optional `workflows-import-suppression` module wraps the importer. Extensions can
   call `WorkflowSuppression::scope()` around their own bulk updates. If you want one message for a
