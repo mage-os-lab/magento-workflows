@@ -243,6 +243,10 @@ describe('what is still missing', () => {
 
   it('doesn’t mind a text that names its own items', () => {
     const texts = (text: string): string[] => findIssues(docOf({ s1: { type: 'action', action: 'order.add_comment', config: { comment: text }, next: null } }), config).map((i) => i.text);
+    expect(texts('item')).toEqual([]);
+    expect(texts('{% for item in trigger.items %}{{ item }}{% endfor %}')).toEqual([]);
+    expect(texts('{{ item }}')).toEqual(['Uses “Current item”, but isn’t inside a loop.']);
+    expect(texts('{{ loop.parent }}')).toEqual(['“Outer item” is only available in the second loop.']);
     expect(texts('{% for item in trigger.items %}{{ item.sku }}{% endfor %}')).toEqual([]);
     expect(texts('{% for item in trigger.items %}{% endfor %}{{ item.sku }}')).toEqual(['Uses “Current item”, but isn’t inside a loop.']);
   });
