@@ -3,51 +3,59 @@
  * See LICENSE.txt for license details.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useSame } from '../same';
 import { t } from '../i18n';
 import { Icon } from './icons';
 
 /** What is looked for. A new object brings the keyboard back into the field. */
 export interface Search {
-  text: string;
+  /** Leave out the query to select the current one. */
+  text?: string;
 }
 
 interface Props {
   search: Search;
-  /** Steps that were found, in reading order. */
-  hits: string[];
+  find: (text: string) => string[];
   /** The selected step. */
   current: string | null;
-  onSearch: (text: string) => void;
+  onHits: (hits: string[]) => void;
   onGoTo: (id: string) => void;
   onClose: () => void;
 }
 
 /** Ctrl+F in the workflow, like the one of a browser: Enter goes on to the next step, Shift+Enter back. */
-export function FindBar({ search, hits, current, onSearch, onGoTo, onClose }: Props): JSX.Element {
+export function FindBar({ search, find, current, onHits, onGoTo, onClose }: Props): JSX.Element {
   const field = useRef<HTMLInputElement>(null);
   const last = useRef<Search | null>(null);
-  useEffect(() => {
-    if (last.current === null || last.current.text === search.text) {
-      field.current?.select();
-      field.current?.focus();
+  // Typing belongs to the field. The canvas only needs to know when different cards match.
+  const [text, setText] = useState(search.text ?? '');
+  const hits = useSame(useMemo(() => find(text), [find, text]));
+  useEffect(() => onHits(hits), [hits, onHits]);
+  useLayoutEffect(() => {
+    if (last.current === search) return;
+    if (search.text !== undefined && search.text !== text) {
+      setText(search.text);
+      return;
     }
     last.current = search;
-  }, [search]);
+    field.current?.focus();
+    field.current?.select();
+  }, [search, text]);
   const at = current === null ? -1 : hits.indexOf(current);
   // While somebody types, the first hit comes into sight
   useEffect(() => {
-    if (at < 0 && hits.length > 0) {
+    if (last.current === search && at < 0 && hits.length > 0) {
       onGoTo(hits[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, [search, text]);
   const go = (by: 1 | -1): void => {
     if (hits.length > 0) {
       onGoTo(hits[(at + by + hits.length) % hits.length]);
     }
   };
-  const isEmpty = search.text.trim() === '';
+  const isEmpty = text.trim() === '';
   return (
     <div className="wfe-find" role="search" aria-label={t('Find in this workflow')}>
       <div className="wfe-search">
@@ -57,8 +65,8 @@ export function FindBar({ search, hits, current, onSearch, onGoTo, onClose }: Pr
           type="text"
           aria-label={t('Find in this workflow')}
           placeholder={t('Find in this workflow')}
-          value={search.text}
-          onChange={(e) => onSearch(e.target.value)}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             const by = e.key === 'Enter' ? (e.shiftKey ? -1 : 1) : e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
             if (by !== 0) {
