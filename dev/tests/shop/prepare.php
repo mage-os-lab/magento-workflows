@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use Magento\Framework\Api\SearchCriteriaBuilder;
+use Magento\Framework\Indexer\IndexerRegistry;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Import\WorkflowExporter;
@@ -40,6 +41,14 @@ foreach (['table' => 200, 'candle' => 20] as $sku => $price) {
     if (!$shop->om->get(\Magento\Catalog\Model\ResourceModel\Product::class)->getIdBySku($sku)) {
         $shop->product(['sku' => $sku, 'name' => ucfirst($sku), 'url_key' => $sku, 'price' => $price]);
     }
+}
+
+$prices = $shop->om->get(IndexerRegistry::class)->get('catalog_product_price');
+if ($prices->isScheduled()) {
+    // Saving the products leaves price changes queued even after indexing each row.
+    // A scheduled update between the shipping estimate and selection can invalidate the cart's rates.
+    $view = $prices->getView();
+    $view->update();
 }
 
 fwrite(STDOUT, $matches ? "ready\n" : "import\n");
