@@ -1,0 +1,60 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "tag-wholesale-orders",
+        "title": "Tag orders from wholesale customers",
+        "description": "When a customer from your wholesale group places an order, the order gets the tag \"Wholesale\".",
+        "category": "Ship on time",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "order.add_tags"
+            ],
+            "modules": [
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsTags"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "group_id",
+                "label": "Wholesale customer group",
+                "type": "entity:customer_group",
+                "required": true
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Tag orders from wholesale customers",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"customer_group_id\",\"operator\":\"==\",\"value\":\"%param.group_id%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tag_order",
+            "steps": {
+                "tag_order": {
+                    "type": "action",
+                    "action": "order.add_tags",
+                    "config": {
+                        "tags": "Wholesale"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tag_order": {
+                        "title": "Tag the order"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

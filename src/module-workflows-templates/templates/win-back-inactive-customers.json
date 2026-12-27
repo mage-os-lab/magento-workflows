@@ -1,0 +1,86 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "win-back-inactive-customers",
+        "title": "Win back customers who stopped ordering",
+        "description": "Every Monday, newsletter subscribers who have not ordered for half a year get a coupon. Each customer gets it only once.",
+        "category": "Sell more",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "actions": [
+                "marketing.generate_coupon",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsNewsletter",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "days",
+                "label": "Days since the last order",
+                "type": "number",
+                "min": 1,
+                "step": 1,
+                "default": "180",
+                "required": true
+            },
+            {
+                "key": "coupon_rule_id",
+                "label": "Discount",
+                "type": "entity:coupon_rule",
+                "required": false,
+                "note": "What the code is worth. You can also choose it later."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Win back customers who stopped ordering",
+        "entity_type": "customer",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"week\",\"at\":\"09:00\",\"days\":[1]}]}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"days_since_last_order\",\"operator\":\">=\",\"value\":\"%param.days%\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"created_at\",\"operator\":\"<=\",\"value\":\"-%param.days% days\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "create_coupon",
+            "steps": {
+                "create_coupon": {
+                    "type": "action",
+                    "action": "marketing.generate_coupon",
+                    "config": {
+                        "rule_id": "%param.coupon_rule_id%"
+                    },
+                    "next": "send_coupon"
+                },
+                "send_coupon": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ trigger.email }}",
+                        "content": "text",
+                        "subject": "We miss you",
+                        "body": "Hello {{ trigger.firstname }},\n\nIt has been a while since your last order. We'd love to see you again, so here is a code that saves you money on your next one:\n\n{{ steps.create_coupon.coupon_code }}\n\nEnter it in the cart. If something wasn't right last time, just reply to this email and tell us.\n\nYou get this email because you subscribed to our newsletter. {{ trigger.unsubscribe_url | link: \"Unsubscribe\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "create_coupon": {
+                        "title": "Create a coupon code"
+                    },
+                    "send_coupon": {
+                        "title": "Email the coupon"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

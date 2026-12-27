@@ -1,0 +1,82 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "wishlist-sale",
+        "title": "Tell customers when a wish list product goes on sale",
+        "description": "When a product goes on sale, newsletter subscribers who have it on their wish list get an email.",
+        "category": "Sell more",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "catalog.product.sale_started"
+            ],
+            "actions": [
+                "data.find_customers",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsInventory",
+                "MageOS_WorkflowsNewsletter",
+                "MageOS_WorkflowsWishlist"
+            ]
+        }
+    },
+    "workflow": {
+        "name": "Tell customers when a wish list product goes on sale",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "catalog.product.sale_started",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Attribute\",\"attribute\":\"is_in_stock\",\"operator\":\"==\",\"value\":\"1\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "find_customers",
+            "steps": {
+                "find_customers": {
+                    "type": "action",
+                    "action": "data.find_customers",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"wishlist_skus\",\"operator\":\"()\",\"value\":\"{{ trigger.sale_skus }}\"},{\"type\":\"search.field\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"}]}",
+                        "limit": 1000
+                    },
+                    "next": "for_each"
+                },
+                "for_each": {
+                    "type": "foreach",
+                    "list": "steps.find_customers.items",
+                    "body": "send_email",
+                    "next": null
+                },
+                "send_email": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ item.email }}",
+                        "content": "text",
+                        "subject": "On sale now: {{ trigger.name }}",
+                        "body": "Hello {{ item.firstname }},\n\nGood news: \"{{ trigger.name }}\" from your wish list is on sale.\n\n{{ trigger.image_url }}\n\nPrice now: {{ trigger.sale_price | default: \"see our shop\" }}\n\n{{ trigger.product_url | button: \"Show me the product\" }}\n\nYou get this email because you subscribed to our newsletter. {{ item.unsubscribe_url | link: \"Unsubscribe\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_customers": {
+                        "title": "Get customers who want it"
+                    },
+                    "for_each": {
+                        "title": "For each customer"
+                    },
+                    "send_email": {
+                        "title": "Email the customer"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

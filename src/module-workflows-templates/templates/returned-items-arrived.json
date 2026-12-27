@@ -1,0 +1,65 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "returned-items-arrived",
+        "title": "Know when to refund a return",
+        "description": "When returned items have arrived, your team gets an email with the items and the order. The customer gets the money back sooner.",
+        "category": "Handle returns",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.return.processed"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsRma"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Know when to refund a return",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.return.processed",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Return {{ trigger.return.increment_id }} has arrived",
+                        "body": "The items of return {{ trigger.return.increment_id }} are back:\n\n{{ trigger.return.items | lines: \"[qty_requested] × [name] ([sku])\" }}\n\nCustomer: {{ trigger.return.customer_name }}, {{ trigger.return.customer_email }}\nReason: {{ trigger.return.reason }}\nThe customer wants: {{ trigger.return.resolution | default: \"not said\" }}\nOrder: {{ trigger.increment_id }}, {{ trigger.grand_total }}\n\nPlease refund the order or send the replacement, and close the return.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

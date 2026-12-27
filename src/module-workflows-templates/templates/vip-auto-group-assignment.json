@@ -2,49 +2,110 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "vip-auto-group-assignment",
-        "title": "VIP auto group assignment",
-        "description": "Promotes a customer to a VIP group automatically once lifetime spend crosses a threshold.",
-        "category": "Customer lifecycle",
-        "version": "1.0.0",
+        "title": "Move loyal customers to a VIP group",
+        "description": "Every morning, customers who have spent enough move to your VIP group. They get a thank-you email.",
+        "category": "Look after customers",
+        "version": "2.0.0",
         "requires": {
-            "schema": 4,
-            "triggers": ["customer.updated"],
-            "actions": ["customer.assign_group", "notify.email"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "actions": [
+                "data.find_customers",
+                "customer.assign_group",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsSales",
+                "MageOS_WorkflowsScheduler"
+            ]
         },
         "parameters": [
-            {"key": "spend_threshold", "label": "Lifetime spend threshold", "type": "number", "min": 0, "default": "1000"},
-            {"key": "vip_group_id", "label": "VIP customer group ID", "type": "entity:customer_group", "required": true}
+            {
+                "key": "spend_threshold",
+                "label": "Money spent to become a VIP",
+                "type": "number",
+                "min": 0,
+                "default": "1000",
+                "required": true,
+                "kind": "money"
+            },
+            {
+                "key": "vip_group_id",
+                "label": "VIP customer group",
+                "type": "entity:customer_group",
+                "required": true
+            },
+            {
+                "key": "from_group_id",
+                "label": "Only customers from this group",
+                "type": "entity:customer_group",
+                "default": "1",
+                "required": true,
+                "note": "Customers in other groups, such as wholesale, stay where they are."
+            }
         ]
     },
     "workflow": {
-        "name": "VIP auto group assignment",
-        "entity_type": "customer",
-        "trigger_type": "event",
-        "trigger_ref": "customer.updated",
-        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"lifetime_sales\",\"operator\":\">=\",\"value\":\"%param.spend_threshold%\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"group_id\",\"operator\":\"!=\",\"value\":\"%param.vip_group_id%\"}]}",
+        "name": "Move loyal customers to a VIP group",
+        "entity_type": "none",
+        "trigger_type": "schedule",
+        "trigger_ref": "{\"rules\":[{\"every\":\"day\",\"at\":\"08:00\"}]}",
+        "conditions_serialized": null,
         "definition": {
-            "schema": 4,
-            "entry": "promote",
+            "schema": 5,
+            "entry": "find_customers",
             "steps": {
-                "promote": {
+                "find_customers": {
+                    "type": "action",
+                    "action": "data.find_customers",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"lifetime_sales\",\"operator\":\">=\",\"value\":\"%param.spend_threshold%\"},{\"type\":\"search.field\",\"attribute\":\"group_id\",\"operator\":\"==\",\"value\":\"%param.from_group_id%\"}]}",
+                        "limit": 100
+                    },
+                    "next": "for_each"
+                },
+                "for_each": {
+                    "type": "foreach",
+                    "list": "steps.find_customers.items",
+                    "body": "change_group",
+                    "next": null
+                },
+                "change_group": {
                     "type": "action",
                     "action": "customer.assign_group",
                     "config": {
                         "group_id": "%param.vip_group_id%"
                     },
-                    "next": "notify_customer"
+                    "next": "thank_customer"
                 },
-                "notify_customer": {
+                "thank_customer": {
                     "type": "action",
                     "action": "notify.email",
                     "config": {
-                        "to": "{{ trigger.email|lower }}",
-                        "subject": "You've been upgraded!",
-                        "body": "Thanks for being a loyal customer -- you've been moved to our VIP tier."
+                        "to": "{{ item.email }}",
+                        "content": "text",
+                        "subject": "Thank you for your loyalty",
+                        "body": "Hello {{ item.firstname }},\n\nYou are one of our best customers. From now on, you are a VIP customer in our shop.\n\nThank you for your trust!\n\n{{ item.unsubscribe_url | link: \"Unsubscribe from our newsletter\" }}",
+                        "with_layout": true
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "find_customers": {
+                        "title": "Get the best customers"
+                    },
+                    "for_each": {
+                        "title": "For each customer"
+                    },
+                    "change_group": {
+                        "title": "Move to the VIP group"
+                    },
+                    "thank_customer": {
+                        "title": "Email a thank-you"
+                    }
                 }
             }
         },

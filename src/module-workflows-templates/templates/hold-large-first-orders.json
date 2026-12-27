@@ -1,0 +1,86 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "hold-large-first-orders",
+        "title": "Hold large orders from new customers",
+        "description": "If the first order of a customer is above the amount you choose, it is put on hold. Your team gets an email to check it.",
+        "category": "Stop risky orders",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "order.hold",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "amount",
+                "label": "Hold orders above",
+                "type": "number",
+                "min": 0,
+                "default": "500",
+                "required": true,
+                "kind": "money"
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Hold large orders from new customers",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">\",\"value\":\"%param.amount%\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\RelatedEntity\\\\Combine\",\"relation\":\"order.orders_by_email\",\"value\":\"0\",\"match_mode\":\"any\",\"conditions\":[]}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "hold_order",
+            "steps": {
+                "hold_order": {
+                    "type": "action",
+                    "action": "order.hold",
+                    "config": {
+                        "reason": "Large first order. Please check it before shipping."
+                    },
+                    "next": "tell_team"
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Please check order {{ trigger.increment_id }}",
+                        "body": "Order {{ trigger.increment_id }} for {{ trigger.grand_total }} is on hold. It is the first order with this email address.\n\nCustomer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}\nBilling address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}\nShipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}\nPayment method: {{ trigger.payment_method }}\n\nIf everything looks fine, open the order and release it.\n\n{{ workflow.record_url | button: \"Open the order\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "hold_order": {
+                        "title": "Put the order on hold"
+                    },
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

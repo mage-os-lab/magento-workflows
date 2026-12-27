@@ -1,0 +1,56 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "confirm-bank-transfer",
+        "title": "Tell customers that their payment has arrived",
+        "description": "When an order by bank transfer or check is paid, the customer gets a short email. Nobody has to ask whether the money has arrived.",
+        "category": "Get paid",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.paid"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
+        }
+    },
+    "workflow": {
+        "name": "Tell customers that their payment has arrived",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.paid",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"payment_method\",\"operator\":\"()\",\"value\":\"banktransfer,checkmo\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tell_customer",
+            "steps": {
+                "tell_customer": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ trigger.customer_email }}",
+                        "content": "text",
+                        "subject": "We have received your payment for order {{ trigger.increment_id }}",
+                        "body": "Hello {{ trigger.customer_firstname }},\n\nThank you, we have received your payment of {{ trigger.grand_total }} for order {{ trigger.increment_id }}.\n\nWe're now getting your order ready and will let you know as soon as it is on its way.",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_customer": {
+                        "title": "Email the customer"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

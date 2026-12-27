@@ -1,0 +1,92 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "birthday-coupon",
+        "title": "Send a birthday coupon",
+        "description": "A week before their birthday, newsletter subscribers get an email with a coupon. It works for everybody who has entered a date of birth.",
+        "category": "Sell more",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "customer.birthday_upcoming"
+            ],
+            "actions": [
+                "marketing.generate_coupon",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer",
+                "MageOS_WorkflowsNewsletter",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "days",
+                "label": "Days before the birthday",
+                "type": "number",
+                "min": 1,
+                "max": 180,
+                "step": 1,
+                "default": "7",
+                "required": true
+            },
+            {
+                "key": "coupon_rule_id",
+                "label": "Discount",
+                "type": "entity:coupon_rule",
+                "required": false,
+                "note": "What the code is worth. You can also choose it later."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Send a birthday coupon",
+        "entity_type": "customer",
+        "trigger_type": "event",
+        "trigger_ref": "customer.birthday_upcoming",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"}]}",
+        "definition": {
+            "schema": 5,
+            "trigger_config": {
+                "days_until_birthday": "%param.days%"
+            },
+            "entry": "create_coupon",
+            "steps": {
+                "create_coupon": {
+                    "type": "action",
+                    "action": "marketing.generate_coupon",
+                    "config": {
+                        "rule_id": "%param.coupon_rule_id%"
+                    },
+                    "next": "send_coupon"
+                },
+                "send_coupon": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "{{ trigger.email }}",
+                        "content": "text",
+                        "subject": "A birthday present for you",
+                        "body": "Hello {{ trigger.firstname }},\n\nYour birthday is coming up, and we have a small present for you. With this code you pay less on your next order:\n\n{{ steps.create_coupon.coupon_code }}\n\nEnter it in the cart. We wish you a wonderful day!\n\nYou get this email because you subscribed to our newsletter. {{ trigger.unsubscribe_url | link: \"Unsubscribe\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "create_coupon": {
+                        "title": "Create a coupon code"
+                    },
+                    "send_coupon": {
+                        "title": "Email the coupon"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

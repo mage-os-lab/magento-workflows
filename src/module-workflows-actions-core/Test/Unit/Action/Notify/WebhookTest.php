@@ -8,7 +8,10 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsActionsCore\Test\Unit\Action\Notify;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
+use MageOS\Workflows\Test\Unit\Stub\StubVariableResolver;
+use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsActionsCore\Action\Notify\Webhook;
 use PHPUnit\Framework\TestCase;
 
@@ -23,6 +26,17 @@ class WebhookTest extends TestCase
         // This avoids needing the real GuzzleHttp\Client class at parse time
         $this->reflection = new \ReflectionClass(Webhook::class);
         $this->webhook = $this->reflection->newInstanceWithoutConstructor();
+    }
+
+    public function testSupplierReceivesTheProductNameAndANumericQuantity(): void
+    {
+        $product = ['name' => 'Chair "Oslo"', 'qty' => 2];
+        $config = (new StubVariableResolver())->resolveActionConfig(
+            $this->webhook,
+            ['body' => '{"name":"{{ trigger.name }}","qty":{{ trigger.qty }}}'],
+            new ExecutionContext(new WorkflowExecutionStub(), $product)
+        );
+        self::assertSame($product, json_decode($config['body'], true, 512, JSON_THROW_ON_ERROR));
     }
 
     public function testIsForbiddenIpWithLoopback127(): void

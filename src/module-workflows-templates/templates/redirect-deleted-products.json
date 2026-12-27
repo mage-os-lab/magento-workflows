@@ -1,0 +1,64 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "redirect-deleted-products",
+        "title": "Redirect visitors of deleted products",
+        "description": "When you delete a product, its old address leads to a page you choose. Visitors and search engines see no error page.",
+        "category": "Keep the shop tidy",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "catalog.product.deleted"
+            ],
+            "actions": [
+                "redirect.create"
+            ],
+            "modules": [
+                "MageOS_WorkflowsCatalog",
+                "MageOS_WorkflowsUrlRewrite"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "target",
+                "label": "Where should visitors go instead?",
+                "type": "string",
+                "required": true,
+                "note": "A page of your shop, such as gear/bags.html. For the home page, enter its full address with https://."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Redirect visitors of deleted products",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "catalog.product.deleted",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.url_path\",\"operator\":\"!empty\",\"value\":\"\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "create_redirect",
+            "steps": {
+                "create_redirect": {
+                    "type": "action",
+                    "action": "redirect.create",
+                    "config": {
+                        "from": "{{ trigger.url_path }}",
+                        "to": "%param.target%",
+                        "type": "301",
+                        "store_id": "0"
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "create_redirect": {
+                        "title": "Redirect the old address"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

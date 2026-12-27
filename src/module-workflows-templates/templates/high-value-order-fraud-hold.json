@@ -2,84 +2,124 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "high-value-order-fraud-hold",
-        "title": "High-value order fraud hold",
-        "description": "Holds orders over a value threshold, alerts the fraud team by webhook, and escalates if it's still unresolved after a review window.",
-        "category": "Fraud & risk",
-        "version": "1.0.0",
+        "title": "Check large orders with your fraud service",
+        "description": "Orders above the amount you choose are put on hold and sent to your fraud service. If nobody releases an order within four hours, you get a message.",
+        "category": "Stop risky orders",
+        "version": "2.0.0",
         "requires": {
-            "schema": 4,
-            "triggers": ["sales.order.created"],
-            "actions": ["order.add_comment", "order.hold", "notify.webhook", "notify.admin"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "triggers": [
+                "sales.order.created",
+                "sales.order.unholded"
+            ],
+            "actions": [
+                "order.hold",
+                "notify.webhook",
+                "notify.admin"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
         },
         "parameters": [
-            {"key": "value_threshold", "label": "Order total that triggers a hold", "type": "number", "min": 0, "default": "1000"},
-            {"key": "fraud_webhook_url", "label": "Fraud-scoring webhook URL", "type": "url", "required": true, "note": "Receives a POST signed with the HMAC secret below, carrying the order number, grand total, and customer email. It must answer within 5 seconds; its response is captured as the fraud score."},
-            {"key": "fraud_signing_secret", "label": "HMAC secret for the fraud webhook", "type": "secret", "required": true}
+            {
+                "key": "value_threshold",
+                "label": "Check orders above",
+                "type": "number",
+                "min": 0,
+                "default": "1000",
+                "required": true,
+                "kind": "money"
+            },
+            {
+                "key": "fraud_webhook_url",
+                "label": "Address (URL) of your fraud service",
+                "type": "url",
+                "required": true,
+                "note": "Gets the order number, total, currency, email and countries as JSON."
+            },
+            {
+                "key": "fraud_signing_secret",
+                "label": "Key for the signature",
+                "type": "secret",
+                "required": true,
+                "note": "Your fraud service uses it to check that the request comes from you."
+            }
         ]
     },
     "workflow": {
-        "name": "High-value order fraud hold",
+        "name": "Check large orders with your fraud service",
         "entity_type": "sales_order",
         "trigger_type": "event",
         "trigger_ref": "sales.order.created",
-        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"%param.value_threshold%\"}]}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">\",\"value\":\"%param.value_threshold%\"}]}",
         "definition": {
-            "schema": 4,
-            "entry": "flag_comment",
+            "schema": 5,
+            "entry": "hold_order",
             "steps": {
-                "flag_comment": {
-                    "type": "action",
-                    "action": "order.add_comment",
-                    "config": {
-                        "comment": "High-value order flagged ({{ trigger.grand_total }}) -- holding for fraud review.",
-                        "is_visible_on_front": false
-                    },
-                    "next": "hold_order"
-                },
                 "hold_order": {
                     "type": "action",
                     "action": "order.hold",
-                    "config": {},
-                    "next": "alert_fraud_team"
+                    "config": {
+                        "reason": "Large order. Waiting for the fraud check."
+                    },
+                    "next": "ask_fraud_service"
                 },
-                "alert_fraud_team": {
+                "ask_fraud_service": {
                     "type": "action",
                     "action": "notify.webhook",
                     "config": {
                         "url": "%param.fraud_webhook_url%",
                         "method": "POST",
-                        "body": "{\"order_id\":\"{{ trigger.increment_id }}\",\"grand_total\":\"{{ trigger.grand_total }}\",\"customer_email\":\"{{ trigger.customer_email }}\"}",
-                        "capture_as": "fraud_score",
-                        "timeout": 5,
+                        "body": "{\"order\": \"{{ trigger.increment_id }}\", \"total\": {{ trigger.grand_total }}, \"currency\": \"{{ trigger.order_currency_code }}\", \"email\": \"{{ trigger.customer_email }}\", \"billing_country\": \"{{ trigger.billing_country }}\", \"shipping_country\": \"{{ trigger.shipping_country }}\"}",
+                        "on_error": "continue",
                         "sign_with": "{{ secrets.%param.fraud_signing_secret% }}"
                     },
-                    "next": "wait_review"
+                    "next": "wait_for_release"
                 },
-                "wait_review": {
-                    "type": "delay",
+                "wait_for_release": {
+                    "type": "wait",
                     "config": {
-                        "duration": "PT1H"
+                        "event": "sales.order.unholded",
+                        "timeout": "PT4H"
                     },
-                    "next": "check_still_held"
+                    "on_event": null,
+                    "on_timeout": "check_hold"
                 },
-                "check_still_held": {
+                "check_hold": {
                     "type": "branch",
                     "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"holded\"}]}",
-                    "revalidate_entity": true,
-                    "on_true": "escalate",
-                    "on_false": "cleared"
+                    "on_true": "tell_team",
+                    "on_false": null
                 },
-                "cleared": {"type": "stop"},
-                "escalate": {
+                "tell_team": {
                     "type": "action",
                     "action": "notify.admin",
                     "config": {
-                        "title": "Fraud hold unresolved",
-                        "description": "Order {{ trigger.increment_id }} is still on hold after the review window."
+                        "title": "Order {{ trigger.increment_id }} is still on hold",
+                        "description": "The order for {{ trigger.grand_total }} has been waiting for the fraud check for four hours. Release it or cancel it."
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "hold_order": {
+                        "title": "Put the order on hold"
+                    },
+                    "ask_fraud_service": {
+                        "title": "Send the order to the fraud service"
+                    },
+                    "wait_for_release": {
+                        "title": "Wait until somebody releases it"
+                    },
+                    "check_hold": {
+                        "title": "Still on hold?"
+                    },
+                    "tell_team": {
+                        "title": "Show a message in the admin"
+                    }
                 }
             }
         },

@@ -1,0 +1,66 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "unfinished-products-offline",
+        "title": "Don't sell products without an image or price",
+        "description": "When a product is saved without an image or a price, it is disabled again and you get a message. Enable it once it is complete.",
+        "category": "Keep products in order",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "catalog.product.updated"
+            ],
+            "actions": [
+                "product.set_status",
+                "notify.admin"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCatalog"
+            ]
+        }
+    },
+    "workflow": {
+        "name": "Don't sell products without an image or price",
+        "entity_type": "catalog_product",
+        "trigger_type": "event",
+        "trigger_ref": "catalog.product.updated",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Attribute\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Attribute\",\"attribute\":\"visibility\",\"operator\":\"!=\",\"value\":\"1\"},{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"any\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.image\",\"operator\":\"empty\",\"value\":\"\"},{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.type_id\",\"operator\":\"()\",\"value\":\"simple,virtual,downloadable\"},{\"type\":\"MageOS\\\\WorkflowsCatalog\\\\Model\\\\Rule\\\\Condition\\\\Product\\\\Combine\",\"aggregator\":\"any\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.price\",\"operator\":\"empty\",\"value\":\"\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.price\",\"operator\":\"==\",\"value\":\"0\"}]}]}]}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "disable",
+            "steps": {
+                "disable": {
+                    "type": "action",
+                    "action": "product.set_status",
+                    "config": {
+                        "status": "disabled",
+                        "store_id": "0"
+                    },
+                    "next": "tell_team"
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.admin",
+                    "config": {
+                        "title": "{{ trigger.name }} is not finished",
+                        "description": "{{ trigger.sku }} has no image or no price, so customers can't see it. Add what is missing and enable it again."
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "disable": {
+                        "title": "Disable the product"
+                    },
+                    "tell_team": {
+                        "title": "Show a message in the admin"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

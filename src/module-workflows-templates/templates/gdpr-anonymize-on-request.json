@@ -2,42 +2,61 @@
     "format": "mageos-workflow-template/1",
     "template": {
         "code": "gdpr-anonymize-on-request",
-        "title": "GDPR anonymize on request",
-        "description": "Manual-trigger erasure flow: unsubscribes the customer, then anonymizes with the hard-required confirm step as a deliberate speed bump.",
-        "category": "Compliance & data",
-        "version": "1.0.0",
+        "title": "Remove personal data on request",
+        "description": "Start it from the customer list. The customer gets a confirmation, then name, addresses and other personal data are removed for good.",
+        "category": "Keep the shop tidy",
+        "version": "2.0.0",
         "requires": {
-            "schema": 4,
-            "actions": ["customer.newsletter", "customer.anonymize"],
-            "modules": [],
-            "edition": "any"
+            "schema": 5,
+            "actions": [
+                "notify.email",
+                "customer.anonymize"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsCustomer"
+            ]
         }
     },
     "workflow": {
-        "name": "GDPR anonymize on request",
+        "name": "Remove personal data on request",
         "entity_type": "customer",
         "trigger_type": "manual",
         "trigger_ref": "manual",
         "conditions_serialized": null,
         "definition": {
-            "schema": 4,
-            "entry": "unsubscribe_first",
+            "schema": 5,
+            "entry": "tell_customer",
             "steps": {
-                "unsubscribe_first": {
+                "tell_customer": {
                     "type": "action",
-                    "action": "customer.newsletter",
+                    "action": "notify.email",
                     "config": {
-                        "action": "unsubscribe"
+                        "to": "{{ trigger.email }}",
+                        "content": "text",
+                        "subject": "Your personal data will be deleted",
+                        "body": "Hello {{ trigger.firstname }},\n\nAs you asked, we are now removing your personal data from our shop. Your customer account is closed.\n\nWe only keep what the law requires, such as invoices.",
+                        "with_layout": true
                     },
-                    "next": "confirm_anonymize"
+                    "next": "remove_data"
                 },
-                "confirm_anonymize": {
+                "remove_data": {
                     "type": "action",
                     "action": "customer.anonymize",
                     "config": {
                         "confirm": true
                     },
                     "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_customer": {
+                        "title": "Confirm it by email"
+                    },
+                    "remove_data": {
+                        "title": "Remove the personal data"
+                    }
                 }
             }
         },

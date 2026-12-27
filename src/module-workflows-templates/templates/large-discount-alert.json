@@ -1,0 +1,96 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "large-discount-alert",
+        "title": "Spot unusually large discounts",
+        "description": "Get an email when the discount of an order is larger than you expect. You find mistakes in your cart price rules early.",
+        "category": "Stop risky orders",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "flow.calculate",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "percent",
+                "label": "Smallest discount you want to know about, in percent",
+                "type": "number",
+                "min": 1,
+                "max": 100,
+                "default": "40",
+                "required": true
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Spot unusually large discounts",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.discount_amount\",\"operator\":\"<\",\"value\":\"0\"},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.subtotal\",\"operator\":\">\",\"value\":\"0\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "work_out_percent",
+            "steps": {
+                "work_out_percent": {
+                    "type": "action",
+                    "action": "flow.calculate",
+                    "config": {
+                        "expression": "abs({{ trigger.discount_amount }}) / {{ trigger.subtotal }} * 100",
+                        "decimals": 0
+                    },
+                    "next": "check_percent"
+                },
+                "check_percent": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.work_out_percent.value\",\"operator\":\">=\",\"value\":\"%param.percent%\"}]}",
+                    "on_true": "tell_team",
+                    "on_false": null
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "{{ steps.work_out_percent.value }}% discount on order {{ trigger.increment_id }}",
+                        "body": "The customer of order {{ trigger.increment_id }} got {{ steps.work_out_percent.value }}% off.\n\n{{ trigger.totals | table }}\n\nCoupon code: {{ trigger.coupon_code | default: \"none\" }}\n\nIf this isn't what you want, check your cart price rules.\n\n{{ workflow.record_url | button: \"Open the order\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "work_out_percent": {
+                        "title": "Work out the percentage"
+                    },
+                    "check_percent": {
+                        "title": "More than usual?"
+                    },
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

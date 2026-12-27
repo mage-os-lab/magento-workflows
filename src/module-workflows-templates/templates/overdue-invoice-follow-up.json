@@ -1,0 +1,90 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "overdue-invoice-follow-up",
+        "title": "Follow up on overdue invoices",
+        "description": "When an invoice is still open some days after its date, the customer gets a payment reminder and your team an email.",
+        "category": "Get paid",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.invoice.unpaid"
+            ],
+            "actions": [
+                "order.send_payment_reminder",
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "days",
+                "label": "Days after the date of the invoice",
+                "type": "number",
+                "min": 1,
+                "max": 365,
+                "step": 1,
+                "default": "14",
+                "required": true
+            },
+            {
+                "key": "email",
+                "label": "Who gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Follow up on overdue invoices",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.invoice.unpaid",
+        "conditions_serialized": null,
+        "definition": {
+            "schema": 5,
+            "trigger_config": {
+                "days": "%param.days%"
+            },
+            "entry": "send_reminder",
+            "steps": {
+                "send_reminder": {
+                    "type": "action",
+                    "action": "order.send_payment_reminder",
+                    "config": {
+                        "message": "Your payment is overdue. Please transfer the open amount in the next few days. If you have already paid, please ignore this email."
+                    },
+                    "next": "tell_team"
+                },
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Invoice {{ trigger.invoice.increment_id }} is overdue",
+                        "body": "Invoice {{ trigger.invoice.increment_id }} for order {{ trigger.increment_id }} has been open for {{ trigger.invoice.days_unpaid }} days.\n\nCustomer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}\nOpen amount: {{ trigger.total_due }}\n\nThe customer has just received a payment reminder.\n\n{{ workflow.record_url | button: \"Open the order\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "send_reminder": {
+                        "title": "Email a payment reminder"
+                    },
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

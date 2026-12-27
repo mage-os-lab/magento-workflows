@@ -1,98 +1,1107 @@
+"""{{ trigger.name }}"" is running low.
+
+SKU: {{ trigger.sku }}
+Left: {{ trigger.qty }} (before: {{ trigger.previous_qty }})
+Warehouse: {{ trigger.stock_name }}
+
+Time to reorder?","""{{ trigger.name }}"" is running low.
+
+SKU: {{ trigger.sku }}
+Left: {{ trigger.qty }} (before: {{ trigger.previous_qty }})
+Warehouse: {{ trigger.stock_name }}
+
+Time to reorder?"
 "%param.escalation_note%","%param.escalation_note%"
 "%param.reminder_subject%","%param.reminder_subject%"
-"Abandoned cart recovery with coupon","Abandoned cart recovery with coupon"
-"About your refund","About your refund"
-"Asks for a review a business-day-aware number of days after shipment.","Asks for a review a business-day-aware number of days after shipment."
-"Auto-cancelled: unpaid for over %param.stale_hours% hours.","Auto-cancelled: unpaid for over %param.stale_hours% hours."
-"B2B","B2B"
-"B2B net-terms payment reminder","B2B net-terms payment reminder"
-"Cart price rule for the first-purchase coupon","Cart price rule for the first-purchase coupon"
-"Cart price rule for the five-star reward","Cart price rule for the five-star reward"
-"Cart price rule for the follow-up coupon","Cart price rule for the follow-up coupon"
-"Cart recovery","Cart recovery"
-"Catalog & inventory","Catalog & inventory"
-"Checks in with the customer a few days after a credit memo is created.","Checks in with the customer a few days after a credit memo is created."
-"Compliance & data","Compliance & data"
-"Create a free account to track order {{ trigger.increment_id }} and get faster checkout next time.","Create a free account to track order {{ trigger.increment_id }} and get faster checkout next time."
-"Customer lifecycle","Customer lifecycle"
-"Email subject","Email subject"
-"Enjoy a little something on your next order with code {{ steps.reward_customer.coupon_code }}.","Enjoy a little something on your next order with code {{ steps.reward_customer.coupon_code }}."
-"Fraud & risk","Fraud & risk"
-"Fraud hold unresolved","Fraud hold unresolved"
-"Fraud-scoring webhook URL","Fraud-scoring webhook URL"
-"GDPR anonymize on request","GDPR anonymize on request"
-"Guest order registration invite","Guest order registration invite"
-"Here's 10% off your first order","Here's 10% off your first order"
-"Here's a little something to finish your order","Here's a little something to finish your order"
-"High-value order flagged ({{ trigger.grand_total }}) -- holding for fraud review.","High-value order flagged ({{ trigger.grand_total }}) -- holding for fraud review."
-"High-value order fraud hold","High-value order fraud hold"
-"HMAC secret for the fraud webhook","HMAC secret for the fraud webhook"
-"HMAC secret for the supplier webhook","HMAC secret for the supplier webhook"
-"Holds orders over a value threshold, alerts the fraud team by webhook, and escalates if it's still unresolved after a review window.","Holds orders over a value threshold, alerts the fraud team by webhook, and escalates if it's still unresolved after a review window."
-"Hourly sweep that cancels pending orders unpaid longer than a configurable age.","Hourly sweep that cancels pending orders unpaid longer than a configurable age."
-"Hours unpaid before cancelling","Hours unpaid before cancelling"
-"How long an order may sit before escalating","How long an order may sit before escalating"
-"Internal comment left on escalation","Internal comment left on escalation"
-"Invites a still-guest customer to register a few days after checkout, revalidated so a meanwhile-registered customer is skipped.","Invites a still-guest customer to register a few days after checkout, revalidated so a meanwhile-registered customer is skipped."
-"Lifetime spend threshold","Lifetime spend threshold"
-"Low review score submitted","Low review score submitted"
-"Low stock supplier alert sent","Low stock supplier alert sent"
-"Manual-trigger erasure flow: unsubscribes the customer, then anonymizes with the hard-required confirm step as a deliberate speed bump.","Manual-trigger erasure flow: unsubscribes the customer, then anonymizes with the hard-required confirm step as a deliberate speed bump."
-"Marketing & post-purchase","Marketing & post-purchase"
-"Marketing & reviews","Marketing & reviews"
-"Minimum cart total to bother reminding","Minimum cart total to bother reminding"
-"New customer welcome series","New customer welcome series"
-"Notifications & internal alerts","Notifications & internal alerts"
-"Notifies a supplier iPaaS by signed webhook when a managed SKU crosses its stock threshold.","Notifies a supplier iPaaS by signed webhook when a managed SKU crosses its stock threshold."
-"Operations","Operations"
-"Order stuck in processing","Order stuck in processing"
-"Order stuck in processing escalation","Order stuck in processing escalation"
-"Order total that triggers a hold","Order total that triggers a hold"
-"Order {{ trigger.increment_id }} (total {{ trigger.grand_total }}) placed by a VIP customer.","Order {{ trigger.increment_id }} (total {{ trigger.grand_total }}) placed by a VIP customer."
-"Order {{ trigger.increment_id }} has not changed status within the SLA window.","Order {{ trigger.increment_id }} has not changed status within the SLA window."
-"Order {{ trigger.increment_id }} is still on hold after the review window.","Order {{ trigger.increment_id }} is still on hold after the review window."
-"Orders & fulfillment","Orders & fulfillment"
-"Payment reminder","Payment reminder"
-"Pending orders older than this are cancelled outright and stamped with an auto-cancellation comment. The sweep runs hourly, so an order can sit up to an hour past the cutoff before it is picked up.","Pending orders older than this are cancelled outright and stamped with an auto-cancellation comment. The sweep runs hourly, so an order can sit up to an hour past the cutoff before it is picked up."
-"Please share your thoughts on your recent order {{ trigger.increment_id }}.","Please share your thoughts on your recent order {{ trigger.increment_id }}."
-"Post-purchase review request","Post-purchase review request"
-"Product review triage","Product review triage"
-"Product {{ trigger.sku }} received a low review score.","Product {{ trigger.sku }} received a low review score."
-"Promotes a customer to a VIP group automatically once lifetime spend crosses a threshold.","Promotes a customer to a VIP group automatically once lifetime spend crosses a threshold."
-"Rating at or below which CX is alerted","Rating at or below which CX is alerted"
-"Receives a POST signed with the HMAC secret below, carrying the order number, grand total, and customer email. It must answer within 5 seconds; its response is captured as the fraud score.","Receives a POST signed with the HMAC secret below, carrying the order number, grand total, and customer email. It must answer within 5 seconds; its response is captured as the fraud score."
-"Receives a POST signed with the HMAC secret below, carrying the SKU and its remaining quantity. It must answer within 10 seconds.","Receives a POST signed with the HMAC secret below, carrying the SKU and its remaining quantity. It must answer within 10 seconds."
-"Refund follow-up","Refund follow-up"
-"Reminds a net-terms buyer their invoice is due soon. Edition-gated on purpose -- shows as a greyed-out card on Community/Mage-OS installs.","Reminds a net-terms buyer their invoice is due soon. Edition-gated on purpose -- shows as a greyed-out card on Community/Mage-OS installs."
-"Requested restock for SKU {{ trigger.sku }}.","Requested restock for SKU {{ trigger.sku }}."
-"Save your order history -- create an account","Save your order history -- create an account"
-"Skips low-value carts, reminds the rest, then follows up with a generated coupon.","Skips low-value carts, reminds the rest, then follows up with a generated coupon."
-"Stock threshold supplier webhook","Stock threshold supplier webhook"
-"Supplier reorder webhook URL","Supplier reorder webhook URL"
-"Switches on review score: rewards five-star reviewers with a coupon, alerts CX on a low score.","Switches on review score: rewards five-star reviewers with a coupon, alerts CX on a low score."
-"Tags an internal comment and alerts admin the moment a known VIP customer group places an order.","Tags an internal comment and alerts admin the moment a known VIP customer group places an order."
-"Thanks for being a loyal customer -- you've been moved to our VIP tier.","Thanks for being a loyal customer -- you've been moved to our VIP tier."
-"Thanks for creating an account with us -- we're glad you're here.","Thanks for creating an account with us -- we're glad you're here."
-"Thanks for the five-star review!","Thanks for the five-star review!"
-"Unpaid order cleanup sweep","Unpaid order cleanup sweep"
-"Use code {{ steps.generate_coupon.coupon_code }} at checkout — it's on us.","Use code {{ steps.generate_coupon.coupon_code }} at checkout — it's on us."
-"Use code {{ steps.generate_incentive.coupon_code }} at checkout.","Use code {{ steps.generate_incentive.coupon_code }} at checkout."
-"VIP auto group assignment","VIP auto group assignment"
-"VIP customer group ID","VIP customer group ID"
-"VIP customer order -- priority handling requested.","VIP customer order -- priority handling requested."
-"VIP order notification","VIP order notification"
-"VIP order placed","VIP order placed"
-"Wait after invoicing before the reminder","Wait after invoicing before the reminder"
-"Wait after shipment before asking","Wait after shipment before asking"
-"Wait before following up","Wait before following up"
-"Wait before inviting","Wait before inviting"
-"Wait before the coupon follow-up","Wait before the coupon follow-up"
-"Wait before the incentive email","Wait before the incentive email"
-"Waits for an order's status to change; escalates to admin and tags an internal comment if it's still stuck after the SLA window.","Waits for an order's status to change; escalates to admin and tags an internal comment if it's still stuck after the SLA window."
-"Welcome!","Welcome!"
-"Welcomes new customers, then follows up days later with a first-purchase coupon.","Welcomes new customers, then follows up days later with a first-purchase coupon."
-"You left something behind","You left something behind"
-"You've been upgraded!","You've been upgraded!"
-"Your cart is still waiting for you. Come back and finish checking out.","Your cart is still waiting for you. Come back and finish checking out."
-"Your net-terms invoice for order {{ trigger.increment_id }} is due soon. Please remit payment at your earliest convenience.","Your net-terms invoice for order {{ trigger.increment_id }} is due soon. Please remit payment at your earliest convenience."
-"Your refund for order {{ trigger.increment_id }} has been processed. Let us know if we can help with anything else.","Your refund for order {{ trigger.increment_id }} has been processed. Let us know if we can help with anything else."
+"*Yesterday: {{ steps.sales.revenue }}*
+Orders: {{ steps.sales.orders }}
+Average order: {{ steps.sales.average }}
+Products sold: {{ steps.sales.items }}","*Yesterday: {{ steps.sales.revenue }}*
+Orders: {{ steps.sales.orders }}
+Average order: {{ steps.sales.average }}
+Products sold: {{ steps.sales.items }}"
+"168 hours are 7 days.","168 hours are 7 days."
+"730 days are two years.","730 days are two years."
+"A big change?","A big change?"
+"A birthday present for you","A birthday present for you"
+"A coupon for your cart","A coupon for your cart"
+"A coupon for your first order","A coupon for your first order"
+"A few days after a refund, the customer gets an email with the amount. They can tell you what went wrong.","A few days after a refund, the customer gets an email with the amount. They can tell you what went wrong."
+"A few days after ordering as a guest, the customer gets an invitation to create an account. Skipped if they already have one.","A few days after ordering as a guest, the customer gets an invitation to create an account. Skipped if they already have one."
+"A new account gets the tag ""New customer"". After 30 days, or the time you choose, it is removed again.","A new account gets the tag ""New customer"". After 30 days, or the time you choose, it is removed again."
+"A page of your shop, such as gear/bags.html. For the home page, enter its full address with https://.","A page of your shop, such as gear/bags.html. For the home page, enter its full address with https://."
+"A tag such as ""Call back"" disappears from the order by itself, so your team only sees current ones.","A tag such as ""Call back"" disappears from the order by itself, so your team only sees current ones."
+"A week after an order was shipped, the customer gets a friendly email asking for a review. Skipped if the order was refunded.","A week after an order was shipped, the customer gets a friendly email asking for a review. Skipped if the order was refunded."
+"A week before their birthday, newsletter subscribers get an email with a coupon. It works for everybody who has entered a date of birth.","A week before their birthday, newsletter subscribers get an email with a coupon. It works for everybody who has entered a date of birth."
+"Add the order to the sheet","Add the order to the sheet"
+"Add the refund to the sheet","Add the refund to the sheet"
+"Add up the last seven days","Add up the last seven days"
+"Add up the orders","Add up the orders"
+"Add up the seven days before","Add up the seven days before"
+"Add up yesterday's orders","Add up yesterday's orders"
+"Address (URL) of your fraud service","Address (URL) of your fraud service"
+"Address (URL) of your supplier's system","Address (URL) of your supplier's system"
+"Age of the account in days","Age of the account in days"
+"AI reads every new review. When a customer is angry or has a serious problem, you see a message in the admin.","AI reads every new review. When a customer is angry or has a serious problem, you see a message in the admin."
+"AI wrote this for {{ trigger.sku }}: {{ steps.write_text.text }}","AI wrote this for {{ trigger.sku }}: {{ steps.write_text.text }}"
+"Amount of the gift card","Amount of the gift card"
+"Angry review for {{ trigger.name }}","Angry review for {{ trigger.name }}"
+"Answer bad reviews quickly","Answer bad reviews quickly"
+"Any found?","Any found?"
+"Approve returns automatically","Approve returns automatically"
+"Approve the return","Approve the return"
+"Approve the review","Approve the review"
+"As soon as an order gets the status ""Suspected Fraud"", your team gets an email with the details.","As soon as an order gets the status ""Suspected Fraud"", your team gets an email with the details."
+"As soon as you approve a company, its contact gets an email with a link to join it.","As soon as you approve a company, its contact gets an email with a link to join it."
+"Ask about orders above","Ask about orders above"
+"Ask before large orders are processed","Ask before large orders are processed"
+"Ask for a decision","Ask for a decision"
+"Ask for a review after delivery","Ask for a review after delivery"
+"Cancel orders that were never paid","Cancel orders that were never paid"
+"Cancel the order","Cancel the order"
+"Catch price mistakes early","Catch price mistakes early"
+"Category","Category"
+"Check in after a refund","Check in after a refund"
+"Check large orders with your fraud service","Check large orders with your fraud service"
+"Check orders above","Check orders above"
+"Check orders that ship to another country","Check orders that ship to another country"
+"Check the short description of {{ trigger.name }}","Check the short description of {{ trigger.name }}"
+"Choose more than the time customers have to return an order.","Choose more than the time customers have to return an order."
+"Comment for your team","Comment for your team"
+"Companies waiting for your approval: {{ steps.find_companies.count }}","Companies waiting for your approval: {{ steps.find_companies.count }}"
+"Confirm it by email","Confirm it by email"
+"Counts from the last change of the cart.","Counts from the last change of the cart."
+"Create a coupon code","Create a coupon code"
+"Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+{{ trigger.items | lines: ""[qty] × [name] ([sku])"" }}
+
+{{ trigger.totals | lines }}
+
+If you say no, the order is canceled. Your note goes to the customer as the reason, so write it to them.","Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+{{ trigger.items | lines: ""[qty] × [name] ([sku])"" }}
+
+{{ trigger.totals | lines }}
+
+If you say no, the order is canceled. Your note goes to the customer as the reason, so write it to them."
+"Customers in other groups, such as wholesale, stay where they are.","Customers in other groups, such as wholesale, stay where they are."
+"Customers who pay by invoice get a reminder a few days before the payment is due. Skipped if they have already paid.","Customers who pay by invoice get a reminder a few days before the payment is due. Skipped if they have already paid."
+"Customers whose orders add up to a certain amount get the tag ""VIP"".","Customers whose orders add up to a certain amount get the tag ""VIP""."
+"Days after the date of the invoice","Days after the date of the invoice"
+"Days an order may wait","Days an order may wait"
+"Days before the birthday","Days before the birthday"
+"Days since the last order","Days since the last order"
+"Days to wait for the payment","Days to wait for the payment"
+"Days without an answer","Days without an answer"
+"Delete accounts that were never used","Delete accounts that were never used"
+"Delete the account","Delete the account"
+"Disable the product","Disable the product"
+"Discount","Discount"
+"Don't keep new companies waiting","Don't keep new companies waiting"
+"Don't sell products without an image or price","Don't sell products without an image or price"
+"Email a payment reminder","Email a payment reminder"
+"Email a reminder","Email a reminder"
+"Email a thank-you","Email a thank-you"
+"Email a welcome","Email a welcome"
+"Email an invitation","Email an invitation"
+"Email the coupon","Email the coupon"
+"Email the customer","Email the customer"
+"Email the list","Email the list"
+"Email the report","Email the report"
+"Email the tracking number","Email the tracking number"
+"Email your team","Email your team"
+"Empty categories are no longer in the menu","Empty categories are no longer in the menu"
+"Every Monday morning, you get a list of products in your shop without an image, a description or a price.","Every Monday morning, you get a list of products in your shop without an image, a description or a price."
+"Every Monday morning, you get a list of the products that are running low, the lowest stock first.","Every Monday morning, you get a list of the products that are running low, the lowest stock first."
+"Every Monday morning, you get the sales of the last seven days next to the week before, and the number of new customers.","Every Monday morning, you get the sales of the last seven days next to the week before, and the number of new customers."
+"Every Monday, customer accounts without an order are deleted for good once they are old enough. Newsletter subscribers keep theirs.","Every Monday, customer accounts without an order are deleted for good once they are old enough. Newsletter subscribers keep theirs."
+"Every Monday, newsletter subscribers who have not ordered for half a year get a coupon. Each customer gets it only once.","Every Monday, newsletter subscribers who have not ordered for half a year get a coupon. Each customer gets it only once."
+"Every morning, customers who have spent enough move to your VIP group. They get a thank-you email.","Every morning, customers who have spent enough move to your VIP group. They get a thank-you email."
+"Every morning, you get a list of special prices and cart price rules that end in the next few days.","Every morning, you get a list of special prices and cart price rules that end in the next few days."
+"Every morning, you get yesterday's number of orders and revenue, and the five largest orders.","Every morning, you get yesterday's number of orders and revenue, and the five largest orders."
+"Every morning, your team sees on Slack how many orders came in yesterday and what they were worth.","Every morning, your team sees on Slack how many orders came in yesterday and what they were worth."
+"Every new order becomes a row in your sheet, with date, country, total and coupon code.","Every new order becomes a row in your sheet, with date, country, total and coupon code."
+"Every night, categories without products disappear from the menu of your shop. You get a message with their names.","Every night, categories without products disappear from the menu of your shop. You get a message with their names."
+"Every night, special prices whose last day has passed are removed. Your products stay tidy and nobody reactivates an old price by mistake.","Every night, special prices whose last day has passed are removed. Your products stay tidy and nobody reactivates an old price by mistake."
+"Every refund becomes a row in your sheet, for example for your bookkeeping.","Every refund becomes a row in your sheet, for example for your bookkeeping."
+"Every weekday morning, your team gets a list of companies that still wait for your approval.","Every weekday morning, your team gets a list of companies that still wait for your approval."
+"Every weekday morning, your team gets a list of orders that have been on hold for more than a day.","Every weekday morning, your team gets a list of orders that have been on hold for more than a day."
+"Every weekday morning, your team gets a list of paid orders that should have been shipped by now.","Every weekday morning, your team gets a list of paid orders that should have been shipped by now."
+"Every weekday morning, your team gets a list of returns that nobody has looked at yet. No customer waits too long.","Every weekday morning, your team gets a list of returns that nobody has looked at yet. No customer waits too long."
+"Everybody who subscribes to your newsletter gets a welcome email with a coupon. Whoever unsubscribes and comes back gets no second one.","Everybody who subscribes to your newsletter gets a welcome email with a coupon. Whoever unsubscribes and comes back gets no second one."
+"Find orders stuck in processing","Find orders stuck in processing"
+"Find unfinished products","Find unfinished products"
+"First code for this customer?","First code for this customer?"
+"Flag angry reviews","Flag angry reviews"
+"Follow up on overdue invoices","Follow up on overdue invoices"
+"For each category","For each category"
+"For each customer","For each customer"
+"For each product","For each product"
+"For more reasons, add conditions later in the editor.","For more reasons, add conditions later in the editor."
+"From the second order on, a customer gets the tag ""Repeat buyer"". You can filter your customer list by it.","From the second order on, a customer gets the tag ""Repeat buyer"". You can filter your customer list by it."
+"Get a daily list of orders to ship","Get a daily list of orders to ship"
+"Get a message when a VIP customer orders","Get a message when a VIP customer orders"
+"Get a Slack message about large orders","Get a Slack message about large orders"
+"Get a Slack message when a product sells out","Get a Slack message when a product sells out"
+"Get a weekly reorder list","Get a weekly reorder list"
+"Get a weekly sales report by email","Get a weekly sales report by email"
+"Get an email about new business customers","Get an email about new business customers"
+"Get an email about new companies","Get an email about new companies"
+"Get an email about suspected fraud","Get an email about suspected fraud"
+"Get an email when a page changes","Get an email when a page changes"
+"Get an email when a workflow fails","Get an email when a workflow fails"
+"Get an email when stock runs low","Get an email when stock runs low"
+"Get an email when the discount of an order is larger than you expect. You find mistakes in your cart price rules early.","Get an email when the discount of an order is larger than you expect. You find mistakes in your cart price rules early."
+"Get an email when the price of a product changes more than you expect. A typo or a wrong import is found before customers see it.","Get an email when the price of a product changes more than you expect. A typo or a wrong import is found before customers see it."
+"Get cart price rules that end soon","Get cart price rules that end soon"
+"Get categories without products","Get categories without products"
+"Get customers who want it","Get customers who want it"
+"Get one email a day with all new orders","Get one email a day with all new orders"
+"Get paid","Get paid"
+"Get products with an old special price","Get products with an old special price"
+"Get products with little stock","Get products with little stock"
+"Get products without a description","Get products without a description"
+"Get products without a price","Get products without a price"
+"Get products without an image","Get products without an image"
+"Get special prices that end soon","Get special prices that end soon"
+"Get the best customers","Get the best customers"
+"Get the largest orders","Get the largest orders"
+"Get the new customers","Get the new customers"
+"Get the open returns","Get the open returns"
+"Get the orders of the last 24 hours","Get the orders of the last 24 hours"
+"Get the orders on hold","Get the orders on hold"
+"Get the orders to ship","Get the orders to ship"
+"Get the waiting companies","Get the waiting companies"
+"Get the waiting orders","Get the waiting orders"
+"Get their orders of the last hour","Get their orders of the last hour"
+"Get their returns of six months","Get their returns of six months"
+"Get yesterday's sales on Slack","Get yesterday's sales on Slack"
+"Get your daily sales by email","Get your daily sales by email"
+"Gets an email with the question. Separate several addresses with commas. In the step, ""Who decides"" can also be one person or a role.","Gets an email with the question. Separate several addresses with commas. In the step, ""Who decides"" can also be one person or a role."
+"Gets the order number, total, currency, email and countries as JSON.","Gets the order number, total, currency, email and countries as JSON."
+"Gets the SKU, the name and the remaining quantity as JSON.","Gets the SKU, the name and the remaining quantity as JSON."
+"Give an order the tag ""Stop"" and it goes on hold. In the order list this works for many orders at once.","Give an order the tag ""Stop"" and it goes on hold. In the order list this works for many orders at once."
+"Good evening,
+
+These orders came in during the last 24 hours:
+
+{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, products: Products, grand_total: Total"" }}","Good evening,
+
+These orders came in during the last 24 hours:
+
+{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, products: Products, grand_total: Total"" }}"
+"Good morning,
+
+Customers can already see these products, but something is missing.
+
+No image:
+{{ steps.no_image.items | table: ""name: Product, sku: SKU"" | default: ""None"" }}
+
+No description:
+{{ steps.no_description.items | table: ""name: Product, sku: SKU"" | default: ""None"" }}
+
+No price:
+{{ steps.no_price.items | table: ""name: Product, sku: SKU"" | default: ""None"" }}","Good morning,
+
+Customers can already see these products, but something is missing.
+
+No image:
+{{ steps.no_image.items | table: ""name: Product, sku: SKU"" | default: ""None"" }}
+
+No description:
+{{ steps.no_description.items | table: ""name: Product, sku: SKU"" | default: ""None"" }}
+
+No price:
+{{ steps.no_price.items | table: ""name: Product, sku: SKU"" | default: ""None"" }}"
+"Good morning,
+
+These companies are waiting for your approval:
+
+{{ steps.find_companies.items | table: ""name: Company, email: Email, created_at: Since"" }}
+
+Please approve or reject them in the admin.","Good morning,
+
+These companies are waiting for your approval:
+
+{{ steps.find_companies.items | table: ""name: Company, email: Email, created_at: Since"" }}
+
+Please approve or reject them in the admin."
+"Good morning,
+
+These customers are waiting for an answer to their return:
+
+{{ steps.find_returns.items | table: ""increment_id: Return, customer_name: Customer, created_at: Since, reason_label: Reason"" }}
+
+Please approve or decline them in the admin.","Good morning,
+
+These customers are waiting for an answer to their return:
+
+{{ steps.find_returns.items | table: ""increment_id: Return, customer_name: Customer, created_at: Since, reason_label: Reason"" }}
+
+Please approve or decline them in the admin."
+"Good morning,
+
+These offers end in the next %param.days% days.
+
+Special prices:
+{{ steps.find_products.items | table: ""name: Product, sku: SKU, special_price: Special price, special_to_date: Last day"" | default: ""None"" }}
+
+Cart price rules:
+{{ steps.find_rules.items | table: ""name: Rule, to_date: Last day"" | default: ""None"" }}","Good morning,
+
+These offers end in the next %param.days% days.
+
+Special prices:
+{{ steps.find_products.items | table: ""name: Product, sku: SKU, special_price: Special price, special_to_date: Last day"" | default: ""None"" }}
+
+Cart price rules:
+{{ steps.find_rules.items | table: ""name: Rule, to_date: Last day"" | default: ""None"" }}"
+"Good morning,
+
+These orders are on hold. Please release or cancel them:
+
+{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered"" }}","Good morning,
+
+These orders are on hold. Please release or cancel them:
+
+{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered"" }}"
+"Good morning,
+
+These orders are paid, but haven't been shipped for more than %param.days% days:
+
+{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered"" }}","Good morning,
+
+These orders are paid, but haven't been shipped for more than %param.days% days:
+
+{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered"" }}"
+"Good morning,
+
+These products are running low:
+
+{{ steps.find_products.items | table: ""qty: In stock, name: Product, sku: SKU"" }}","Good morning,
+
+These products are running low:
+
+{{ steps.find_products.items | table: ""qty: In stock, name: Product, sku: SKU"" }}"
+"Good morning,
+
+This was yesterday, {{ steps.sales.from }}:
+
+Orders: {{ steps.sales.orders }}
+Revenue: {{ steps.sales.revenue }}
+Average order: {{ steps.sales.average }}
+Products sold: {{ steps.sales.items }}
+
+The largest orders:
+{{ steps.largest_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total"" | default: ""None"" }}","Good morning,
+
+This was yesterday, {{ steps.sales.from }}:
+
+Orders: {{ steps.sales.orders }}
+Revenue: {{ steps.sales.revenue }}
+Average order: {{ steps.sales.average }}
+Products sold: {{ steps.sales.items }}
+
+The largest orders:
+{{ steps.largest_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total"" | default: ""None"" }}"
+"Good morning,
+
+This was your week from {{ steps.this_week.from }} to {{ steps.this_week.to }}. The numbers in brackets are from the week before.
+
+Orders: {{ steps.this_week.orders }} ({{ steps.week_before.orders }})
+Revenue: {{ steps.this_week.revenue }} ({{ steps.week_before.revenue }})
+Average order: {{ steps.this_week.average }} ({{ steps.week_before.average }})
+Discounts: {{ steps.this_week.discounts }} ({{ steps.week_before.discounts }})
+Refunds: {{ steps.this_week.refunded }} ({{ steps.week_before.refunded }})
+
+New customers: {{ steps.new_customers.count }}
+Orders to ship: {{ steps.open_orders.count }}","Good morning,
+
+This was your week from {{ steps.this_week.from }} to {{ steps.this_week.to }}. The numbers in brackets are from the week before.
+
+Orders: {{ steps.this_week.orders }} ({{ steps.week_before.orders }})
+Revenue: {{ steps.this_week.revenue }} ({{ steps.week_before.revenue }})
+Average order: {{ steps.this_week.average }} ({{ steps.week_before.average }})
+Discounts: {{ steps.this_week.discounts }} ({{ steps.week_before.discounts }})
+Refunds: {{ steps.this_week.refunded }} ({{ steps.week_before.refunded }})
+
+New customers: {{ steps.new_customers.count }}
+Orders to ship: {{ steps.open_orders.count }}"
+"Google Sheet","Google Sheet"
+"Handle returns","Handle returns"
+"Handle reviews","Handle reviews"
+"Held because of the tag ""{{ trigger.tag }}"".","Held because of the tag ""{{ trigger.tag }}""."
+"Hello {{ item.firstname }},
+
+Good news: ""{{ trigger.name }}"" from your wish list is on sale.
+
+{{ trigger.image_url }}
+
+Price now: {{ trigger.sale_price | default: ""see our shop"" }}
+
+{{ trigger.product_url | button: ""Show me the product"" }}
+
+You get this email because you subscribed to our newsletter. {{ item.unsubscribe_url | link: ""Unsubscribe"" }}","Hello {{ item.firstname }},
+
+Good news: ""{{ trigger.name }}"" from your wish list is on sale.
+
+{{ trigger.image_url }}
+
+Price now: {{ trigger.sale_price | default: ""see our shop"" }}
+
+{{ trigger.product_url | button: ""Show me the product"" }}
+
+You get this email because you subscribed to our newsletter. {{ item.unsubscribe_url | link: ""Unsubscribe"" }}"
+"Hello {{ item.firstname }},
+
+You are one of our best customers. From now on, you are a VIP customer in our shop.
+
+Thank you for your trust!
+
+{{ item.unsubscribe_url | link: ""Unsubscribe from our newsletter"" }}","Hello {{ item.firstname }},
+
+You are one of our best customers. From now on, you are a VIP customer in our shop.
+
+Thank you for your trust!
+
+{{ item.unsubscribe_url | link: ""Unsubscribe from our newsletter"" }}"
+"Hello {{ trigger.customer_firstname }},
+
+Thank you for your great review of ""{{ trigger.name }}"". It helps other customers to choose.
+
+With this code you pay less on your next order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart before you order.","Hello {{ trigger.customer_firstname }},
+
+Thank you for your great review of ""{{ trigger.name }}"". It helps other customers to choose.
+
+With this code you pay less on your next order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart before you order."
+"Hello {{ trigger.customer_firstname }},
+
+Thank you for your order {{ trigger.increment_id }}.
+
+Would you like to create an account? Then you don't have to enter your address again and can see all future orders in one place. It is free and takes a minute: click ""Create an Account"" at the top of our shop.","Hello {{ trigger.customer_firstname }},
+
+Thank you for your order {{ trigger.increment_id }}.
+
+Would you like to create an account? Then you don't have to enter your address again and can see all future orders in one place. It is free and takes a minute: click ""Create an Account"" at the top of our shop."
+"Hello {{ trigger.customer_firstname }},
+
+Thank you, we have received your payment of {{ trigger.grand_total }} for order {{ trigger.increment_id }}.
+
+We're now getting your order ready and will let you know as soon as it is on its way.","Hello {{ trigger.customer_firstname }},
+
+Thank you, we have received your payment of {{ trigger.grand_total }} for order {{ trigger.increment_id }}.
+
+We're now getting your order ready and will let you know as soon as it is on its way."
+"Hello {{ trigger.customer_firstname }},
+
+We are sorry, but we can't accept your order {{ trigger.increment_id }} and have canceled it.
+
+{{ steps.ask.note }}
+
+Do you have a question? Just reply to this email.","Hello {{ trigger.customer_firstname }},
+
+We are sorry, but we can't accept your order {{ trigger.increment_id }} and have canceled it.
+
+{{ steps.ask.note }}
+
+Do you have a question? Just reply to this email."
+"Hello {{ trigger.customer_firstname }},
+
+We have refunded {{ trigger.creditmemo.grand_total }} for your order {{ trigger.increment_id }}. Depending on your bank, it can take a few days until you see the money.
+
+Is there something we could have done better? Just reply to this email, we read every answer.","Hello {{ trigger.customer_firstname }},
+
+We have refunded {{ trigger.creditmemo.grand_total }} for your order {{ trigger.increment_id }}. Depending on your bank, it can take a few days until you see the money.
+
+Is there something we could have done better? Just reply to this email, we read every answer."
+"Hello {{ trigger.customer_firstname }},
+
+We hope you enjoy your order:
+
+{{ trigger.items | lines: ""[name]"" }}
+
+Would you tell other customers what you think? Open the product in our shop and write a short review. It helps them a lot.
+
+If something isn't right, please reply to this email. We'll take care of it.","Hello {{ trigger.customer_firstname }},
+
+We hope you enjoy your order:
+
+{{ trigger.items | lines: ""[name]"" }}
+
+Would you tell other customers what you think? Open the product in our shop and write a short review. It helps them a lot.
+
+If something isn't right, please reply to this email. We'll take care of it."
+"Hello {{ trigger.customer_firstname }},
+
+You have just placed order number %param.order_number% with us. Thank you for coming back again and again!
+
+With this code you pay less on your next order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart before you order.","Hello {{ trigger.customer_firstname }},
+
+You have just placed order number %param.order_number% with us. Thank you for coming back again and again!
+
+With this code you pay less on your next order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart before you order."
+"Hello {{ trigger.customer_firstname }},
+
+You saved ""{{ trigger.name }}"" on your wish list a few days ago. It is still available:
+
+{{ trigger.image_url }}
+
+{{ trigger.product_url | button: ""Show me the product"" }}
+
+You can also log in to your account and open your wish list.","Hello {{ trigger.customer_firstname }},
+
+You saved ""{{ trigger.name }}"" on your wish list a few days ago. It is still available:
+
+{{ trigger.image_url }}
+
+{{ trigger.product_url | button: ""Show me the product"" }}
+
+You can also log in to your account and open your wish list."
+"Hello {{ trigger.customer_firstname }},
+
+You still have these products in your cart:
+
+{{ trigger.items | table: ""image_url: Picture, name: Product, qty: Quantity"" }}
+
+Would you like to finish your order? Everything is still there.
+
+{{ trigger.cart_url | button: ""Open my cart"" }}","Hello {{ trigger.customer_firstname }},
+
+You still have these products in your cart:
+
+{{ trigger.items | table: ""image_url: Picture, name: Product, qty: Quantity"" }}
+
+Would you like to finish your order? Everything is still there.
+
+{{ trigger.cart_url | button: ""Open my cart"" }}"
+"Hello {{ trigger.customer_firstname }},
+
+Your cart is still waiting for you. With this code you pay less:
+
+{{ steps.create_coupon.coupon_code }}
+
+It is already filled in when you open your cart here:
+
+{{ steps.create_coupon.cart_url | button: ""Open my cart"" }}","Hello {{ trigger.customer_firstname }},
+
+Your cart is still waiting for you. With this code you pay less:
+
+{{ steps.create_coupon.coupon_code }}
+
+It is already filled in when you open your cart here:
+
+{{ steps.create_coupon.cart_url | button: ""Open my cart"" }}"
+"Hello {{ trigger.customer_firstname }},
+
+Your order {{ trigger.increment_id }} is on its way to you.
+
+Tracking number: {{ trigger.track_number }} ({{ trigger.title }})
+
+You can follow the parcel on the website of the carrier.","Hello {{ trigger.customer_firstname }},
+
+Your order {{ trigger.increment_id }} is on its way to you.
+
+Tracking number: {{ trigger.track_number }} ({{ trigger.title }})
+
+You can follow the parcel on the website of the carrier."
+"Hello {{ trigger.firstname }},
+
+As you asked, we are now removing your personal data from our shop. Your customer account is closed.
+
+We only keep what the law requires, such as invoices.","Hello {{ trigger.firstname }},
+
+As you asked, we are now removing your personal data from our shop. Your customer account is closed.
+
+We only keep what the law requires, such as invoices."
+"Hello {{ trigger.firstname }},
+
+Have you found something you like? With this code you pay less on your first order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart before you order.","Hello {{ trigger.firstname }},
+
+Have you found something you like? With this code you pay less on your first order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart before you order."
+"Hello {{ trigger.firstname }},
+
+It has been a while since your last order. We'd love to see you again, so here is a code that saves you money on your next one:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart. If something wasn't right last time, just reply to this email and tell us.
+
+You get this email because you subscribed to our newsletter. {{ trigger.unsubscribe_url | link: ""Unsubscribe"" }}","Hello {{ trigger.firstname }},
+
+It has been a while since your last order. We'd love to see you again, so here is a code that saves you money on your next one:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart. If something wasn't right last time, just reply to this email and tell us.
+
+You get this email because you subscribed to our newsletter. {{ trigger.unsubscribe_url | link: ""Unsubscribe"" }}"
+"Hello {{ trigger.firstname }},
+
+Thank you for creating an account. You can now save your addresses, see all your orders and keep a wish list.
+
+Do you have a question? Just reply to this email.","Hello {{ trigger.firstname }},
+
+Thank you for creating an account. You can now save your addresses, see all your orders and keep a wish list.
+
+Do you have a question? Just reply to this email."
+"Hello {{ trigger.firstname }},
+
+Thank you for shopping with us. You have collected {{ trigger.points_after }} points.
+
+You can use them for your next order: log in and enter them in the cart. The discount is taken off right away.","Hello {{ trigger.firstname }},
+
+Thank you for shopping with us. You have collected {{ trigger.points_after }} points.
+
+You can use them for your next order: log in and enter them in the cart. The discount is taken off right away."
+"Hello {{ trigger.firstname }},
+
+Your birthday is coming up, and we have a small present for you. With this code you pay less on your next order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart. We wish you a wonderful day!
+
+You get this email because you subscribed to our newsletter. {{ trigger.unsubscribe_url | link: ""Unsubscribe"" }}","Hello {{ trigger.firstname }},
+
+Your birthday is coming up, and we have a small present for you. With this code you pay less on your next order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart. We wish you a wonderful day!
+
+You get this email because you subscribed to our newsletter. {{ trigger.unsubscribe_url | link: ""Unsubscribe"" }}"
+"Hello,
+
+Thank you for subscribing to our newsletter. As a welcome, here is a code for your next order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart. We hope you find something you like!
+
+You get this email because you subscribed to our newsletter. {{ trigger.unsubscribe_url | link: ""Unsubscribe"" }}","Hello,
+
+Thank you for subscribing to our newsletter. As a welcome, here is a code for your next order:
+
+{{ steps.create_coupon.coupon_code }}
+
+Enter it in the cart. We hope you find something you like!
+
+You get this email because you subscribed to our newsletter. {{ trigger.unsubscribe_url | link: ""Unsubscribe"" }}"
+"Hold large orders","Hold large orders"
+"Hold large orders from new customers","Hold large orders from new customers"
+"Hold orders above","Hold orders above"
+"Hours to wait for the payment","Hours to wait for the payment"
+"Hours until the reminder","Hours until the reminder"
+"How long an order may stay in processing","How long an order may stay in processing"
+"How long does the tag stay?","How long does the tag stay?"
+"How long is a customer new?","How long is a customer new?"
+"How many days ahead?","How many days ahead?"
+"How many returns are too many?","How many returns are too many?"
+"If an order above the amount you choose ships to another country than the billing address, it is put on hold. Your team gets an email to check it.","If an order above the amount you choose ships to another country than the billing address, it is put on hold. Your team gets an email to check it."
+"If an order by bank transfer or check is still unpaid after a few days, the customer gets a payment reminder. One reminder per order.","If an order by bank transfer or check is still unpaid after a few days, the customer gets a payment reminder. One reminder per order."
+"If an order stays in processing for too long, you get a message in the admin and the order gets a comment.","If an order stays in processing for too long, you get a message in the admin and the order gets a comment."
+"If somebody places several orders within an hour, the newest one is put on hold and your team gets an email.","If somebody places several orders within an hour, the newest one is put on hold and your team gets an email."
+"If the first order of a customer is above the amount you choose, it is put on hold. Your team gets an email to check it.","If the first order of a customer is above the amount you choose, it is put on hold. Your team gets an email to check it."
+"In the base currency of your shop.","In the base currency of your shop."
+"Instead of an email for every order: every evening, your team gets one list with the orders of the day.","Instead of an email for every order: every evening, your team gets one list with the orders of the day."
+"Invite companies once they are approved","Invite companies once they are approved"
+"Invite guests to create an account","Invite guests to create an account"
+"Invoice {{ trigger.invoice.increment_id }} for order {{ trigger.increment_id }} has been open for {{ trigger.invoice.days_unpaid }} days.
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Open amount: {{ trigger.total_due }}
+
+The customer has just received a payment reminder.
+
+{{ workflow.record_url | button: ""Open the order"" }}","Invoice {{ trigger.invoice.increment_id }} for order {{ trigger.increment_id }} has been open for {{ trigger.invoice.days_unpaid }} days.
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Open amount: {{ trigger.total_due }}
+
+The customer has just received a payment reminder.
+
+{{ workflow.record_url | button: ""Open the order"" }}"
+"Invoice {{ trigger.invoice.increment_id }} is overdue","Invoice {{ trigger.invoice.increment_id }} is overdue"
+"Is it angry?","Is it angry?"
+"It starts as soon as a product has this many left, or fewer.","It starts as soon as a product has this many left, or fewer."
+"Keep a list of your orders in Google Sheets","Keep a list of your orders in Google Sheets"
+"Keep a list of your refunds in Google Sheets","Keep a list of your refunds in Google Sheets"
+"Keep products in order","Keep products in order"
+"Keep the shop tidy","Keep the shop tidy"
+"Key for the signature","Key for the signature"
+"Know when to refund a return","Know when to refund a return"
+"Know which sales are about to end","Know which sales are about to end"
+"Large first order. Please check it before shipping.","Large first order. Please check it before shipping."
+"Large order {{ trigger.increment_id }}: *{{ trigger.grand_total }}*
+{{ trigger.customer_firstname | default: ""Guest"" }} {{ trigger.customer_lastname }}
+Products: {{ trigger.total_qty_ordered }}","Large order {{ trigger.increment_id }}: *{{ trigger.grand_total }}*
+{{ trigger.customer_firstname | default: ""Guest"" }} {{ trigger.customer_lastname }}
+Products: {{ trigger.total_qty_ordered }}"
+"Large order. Please check it before shipping.","Large order. Please check it before shipping."
+"Large order. Waiting for a decision.","Large order. Waiting for a decision."
+"Large order. Waiting for the fraud check.","Large order. Waiting for the fraud check."
+"Let AI read the review","Let AI read the review"
+"Let AI write a text","Let AI write a text"
+"Let AI write short descriptions for new products","Let AI write short descriptions for new products"
+"List products with this quantity or less","List products with this quantity or less"
+"Look after customers","Look after customers"
+"Look for a new order","Look for a new order"
+"Low stock: {{ trigger.name }}","Low stock: {{ trigger.name }}"
+"Manage stock","Manage stock"
+"Mark orders from VIP customers","Mark orders from VIP customers"
+"Maximum stars for a bad review","Maximum stars for a bad review"
+"Minimum stars for a good review","Minimum stars for a good review"
+"Money spent to become a VIP","Money spent to become a VIP"
+"More than usual?","More than usual?"
+"Move loyal customers to a VIP group","Move loyal customers to a VIP group"
+"Move to the VIP group","Move to the VIP group"
+"New business customer: {{ trigger.firstname }} {{ trigger.lastname }}","New business customer: {{ trigger.firstname }} {{ trigger.lastname }}"
+"New company: {{ trigger.name }}","New company: {{ trigger.name }}"
+"New orders: {{ steps.find_orders.count }}","New orders: {{ steps.find_orders.count }}"
+"No order since then?","No order since then?"
+"Nobody has decided about the order for {{ trigger.grand_total }} within a week. It is still on hold. Release it or cancel it.","Nobody has decided about the order for {{ trigger.grand_total }} within a week. It is still on hold. Release it or cancel it."
+"Not approved.","Not approved."
+"Not paid within %param.stale_hours% hours.","Not paid within %param.stale_hours% hours."
+"Not refunded?","Not refunded?"
+"Note it on the order","Note it on the order"
+"Number of orders","Number of orders"
+"Number of orders within an hour","Number of orders within an hour"
+"Number of points","Number of points"
+"On sale now: {{ trigger.name }}","On sale now: {{ trigger.name }}"
+"Only customers from this group","Only customers from this group"
+"Open returns: {{ steps.find_returns.count }}","Open returns: {{ steps.find_returns.count }}"
+"Order faster next time","Order faster next time"
+"Order {{ trigger.increment_id }} for {{ trigger.grand_total }} has the status ""Suspected Fraud"".
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+Please check it before anybody ships it.
+
+{{ workflow.record_url | button: ""Open the order"" }}","Order {{ trigger.increment_id }} for {{ trigger.grand_total }} has the status ""Suspected Fraud"".
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+Please check it before anybody ships it.
+
+{{ workflow.record_url | button: ""Open the order"" }}"
+"Order {{ trigger.increment_id }} for {{ trigger.grand_total }} is on hold.
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+{{ trigger.items | lines: ""[qty] × [name] ([sku])"" }}
+
+{{ trigger.totals | table }}
+
+If everything looks fine, open the order and release it.
+
+{{ workflow.record_url | button: ""Open the order"" }}","Order {{ trigger.increment_id }} for {{ trigger.grand_total }} is on hold.
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+{{ trigger.items | lines: ""[qty] × [name] ([sku])"" }}
+
+{{ trigger.totals | table }}
+
+If everything looks fine, open the order and release it.
+
+{{ workflow.record_url | button: ""Open the order"" }}"
+"Order {{ trigger.increment_id }} for {{ trigger.grand_total }} is on hold. It is the first order with this email address.
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+If everything looks fine, open the order and release it.
+
+{{ workflow.record_url | button: ""Open the order"" }}","Order {{ trigger.increment_id }} for {{ trigger.grand_total }} is on hold. It is the first order with this email address.
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+If everything looks fine, open the order and release it.
+
+{{ workflow.record_url | button: ""Open the order"" }}"
+"Order {{ trigger.increment_id }} for {{ trigger.grand_total }} is on hold. The billing and the shipping address are in different countries.
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+If everything looks fine, open the order and release it.
+
+{{ workflow.record_url | button: ""Open the order"" }}","Order {{ trigger.increment_id }} for {{ trigger.grand_total }} is on hold. The billing and the shipping address are in different countries.
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email }}
+Billing address: {{ trigger.billing_postcode }} {{ trigger.billing_city }}, {{ trigger.billing_country }}
+Shipping address: {{ trigger.shipping_postcode }} {{ trigger.shipping_city }}, {{ trigger.shipping_country }}
+Payment method: {{ trigger.payment_method }}
+
+If everything looks fine, open the order and release it.
+
+{{ workflow.record_url | button: ""Open the order"" }}"
+"Order {{ trigger.increment_id }} is still on hold","Order {{ trigger.increment_id }} is still on hold"
+"Order {{ trigger.increment_id }} is stuck in processing","Order {{ trigger.increment_id }} is stuck in processing"
+"Order {{ trigger.increment_id }} still waits for a decision","Order {{ trigger.increment_id }} still waits for a decision"
+"Orders above the amount you choose are put on hold and sent to your fraud service. If nobody releases an order within four hours, you get a message.","Orders above the amount you choose are put on hold and sent to your fraud service. If nobody releases an order within four hours, you get a message."
+"Orders above the amount you choose are put on hold. Your team gets an email and releases them after a check.","Orders above the amount you choose are put on hold. Your team gets an email and releases them after a check."
+"Orders above your limit wait on hold until somebody says yes or no. A no cancels the order and tells the customer why. A reminder goes out every two days.","Orders above your limit wait on hold until somebody says yes or no. A no cancels the order and tells the customer why. A reminder goes out every two days."
+"Orders by bank transfer or check that are still unpaid after a week are canceled. The customer gets an email about it.","Orders by bank transfer or check that are still unpaid after a week are canceled. The customer gets an email about it."
+"Orders from a certain amount on get the tag ""Large order"", so your team spots them in the order list.","Orders from a certain amount on get the tag ""Large order"", so your team spots them in the order list."
+"Orders on hold: {{ steps.find_orders.count }}","Orders on hold: {{ steps.find_orders.count }}"
+"Orders to ship: {{ steps.find_orders.count }}","Orders to ship: {{ steps.find_orders.count }}"
+"Orders with one of the products you choose get a tag, for example for fragile goods or gifts.","Orders with one of the products you choose get a tag, for example for fragile goods or gifts."
+"Page changed: {{ trigger.title }}","Page changed: {{ trigger.title }}"
+"Paste the link of your Google Sheet and choose a tab. An empty tab is best: the first entry writes the names of the columns.","Paste the link of your Google Sheet and choose a tab. An empty tab is best: the first entry writes the names of the columns."
+"Pieces left","Pieces left"
+"Please check order {{ trigger.increment_id }}","Please check order {{ trigger.increment_id }}"
+"Price changed by {{ steps.work_out_percent.value }}%: {{ trigger.name }}","Price changed by {{ steps.work_out_percent.value }}%: {{ trigger.name }}"
+"Process order {{ trigger.increment_id }} for {{ trigger.grand_total }}?","Process order {{ trigger.increment_id }} for {{ trigger.grand_total }}?"
+"Products that need your attention","Products that need your attention"
+"Products to reorder: {{ steps.find_products.count }}","Products to reorder: {{ steps.find_products.count }}"
+"Publish good reviews automatically","Publish good reviews automatically"
+"Put it back into the category","Put it back into the category"
+"Put orders on hold with a tag","Put orders on hold with a tag"
+"Put the order on hold","Put the order on hold"
+"Redirect the old address","Redirect the old address"
+"Redirect visitors of deleted products","Redirect visitors of deleted products"
+"Release the order","Release the order"
+"Remind customers before an invoice is due","Remind customers before an invoice is due"
+"Remind customers of their wish list","Remind customers of their wish list"
+"Remind customers to pay","Remind customers to pay"
+"Remind newsletter subscribers about their cart. If they still haven't ordered a day later, send a coupon. One coupon per customer.","Remind newsletter subscribers about their cart. If they still haven't ordered a day later, send a coupon. One coupon per customer."
+"Remind you to check it","Remind you to check it"
+"Remind your team of open returns","Remind your team of open returns"
+"Remind your team of orders on hold","Remind your team of orders on hold"
+"Remove an order tag after a few days","Remove an order tag after a few days"
+"Remove expired special prices","Remove expired special prices"
+"Remove personal data on request","Remove personal data on request"
+"Remove sold-out products from a category","Remove sold-out products from a category"
+"Remove the personal data","Remove the personal data"
+"Remove the special price","Remove the special price"
+"Remove the tag","Remove the tag"
+"Remove the tag again","Remove the tag again"
+"Reorder from your supplier automatically","Reorder from your supplier automatically"
+"Reordered: {{ trigger.name }}","Reordered: {{ trigger.name }}"
+"Return {{ trigger.return.increment_id }} has arrived","Return {{ trigger.return.increment_id }} has arrived"
+"Reviews with four or five stars from customers with an account appear in your shop right away. You check all others yourself.","Reviews with four or five stars from customers with an account appear in your shop right away. You check all others yourself."
+"Sales that end soon","Sales that end soon"
+"Save it as short description","Save it as short description"
+"See your numbers","See your numbers"
+"Sell more","Sell more"
+"Sell to companies","Sell to companies"
+"Send a birthday coupon","Send a birthday coupon"
+"Send it to the supplier","Send it to the supplier"
+"Send the gift card","Send the gift card"
+"Send the invitation","Send the invitation"
+"Send the order to the fraud service","Send the order to the fraud service"
+"Separate several addresses with commas.","Separate several addresses with commas."
+"Separate several SKUs with commas.","Separate several SKUs with commas."
+"Ship on time","Ship on time"
+"Show a message in the admin","Show a message in the admin"
+"SKUs of the products","SKUs of the products"
+"Slack channel","Slack channel"
+"Smallest cart worth a reminder","Smallest cart worth a reminder"
+"Smallest change you want to know about, in percent","Smallest change you want to know about, in percent"
+"Smallest discount you want to know about, in percent","Smallest discount you want to know about, in percent"
+"Smallest order worth a gift card","Smallest order worth a gift card"
+"Smallest order you want to know about","Smallest order you want to know about"
+"Smallest total of a large order","Smallest total of a large order"
+"Sold out: *{{ trigger.name }}* ({{ trigger.sku }})","Sold out: *{{ trigger.name }}* ({{ trigger.sku }})"
+"Some time after a large order was paid, the customer gets a gift card by email. Refunded orders get none.","Some time after a large order was paid, the customer gets a gift card by email. Refunded orders get none."
+"Somebody has changed the page ""{{ trigger.title }}"" ({{ trigger.identifier }}).
+
+You can find it in the admin under Content > Pages.","Somebody has changed the page ""{{ trigger.title }}"" ({{ trigger.identifier }}).
+
+You can find it in the admin under Content > Pages."
+"Spot customers who return a lot","Spot customers who return a lot"
+"Spot many orders in a short time","Spot many orders in a short time"
+"Spot unusually large discounts","Spot unusually large discounts"
+"Start it from the customer list. The customer gets a confirmation, then name, addresses and other personal data are removed for good.","Start it from the customer list. The customer gets a confirmation, then name, addresses and other personal data are removed for good."
+"Still in stock?","Still in stock?"
+"Still no account?","Still no account?"
+"Still on hold?","Still on hold?"
+"Still on your wish list: {{ trigger.name }}","Still on your wish list: {{ trigger.name }}"
+"Still subscribed and no order?","Still subscribed and no order?"
+"Stop risky orders","Stop risky orders"
+"Subject of the email","Subject of the email"
+"Suspected fraud: order {{ trigger.increment_id }}","Suspected fraud: order {{ trigger.increment_id }}"
+"Tag for the order","Tag for the order"
+"Tag large orders","Tag large orders"
+"Tag new customers for a while","Tag new customers for a while"
+"Tag orders from wholesale customers","Tag orders from wholesale customers"
+"Tag orders with certain products","Tag orders with certain products"
+"Tag repeat buyers","Tag repeat buyers"
+"Tag that puts an order on hold","Tag that puts an order on hold"
+"Tag the customer","Tag the customer"
+"Tag the order","Tag the order"
+"Tag your best customers","Tag your best customers"
+"Take empty categories out of the menu","Take empty categories out of the menu"
+"Take it out of the category","Take it out of the category"
+"Take it out of the menu","Take it out of the menu"
+"Tell customers that their payment has arrived","Tell customers that their payment has arrived"
+"Tell customers when a wish list product goes on sale","Tell customers when a wish list product goes on sale"
+"Tell customers when they have enough points","Tell customers when they have enough points"
+"Tell the customer","Tell the customer"
+"Tell the customer why","Tell the customer why"
+"Tell your team on Slack","Tell your team on Slack"
+"Thank customers for good reviews","Thank customers for good reviews"
+"Thank customers for large orders with a gift card","Thank customers for large orders with a gift card"
+"Thank customers for their fifth order","Thank customers for their fifth order"
+"Thank newsletter subscribers for their fifth order with a coupon for the next one.","Thank newsletter subscribers for their fifth order with a coupon for the next one."
+"Thank you for your large order! Treat yourself to something nice.","Thank you for your large order! Treat yourself to something nice."
+"Thank you for your loyalty","Thank you for your loyalty"
+"Thank you for your review","Thank you for your review"
+"The billing and the shipping address are in different countries. Please check it before shipping.","The billing and the shipping address are in different countries. Please check it before shipping."
+"The customer got a payment reminder.","The customer got a payment reminder."
+"The customer of order {{ trigger.increment_id }} got {{ steps.work_out_percent.value }}% off.
+
+{{ trigger.totals | table }}
+
+Coupon code: {{ trigger.coupon_code | default: ""none"" }}
+
+If this isn't what you want, check your cart price rules.
+
+{{ workflow.record_url | button: ""Open the order"" }}","The customer of order {{ trigger.increment_id }} got {{ steps.work_out_percent.value }}% off.
+
+{{ trigger.totals | table }}
+
+Coupon code: {{ trigger.coupon_code | default: ""none"" }}
+
+If this isn't what you want, check your cart price rules.
+
+{{ workflow.record_url | button: ""Open the order"" }}"
+"The items of return {{ trigger.return.increment_id }} are back:
+
+{{ trigger.return.items | lines: ""[qty_requested] × [name] ([sku])"" }}
+
+Customer: {{ trigger.return.customer_name }}, {{ trigger.return.customer_email }}
+Reason: {{ trigger.return.reason }}
+The customer wants: {{ trigger.return.resolution | default: ""not said"" }}
+Order: {{ trigger.increment_id }}, {{ trigger.grand_total }}
+
+Please refund the order or send the replacement, and close the return.","The items of return {{ trigger.return.increment_id }} are back:
+
+{{ trigger.return.items | lines: ""[qty_requested] × [name] ([sku])"" }}
+
+Customer: {{ trigger.return.customer_name }}, {{ trigger.return.customer_email }}
+Reason: {{ trigger.return.reason }}
+The customer wants: {{ trigger.return.resolution | default: ""not said"" }}
+Order: {{ trigger.increment_id }}, {{ trigger.grand_total }}
+
+Please refund the order or send the replacement, and close the return."
+"The order for {{ trigger.grand_total }} has been waiting for the fraud check for four hours. Release it or cancel it.","The order for {{ trigger.grand_total }} has been waiting for the fraud check for four hours. Release it or cancel it."
+"The price of ""{{ trigger.name }}"" ({{ trigger.sku }}) has changed by {{ steps.work_out_percent.value }}%.
+
+Before: {{ trigger.from_price }}
+Now: {{ trigger.to_price }}
+
+If this is a mistake, correct the price in the admin.","The price of ""{{ trigger.name }}"" ({{ trigger.sku }}) has changed by {{ steps.work_out_percent.value }}%.
+
+Before: {{ trigger.from_price }}
+Now: {{ trigger.to_price }}
+
+If this is a mistake, correct the price in the admin."
+"The status hasn't changed for a while. Please check what is missing.","The status hasn't changed for a while. Please check what is missing."
+"The workflow ""{{ trigger.failed_workflow_name }}"" has stopped with an error:
+
+{{ trigger.error }}
+
+Open the run to see what happened and to try it again:
+
+{{ trigger.run_url | button: ""Open the run"" }}","The workflow ""{{ trigger.failed_workflow_name }}"" has stopped with an error:
+
+{{ trigger.error }}
+
+Open the run to see what happened and to try it again:
+
+{{ trigger.run_url | button: ""Open the run"" }}"
+"There is a new company in your shop: {{ trigger.name }}
+
+Email: {{ trigger.email }}
+Website: {{ trigger.website | default: ""none"" }}
+Status: {{ trigger.status }}
+
+Open the company in the admin to check and approve it.","There is a new company in your shop: {{ trigger.name }}
+
+Email: {{ trigger.email }}
+Website: {{ trigger.website | default: ""none"" }}
+Status: {{ trigger.status }}
+
+Open the company in the admin to check and approve it."
+"These categories have no products: {{ steps.find_categories.items | map: 'name' | join: ', ' }}. To show one again, add products and turn on ""Include in Menu"".","These categories have no products: {{ steps.find_categories.items | map: 'name' | join: ', ' }}. To show one again, add products and turn on ""Include in Menu""."
+"Three days after a customer saves a product on the wish list, they get a reminder. Skipped if the product is sold out or they have ordered since.","Three days after a customer saves a product on the wish list, they get a reminder. Skipped if the product is sold out or they have ordered since."
+"Time between shipping and the email","Time between shipping and the email"
+"Time between the invoice and the reminder","Time between the invoice and the reminder"
+"Time between the order and the invitation","Time between the order and the invitation"
+"Time between the payment and the gift card","Time between the payment and the gift card"
+"Time between the refund and the email","Time between the refund and the email"
+"Time until the coupon","Time until the coupon"
+"Time until the reminder","Time until the reminder"
+"Too many?","Too many?"
+"Total of all orders that makes a customer a VIP","Total of all orders that makes a customer a VIP"
+"VIP customer group","VIP customer group"
+"VIP customer. Please pack this order first.","VIP customer. Please pack this order first."
+"VIP order {{ trigger.increment_id }}","VIP order {{ trigger.increment_id }}"
+"Wait until it is back in stock","Wait until it is back in stock"
+"Wait until somebody releases it","Wait until somebody releases it"
+"Wait until the status changes","Wait until the status changes"
+"We are sorry about the trouble. Your return is approved, please send the item back to us.","We are sorry about the trouble. Your return is approved, please send the item back to us."
+"We have canceled your order {{ trigger.increment_id }}","We have canceled your order {{ trigger.increment_id }}"
+"We have received your payment for order {{ trigger.increment_id }}","We have received your payment for order {{ trigger.increment_id }}"
+"We haven't received your payment, so we have canceled your order. If you still want the products, simply place a new order.","We haven't received your payment, so we have canceled your order. If you still want the products, simply place a new order."
+"We miss you","We miss you"
+"Welcome new customers","Welcome new customers"
+"Welcome new customers who subscribe to your newsletter. Send a coupon a few days later if they still subscribe and haven't ordered.","Welcome new customers who subscribe to your newsletter. Send a coupon a few days later if they still subscribe and haven't ordered."
+"Welcome new newsletter subscribers","Welcome new newsletter subscribers"
+"Welcome to our shop","Welcome to our shop"
+"Welcome, and a coupon for you","Welcome, and a coupon for you"
+"What the code is worth. You can also choose it later.","What the code is worth. You can also choose it later."
+"When a customer asks for many returns within six months, your team gets an email with a list of these returns.","When a customer asks for many returns within six months, your team gets an email with a list of these returns."
+"When a customer from your VIP group places an order, you get a message in the admin and the order gets a comment.","When a customer from your VIP group places an order, you get a message in the admin and the order gets a comment."
+"When a customer from your wholesale group places an order, the order gets the tag ""Wholesale"".","When a customer from your wholesale group places an order, the order gets the tag ""Wholesale""."
+"When a customer reaches the number of loyalty points you choose, they get an email that invites them to use them.","When a customer reaches the number of loyalty points you choose, they get an email that invites them to use them."
+"When a customer with the tag ""VIP"" places an order, the order gets the tag too and you get a message in the admin.","When a customer with the tag ""VIP"" places an order, the order gets the tag too and you get a message in the admin."
+"When a new company is added to your shop, your team gets an email and can check and approve it.","When a new company is added to your shop, your team gets an email and can check and approve it."
+"When a product goes on sale, newsletter subscribers who have it on their wish list get an email.","When a product goes on sale, newsletter subscribers who have it on their wish list get an email."
+"When a product is saved without an image or a price, it is disabled again and you get a message. Enable it once it is complete.","When a product is saved without an image or a price, it is disabled again and you get a message. Enable it once it is complete."
+"When a product sells out, it leaves the category you choose, such as ""Bestsellers"". Once it is back in stock, it returns.","When a product sells out, it leaves the category you choose, such as ""Bestsellers"". Once it is back in stock, it returns."
+"When a workflow stops with an error, you get an email with the reason and a link to the run.","When a workflow stops with an error, you get an email with the reason and a link to the run."
+"When an invoice is still open some days after its date, the customer gets a payment reminder and your team an email.","When an invoice is still open some days after its date, the customer gets a payment reminder and your team an email."
+"When an item arrives broken or wrong, the return is approved right away. The customer doesn't have to wait for your team.","When an item arrives broken or wrong, the return is approved right away. The customer doesn't have to wait for your team."
+"When an order by bank transfer or check is paid, the customer gets a short email. Nobody has to ask whether the money has arrived.","When an order by bank transfer or check is paid, the customer gets a short email. Nobody has to ask whether the money has arrived."
+"When customers can no longer buy a product, your team gets a message on Slack.","When customers can no longer buy a product, your team gets a message on Slack."
+"When only a few pieces of a product are left, your supplier's system gets a message. You choose the number.","When only a few pieces of a product are left, your supplier's system gets a message. You choose the number."
+"When only a few pieces of a product are left, your team gets an email. You choose the number.","When only a few pieces of a product are left, your team gets an email. You choose the number."
+"When returned items have arrived, your team gets an email with the items and the order. The customer gets the money back sooner.","When returned items have arrived, your team gets an email with the items and the order. The customer gets the money back sooner."
+"When somebody changes a CMS page, you get an email. You notice changes to your legal texts or home page right away.","When somebody changes a CMS page, you get an email. You notice changes to your legal texts or home page right away."
+"When somebody places a large order, your team gets a message on Slack.","When somebody places a large order, your team gets a message on Slack."
+"When somebody registers with a VAT number, your team gets an email. You can then put them into the right customer group.","When somebody registers with a VAT number, your team gets an email. You can then put them into the right customer group."
+"When somebody writes a bad review, your team gets an email with the text and the address of the customer.","When somebody writes a bad review, your team gets an email with the text and the address of the customer."
+"When you add a tracking number to a shipment, the customer gets an email with it. Useful if you ship first and add the number later.","When you add a tracking number to a shipment, the customer gets an email with it. Useful if you ship first and add the number later."
+"When you approve a good review, the customer gets an email with a coupon as a thank-you. Everybody gets it only once.","When you approve a good review, the customer gets an email with a coupon as a thank-you. Everybody gets it only once."
+"When you create a product that is still disabled and has no short description, AI writes one. Check the text before you enable the product.","When you create a product that is still disabled and has no short description, AI writes one. Check the text before you enable the product."
+"When you delete a product, its old address leads to a page you choose. Visitors and search engines see no error page.","When you delete a product, its old address leads to a page you choose. Visitors and search engines see no error page."
+"Where should visitors go instead?","Where should visitors go instead?"
+"Which order to celebrate","Which order to celebrate"
+"Which reason is always fine?","Which reason is always fine?"
+"Which tag?","Which tag?"
+"Who decides?","Who decides?"
+"Who gets the email?","Who gets the email?"
+"Wholesale customer group","Wholesale customer group"
+"Win back abandoned carts","Win back abandoned carts"
+"Win back customers who stopped ordering","Win back customers who stopped ordering"
+"Work out the percentage","Work out the percentage"
+"Workflow failed: {{ trigger.failed_workflow_name }}","Workflow failed: {{ trigger.failed_workflow_name }}"
+"You have {{ trigger.points_after }} points","You have {{ trigger.points_after }} points"
+"You hear about it as soon as a product has this many left, or fewer.","You hear about it as soon as a product has this many left, or fewer."
+"You left something in your cart","You left something in your cart"
+"Your fraud service uses it to check that the request comes from you.","Your fraud service uses it to check that the request comes from you."
+"Your invoice is due soon. Please transfer the open amount in time. If you have already paid, please ignore this email.","Your invoice is due soon. Please transfer the open amount in time. If you have already paid, please ignore this email."
+"Your order {{ trigger.increment_id }} is on its way","Your order {{ trigger.increment_id }} is on its way"
+"Your payment is overdue. Please transfer the open amount in the next few days. If you have already paid, please ignore this email.","Your payment is overdue. Please transfer the open amount in the next few days. If you have already paid, please ignore this email."
+"Your personal data will be deleted","Your personal data will be deleted"
+"Your refund for order {{ trigger.increment_id }}","Your refund for order {{ trigger.increment_id }}"
+"Your sales yesterday: {{ steps.sales.revenue }}","Your sales yesterday: {{ steps.sales.revenue }}"
+"Your supplier uses it to check that the request comes from you.","Your supplier uses it to check that the request comes from you."
+"Your week: {{ steps.this_week.revenue }}","Your week: {{ steps.this_week.revenue }}"
+"{{ steps.find_orders.count }} orders from {{ trigger.customer_email }} within an hour","{{ steps.find_orders.count }} orders from {{ trigger.customer_email }} within an hour"
+"{{ steps.find_orders.count }} orders with this email address within an hour. Please check it before shipping.","{{ steps.find_orders.count }} orders with this email address within an hour. Please check it before shipping."
+"{{ steps.find_returns.count }} returns from {{ trigger.return.customer_email }}","{{ steps.find_returns.count }} returns from {{ trigger.return.customer_email }}"
+"{{ steps.work_out_percent.value }}% discount on order {{ trigger.increment_id }}","{{ steps.work_out_percent.value }}% discount on order {{ trigger.increment_id }}"
+"{{ trigger.customer_email }} has placed {{ steps.find_orders.count }} orders within an hour:
+
+{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered"" }}
+
+Order {{ trigger.increment_id }} is on hold. If everything looks fine, open it and release it.
+
+{{ workflow.record_url | button: ""Open the order"" }}","{{ trigger.customer_email }} has placed {{ steps.find_orders.count }} orders within an hour:
+
+{{ steps.find_orders.items | table: ""increment_id: Order, customer_firstname: First name, customer_lastname: Last name, grand_total: Total, created_at: Ordered"" }}
+
+Order {{ trigger.increment_id }} is on hold. If everything looks fine, open it and release it.
+
+{{ workflow.record_url | button: ""Open the order"" }}"
+"{{ trigger.customer_firstname }} {{ trigger.customer_lastname }} has placed an order for {{ trigger.grand_total }}.","{{ trigger.customer_firstname }} {{ trigger.customer_lastname }} has placed an order for {{ trigger.grand_total }}."
+"{{ trigger.firstname }} {{ trigger.lastname }} has created a customer account with a VAT number.
+
+Email: {{ trigger.email }}
+VAT number: {{ trigger.taxvat }}
+
+Please check the number and choose the right customer group in the admin.","{{ trigger.firstname }} {{ trigger.lastname }} has created a customer account with a VAT number.
+
+Email: {{ trigger.email }}
+VAT number: {{ trigger.taxvat }}
+
+Please check the number and choose the right customer group in the admin."
+"{{ trigger.name }} is not finished","{{ trigger.name }} is not finished"
+"{{ trigger.rating }}-star review for {{ trigger.name }}","{{ trigger.rating }}-star review for {{ trigger.name }}"
+"{{ trigger.return.customer_name }} has asked for {{ steps.find_returns.count }} returns within six months:
+
+{{ steps.find_returns.items | table: ""increment_id: Return, order_increment_id: Order, created_at: Date, reason_label: Reason, status_label: Status"" }}
+
+Maybe the product pages are unclear, or the sizes run small. A short call can help.","{{ trigger.return.customer_name }} has asked for {{ steps.find_returns.count }} returns within six months:
+
+{{ steps.find_returns.items | table: ""increment_id: Return, order_increment_id: Order, created_at: Date, reason_label: Reason, status_label: Status"" }}
+
+Maybe the product pages are unclear, or the sizes run small. A short call can help."
+"{{ trigger.review_nickname }} has given {{ trigger.rating }} of 5 stars to ""{{ trigger.name }}"" ({{ trigger.sku }}):
+
+{{ trigger.review_title }}
+{{ trigger.review_text }}
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email | default: ""no email address, the review was written without an account"" }}","{{ trigger.review_nickname }} has given {{ trigger.rating }} of 5 stars to ""{{ trigger.name }}"" ({{ trigger.sku }}):
+
+{{ trigger.review_title }}
+{{ trigger.review_text }}
+
+Customer: {{ trigger.customer_firstname }} {{ trigger.customer_lastname }}, {{ trigger.customer_email | default: ""no email address, the review was written without an account"" }}"
+"{{ trigger.review_nickname }}, {{ trigger.rating }} of 5 stars: {{ trigger.review_title }}. {{ trigger.review_text }}","{{ trigger.review_nickname }}, {{ trigger.rating }} of 5 stars: {{ trigger.review_title }}. {{ trigger.review_text }}"
+"{{ trigger.sku }} has no image or no price, so customers can't see it. Add what is missing and enable it again.","{{ trigger.sku }} has no image or no price, so customers can't see it. Add what is missing and enable it again."
+"{{ trigger.sku }} is down to {{ trigger.qty }}, so your supplier got a message.","{{ trigger.sku }} is down to {{ trigger.qty }}, so your supplier got a message."
