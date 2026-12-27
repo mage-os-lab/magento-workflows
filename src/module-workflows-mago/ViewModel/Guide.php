@@ -64,6 +64,28 @@ class Guide implements ArgumentInterface
     }
 
     /**
+     * The welcome page can point to the guide only if it has a setup topic for this account.
+     *
+     * @return string|null
+     */
+    public function getSetupAssistantName(): ?string
+    {
+        if (!$this->authorization->isAllowed(Workflows::MANAGE)
+            || !$this->authorization->isAllowed('MageOS_Workflows::workflows')
+            || !$this->hasAccess()
+            || ($this->config->isEnabled() && $this->assistant->isConfigured())
+        ) {
+            return null;
+        }
+        if ($this->authorization->isAllowed('MagoAssistant_Mago::config')
+            || ($this->authorization->isAllowed(Provider::SETUP_RESOURCE) && !$this->provider->isAvailable())
+        ) {
+            return $this->config->getAssistantName();
+        }
+        return null;
+    }
+
+    /**
      * Check both the assistant and the workflows area.
      *
      * @return bool

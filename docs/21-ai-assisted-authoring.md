@@ -19,6 +19,26 @@ example. The question stays editable until you send it.
    which version is live, what a pending change would do, or where a run stopped. Test runs are
    separate from live runs. The assistant can explain a run without retrying it.
 
+### Connect a provider
+
+On a new shop, **Set up Mago** on the first workflow page opens the setup questions in the guide.
+After you have created workflows, open **How workflows work** to find them. The assistant may have a
+different name in your shop. If you cannot change the settings, ask your administrator for help.
+Templates and the visual editor work without a provider.
+
+1. Open **AI Configuration** and add a service under **Services**. Select a model, use **Test Connection**
+   and save. Keep credentials in the service settings and out of chat and workflow descriptions.
+2. If the test reports a missing package, give the package name to the developer who manages the shop.
+   The available integrations are listed under `suggest` in the installed `mage-os/module-ai-base` manifest.
+   For example, on the Mage-OS 4.2 test shop, OpenRouter required
+   `composer require 'symfony/ai-open-router-platform:^0.15'` in the shop root. Use the version compatible
+   with the installed AI packages. Deploy the changed lock file, rebuild DI and retry **Test Connection**.
+3. In **Mago Assistant**, enable the assistant and select the working service under **API Settings**.
+   Check **Stores > Configuration > Mage-OS > Workflows** if the editor uses a separate service.
+4. Reopen Workflows. **Build with Mago** requires a working chat service, the Workflows skill, permission
+   to manage workflows and a visual editor with a drafting service. A reader can ask about runs without
+   being able to create a draft.
+
 ### Check what your shop supports
 
 In **How workflows work > Ask Mago**, open **What can I automate in this shop?** Try “Which inventory

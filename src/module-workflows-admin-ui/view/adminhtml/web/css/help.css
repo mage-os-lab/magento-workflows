@@ -10,6 +10,8 @@
     --accent: #aa4206;
     --tint: #fff1e5;
     color: var(--ink);
+    /* A docked assistant can leave the guide much narrower than the window. */
+    container: workflow-guide / inline-size;
     font-size: 15px;
     line-height: 1.55;
     margin: 0 auto 32px;
@@ -431,7 +433,7 @@
     margin-bottom: 12px;
 }
 
-@media (max-width: 1023px) {
+@container workflow-guide (max-width: 900px) {
     .wf-guide__hero {
         background: linear-gradient(170deg, #fff 25%, #fff8f1 52%, #ffebcf);
         display: block;
@@ -497,6 +499,8 @@
     .mageos_workflows-help-index .page-content {
         padding-inline: 10px;
     }
+}
+@container workflow-guide (max-width: 660px) {
     .wf-guide__hero,
     .wf-guide__reference {
         border-radius: 14px;
@@ -587,7 +591,7 @@
     }
 }
 
-@media (max-width: 420px) {
+@container workflow-guide (max-width: 400px) {
     .wf-guide__topics svg {
         display: none;
     }
@@ -599,7 +603,7 @@
         font-size: 11px;
     }
 }
-@media (max-width: 365px) {
+@container workflow-guide (max-width: 345px) {
     .wf-guide__topics {
         grid-template-columns: minmax(0, 1fr);
     }

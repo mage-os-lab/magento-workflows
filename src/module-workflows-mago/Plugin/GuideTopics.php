@@ -139,7 +139,8 @@ class GuideTopics
                 'question' => __('How do I connect an AI service?'),
                 'answer' => __(
                     'Under Services, add a provider, choose a model and use Test Connection. '
-                    . 'Save the configuration. You can keep using templates without a connection.'
+                    . 'If a package is missing, ask your developer to install the package named in the message. '
+                    . 'Save after the test succeeds. You can keep using templates without a connection.'
                 ),
                 'link' => ['label' => __('Open AI configuration'), 'url' => $this->aiSetup->getUrl()],
             ];

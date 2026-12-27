@@ -53,9 +53,13 @@ stability settings. The checkout needs to stay in place while Composer links to 
 
 The command includes MAGO and the AI drafting tools on Magento 2.4.8 or later and the equivalent
 Mage-OS framework with PHP 8.2 or later. Older shops get the editor and templates without the assistant.
-For a first install without either AI package, pass `--without-mago` to `suite-packages.php`.
+For a first install without the two Workflows AI packages, pass `--without-mago` to `suite-packages.php`.
+This leaves an existing shop assistant in place.
 
-1. Under **Stores > Configuration > Mage-OS > AI Configuration**, select a service or add one and use **Test Connection**.
+1. On the first visit to **Marketing > Automation > Workflows**, choose **Set up Mago**. The guide links
+   to settings you can change. Under **Stores > Configuration > Mage-OS > AI Configuration**, add a service,
+   choose a model, use **Test Connection** and save. Some providers need an
+   [extra Composer package](docs/21-ai-assisted-authoring.md#connect-a-provider).
 2. Under **Stores > Configuration > Mago Assistant > General**, enable the assistant and check the service
    under **API Settings**. With one configured service, both MAGO and Workflows can use the default.
 3. Open **Marketing > Automation > Workflows** and choose **Build with Mago**. Try “Hold orders over 500

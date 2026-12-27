@@ -10,6 +10,7 @@ declare(strict_types=1);
 /** @var \MageOS\WorkflowsMago\ViewModel\Guide $guide */
 $guide = $block->getViewModel();
 $name = $guide->getAssistantName();
+$setupName = $name === null && $block->getData('from_welcome') ? $guide->getSetupAssistantName() : null;
 $prompt = $block->getData('from_list')
     ? (string) __('Create a workflow to') . ' '
     : (string) __('Create a workflow to hold orders over 500 for review.');
@@ -28,4 +29,11 @@ $prompt = $block->getData('from_list')
         </svg>
         <span><?= $escaper->escapeHtml(__('Build with %1', $name)) ?></span>
     </button>
+<?php elseif ($setupName !== null): ?>
+    <a class="wf-home__button"
+       href="<?= $escaper->escapeUrl($block->getUrl('mageos_workflows/help/index', [
+           '_fragment' => 'wf-topic-assistant',
+       ])) ?>">
+        <?= $escaper->escapeHtml(__('Set up %1', $setupName)) ?>
+    </a>
 <?php endif; ?>
