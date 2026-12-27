@@ -30,6 +30,34 @@ return [
         $shop->assertNoNotice('Order ' . $released->getIncrementId());
     }],
 
+    'email-large-orders' => [
+        'answers' => ['amount' => '650.50', 'email' => 'desk@example.com'],
+        'try' => function (Shop $shop): void {
+            // A virtual product keeps shipping out of these one-cent differences.
+            $orders = [];
+            foreach ([650.49, 650.50, 650.51] as $total) {
+                $product = $shop->product(['type_id' => 'virtual', 'price' => $total]);
+                $order = $shop->order($total, ['product' => $product]);
+                $shop->assert((float) $order->getGrandTotal() === $total, 'Unexpected test order total.');
+                $orders[] = $order;
+            }
+            $shop->deliver();
+
+            foreach ($orders as $order) {
+                $shop->assertStatus($order, 'pending');
+                $shop->assertNoMail($order->getCustomerEmail(), 'Large order');
+            }
+            $above = $orders[2];
+            $shop->assertMail(
+                'desk@example.com',
+                'Large order',
+                'Large order ' . $above->getIncrementId(),
+                'The order total is ' . Shop::price($above->getGrandTotal()),
+                'Open the order'
+            );
+        },
+    ],
+
     'hold-large-orders' => ['try' => function (Shop $shop): void {
         $small = $shop->order(400);
         $large = $shop->order(900);

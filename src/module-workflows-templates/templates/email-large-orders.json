@@ -1,0 +1,75 @@
+{
+    "format": "mageos-workflow-template/1",
+    "template": {
+        "code": "email-large-orders",
+        "title": "Email your team about large orders",
+        "description": "Get the order number, total and a link by email when an order exceeds your limit. The order stays in its current status.",
+        "category": "Stop risky orders",
+        "version": "1.0.0",
+        "requires": {
+            "schema": 5,
+            "triggers": [
+                "sales.order.created"
+            ],
+            "actions": [
+                "notify.email"
+            ],
+            "modules": [
+                "MageOS_WorkflowsActionsCore",
+                "MageOS_WorkflowsSales"
+            ]
+        },
+        "parameters": [
+            {
+                "key": "amount",
+                "label": "Send an alert for orders above",
+                "type": "number",
+                "min": 0,
+                "default": "500",
+                "required": true,
+                "kind": "money",
+                "note": "An order for exactly this amount skips the email."
+            },
+            {
+                "key": "email",
+                "label": "Who on your team gets the email?",
+                "type": "email",
+                "required": true,
+                "note": "Use an internal address. Separate several addresses with commas."
+            }
+        ]
+    },
+    "workflow": {
+        "name": "Email your team about large orders",
+        "entity_type": "sales_order",
+        "trigger_type": "event",
+        "trigger_ref": "sales.order.created",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">\",\"value\":\"%param.amount%\"}]}",
+        "definition": {
+            "schema": 5,
+            "entry": "tell_team",
+            "steps": {
+                "tell_team": {
+                    "type": "action",
+                    "action": "notify.email",
+                    "config": {
+                        "to": "%param.email%",
+                        "content": "text",
+                        "subject": "Large order {{ trigger.increment_id }}",
+                        "body": "Order {{ trigger.increment_id }} is above your alert amount. The order total is {{ trigger.grand_total }}.\n\n{{ workflow.record_url | button: \"Open the order\" }}",
+                        "with_layout": true
+                    },
+                    "next": null
+                }
+            },
+            "ui": {
+                "nodes": {
+                    "tell_team": {
+                        "title": "Email your team"
+                    }
+                }
+            }
+        },
+        "loop_guard_depth": 1
+    }
+}

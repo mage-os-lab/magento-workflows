@@ -43,6 +43,7 @@ Products sold: {{ steps.sales.items }}"
 "AI reads every new review. When a customer is angry or has a serious problem, you see a message in the admin.","AI reads every new review. When a customer is angry or has a serious problem, you see a message in the admin."
 "AI wrote this for {{ trigger.sku }}: {{ steps.write_text.text }}","AI wrote this for {{ trigger.sku }}: {{ steps.write_text.text }}"
 "Amount of the gift card","Amount of the gift card"
+"An order for exactly this amount skips the email.","An order for exactly this amount skips the email."
 "Angry review for {{ trigger.name }}","Angry review for {{ trigger.name }}"
 "Answer bad reviews quickly","Answer bad reviews quickly"
 "Any found?","Any found?"
@@ -118,6 +119,7 @@ If you say no, the order is canceled. Your note goes to the customer as the reas
 "Email the report","Email the report"
 "Email the tracking number","Email the tracking number"
 "Email your team","Email your team"
+"Email your team about large orders","Email your team about large orders"
 "Empty categories are no longer in the menu","Empty categories are no longer in the menu"
 "Every Monday morning, you get a list of products in your shop without an image, a description or a price.","Every Monday morning, you get a list of products in your shop without an image, a description or a price."
 "Every Monday morning, you get a list of the products that are running low, the lowest stock first.","Every Monday morning, you get a list of the products that are running low, the lowest stock first."
@@ -175,6 +177,7 @@ If you say no, the order is canceled. Your note goes to the customer as the reas
 "Get the largest orders","Get the largest orders"
 "Get the new customers","Get the new customers"
 "Get the open returns","Get the open returns"
+"Get the order number, total and a link by email when an order exceeds your limit. The order stays in its current status.","Get the order number, total and a link by email when an order exceeds your limit. The order stays in its current status."
 "Get the orders of the last 24 hours","Get the orders of the last 24 hours"
 "Get the orders on hold","Get the orders on hold"
 "Get the waiting companies","Get the waiting companies"
@@ -670,6 +673,7 @@ The customer has just received a payment reminder.
 "Know when to refund a return","Know when to refund a return"
 "Know which sales are about to end","Know which sales are about to end"
 "Large first order. Please check it before shipping.","Large first order. Please check it before shipping."
+"Large order {{ trigger.increment_id }}","Large order {{ trigger.increment_id }}"
 "Large order {{ trigger.increment_id }}: *{{ trigger.grand_total }}*
 {{ trigger.customer_firstname | default: ""Guest"" }} {{ trigger.customer_lastname }}
 Products: {{ trigger.total_qty_ordered }}","Large order {{ trigger.increment_id }}: *{{ trigger.grand_total }}*
@@ -793,6 +797,11 @@ Payment method: {{ trigger.payment_method }}
 If everything looks fine, open the order and release it.
 
 {{ workflow.record_url | button: ""Open the order"" }}"
+"Order {{ trigger.increment_id }} is above your alert amount. The order total is {{ trigger.grand_total }}.
+
+{{ workflow.record_url | button: ""Open the order"" }}","Order {{ trigger.increment_id }} is above your alert amount. The order total is {{ trigger.grand_total }}.
+
+{{ workflow.record_url | button: ""Open the order"" }}"
 "Order {{ trigger.increment_id }} is still on hold","Order {{ trigger.increment_id }} is still on hold"
 "Order {{ trigger.increment_id }} is stuck in processing","Order {{ trigger.increment_id }} is stuck in processing"
 "Order {{ trigger.increment_id }} still waits for a decision","Order {{ trigger.increment_id }} still waits for a decision"
@@ -844,6 +853,7 @@ If everything looks fine, open the order and release it.
 "Sell more","Sell more"
 "Sell to companies","Sell to companies"
 "Send a birthday coupon","Send a birthday coupon"
+"Send an alert for orders above","Send an alert for orders above"
 "Send it to the supplier","Send it to the supplier"
 "Send the gift card","Send the gift card"
 "Send the invitation","Send the invitation"
@@ -993,6 +1003,7 @@ Open the company in the admin to check and approve it."
 "Time until the reminder","Time until the reminder"
 "Too many?","Too many?"
 "Total of all orders that makes a customer a VIP","Total of all orders that makes a customer a VIP"
+"Use an internal address. Separate several addresses with commas.","Use an internal address. Separate several addresses with commas."
 "VIP customer group","VIP customer group"
 "VIP customer. Please pack this order first.","VIP customer. Please pack this order first."
 "VIP order {{ trigger.increment_id }}","VIP order {{ trigger.increment_id }}"
@@ -1041,6 +1052,7 @@ Open the company in the admin to check and approve it."
 "Which tag?","Which tag?"
 "Who decides?","Who decides?"
 "Who gets the email?","Who gets the email?"
+"Who on your team gets the email?","Who on your team gets the email?"
 "Wholesale customer group","Wholesale customer group"
 "Win back abandoned carts","Win back abandoned carts"
 "Win back customers who stopped ordering","Win back customers who stopped ordering"
