@@ -115,6 +115,8 @@ export function variableLabel(path: string): string {
   if (known !== undefined) {
     return known;
   }
+  if (path === 'item') return t('Current item');
+  if (path === 'loop.parent') return t('Outer item');
   if (path.startsWith('secrets.')) {
     return path.slice('secrets.'.length); // a name somebody gave it
   }
@@ -223,6 +225,7 @@ function itemsOf(graph: Graph, loop: string, config: MountConfig, variables: Var
   const group = parent ? t('Outer item') : t('Current item');
   const prefix = parent ? 'loop.parent' : 'item';
   return [
+    ...(source && !columns.length ? [variable(prefix, group, group)] : []),
     ...columns.map((c) => variable(prefix + '.' + c, source?.column_labels?.[c] ?? humanize(c), group)),
     variable(parent ? 'loop.parent_index' : 'loop.index', t('Position (1, 2, 3 …)'), group),
   ];
@@ -358,9 +361,9 @@ function listVariable(
   }
   const match = /^steps\.([^.]+)\.items$/.exec(path);
   const step = match && findStep(graph, match[1])?.data.step;
-  if (step && countsOnly(step.action, step.config)) return undefined;
-  const action = actionOf(config, step?.action);
-  const selected = queryFields(action, step || undefined);
+  if (!step || countsOnly(step.action, step.config)) return undefined;
+  const action = actionOf(config, step.action);
+  const selected = queryFields(action, step);
   if (selected) return { columns: Object.keys(selected), column_labels: selected };
   return { columns: columnsOfData(action, variables), column_labels: action?.itemFields };
 }

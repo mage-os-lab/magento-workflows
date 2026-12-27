@@ -28,6 +28,21 @@ async function open(page: Page, values: object = { inputs: '{}', outputs: '{"val
   return editor;
 }
 
+test('a loop can use a simple value from Run Code without a missing variable warning', async ({ page }) => {
+  const editor = new EditorPage(page);
+  await editor.openSteps({
+    s1: { type: 'action', action: action.code, config: { inputs: '{}', outputs: '{"numbers":"integer[]"}', code: 'export default function main() { return { numbers: [1, 2, 3] }; }' }, next: 's2' },
+    s2: { type: 'foreach', list: 'steps.s1.numbers', body: 's3', next: null },
+    s3: comment('Packing label {{ item }}'),
+  }, 's1', {}, {
+    actions: { ...config.actions, [action.code]: { label: action.label, group: action.group } },
+    actionsMeta: [...config.actionsMeta, action],
+  });
+  const body = page.locator('[data-wf-card="s3"]');
+  await expect(body).toContainText('Packing label [Current item]');
+  await expect(body).not.toContainText('Needs attention');
+});
+
 test('Run Code starts with the order example and keeps the source out of value lookups', async ({ page }) => {
   const editor = await open(page);
   await expect(page.getByText('How many cartons do I need?')).toBeVisible();

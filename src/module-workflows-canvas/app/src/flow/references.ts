@@ -10,7 +10,7 @@ import type { StepNode } from '../types';
 const PATH = /^(?:trigger|steps|item|loop|secrets|workflow)\.[\w.-]+$/;
 
 /** {{ order.total }}: something typed by hand that no workflow knows. */
-export const isStranger = (path: string): boolean => !PATH.test(path);
+export const isStranger = (path: string): boolean => path !== 'item' && !PATH.test(path);
 
 /** {{ trigger.name | default: trigger.email }}, {% if … %} and {% for product in trigger.items %} */
 export function pathsIn(text: string): string[] {
@@ -19,7 +19,7 @@ export function pathsIn(text: string): string[] {
   const own: string[] = [];
   const read = (expression: string): void => {
     for (const [name] of expression.matchAll(/"[^"]*"|'[^']*'|[a-zA-Z_][\w-]*(?:\.[\w-]+)*/g)) {
-      if (PATH.test(name) && !own.includes(name.split('.')[0])) {
+      if (!isStranger(name) && !own.includes(name.split('.')[0])) {
         found.push(name);
       }
     }
@@ -64,7 +64,7 @@ function search(step: Partial<StepNode>): string[] {
       if (inside !== null) {
         walk(inside);
       } else {
-        // Some settings are the path alone, such as "the list to count"
+        // Dotted settings can be a path alone. The word "item" in ordinary text is not a placeholder.
         found.push(...(PATH.test(value) ? [value] : pathsIn(value)));
       }
     } else if (value !== null && typeof value === 'object') {

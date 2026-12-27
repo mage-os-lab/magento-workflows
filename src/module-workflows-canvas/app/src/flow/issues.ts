@@ -170,11 +170,11 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
         issues.push({ step: node.id, field, text: t('Repeat “%1” after the wait and use its new result.').replace('%1', title), blocking: true });
         break;
       }
-      if ((path === 'loop.parent_index' || path.startsWith('loop.parent.')) && depth < 2) {
+      if ((path === 'loop.parent' || path === 'loop.parent_index' || path.startsWith('loop.parent.')) && depth < 2) {
         issues.push({ step: node.id, field, text: t('“Outer item” is only available in the second loop.'), blocking: true });
         break;
       }
-      if (path.startsWith('item.') && !isInLoop) {
+      if ((path === 'item' || path.startsWith('item.')) && !isInLoop) {
         issues.push({ step: node.id, field, text: t('Uses “Current item”, but isn’t inside a loop.'), blocking: true });
         break;
       }

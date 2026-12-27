@@ -40,6 +40,18 @@ describe('Run Code', () => {
     expect(saved?.config).toEqual({ ...settings, inputs: JSON.stringify({ ref: 'steps.' + ids[0] + '.amount' }) });
   });
 
+  it('offers the value of a scalar list at each loop level before the server replies', () => {
+    const graph = makeGraph({ schema: 5, entry: 'script', steps: {
+      script: { ...script, next: 'outer' },
+      outer: { type: 'foreach', list: 'steps.script.tags', body: 'inner', next: null },
+      inner: { type: 'foreach', list: 'steps.script.tags', body: 'body', next: null },
+      body: { type: 'stop' },
+    } }, shop);
+    const values = variablesFor(EMPTY_CATALOG, graph, 'body', shop, String);
+    expect(values.filter((v) => ['item', 'loop.parent'].includes(v.path)).map((v) => [v.path, v.label]))
+      .toEqual([['item', 'Current item'], ['loop.parent', 'Outer item']]);
+  });
+
   it('offers typed lists and row columns while waiting for the server', () => {
     const graph = makeGraph({ schema: 5, entry: 'script', steps: {
       script: { ...script, next: 'loop' },

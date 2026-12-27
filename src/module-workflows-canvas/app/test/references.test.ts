@@ -20,6 +20,13 @@ describe('values in a text', () => {
     expect(pathsIn(text)).toEqual(paths);
   });
 
+  it('reads a plain loop item only as a value and respects local names', () => {
+    expect(references({ config: { comment: 'item' } })).toEqual([]);
+    expect(pathsIn('{{ item }} {% if item %}{{ item | default: "item" }}{% endif %}')).toEqual(['item', 'item', 'item']);
+    expect(pathsIn('{% for item in trigger.tags %}{{ item }}{% endfor %}{{ item }}')).toEqual(['trigger.tags', 'item']);
+    expect(unknownValues(['item', 'order'], [], [])).toEqual(['order']);
+  });
+
   it('leaves out what a {% for %} defines itself, but only inside of it', () => {
     expect(pathsIn('{% for item in trigger.items limit: 5 %}{{ item.sku }} {{ trigger.name }}{% endfor %}')).toEqual(['trigger.items', 'trigger.name']);
     expect(pathsIn('{% for item in trigger.items %}{% for x in item.parts %}{{ x.y }}{{ item.sku }}{% endfor %}{% endfor %}{{ item.sku }}')).toEqual(['trigger.items', 'item.sku']);
