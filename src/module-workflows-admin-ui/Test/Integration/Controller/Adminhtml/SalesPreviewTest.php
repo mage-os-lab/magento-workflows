@@ -82,6 +82,12 @@ class SalesPreviewTest extends AbstractBackendController
         self::assertStringContainsString('99.00', $answer['rows'][0]['cells'][1]);
         self::assertStringContainsString('no-store', $this->getResponse()->getHeader('Cache-Control')->getFieldValue());
         self::assertStringNotContainsString('hidden@example.com', (string) $this->getResponse()->getBody());
+        $renamed = $this->ask([
+            'report_mode' => 'query', 'query' => 'FROM payments SHOW orders AS purchases, total_payments AS receipts '
+                . 'SINCE 2024-06-07 UNTIL 2024-06-09',
+        ], [(int) $store->getWebsiteId()], 'sales');
+        self::assertSame(['Purchases (Orders)', 'Receipts (Amount paid)'], $renamed['columns']);
+        self::assertSame($answer['rows'], $renamed['rows']);
     }
 
     public function testQueriesNeedTheSameSalesPermission(): void

@@ -532,7 +532,9 @@ function AnalyticsInput({ id, field, value, readOnly, onChange }: {
           <div key={name}><dt>{name}</dt><dd>{choices.join(', ')}</dd></div>
         ) : null)}</dl>
         {spec.dated && <p>{t('Choose dates with DURING last_month or SINCE -7d UNTIL yesterday.')}</p>}
-        <p>{t('Use ORDER BY with a selected measure and ASC or DESC. LIMIT returns up to 100 rows.')}</p>
+        <p>{t('Name a column with SHOW %1 AS result. Use result in later steps.').replace('%1', spec.measures[0])}</p>
+        <p>{t('Filter groups with HAVING result > 0. Use ORDER BY result DESC to see the highest first.')}</p>
+        <p>{t('LIMIT 10 OFFSET 10 shows rows 11 to 20. Each page can return up to 100 rows.')}</p>
       </details>
     </div>
   );

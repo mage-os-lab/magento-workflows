@@ -177,6 +177,7 @@
 "Check the conditions for the report.","Check the conditions for the report."
 "Check the query near character %1.","Check the query near character %1."
 "Check with current data","Check with current data"
+"Choose a new name after AS. Start with a letter and use up to 48 letters, digits or underscores.","Choose a new name after AS. Start with a letter and use up to 48 letters, digits or underscores."
 "Choose a period with SINCE today or DURING last_month.","Choose a period with SINCE today or DURING last_month."
 "Choose a period.","Choose a period."
 "Choose a source for this report. Use FROM %1.","Choose a source for this report. Use FROM %1."

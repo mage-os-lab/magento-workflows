@@ -28,6 +28,17 @@ describe('values a step can use', () => {
     const found = variablesFor(EMPTY_CATALOG, flow, 'log', shop, String);
     expect(found[0].columns).toEqual(['day', 'label', 'total_sales', 'orders']);
     expect(found[0].column_labels?.total_sales).toBe('Revenue after refunds');
+    const custom = { ...get, config: { ...get.config,
+      query: "FROM sales SHOW total_sales AS net_sales, orders AS purchases WHERE status = 'private' GROUP BY day HAVING net_sales > 19 DURING today",
+    } };
+    expect(outputSettings(custom)).toEqual({ report_mode: 'query',
+      query: 'FROM sales SHOW total_sales AS net_sales, orders AS purchases GROUP BY day DURING today' });
+    const steps = { get: custom, log: { type: 'stop' as const } };
+    const modified = variablesFor(EMPTY_CATALOG, makeGraph({ schema: 5, entry: 'get', steps }), 'log', shop, String);
+    expect(modified[0].columns).toEqual(['day', 'label', 'net_sales', 'purchases']);
+    expect(modified[0].column_labels?.net_sales).toBe('Net sales (Revenue after refunds)');
+    custom.config.query = 'FROM sales SHOW orders AS constructor DURING today';
+    expect(outputSettings(custom)).toEqual({ report_mode: 'query', query: '' });
   });
 
   it('only offers comparison figures when enabled and keeps user data out of the variable request', () => {

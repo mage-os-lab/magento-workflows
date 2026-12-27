@@ -4,7 +4,7 @@
  */
 
 import { results } from './code';
-import { groupedReport, queryShape } from './reports';
+import { groupedReport, measureLabel, queryShape } from './reports';
 import { deciderOf } from '../approvalFields';
 import { t } from '../i18n';
 import { humanizeDuration, timeSpan } from '../duration';
@@ -352,8 +352,7 @@ function summarizeSettings(action: PaletteAction, settings: Record<string, unkno
     if (settings.report_mode === 'query') {
       const selection = queryShape({ type: 'action', action: action.code, config: settings });
       if (!selection) return { text: t('Analytics query') };
-      const labels = action.configForm.find((field) => field.name === 'query')?.analytics;
-      const names = selection.measures.map((key) => action.itemFields?.[labels?.aliases[key] ?? key] ?? key);
+      const names = selection.measures.map((column) => measureLabel(action, column));
       const group = action.configForm.find((field) => field.name === 'group_by')?.options?.find((o) => o.value === selection.dimension)?.label;
       return { text: [names.join(', '), group && t('By %1').replace('%1', group)].filter(Boolean).join('\n') };
     }

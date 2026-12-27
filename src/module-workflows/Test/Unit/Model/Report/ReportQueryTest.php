@@ -35,6 +35,21 @@ class ReportQueryTest extends TestCase
         self::assertFalse($result['has_more']);
     }
 
+    public function testRenamedMeasuresControlOutputButKeepTheirUnderlyingTypesAndSortOrder(): void
+    {
+        $plan = $this->parse('FROM sales SHOW total_sales AS net_sales, orders AS Purchases TIMESERIES day '
+            . 'HAVING purchases > 0 SINCE -1d ORDER BY net_sales DESC');
+        self::assertSame('after_refunds', $plan->settings['sort']);
+        self::assertSame(['net_sales'], $plan->moneyColumns());
+        self::assertSame([
+            'day' => 'Day', 'label' => 'Group name', 'net_sales' => 'Net sales (Net)', 'purchases' => 'Purchases (Orders)',
+        ], $plan->fields(self::GROUPS, self::MEASURES));
+        $result = $plan->project(['from' => '2024-03-30', 'to' => '2024-03-31', 'total' => 1,
+            'items' => [['key' => '2024-03-30', 'label' => 'Sat', 'orders' => 6, 'after_refunds' => '19.02']]]);
+        self::assertSame([['day' => '2024-03-30', 'label' => 'Sat', 'net_sales' => '19.02', 'purchases' => 6]],
+            $result['items']);
+    }
+
     public function testFiltersKeepCaseAndTheFormConditionsStayInPlace(): void
     {
         $plan = $this->parse("from SALES show orders WHERE status = 'In Review' AND store_id >= 3 "
@@ -114,6 +129,21 @@ class ReportQueryTest extends TestCase
             'FROM sales SHOW orders GROUP BY day SINCE today LIMIT 2 OFFSET 10001',
             'FROM sales SHOW orders TIMESERIES day SINCE today OFFSET 1',
             null, ['orders'], '', str_repeat(' ', 2001), 'FROM inventory SHOW orders SINCE today',
+            'FROM sales SHOW orders AS purchases, customers AS PURCHASES SINCE today',
+            'FROM sales SHOW orders AS first_count, orders AS second_count SINCE today',
+            'FROM sales SHOW orders AS purchases SINCE today ORDER BY orders',
+            'FROM sales SHOW orders AS purchases GROUP BY day HAVING orders > 0 SINCE today',
+            'FROM sales SHOW orders AS ' . str_repeat('a', 49) . ' SINCE today',
+            'FROM sales SHOW orders AS __proto__ SINCE today',
+            'FROM sales SHOW orders AS prototype SINCE today',
+            'FROM sales SHOW orders AS constructor SINCE today',
+            'FROM sales SHOW orders AS entity_id SINCE today',
+            'FROM sales SHOW orders AS label SINCE today',
+            'FROM sales SHOW orders AS day SINCE today',
+            'FROM sales SHOW orders AS total_sales SINCE today',
+            'FROM sales SHOW orders AS customers SINCE today',
+            'FROM sales SHOW orders AS 99 SINCE today',
+            'FROM sales SHOW orders AS check.name SINCE today',
             'FROM sales SHOW orders, orders SINCE today', 'FROM sales SHOW missing SINCE today',
             'FROM sales SHOW orders WHERE other = 1 SINCE today', 'FROM sales SHOW orders WHERE status = Open SINCE today',
             'FROM sales SHOW orders GROUP BY field SINCE today', 'FROM sales SHOW orders TIMESERIES status DURING today',

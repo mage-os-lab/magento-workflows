@@ -183,6 +183,8 @@ test('a sales query previews only the selected columns and keeps the filters whe
   await expect(page.getByRole('combobox', { name: 'Period' })).toHaveCount(0);
   await page.getByText('Available fields and examples').click();
   await expect(page.locator('.wfe-query dl')).toContainText('sales, payments');
+  await expect(page.locator('.wfe-query details')).toContainText('SHOW orders AS result');
+  await expect(page.locator('.wfe-query details')).toContainText('LIMIT 10 OFFSET 10');
   await page.getByRole('button', { name: 'Use this example' }).click();
   const text = page.getByRole('textbox', { name: 'Analytics query' });
   await expect(text).toHaveValue('FROM sales\nSHOW total_sales, orders\nDURING last_month');

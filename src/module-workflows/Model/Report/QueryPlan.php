@@ -13,11 +13,13 @@ class QueryPlan
     /**
      * @param array<string, string> $columns selected name => metric
      * @param array<string, mixed> $settings
+     * @param list<string> $renamed
      */
     public function __construct(
         private readonly array $columns,
         private readonly ?string $dimension,
-        public readonly array $settings
+        public readonly array $settings,
+        private readonly array $renamed = []
     ) {
     }
 
@@ -33,9 +35,17 @@ class QueryPlan
             'label' => (string) __('Group name'),
         ];
         foreach ($this->columns as $name => $metric) {
-            $fields[$name] = $metrics[$metric];
+            $fields[$name] = in_array($name, $this->renamed, true)
+                ? ucfirst(str_replace('_', ' ', $name)) . ' (' . $metrics[$metric] . ')'
+                : $metrics[$metric];
         }
         return $fields;
+    }
+
+    /** @return list<string> Output names for measures that need currency formatting. */
+    public function moneyColumns(): array
+    {
+        return array_keys(array_intersect($this->columns, Ranking::MONEY_COLUMNS));
     }
 
     /**
