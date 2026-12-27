@@ -404,11 +404,13 @@ test('a "+" dragged to a step connects it, wherever it is dropped on the card', 
 test('a "+" dragged to an empty place opens the menu there', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await editor.openSteps(chain);
-  await editor.dragTo(page.getByRole('button', { name: 'Add a step here' }), { x: 480, y: 420 });
+  const list = (await page.locator('.wfe-library').boundingBox())!;
+  const x = (list.x + list.width + (await editor.card('Hold Order').boundingBox())!.x) / 2;
+  await editor.dragTo(page.getByRole('button', { name: 'Add a step here' }), { x, y: 420 });
   await page.mouse.up();
   await page.waitForTimeout(200);
   const menu = (await page.getByRole('dialog', { name: 'Add a step' }).boundingBox())!;
-  expect(Math.min(Math.abs(menu.x - 480), Math.abs(menu.x + menu.width - 480))).toBeLessThan(40);
+  expect(Math.min(Math.abs(menu.x - x), Math.abs(menu.x + menu.width - x))).toBeLessThan(40);
   await page.keyboard.type('hold');
   await page.keyboard.press('Enter');
   expect(await editor.titles()).toHaveLength(6);
@@ -461,6 +463,45 @@ test('the flow stays still when the form opens and closes', async ({ page }) => 
   await page.getByRole('button', { name: 'Hide list' }).click();
   await page.waitForTimeout(300);
   expect(await view()).toBe(before);
+});
+
+test('a short workflow leaves room for the form and recentres when the screen changes', async ({ page }) => {
+  await page.setViewportSize({ width: 1352, height: 840 });
+  await editor.openSteps({ s1: hold() });
+  const card = editor.card('Hold Order');
+  const centre = (): Promise<number> => card.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.x + rect.width / 2;
+  });
+  const before = await centre();
+  await card.click();
+  const panel = page.locator('.wfe-panel');
+  await expect(panel).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await centre()).toBeCloseTo(before);
+  expect((await panel.boundingBox())!.x - before).toBeGreaterThan(240);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(centre).toBeCloseTo(195, 0);
+  await page.setViewportSize({ width: 1024, height: 840 });
+  await expect.poll(centre).toBeCloseTo((1024 - 400) / 2, 0);
+});
+
+test('resizing respects the merchant’s pan and zoom', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await editor.openSteps({ s1: hold() });
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(page.locator('.wfe-tools .is-zoom')).toHaveText('110%');
+  await page.mouse.move(900, 300);
+  const card = editor.card('Hold Order');
+  const initial = (await card.boundingBox())!.x;
+  await page.mouse.wheel(-90, 0);
+  await expect.poll(async () => (await card.boundingBox())!.x).toBeGreaterThan(initial + 10);
+  await page.waitForTimeout(300);
+  const chosen = (await card.boundingBox())!;
+  await page.setViewportSize({ width: 1550, height: 900 });
+  await page.waitForTimeout(300);
+  expect((await card.boundingBox())!.x).toBeCloseTo(chosen.x);
+  await expect(page.locator('.wfe-tools .is-zoom')).toHaveText('110%');
 });
 
 for (const width of [1024, 1180, 1280, 1440]) {

@@ -35,6 +35,13 @@ describe('the view', () => {
     expect(opening(tall, { ...free, right: 700 }, start, 400).x).toBe(480);
   });
 
+  it('shares space between the list and the form for a single column', () => {
+    const full = { ...free, right: 1352 };
+    const position = opening(small, full, small, 400);
+    expect(position.x).toBe(((260 + 1352) / 2 + (1352 - 400) / 2) / 2);
+    expect(opening(small, { ...free, left: 0, right: 390 }, small, 0).x).toBe(195);
+  });
+
   it('zooms in usual steps around the middle of the free part', () => {
     const view = { x: 700, y: 50, zoom: 0.42 };
     const next = zoomed(view, free, 1);

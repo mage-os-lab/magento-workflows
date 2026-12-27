@@ -7,7 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useReactFlow, useStore, useStoreApi } from '@xyflow/react';
 import { setView, type Box } from '../flow/drag';
 import { prefersStill } from '../flow/motion';
-import { fitZoom, freeArea, intoRoom, intoSight, limits, moved, opening, overlaps, wholeFlow, zoomed } from '../flow/view';
+import { fitZoom, freeArea, intoRoom, intoSight, limits, moved, opening, openingX, overlaps, wholeFlow, zoomed } from '../flow/view';
 
 /** Below this size, cards show only their name, but bigger. */
 const FAR = 0.6;
@@ -46,7 +46,7 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
   const store = useStoreApi();
   const width = useStore((s) => s.width);
   const height = useStore((s) => s.height);
-  const [free, setFree] = useState<Box | null>(null);
+  const [free, setFree] = useState<ReturnType<typeof freeArea> | null>(null);
   // The list and form open outside the canvas. Measuring after every render forces a second layout of large flows.
   useLayoutEffect(() => {
     const element = canvas.current;
@@ -55,7 +55,7 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
     }
     const measure = (): void => {
       const next = freeArea(element);
-      setFree((area) => area && area.left === next.left && area.top === next.top && area.right === next.right && area.bottom === next.bottom ? area : next);
+      setFree((area) => area && area.canvasWidth === next.canvasWidth && area.left === next.left && area.top === next.top && area.right === next.right && area.bottom === next.bottom ? area : next);
     };
     measure();
     const changes = new MutationObserver(measure);
@@ -70,14 +70,7 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
   latest.current = { bounds, cards };
 
   const frame = free && free.right - free.left <= 480 ? content : bounds;
-  const framed = useRef(false);
-  useEffect(() => {
-    if (!framed.current && free !== null) {
-      framed.current = true;
-      void flow.setViewport(opening(frame, free, start, free.right === width ? FORM : 0));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [free]);
+  const framed = useRef<{ width: number; x: number } | null>(null);
 
   /** Where the view is on its way to. */
   const going = useRef({ x: 0, y: 0, zoom: 1, until: 0 });
@@ -109,6 +102,26 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
     },
     [canvas, go, place],
   );
+  // React Flow may still report the full window width before the admin menu takes its space.
+  // Follow a resize only while the merchant is still looking at the opening position.
+  useEffect(() => {
+    if (!free) return;
+    // At 820px and below the form can sit below the canvas.
+    const form = free.canvasWidth > 820 && free.right === free.canvasWidth ? FORM : 0;
+    if (!framed.current) {
+      const first = opening(frame, free, start, form);
+      framed.current = { width: free.canvasWidth, x: first.x };
+      void flow.setViewport(first);
+    } else if (framed.current.width !== free.canvasWidth) {
+      const { x, zoom } = place();
+      if (Math.abs(framed.current.x - x) < 1) {
+        framed.current.x = openingX(frame, free, start, form, zoom);
+        go(framed.current.x - x, 0);
+      }
+      framed.current.width = free.canvasWidth;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [free]);
   // List and form take room, and a new path needs some
   useEffect(() => {
     if (framed.current && free !== null) {
