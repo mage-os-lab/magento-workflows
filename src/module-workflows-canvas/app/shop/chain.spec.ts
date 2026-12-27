@@ -47,8 +47,10 @@ const comments = async (page: Page, id: number): Promise<string> => {
 };
 
 /** The cron runs every minute and starts the consumers. */
-const waitForComment = (page: Page, id: number, text: string): Promise<void> =>
-  expect.poll(() => comments(page, id), { timeout: 200_000, intervals: [3000] }).toContain(text);
+const waitForComment = async (page: Page, id: number, text: string): Promise<void> => {
+  await expect.poll(() => comments(page, id), { timeout: 200_000, intervals: [3000] }).toContain(text);
+  await expect(page.locator('#order_history_block .note-list-comment').filter({ hasText: text })).toHaveCount(1);
+};
 
 const browserErrors = new WeakMap<Page, string[]>();
 
@@ -153,17 +155,30 @@ test('a workflow built with the mouse is saved, turned on and runs', async ({ pa
   await page.keyboard.press('Escape');
   await editor.add('comment');
   await page.getByRole('textbox', { name: 'Comment' }).click();
-  await page.keyboard.type('Built with the mouse');
+  const text = 'Built with the mouse';
+  await page.keyboard.type(text);
+
+  // The first save gives us an ID. An older copy must not be able to pass this check.
+  await expect(page).toHaveURL(/\/workflow_id\/\d+/);
+  const id = page.url().match(/\/workflow_id\/(\d+)/)![1];
+  const suffix = ` (workflow ${id})`;
+  await page.keyboard.type(suffix);
+  const comment = text + suffix;
   await expect(page.getByRole('status').filter({ hasText: /^Saved/ })).toBeVisible();
   await page.getByRole('button', { name: 'Turn on' }).click();
   await expect(page.locator('.wfe-state')).toHaveText('On');
-  await page.screenshot({ path: test.info().outputPath('editor.png') });
-
-  const small = await order(request, 'candle');
-  const large = await order(request, 'table');
-  await waitForComment(page, large, 'Built with the mouse');
-  await page.screenshot({ path: test.info().outputPath('order.png'), fullPage: true });
-  expect(await comments(page, small)).not.toContain('Built with the mouse');
+  try {
+    await page.screenshot({ path: test.info().outputPath('editor.png') });
+    const orders = await page.context().newPage();
+    const small = await order(request, 'candle');
+    const large = await order(request, 'table');
+    await waitForComment(orders, large, comment);
+    await orders.screenshot({ path: test.info().outputPath('order.png'), fullPage: true });
+    expect(await comments(orders, small)).not.toContain(comment);
+  } finally {
+    await page.getByRole('button', { name: 'Turn off' }).click();
+    await expect(page.locator('.wfe-state')).toHaveText('Off');
+  }
 });
 
 test('checking Slack setup preserves a saved draft and the last line of its message', async ({ page }) => {
