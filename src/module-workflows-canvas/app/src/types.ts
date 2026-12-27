@@ -265,7 +265,7 @@ export interface WorkflowMeta {
   /** How events are collected before a run. Only the API can set it. */
   aggregation?: Record<string, unknown> | null;
   /** Runs that aren't over. */
-  openRuns?: { going: number; retrying: number; failed?: number };
+  openRuns?: { going: number; retrying: number; failed?: number; following?: number };
 }
 
 /** Kinds of records and websites of the shop. */

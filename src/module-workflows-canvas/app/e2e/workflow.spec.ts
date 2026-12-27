@@ -99,6 +99,17 @@ test('turning off asks about the runs that are going, and they can be stopped la
   await expect(page.getByRole('button', { name: 'Turn on' })).toBeVisible();
 });
 
+test('the publication notice distinguishes waits that check the new version', async ({ page }) => {
+  await editor.openSteps({ s1: comment('One') }, 's1', { status: 1, version: 1 });
+  editor.openRuns = { going: 3, retrying: 0, following: 2 };
+  await editor.add('hold');
+  await page.getByRole('button', { name: 'Apply changes' }).click();
+  await expect(page.locator('.wfe-banner')).toContainText('2 waiting runs will check your published changes');
+  await expect(page.locator('.wfe-banner')).not.toContainText('go on without them');
+  await page.getByRole('button', { name: 'Let them finish' }).click();
+  await expect(page.locator('.wfe-banner')).toHaveCount(0);
+});
+
 test('applying changes says what happens to runs that already started, until somebody decides', async ({ page }) => {
   await editor.openSteps({ s1: comment('One') }, 's1', { status: 1, version: 1 });
   editor.openRuns = { going: 3, retrying: 2 };

@@ -93,6 +93,18 @@ class DefinitionTest extends TestCase
         ]);
     }
 
+    public function testAStringCannotEnableFollowingPublishedChanges(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Definition::fromArray([
+            'schema' => 5,
+            'entry' => 'hold',
+            'steps' => [
+                'hold' => ['type' => 'delay', 'config' => ['duration' => 'P1D', 'follow_changes' => 'false']],
+            ],
+        ]);
+    }
+
     public function testDelayWithoutDurationRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);

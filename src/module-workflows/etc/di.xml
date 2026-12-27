@@ -265,6 +265,16 @@
         <plugin name="mageos_workflows_remember_sent_email" type="MageOS\Workflows\Plugin\RememberSentEmail"
                 sortOrder="-1000"/>
     </type>
+    <type name="MageOS\Workflows\Model\WorkflowRepository">
+        <arguments>
+            <argument name="runControl" xsi:type="object">MageOS\Workflows\Model\Execution\RunControl\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Queue\ResumeConsumer">
+        <arguments>
+            <argument name="publishedDelay" xsi:type="object">MageOS\Workflows\Model\Execution\PublishedDelay</argument>
+        </arguments>
+    </type>
     <type name="MageOS\Workflows\Api\WorkflowRepositoryInterface">
         <plugin name="mageos_workflows_validate_on_save"
                 type="MageOS\Workflows\Plugin\ValidateWorkflowOnSave"/>

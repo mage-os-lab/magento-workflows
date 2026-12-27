@@ -28,6 +28,7 @@ namespace MageOS\Workflows\Model {
 
 namespace MageOS\Workflows\Test\Unit\Stub {
 
+    use MageOS\Workflows\Model\Execution\RunControl;
     use MageOS\Workflows\Model\Lifecycle\Author;
     use MageOS\Workflows\Model\Lifecycle\WorkflowFields;
     use MageOS\Workflows\Model\Lifecycle\WorkflowHistory;
@@ -105,6 +106,15 @@ namespace MageOS\Workflows\Test\Unit\Stub {
                 'workflowFields' => new WorkflowFields(new ConditionTypeResolver()),
                 'author' => $this->author(),
                 'conditionTypeResolver' => new ConditionTypeResolver(['Old\Condition' => 'New\Condition']),
+                'runControl' => new class extends RunControl {
+                    public function __construct()
+                    {
+                    }
+
+                    public function cancelFollowingDelays(int $workflowId): void
+                    {
+                    }
+                },
                 'history' => $this->history(),
             ] as $name => $value) {
                 (new \ReflectionProperty($repository, $name))->setValue($repository, $value);

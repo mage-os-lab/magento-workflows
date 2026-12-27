@@ -107,6 +107,15 @@ class StepDescriberTest extends TestCase
         );
     }
 
+    public function testTheWaitShowsWhichPublishedVersionItPickedUp(): void
+    {
+        $described = $this->describe(
+            ['type' => 'delay', 'config' => ['duration' => 'PT1H', 'follow_changes' => true]],
+            ['result' => '{"from_version":2,"to_version":5}']
+        );
+        self::assertSame('Continued with version 5 after waiting on version 2.', $described['note']);
+    }
+
     public function testATestShowsOnlyWhatItKnows(): void
     {
         $step = ['type' => 'action', 'action' => 'notify.mail'];

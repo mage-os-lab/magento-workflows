@@ -89,6 +89,17 @@ test('conditions in plain words', async ({ page }) => {
   expect(tree.conditions).toEqual([expect.objectContaining({ attribute: 'grand_total', operator: '>=', value: '500' })]);
 });
 
+test('following published changes is opt-in and appears on the wait card', async ({ page }) => {
+  await editor.openSteps({ s1: { type: 'delay', config: { duration: 'P1D' }, next: null } });
+  await editor.card('Wait 1 day').click();
+  const follow = page.getByRole('switch', { name: /Use published changes after this wait/ });
+  await expect(follow).not.toBeChecked();
+  await follow.check();
+  await expect(page.locator('.wfe-panel')).toContainText('cancels the waiting run');
+  await expect(editor.card('Wait 1 day')).toContainText('Uses published changes');
+  expect((await editor.saved()).steps.s1.config).toEqual({ duration: 'P1D', follow_changes: true });
+});
+
 test('shows settings of older workflows in words', async ({ page }) => {
   const type = `${ORDER}Attribute`;
   const conditions = [{ type, attribute: 'status', operator: '{}', value: 'pending' }, { type, attribute: 'gone', operator: '==', value: 'x' }];

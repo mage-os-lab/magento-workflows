@@ -16,6 +16,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\Data\WorkflowSearchResultsInterfaceFactory;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Execution\RunControl;
 use MageOS\Workflows\Model\Lifecycle\Author;
 use MageOS\Workflows\Model\Lifecycle\WorkflowFields;
 use MageOS\Workflows\Model\Lifecycle\WorkflowHistory;
@@ -53,7 +54,8 @@ class WorkflowRepository implements WorkflowRepositoryInterface
         private readonly WorkflowFields $workflowFields,
         private readonly Author $author,
         private readonly ConditionTypeResolver $conditionTypeResolver,
-        private readonly WorkflowHistory $history
+        private readonly WorkflowHistory $history,
+        private readonly RunControl $runControl
     ) {
     }
 
@@ -88,7 +90,7 @@ class WorkflowRepository implements WorkflowRepositoryInterface
                         $prior->getVersion(),
                         $prior->getDefinition(),
                         $prior->getConditionsSerialized(),
-                        $this->workflowFields->read($prior),
+                        $this->workflowFields->read($prior) + ['aggregation' => $prior->getAggregation()],
                         $prior->getData('applied_at'),
                         $prior->getData('applied_by')
                     );
@@ -108,6 +110,11 @@ class WorkflowRepository implements WorkflowRepositoryInterface
                 $workflow->addData($this->author->getOwnerData());
             }
             $this->workflowResource->save($workflow);
+            if ($prior->getWorkflowId() && $workflow->hasData(WorkflowInterface::STATUS)
+                && $prior->getStatus() !== $workflow->getStatus()
+            ) {
+                $this->runControl->cancelFollowingDelays((int) $prior->getWorkflowId());
+            }
             $this->history->addStatus(
                 (int) $workflow->getWorkflowId(),
                 $prior->getWorkflowId() ? $prior->getStatus() : null,

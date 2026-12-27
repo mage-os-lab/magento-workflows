@@ -191,6 +191,16 @@ function StepForm(props: Props): JSX.Element {
           <Field label={t('Then continue at')} help={/^P\d+D$/.test(String(settings.duration)) ? t('On the last day of the wait, in your shop’s time zone.') : t('It waits on until the clock shows this time, in your shop’s time zone.')} error={settings.at && !isValidTimeOfDay(settings.at) ? t('Enter a time like 09:30.') : null}>
             {(id) => <input type="time" {...labelled(id)} value={String(settings.at ?? '')} disabled={readOnly} onChange={(e) => set('at', e.target.value)} />}
           </Field>
+          <Toggle
+            label={t('Use published changes after this wait')}
+            name="follow_changes"
+            help={settings.follow_changes
+              ? t('The wake-up time stays the same. Turning off the workflow, removing this wait or changing earlier steps cancels the waiting run.')
+              : t('This run keeps the steps it started with, even when someone publishes changes.')}
+            checked={settings.follow_changes === true}
+            readOnly={readOnly}
+            onChange={(v) => set('follow_changes', v || undefined)}
+          />
         </>
       )}
 

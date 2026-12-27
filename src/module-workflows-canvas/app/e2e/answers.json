@@ -71,7 +71,8 @@
    }
   ],
   "openRuns": {
-   "going": 0,
+   "following": 1,
+   "going": 1,
    "retrying": 0,
    "failed": 0
   }
@@ -329,7 +330,8 @@
    },
    "aggregation": null,
    "openRuns": {
-    "going": 0,
+    "following": 1,
+    "going": 1,
     "retrying": 0,
     "failed": 0
    }
@@ -1176,7 +1178,8 @@
    }
   ],
   "openRuns": {
-   "going": 0,
+   "following": 1,
+   "going": 1,
    "retrying": 0,
    "failed": 0
   }

@@ -15,6 +15,7 @@ use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Engine\Executor;
+use MageOS\Workflows\Model\Execution\PublishedDelay;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -39,7 +40,8 @@ class ResumeConsumer
         private readonly EntityCacheCleaner $entityCacheCleaner,
         private readonly RetryLater $retryLater,
         private readonly RunLock $runLock,
-        private readonly ?ApprovalTaskManagerInterface $approvalTaskManager = null
+        private readonly ?ApprovalTaskManagerInterface $approvalTaskManager = null,
+        private readonly ?PublishedDelay $publishedDelay = null
     ) {
     }
 
@@ -85,24 +87,45 @@ class ResumeConsumer
 
         // With an error, the step only waited to run again (RetryLater) and is still to do
         $runsAgain = is_array($parked) && ($parked['error'] ?? null) !== null;
-        // All or nothing, or a crash in between would forget how the wait ended
+        $key = is_array($parked) && !$runsAgain ? (string) $parked['step_key'] : '';
+        $definition = $key !== '' ? $this->parkedDefinition($execution, $key) : null;
+        $step = $definition?->getStep($key);
+        $follow = ($step['type'] ?? '') === Definition::STEP_DELAY && !empty($step['config']['follow_changes']);
+        // All or nothing, or a crash in between would forget how the wait ended.
         $connection->beginTransaction();
         try {
-            // Close out the delay/wait step that parked this execution
+            $update = $runsAgain ? ['status' => WorkflowExecutionStepInterface::STATUS_PENDING] : [
+                'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
+                'finished_at' => gmdate('Y-m-d H:i:s'),
+            ];
+            if ($follow) {
+                if ($this->publishedDelay === null) {
+                    throw new \LogicException('The published delay handler is missing.');
+                }
+                $version = $execution->getWorkflowVersion();
+                if (!$this->publishedDelay->prepare($execution, $definition, $key)) {
+                    $connection->commit();
+                    return;
+                }
+                if ($execution->getWorkflowVersion() !== $version) {
+                    $update['result'] = json_encode([
+                        'from_version' => $version, 'to_version' => $execution->getWorkflowVersion(),
+                    ], JSON_THROW_ON_ERROR);
+                }
+            }
+
+            // Close out the delay/wait step that parked this execution.
             $connection->update(
                 $stepTable,
-                $runsAgain ? ['status' => WorkflowExecutionStepInterface::STATUS_PENDING] : [
-                    'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
-                    'finished_at' => gmdate('Y-m-d H:i:s'),
-                ],
+                $update,
                 [
                     'execution_id = ?' => $id,
                     'status = ?' => WorkflowExecutionStepInterface::STATUS_WAITING,
                 ]
             );
 
-            if (is_array($parked) && !$runsAgain) {
-                $this->routeParkedStep($execution, (string) $parked['step_key'], $parked['result'] ?? null);
+            if ($definition !== null) {
+                $this->routeParkedStep($execution, $definition, $key, $parked['result'] ?? null);
             }
 
             $execution->setStatus(WorkflowExecutionInterface::STATUS_RUNNING);
@@ -124,16 +147,8 @@ class ResumeConsumer
         }
     }
 
-    /**
-     * Dispatch on the parked step's type from the pinned definition snapshot.
-     * Delay parks need no routing (current_step already points past them);
-     * wait and approval parks each route their own edges.
-     */
-    private function routeParkedStep(
-        WorkflowExecutionInterface $execution,
-        string $stepKey,
-        ?string $resultJson
-    ): void {
+    private function parkedDefinition(WorkflowExecutionInterface $execution, string $stepKey): ?Definition
+    {
         try {
             $definition = Definition::fromJson($execution->getDefinitionSnapshot());
         } catch (\InvalidArgumentException $e) {
@@ -143,12 +158,21 @@ class ResumeConsumer
                 (int) $execution->getExecutionId(),
                 $e->getMessage()
             ));
-            return;
+            return null;
         }
-        if (!$definition->hasStep($stepKey)) {
-            return;
-        }
+        return $definition->hasStep($stepKey) ? $definition : null;
+    }
 
+    /**
+     * An event or approval routes on its original edges. A delay has already
+     * chosen its next step, either at parking or during publication checks.
+     */
+    private function routeParkedStep(
+        WorkflowExecutionInterface $execution,
+        Definition $definition,
+        string $stepKey,
+        ?string $resultJson
+    ): void {
         switch ($definition->getStep($stepKey)['type'] ?? null) {
             case Definition::STEP_WAIT:
                 $this->routeWaitStep($execution, $definition, $stepKey, $resultJson);

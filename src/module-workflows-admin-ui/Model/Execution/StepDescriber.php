@@ -167,6 +167,13 @@ class StepDescriber
         if (isset($result['would'])) {
             return $this->redact((string) $result['would']); // a stored test
         }
+        if ($type === Definition::STEP_DELAY && isset($result['from_version'], $result['to_version'])) {
+            return (string) __(
+                'Continued with version %1 after waiting on version %2.',
+                (int) $result['to_version'],
+                (int) $result['from_version']
+            );
+        }
         if ($type === Definition::STEP_BRANCH && isset($result['result'])) {
             return (string) ($result['result'] ? __('The conditions are met.') : __('The conditions are not met.'));
         }
