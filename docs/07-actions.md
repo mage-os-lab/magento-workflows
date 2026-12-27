@@ -152,6 +152,47 @@ The result is `{"items": [...], "count": n}`. `count` also counts the matches ab
 - Whoever may not see a kind of record in the admin can't use its step, not even in a test run: the permission is the one of the admin page (`Magento_Customer::manage` for customers), not `MageOS_Workflows::action_*`.
 - The editor gets fields and operators from `data/conditionMeta?entity_type=data.find_orders`, and the number of matches from `data/matchCount?entity=data.find_orders&conditions=…`.
 
+### Check a customer segment
+
+Use **Check Customer Segment** (`data.customer_segment`) to answer a question about the current
+customer, order or cart. For example, notify the sales team when a repeat buyer places an order.
+
+1. Choose **Order Created** and add **Check Customer Segment** under **Get Data**.
+2. Choose **New segment** and start with **Repeat buyers**. Select the website and set **Orders placed**
+   to **at least 2**. The order that started the workflow already counts once it is in the shop.
+3. To also require a minimum spend, keep **All conditions**, add **Paid after refunds** and enter
+   the amount in the website's base currency. **Any condition** includes an account if one condition matches.
+4. Check how many customers match, name the segment and choose **Save segment**. This saves the conditions
+   for reuse even if you leave the workflow as a draft. It changes no group assignments or prices.
+5. In a condition, choose **In this segment** from the step and compare it with **Yes**.
+   Add the desired action on the matching branch. Test with a repeat buyer and a guest before turning it on.
+
+The answer is a boolean at `steps.<step>.is_member`. The step uses the current account, including when
+processing a list. A guest never matches, even when the email belongs to an account. An order or cart
+from a different website never matches. Shared accounts can belong to segments on several websites.
+Each website counts only its own orders.
+
+- **Orders placed** and **Last order** exclude canceled and guest orders. A refunded order still counts.
+  Use **never ordered** for accounts without orders. They have no last order date.
+- **Paid after refunds** adds payments and subtracts refunds on those orders, including any shipping and tax
+  paid. Only orders with the selected website's current base currency contribute. If that currency changes,
+  make a copy with the new amount before using the segment again.
+- **Account created** and **Last order** use calendar days in the website time zone. The last seven days
+  include today. At least seven days ago means before that window. **Birthday** includes February 29 on
+  February 28 in years without a leap day.
+- **Customer group** uses the current assignment. **Default billing country** uses the account's default
+  billing address. An account without that address cannot match the country condition.
+
+Use **View conditions** to inspect a segment. **Make a copy** creates an independent segment for a
+different workflow. You can remove a segment when no saved workflow, draft or unfinished run uses it.
+After moving a workflow to a different shop, select a segment there. A matching name alone cannot
+connect a workflow to another shop's segment.
+
+The editor needs permission to manage workflows and see both customers and orders. A preview also
+requires permission to test workflows. It returns a count up to 10,000 and indicates when there are more.
+It never returns an account list. Membership is checked again when the step runs. Select the saved
+segment in the shop when working with an assistant. Its name and conditions stay out of the action catalog.
+
 ### Compare sales
 
 **Get Sales Figures** (`data.sales_figures`) totals orders placed in a period. Choose `today`, `yesterday`,

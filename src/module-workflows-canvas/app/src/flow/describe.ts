@@ -43,6 +43,7 @@ export interface Described {
 
 /** For codes of actions, triggers and kinds of records. The first match counts. */
 const ICONS: Array<[RegExp, IconName]> = [
+  [/^data\.customer_segment$/, 'user'],
   [/^data\./, 'database'],
   [/^flow\.(calculate|count|sum)/, 'calculator'],
   [/^flow\.(fail|stop)/, 'stop'],
@@ -133,7 +134,9 @@ export function describeStep(step: StepNode, config: MountConfig, inLoop = false
         ...actionLook(code),
         kind: groupLabel(action?.group ?? known?.group ?? 'Flow'),
         title: named?.title ?? action?.label ?? known?.label ?? t('Unknown step'),
-        ...(action ? summarizeSettings(action, settings, named?.field) : { text: '' }),
+        ...(code === 'data.customer_segment'
+          ? { text: segmentLabel(config, settings.segment) }
+          : action ? summarizeSettings(action, settings, named?.field) : { text: '' }),
       };
     }
     case 'delay':
@@ -254,6 +257,12 @@ function hintOf(trigger: TriggerMeta | undefined, own: Record<string, unknown>):
   const [field] = trigger?.fields ?? [];
   const value = field && String(own[field.name] || field.placeholder || '');
   return field && value && trigger?.summary ? ((value === '1' && trigger.summaryOne) || trigger.summary).replace(`{${field.name}}`, value) : trigger?.note?.text;
+}
+
+function segmentLabel(config: MountConfig, code: unknown): string {
+  if (!code) return '';
+  const options = config.segments?.options;
+  return options?.find((option) => option.value === code)?.label ?? (options ? t('Choose a different segment') : t('Saved segment'));
 }
 
 export function describeTrigger(fields: TriggerFields, config: MountConfig): Described {

@@ -12,6 +12,7 @@ use MageOS\Workflows\Api\ActionMetadataProviderInterface;
 use MageOS\Workflows\Api\ConfigFieldTypesInterface;
 use MageOS\Workflows\Api\DescribesActionInterface;
 use MageOS\Workflows\Api\DescribesOutputInterface;
+use MageOS\Workflows\Model\Action\ActionPermissions;
 use MageOS\Workflows\Model\Action\ActionPool;
 use Magento\Framework\AuthorizationInterface;
 
@@ -47,7 +48,7 @@ class ActionMetadataProvider implements ActionMetadataProviderInterface
         $items = [];
         foreach ($this->actionPool->getMetadata($entityType) as $action) {
             $aclResource = $action->getAclResource();
-            if ($aclResource !== null && !$this->authorization->isAllowed($aclResource)) {
+            if (!ActionPermissions::allows($action, $aclResource, $this->authorization->isAllowed(...))) {
                 continue;
             }
             $items[] = new ActionMetadataItem(

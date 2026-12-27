@@ -20,6 +20,8 @@ class FieldRules
      */
     public static function isForAi(array $field): bool
     {
-        return ($field['type'] ?? '') !== 'secret' && !in_array($field['name'] ?? '', self::NOT_FOR_AI, true);
+        return empty($field['local_only'])
+            && ($field['type'] ?? '') !== 'secret'
+            && !in_array($field['name'] ?? '', self::NOT_FOR_AI, true);
     }
 }

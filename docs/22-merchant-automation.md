@@ -53,6 +53,13 @@ The lowest quantities come first. The buyer still decides how much to order.
   Send the weekday list to the person who reviews applications. Check that an overdue
   pending company appears and an approved one stays out. Approval remains a human decision.
 
+## Which customers need a personal follow-up?
+
+Use [Check Customer Segment](07-actions.md#check-a-customer-segment) to branch on a
+customer's membership when a workflow runs. Choose the website before testing. Compare a
+member and a nonmember, then inspect the path each would take. Send the task to your
+team so staff can decide how to follow up.
+
 ## Did a busy week bring in more money?
 
 Use [Get Sales Figures](07-actions.md#compare-sales) to compare the last seven complete
