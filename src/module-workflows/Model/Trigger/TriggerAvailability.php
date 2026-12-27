@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Trigger;
 
+use MageOS\Workflows\Api\EventRecorderInterface;
 use MageOS\Workflows\Api\TriggerSourceInterface;
 
 /**
@@ -21,8 +22,14 @@ class TriggerAvailability
      */
     public function __construct(
         private readonly array $sources = [],
-        private readonly bool $runsSchedules = false
+        private readonly bool $runsSchedules = false,
+        private readonly ?EventRecorderInterface $recorder = null
     ) {
+    }
+
+    public function getRecorder(): ?EventRecorderInterface
+    {
+        return $this->recorder;
     }
 
     /**

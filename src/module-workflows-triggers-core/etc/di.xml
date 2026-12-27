@@ -16,9 +16,16 @@
         </arguments>
     </type>
 
+    <type name="MageOS\WorkflowsTriggersCore\Model\WorkflowNotifier">
+        <arguments>
+            <argument name="recorder" xsi:type="object">MageOS\WorkflowsTriggersCore\Model\EventRecorder\Proxy</argument>
+        </arguments>
+    </type>
+
     <!-- Tell the engine which triggers can fire in this shop -->
     <type name="MageOS\Workflows\Model\Trigger\TriggerAvailability">
         <arguments>
+            <argument name="recorder" xsi:type="object">MageOS\WorkflowsTriggersCore\Model\EventRecorder\Proxy</argument>
             <argument name="sources" xsi:type="array">
                 <item name="async_events" xsi:type="object">MageOS\WorkflowsTriggersCore\Model\AsyncEventsTriggerSource</item>
             </argument>

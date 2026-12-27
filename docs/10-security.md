@@ -55,6 +55,10 @@ The webhook action ships **hardened, not hardenable**:
 
 The hidden async-events subscriptions created for event triggers are owned via their **recipient URL**: `workflow:<id>` (and `workflow:<id>:wait:<event>` for wait resumes) is both the dispatch routing key and the ownership marker — there is no separate owner field. `SubscriptionOwnershipPlugin` **refuses mutation of owned subscriptions** (checking both the incoming and the persisted recipient), preventing an out-of-band edit via the async-events admin UI or REST API from redirecting a workflow's event stream. Pinned by `SubscriptionOwnershipPluginTest`.
 
+An editor recording uses a separate, reusable `workflow:record:<event>` subscription. Only an explicit request starts the five-minute window. Each administrator can have one window. Starting again replaces it. The next matching delivery from the queue can fill each open window once, without starting the workflow. Scoped windows require a known store on one of the selected websites.
+
+The test holds an encrypted record reference and allowlisted numeric and status fields. The ordinary delivery log receives only the event name and preview status. Collecting, cancelling or replacing a recording discards its input. The window expires even if cron is delayed. The cleanup job removes abandoned rows and switches off idle subscriptions every minute. Disabled subscription rows remain for the delivery log and are reused.
+
 ## PII containment
 
 Execution `context` holds entity snapshots (names, emails, addresses). Three controls — **GA blockers, not fast-follows** (retrofitting redaction into an existing ES index is miserable):

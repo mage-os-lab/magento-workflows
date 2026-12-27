@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <!-- The listener must be stopped even after a user or workflow is deleted.
+         Keep its expiring lease until the cleanup job has released it. -->
+    <table name="mageos_workflow_recording" resource="default" engine="innodb"
+           comment="Temporary Workflow Test Listener">
+        <column xsi:type="int" name="user_id" unsigned="true" nullable="false" comment="Administrator"/>
+        <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" comment="Workflow"/>
+        <column xsi:type="varchar" name="request_id" length="32" nullable="false" comment="Recording Window"/>
+        <column xsi:type="varchar" name="event_name" length="255" nullable="false" comment="Event Name"/>
+        <column xsi:type="text" name="website_ids" nullable="false" comment="Website Scope"/>
+        <column xsi:type="int" name="expires_at" unsigned="true" nullable="false" comment="Expiry in Unix Seconds"/>
+        <column xsi:type="text" name="sample" nullable="true" comment="Encrypted Minimal Test Input"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="user_id"/>
+        </constraint>
+        <index referenceId="MAGEOS_WF_RECORDING_EVENT" indexType="btree">
+            <column name="event_name"/>
+        </index>
+        <index referenceId="MAGEOS_WF_RECORDING_EXPIRY" indexType="btree">
+            <column name="expires_at"/>
+        </index>
+    </table>
+</schema>
