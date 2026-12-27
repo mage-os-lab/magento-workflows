@@ -455,10 +455,17 @@ test('a merchant can find, replace and remove a saved connection on a phone', as
   await expect(page.locator('body')).not.toContainText('first fixture value');
   await page.screenshot({ path: test.info().outputPath('connections-320.png'), fullPage: true });
 
-  // Reopen the same type with a different task. Exercise the footer action as well as Enter.
+  // From the filtered list, follow the shortcut to the services below the fold.
+  await root.getByRole('link', { name: 'Add connection', exact: true }).press('Enter');
+  await expect(root.getByRole('heading', { name: 'Add a connection' })).toBeInViewport();
+  await add.scrollIntoViewIfNeeded();
+  await expect(add).toBeInViewport();
   await add.click();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(value).toBeFocused();
+  await expect(value).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.locator('.wf-connections__modal')).toHaveCount(0);
+  await expect(add).toBeFocused();
   await row.getByRole('button', { name: 'Replace ' + name }).click();
   await expect(dialog.locator('.modal-title')).toContainText(name);
   await expect(dialog.locator('[name="name"]')).toBeHidden();
