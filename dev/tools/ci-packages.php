@@ -5,6 +5,11 @@
  */
 declare(strict_types=1);
 
+use MageOS\Workflows\Development\ShopPlatform;
+
+// phpcs:ignore Magento2.Security.IncludeFile -- CI selects packages before Composer creates an autoloader.
+require __DIR__ . '/ShopPlatform.php';
+
 /**
  * Packages the disposable shop can install from the public repositories.
  *
@@ -12,22 +17,7 @@ declare(strict_types=1);
  * Use --excluded for the matching PHPStan paths. Standalone tests always cover every package.
  */
 $source = $argv[1] ?? '';
-$hasMsi = true;
-if (is_file($source)) {
-    // Both Mage-OS editions replace magento/framework. Minimal does not replace the Community product.
-    $lock = json_decode((string) file_get_contents($source), true, 512, JSON_THROW_ON_ERROR);
-    $installed = array_column($lock['packages'] ?? [], null, 'name');
-    $framework = $installed['magento/framework']['version']
-        ?? $installed['mage-os/framework']['replace']['magento/framework'] ?? '';
-    if (!preg_match('/^103\.0\.(\d+)(?:-|$)/', $framework, $match)) {
-        throw new RuntimeException('Cannot determine the Magento 2.4 framework version from ' . $source);
-    }
-    // Keep Minimal's stock implementation. Its shop doesn't include multi-source inventory or pickup.
-    $hasMsi = isset($installed['magento/inventory-metapackage']) || isset($installed['mage-os/inventory-metapackage']);
-} elseif (!preg_match('/(?:^|:)2\.4\.(\d+)(?:-|$)/', $source, $match)) {
-    throw new InvalidArgumentException('Expected a shop composer.lock or a Magento 2.4 version.');
-}
-$patch = (int) $match[1];
+$platform = is_file($source) ? ShopPlatform::fromLock($source) : ShopPlatform::fromVersion($source);
 $excluded = in_array('--excluded', $argv, true);
 $packages = glob(__DIR__ . '/../../src/module-*/composer.json');
 if (!$packages) {
@@ -40,10 +30,10 @@ foreach ($packages as $file) {
     $available = match ($name) {
         // Their upstream modules are not on Packagist yet.
         'mage-os/workflows-b2b', 'mage-os/workflows-gift-card', 'mage-os/workflows-loyalty' => false,
-        'mage-os/workflows-ai', 'mage-os/workflows-mago' => $patch >= 8 && PHP_VERSION_ID >= 80200,
+        'mage-os/workflows-ai', 'mage-os/workflows-mago' => $platform->supportsMago(),
         'mage-os/workflows-blog' => PHP_VERSION_ID >= 80200,
         'mage-os/workflows-rma' => PHP_VERSION_ID >= 80300,
-        'mage-os/workflows-msi' => $hasMsi,
+        'mage-os/workflows-msi' => $platform->hasMsi,
         default => true,
     };
     if ($available && !$excluded) {
