@@ -5,6 +5,10 @@
    "url": "/mageos_workflows/connection/index/"
   }
  },
+ "recordEvent": {
+  "state": "waiting", "id": "ef927aabb0787f83e4e67e7320d52732", "seconds": 300,
+  "record": { "id": 13, "label": "Order 13" }, "values": { "*": "pending" }
+ },
  "savedTests": {
   "id": 3,
   "items": [{
@@ -245,6 +249,7 @@
   "grants": {
    "manage": true,
    "dryRun": true,
+   "recordEvents": ["sales.order.created"],
    "enable": true,
    "run": true,
    "secrets": true
@@ -302,6 +307,7 @@
    "suggest:data.find_products/tags": "/mageos_tags/record/suggest/type/product/",
    "suggest:MageOS\\WorkflowsCatalog\\Model\\Rule\\Condition\\Product\\Attribute/tags": "/mageos_tags/record/suggest/type/product/",
    "savedTests": "/mageos_workflows/data/savedTests/",
+   "recordEvent": "/mageos_workflows/data/recordEvent/",
    "testCases": "/mageos_workflows_mago/scenarios/generate/",
    "aiDraft": "/mageos_workflows_ai/workflow/draft/"
   },

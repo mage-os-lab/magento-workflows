@@ -199,6 +199,9 @@ export interface SavedTest {
   cases: TestCases | null;
 }
 
+export type Recording = { state: 'waiting'; id?: string; seconds?: number } | { state: 'stopped' }
+  | { state: 'ready'; record: RecentRecord; values: Record<string, string> };
+
 export type LibraryItem = SavedTest | { id: number };
 
 export interface TestResult {
@@ -343,6 +346,18 @@ export class Api {
     return meta.triggerType === 'event'
       ? this.config.triggers.find((trigger) => trigger.event === meta.triggerRef)?.exampleOnly
       : undefined;
+  }
+
+  canRecord({ meta }: Doc): boolean {
+    return Boolean(this.config.endpoints.recordEvent && meta.triggerType === 'event' && this.config.grants.recordEvents?.includes(meta.triggerRef));
+  }
+
+  recordEvent({ meta }: Doc, workflowId: number, operation: 'start' | 'check' | 'cancel', id = ''): Promise<Recording> {
+    return bodyOf(send<Recording>(this.config, this.config.endpoints.recordEvent, {
+      workflow_id: String(workflowId), operation, recording_id: id,
+      entity_type: meta.entityType, trigger_ref: meta.triggerRef,
+      websites: [...meta.websiteIds].sort((a, b) => a - b).join(','),
+    }));
   }
 
   hasTestLibrary(): boolean {

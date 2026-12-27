@@ -11,9 +11,10 @@ import type { Testing } from '../flow/useTesting';
 import { Field } from './Fields';
 import { labelled } from './FormState';
 import { Icon } from './icons';
+import { RecordEvent } from './RecordEvent';
 
 /** Loaded only on request, scoped to the current start by both the editor and server. */
-export function SavedTests({ api, doc, workflowId, testing }: { api: Api; doc: Doc; workflowId: number; testing: Testing }): JSX.Element {
+export function SavedTests({ api, doc, workflowId, testing, onReview }: { api: Api; doc: Doc; workflowId: number; testing: Testing; onReview: (active: boolean) => void }): JSX.Element {
   const [mode, setMode] = useState<'list' | 'save' | null>(null);
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [selected, setSelected] = useState<SavedTest | null>(null);
@@ -80,6 +81,14 @@ export function SavedTests({ api, doc, workflowId, testing }: { api: Api; doc: D
           <Icon name="plus" size={16} />{t('Save test')}
         </button>
       </div>
+      {mode === null && api.canRecord(doc) && (
+        <RecordEvent api={api} onReview={onReview} doc={doc} workflowId={workflowId} disabled={disabled} onUse={({ record, values }) => {
+          testing.restore({ record, values, cases: null });
+          setSelected(null);
+          setError('');
+          setMessage(t('Event loaded. Review the inputs before running your test.'));
+        }} />
+      )}
       {mode === 'list' && (
         <div className="wfe-tests__box">
           {!busy && !error && !items.length && <p>{t('No tests saved yet. Choose a record and save it to use again.')}</p>}

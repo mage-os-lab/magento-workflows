@@ -928,3 +928,9 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
 .wfe .wfe-tests__choose:hover strong { text-decoration: underline; }
 .wfe-tests small, .wfe-tests p { color: var(--muted); font-size: 13px; }
 .wfe-tests p[role=alert] { color: var(--bad); }
+.wfe-tests__box strong[role=status] { align-items: center; display: inline-flex; gap: 6px; }
+.wfe-tests__sample { background: white; border-radius: 8px; font-size: 13px; margin: 0; padding: 6px 12px; }
+.wfe-tests__sample div { display: flex; gap: 8px; justify-content: space-between; padding: 4px 0; }
+.wfe-tests__sample div + div { border-top: 1px solid var(--line); }
+.wfe-tests__sample dd { font-variant-numeric: tabular-nums; margin: 0; text-align: end; }
+.wfe-tests__sample dt { color: var(--muted); }

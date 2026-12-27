@@ -15,7 +15,7 @@ type Answer = TestResult | string;
 
 export interface Testing {
   record: RecentRecord | null;
-  restore: (test: SavedTest) => void;
+  restore: (test: Pick<SavedTest, 'record' | 'values' | 'cases'>) => void;
   setRecord: (record: RecentRecord | null) => void;
   /** Values of the event that somebody changed for this test, by name. */
   values: Record<string, string>;

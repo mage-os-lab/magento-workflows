@@ -18,6 +18,13 @@ describe('readMountConfig', () => {
     return div;
   }
 
+  it('only offers events explicitly listed for recording', () => {
+    const read = (recordEvents: unknown) => readMountConfig(mountEl({ grants: { recordEvents } }))?.grants.recordEvents;
+    expect(read(['sales.order.created', 1])).toEqual(['sales.order.created']);
+    expect(read('sales.order.created')).toBeUndefined();
+    expect(read(undefined)).toBeUndefined();
+  });
+
   it('parses the full config shape', () => {
     const el = mountEl({
       workflowId: 7,

@@ -308,7 +308,7 @@ export interface MountConfig {
   executionId: number | null;
   knownSchemaVersion: number;
   /** secrets: may use stored passwords and keys */
-  grants: { manage: boolean; dryRun: boolean; enable?: boolean; run?: boolean; secrets?: boolean };
+  grants: { manage: boolean; dryRun: boolean; recordEvents?: string[]; enable?: boolean; run?: boolean; secrets?: boolean };
   endpoints: {
     executionSteps: string;
     /** Entries of a list that match a text */
@@ -365,6 +365,7 @@ export interface MountConfig {
     help?: string;
     /** Makes a workflow from a description. Only set when an AI provider is connected */
     savedTests?: string;
+    recordEvent?: string;
     testCases?: string;
     aiDraft?: string;
     /** Where to set up the AI, for whoever may do that */

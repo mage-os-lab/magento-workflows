@@ -261,7 +261,7 @@ export function columnLabel(variable: Variable, name: string): string {
 
 const withCommas = (variable: Variable, name: string): string => `${columnLabel(variable, name)}, ${t('separated by commas')}`;
 
-function moneyExample(sample: string, currency: string | null): string {
+export function moneyExample(sample: string, currency: string | null): string {
   if (sample === '') {
     return '';
   }
