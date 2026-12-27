@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
-import { messageOf, type Api, type TestCases, type TestResult } from './api';
+import { messageOf, type Api, type SavedTest, type TestCases, type TestResult } from './api';
 import type { Doc } from './doc';
 import type { RecentRecord } from './variables';
 
@@ -15,6 +15,7 @@ type Answer = TestResult | string;
 
 export interface Testing {
   record: RecentRecord | null;
+  restore: (test: SavedTest) => void;
   setRecord: (record: RecentRecord | null) => void;
   /** Values of the event that somebody changed for this test, by name. */
   values: Record<string, string>;
@@ -50,7 +51,7 @@ export function useTesting(api: Api, doc: Doc): Testing {
   useEffect(() => {
     setCases(null);
     select('record');
-  }, [doc.graph, doc.conditions, entityType, triggerRef, triggerType, record]);
+  }, [doc.graph, doc.conditions, entityType, triggerRef, triggerType]);
   useEffect(() => {
     setRecord(null);
     setValues({});
@@ -83,7 +84,18 @@ export function useTesting(api: Api, doc: Doc): Testing {
     setRecord: useCallback((next: RecentRecord | null) => {
       setRecord(next);
       setValues({});
+      setCases(null);
+      select('record');
     }, []),
+    restore: (test) => {
+      state.current++;
+      setRunning(false);
+      setAnswers({});
+      setRecord(test.record);
+      setValues(test.values);
+      setCases(test.cases);
+      select(test.cases ? 'match' : 'record');
+    },
     values,
     setValue: useCallback((name: string, value: string) => setValues((v) => ({ ...v, [name]: value })), []),
     cases,

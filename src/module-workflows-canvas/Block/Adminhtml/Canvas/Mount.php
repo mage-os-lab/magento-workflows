@@ -203,6 +203,10 @@ class Mount extends Template
             'versions' => $this->getUrl('mageos_workflows/workflow/versions'),
             'version' => $this->getUrl('mageos_workflows/workflow/version'),
             'restore' => $this->getUrl('mageos_workflows/workflow/restoreVersion'),
+            'savedTests' => !$executionId && $this->authorization->isAllowed('MageOS_Workflows::manage')
+                && $this->authorization->isAllowed('MageOS_Workflows::dry_run')
+                ? $this->getUrl('mageos_workflows/data/savedTests')
+                : '',
             'test' => $this->getUrl(
                 'mageos_workflows/data/test',
                 $workflowId ? ['workflow_id' => $workflowId] : []

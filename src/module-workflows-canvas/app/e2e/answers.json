@@ -5,6 +5,16 @@
    "url": "/mageos_workflows/connection/index/"
   }
  },
+ "savedTests": {
+  "id": 3,
+  "items": [{
+   "id": 3,
+   "name": "At the threshold",
+   "record": { "id": 12, "label": "Order 12" },
+   "values": { "*": "pending" },
+   "cases": { "labels": { "*": "Amount" }, "match": { "*": "501" }, "miss": { "*": "500" } }
+  }]
+ },
  "testCases": {
   "labels": { "*": "Order Total" },
   "match": { "*": "500.01" },
@@ -291,6 +301,7 @@
    "suggest:product.remove_tags/tags": "/mageos_tags/record/suggest/type/product/",
    "suggest:data.find_products/tags": "/mageos_tags/record/suggest/type/product/",
    "suggest:MageOS\\WorkflowsCatalog\\Model\\Rule\\Condition\\Product\\Attribute/tags": "/mageos_tags/record/suggest/type/product/",
+   "savedTests": "/mageos_workflows/data/savedTests/",
    "testCases": "/mageos_workflows_mago/scenarios/generate/",
    "aiDraft": "/mageos_workflows_ai/workflow/draft/"
   },
