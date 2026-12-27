@@ -328,6 +328,7 @@
         "catalog_product_delete_before::mageos_workflows_catalog_product_deleted": "MageOS\\WorkflowsCatalog\\Observer\\ProductDeletedObserver",
         "catalog_product_import_bunch_save_after::mageos_workflows_imported_products": "MageOS\\WorkflowsImportSuppression\\Observer\\ImportedProducts",
         "catalog_product_save_after::mageos_workflows_catalog_product_save": "MageOS\\WorkflowsCatalog\\Observer\\ProductSaveObserver",
+        "controller_action_predispatch_adminhtml_system_config_edit::mageos_workflows_settings_layout": "MageOS\\WorkflowsAdminUi\\Observer\\SettingsLayout",
         "customer_address_delete_after::mageos_workflows_triggers_customer_address_changed": "MageOS\\WorkflowsCustomer\\Observer\\CustomerAddressChangeObserver",
         "customer_address_save_after::mageos_workflows_triggers_customer_address_changed": "MageOS\\WorkflowsCustomer\\Observer\\CustomerAddressChangeObserver",
         "customer_delete_before::mageos_workflows_customer_deleted": "MageOS\\WorkflowsCustomer\\Observer\\CustomerDeletedObserver",

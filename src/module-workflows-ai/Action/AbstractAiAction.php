@@ -52,8 +52,8 @@ abstract class AbstractAiAction extends AbstractAction implements
     {
         return $this->provider->isAvailable() ? null : [
             'text' => (string) __('Needs an AI provider. None is set up yet.'),
-            'path' => 'adminhtml/system_config/edit/section/mageos_ai',
-            'resource' => 'MageOS_AiBase::configuration',
+            'path' => Provider::SETUP_PATH,
+            'resource' => Provider::SETUP_RESOURCE,
         ];
     }
 

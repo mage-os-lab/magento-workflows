@@ -27,6 +27,7 @@ class Capabilities
     private const SETUP_PAGES = [
         'mageos_workflows/connection/index',
         'adminhtml/system_config/edit/section/mageos_ai',
+        'adminhtml/system_config/edit/section/mageos_ai/from_workflows/1',
     ];
 
     public function __construct(

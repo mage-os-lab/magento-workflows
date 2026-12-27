@@ -236,3 +236,17 @@ link in your step. Give the connected Google account edit access to that spreads
 settings. You can still edit other steps. Show **Details for your administrator** to the person
 who manages your extensions. After they restore the extension, reopen the saved draft and check
 the settings before turning the workflow on. Delete the step only if you no longer need it.
+
+### Set up AI on a phone
+
+In the Workflows settings, expand **AI** and choose **Manage AI providers**. If your role
+cannot manage providers, ask an administrator to connect one. You can also reach the form
+from **Set it up** in a step or from **Open assistant settings** in the guide when MAGO needs setup.
+
+1. Check **Scope**. To use the same services as the parent scope, leave **Use Default** or
+   **Use Website** checked. Clear it only if this website or store view needs its own services.
+2. Under **Services**, choose a provider, enter its API key and choose a model.
+3. Choose **Save Config**. Return to Workflows and choose **Check again** in the step.
+
+Workflows fits its settings and these setup links to the screen. Opening AI or MAGO configuration
+directly from Stores keeps the shop's usual layout.

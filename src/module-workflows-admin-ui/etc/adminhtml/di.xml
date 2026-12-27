@@ -12,6 +12,10 @@
          shallow array_replace(), so an array argument declared in this scope replaces
          the global one wholesale instead of merging into it. See etc/di.xml. -->
 
+    <type name="Magento\Backend\Model\View\Result\Redirect">
+        <plugin name="mageos_workflows_keep_setup_layout" type="MageOS\WorkflowsAdminUi\Plugin\KeepSetupLayout"/>
+    </type>
+
     <!-- A message with a link in it: text, url and label -->
     <type name="Magento\Framework\View\Element\Message\MessageConfigurationsPool">
         <arguments>

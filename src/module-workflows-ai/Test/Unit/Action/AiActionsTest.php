@@ -147,7 +147,7 @@ class AiActionsTest extends TestCase
         $this->assertStringContainsString('sent to your AI', $action->getConfigForm()[0]['help']);
         $this->assertNotNull($action->getMissingSetup());
         // Providers are added there, the settings of the workflows only choose one
-        $this->assertStringContainsString('section/mageos_ai', $action->getMissingSetup()['path']);
+        $this->assertStringContainsString('section/mageos_ai/from_workflows/1', $action->getMissingSetup()['path']);
         $provider->isAvailable = true;
         $this->assertNull($action->getMissingSetup());
     }

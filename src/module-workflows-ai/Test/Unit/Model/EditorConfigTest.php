@@ -30,6 +30,7 @@ class EditorConfigTest extends TestCase
         $config = $this->configFor([self::EDITOR, 'MageOS_AiBase::configuration'], false);
         $this->assertSame($hint, $config['notices']);
         $this->assertSame(['aiSetup'], array_keys($config['endpoints']));
+        $this->assertStringContainsString('/section/mageos_ai/from_workflows/1', $config['endpoints']['aiSetup']);
         $this->assertSame(['notices' => $hint], $this->configFor([self::EDITOR], false));
         $this->assertSame([], $this->configFor([], false));
     }
