@@ -647,10 +647,16 @@ class Shop
         return $invoice;
     }
 
-    public function ship(Order $order): int
+    public function ship(Order $order, ?int $quantity = null): int
     {
         $this->forgetRecords();
-        return (int) $this->om->create(\Magento\Sales\Api\ShipOrderInterface::class)->execute($order->getId());
+        $items = [];
+        if ($quantity !== null) {
+            $items[] = $this->om->create(\Magento\Sales\Api\Data\ShipmentItemCreationInterface::class)
+                ->setOrderItemId($order->getAllVisibleItems()[0]->getItemId())
+                ->setQty($quantity);
+        }
+        return (int) $this->om->create(\Magento\Sales\Api\ShipOrderInterface::class)->execute($order->getId(), $items);
     }
 
     public function addTracking(int $shipmentId, string $number, string $title): void
