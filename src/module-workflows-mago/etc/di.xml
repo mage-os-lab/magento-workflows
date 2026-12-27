@@ -52,6 +52,7 @@
         <arguments>
             <argument name="providers" xsi:type="array">
                 <item name="mago" xsi:type="object">MageOS\WorkflowsMago\Model\EditorConfig</item>
+                <item name="magoTest" xsi:type="object">MageOS\WorkflowsMago\Model\ScenarioConfig</item>
             </argument>
         </arguments>
     </type>
