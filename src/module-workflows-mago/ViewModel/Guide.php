@@ -40,9 +40,7 @@ class Guide implements ArgumentInterface
      */
     public function getAssistantName(): ?string
     {
-        if (!$this->config->isEnabled()
-            || !$this->authorization->isAllowed(Workflows::ASSISTANT)
-            || !$this->authorization->isAllowed(Workflows::VIEW)
+        if (!$this->canAsk()
             || !$this->authorization->isAllowed(Workflows::MANAGE)
             || !$this->editor->hasVisualEditor()
             || !$this->provider->isAvailable()
@@ -50,5 +48,27 @@ class Guide implements ArgumentInterface
             return null;
         }
         return $this->config->getAssistantName();
+    }
+
+    /**
+     * Asking about a run needs neither editing rights nor a separate drafting provider.
+     *
+     * @return string|null
+     */
+    public function getRunAssistantName(): ?string
+    {
+        return $this->canAsk() ? $this->config->getAssistantName() : null;
+    }
+
+    /**
+     * Check both the assistant and the workflows area.
+     *
+     * @return bool
+     */
+    private function canAsk(): bool
+    {
+        return $this->config->isEnabled()
+            && $this->authorization->isAllowed(Workflows::ASSISTANT)
+            && $this->authorization->isAllowed(Workflows::VIEW);
     }
 }

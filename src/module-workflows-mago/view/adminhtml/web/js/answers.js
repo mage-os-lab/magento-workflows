@@ -47,7 +47,15 @@ define(['mage/translate'], function ($t) {
             return match && !request.test(path) ? match[1] : '';
         }
 
-        // Only a workflow ID from a verified admin link can enter the follow-up.
+        function runId(href) {
+            var path = href && new URL(href).pathname.slice(window.MAGO_CONFIG.adminPath.length),
+                match = path && /^mageos_workflows\/execution\/view\/(?:key\/[a-z0-9]+\/)?execution_id\/([1-9]\d*)(?:\/key\/[a-z0-9]+)?\/?$/
+                    .exec(path);
+
+            return match ? match[1] : '';
+        }
+
+        // Only an ID from a verified admin link can enter the follow-up.
         function followUp(label, question, id) {
             var button = ui.button(label, 'wf-answer-follow'),
                 prompt = question.replace('%1', id);
@@ -74,6 +82,32 @@ define(['mage/translate'], function ($t) {
                 el('div', 'wf-answer-content', [ui.caption(label), el('div', '', text(value))])
             ]) : null;
         }
+
+        ui.register('workflowRun', function (opts) {
+            var href = destination(opts.href, false),
+                id = runId(href),
+                history = href && /^mageos_workflows\/execution\/index(?:\/key\/[a-z0-9]+)?\/?$/
+                    .test(new URL(href).pathname.slice(window.MAGO_CONFIG.adminPath.length)),
+                progress = text(opts.progress).replace(/\\/g, ''),
+                guidance = text(opts.guidance).replace(/\\/g, ''),
+                link;
+
+            // Both the status and the advice come from the shop. Never show invented instructions as a run result.
+            if ((!id && !history) || !/^(?:mago:\/\/progress_\d+|\[progress_\d+\])$/.test(progress) ||
+                !/^(?:mago:\/\/guidance_\d+|\[guidance_\d+\])$/.test(guidance)) {
+                return null;
+            }
+            link = el('a', 'wf-answer-link', [history ? $t('Open history') : $t('Open run'), ui.icon('arrowRight', 15)]);
+            link.href = href;
+            return ui.card('wf-answer wf-answer-run', [
+                el('div', 'wf-answer-title', history ? $t('Run history') : $t('Run #%1').replace('%1', id)),
+                el('div', 'wf-answer-versions', [
+                    line($t('What happened'), progress, 'start', 'barChart'),
+                    line($t('What to do next'), guidance, 'action', 'list')
+                ]),
+                link
+            ]);
+        });
 
         ui.register('workflowOverview', function (opts) {
             var href = destination(opts.href, false),
@@ -148,13 +182,14 @@ define(['mage/translate'], function ($t) {
             rows.forEach(function (item) {
                 var title = item && text(item.title),
                     detail = item && (text(item.detail) || text(item.meta) || text(item.subtitle)),
-                    href, id, row;
+                    href, id, run, row;
 
                 if (!title) {
                     return;
                 }
                 href = destination(item.href, false);
                 id = workflowId(href);
+                run = runId(href);
                 if (id && !new RegExp('#' + id + '\\b').test(title + ' ' + detail)) {
                     detail = '#' + id + (detail ? ' · ' + detail : '');
                 }
@@ -169,9 +204,10 @@ define(['mage/translate'], function ($t) {
                 if (href) {
                     row.href = href;
                 }
-                nodes.push(id ? el('div', 'wf-answer-choice', [
+                nodes.push(id || run ? el('div', 'wf-answer-choice', [
                     row,
-                    followUp($t('Explain'), $t('Explain workflow #%1'), id)
+                    run ? followUp($t('Explain'), $t('What happened in workflow run #%1?'), run) :
+                        followUp($t('Explain'), $t('Explain workflow #%1'), id)
                 ]) : row);
             });
 
