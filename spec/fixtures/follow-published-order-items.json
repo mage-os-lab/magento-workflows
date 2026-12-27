@@ -1,0 +1,40 @@
+{
+    "format": "mageos-workflow-export/1",
+    "name": "Log order items the next day",
+    "entity_type": "sales_order",
+    "trigger_type": "event",
+    "trigger_ref": "sales.order.created",
+    "conditions_serialized": null,
+    "definition": {
+        "schema": 5,
+        "entry": "tomorrow",
+        "steps": {
+            "tomorrow": {
+                "type": "delay",
+                "config": {
+                    "duration": "P1D",
+                    "follow_changes": true
+                },
+                "next": "lines"
+            },
+            "lines": {
+                "type": "foreach",
+                "list": "trigger.items",
+                "config": {
+                    "stop_on_overflow": true
+                },
+                "body": "log",
+                "next": null
+            },
+            "log": {
+                "type": "action",
+                "action": "flow.log",
+                "config": {
+                    "message": "Order {{ trigger.increment_id }}, line {{ loop.index }} — {{ item.sku }}"
+                },
+                "next": null
+            }
+        }
+    },
+    "loop_guard_depth": 1
+}
