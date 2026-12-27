@@ -17,6 +17,9 @@ use MageOS\Workflows\Model\Engine\Executor;
  */
 class WaitLimit implements EditorConfigProviderInterface
 {
+    private const PATH_DAYS = 'mageos_workflows/guards/max_path_delay_days';
+    private const DEFAULT_PATH_DAYS = 91;
+
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly DelayCalculator $delayCalculator
@@ -30,22 +33,37 @@ class WaitLimit implements EditorConfigProviderInterface
         return $days > 0 ? $days : Executor::DEFAULT_MAX_DELAY_DAYS;
     }
 
+    public function getPathDays(): int
+    {
+        $days = (int) $this->scopeConfig->getValue(self::PATH_DAYS);
+        return $days > 0 ? $days : self::DEFAULT_PATH_DAYS;
+    }
+
     /**
      * @param string $duration ISO 8601
      */
     public function isTooLong(string $duration, bool $isBusinessDays = false): bool
     {
-        // A year without a leap day, so that "1 year" fits into 365 days
+        return $this->seconds($duration, $isBusinessDays) > $this->getDays() * 86400;
+    }
+
+    /**
+     * Compare declared durations from the same Monday in a non-leap year.
+     * A local time of day affects the wake-up, not the length entered by the merchant.
+     */
+    public function seconds(string $duration, bool $isBusinessDays = false): int
+    {
         $start = new \DateTimeImmutable('2001-01-01', new \DateTimeZone('UTC'));
         try {
-            return $this->delayCalculator->computeResumeAt(
+            [$end] = $this->delayCalculator->computeResumeAt(
                 $start,
                 ['duration' => $duration, 'business_days' => $isBusinessDays],
                 'UTC',
-                $this->getDays()
-            )[1];
+                0
+            );
+            return max(0, $end->getTimestamp() - $start->getTimestamp());
         } catch (\InvalidArgumentException) {
-            return false; // the structural check names it
+            return 0; // the structural check names it
         }
     }
 
@@ -54,6 +72,6 @@ class WaitLimit implements EditorConfigProviderInterface
      */
     public function getConfig(): array
     {
-        return ['limits' => ['waitDays' => $this->getDays()]];
+        return ['limits' => ['waitDays' => $this->getDays(), 'pathWaitDays' => $this->getPathDays()]];
     }
 }

@@ -204,6 +204,11 @@ function StepForm(props: Props): JSX.Element {
             readOnly={readOnly}
             onChange={(v) => set('follow_changes', v || undefined)}
           />
+          {settings.follow_changes === true && config.limits?.pathWaitDays && (
+            <p className="wfe-hint">
+              {t('Timed waits on this path can add up to %1 days. Other branches count separately.').replace('%1', String(config.limits.pathWaitDays))}
+            </p>
+          )}
         </>
       )}
 

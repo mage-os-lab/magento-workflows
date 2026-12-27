@@ -93,6 +93,24 @@ test('a field stays as high as it is when it’s empty and has the cursor', asyn
   expect(await height('Address')).toBe(await height('Note'));
 });
 
+test('marks the first overlong wait on a path and clears it when the merchant shortens it', async ({ page }) => {
+  const editor = await new EditorPage(page).openSteps({
+    s1: { type: 'delay', config: { duration: 'P60D' }, next: 's2' },
+    s2: { type: 'delay', config: { duration: 'P32D', follow_changes: true }, next: 's3' },
+    s3: comment('Send a reminder'),
+  }, 's1', {}, { limits: { waitDays: 365, pathWaitDays: 91 } });
+  await expect(editor.card('Wait 60 days')).not.toContainText('Needs attention');
+  await expect(editor.card('Wait 32 days')).toContainText('Needs attention');
+  await editor.card('Wait 32 days').click();
+  await expect(page.locator('[data-field=duration]')).toContainText('more than 91 days');
+  await expect(page.locator('.wfe-panel')).toContainText('Other branches count separately.');
+  await page.getByRole('spinbutton', { name: 'Wait' }).fill('31');
+  await page.locator('.wfe-panel h2').click();
+  await expect(editor.card('Wait 31 days')).not.toContainText('Needs attention');
+  const stored = await editor.saved();
+  expect(stored.steps.s2.config).toEqual({ duration: 'P31D', follow_changes: true });
+});
+
 test('says how long a wait can be, and stays below that', async ({ page }) => {
   const editor = await new EditorPage(page).open({ limits: { waitDays: 365 } });
   await editor.startWith('Order Created');

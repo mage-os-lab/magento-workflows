@@ -35,6 +35,24 @@ The wake-up time stays fixed. At resume, the worker locks the workflow and verif
 
 A compatible publication can add, replace or remove the steps after the wait. The worker commits the new version, snapshot, next step and completed wait together. Run details show both versions. Completed actions are never replayed by the switch.
 
+### Total timed wait per path
+
+When any timed wait on a path uses published changes, the shop checks the sum of **all timed
+waits on that path** at publication. The default is 91 days. For example, 60 days before a
+split and 31 days on either branch fit. Adding another hour after the branches meet would
+exceed the limit. The editor marks the first step over the limit. You can save the draft,
+shorten a wait or use a scheduled workflow to revisit the records later.
+
+Set **Total Timed Wait per Path (days)** in the Workflows configuration to change this limit.
+The setting is `mageos_workflows/guards/max_path_delay_days`. The usual per-step limit still
+applies. Paths that stay on their starting version keep only the per-step limit. Approval and
+event timeouts have their own limits and do not add to the timed waits.
+
+The check sums the durations you enter. As with the individual wait check, it measures each
+duration from a reference Monday in a year with 365 days. Five working days count as seven.
+The actual wake-up uses the store's calendar and selected time of day. Publishing a change
+does not move the time of a wait already in progress.
+
 ## Wait steps (schema 2)
 
 A `wait` step parks the execution (`status = waiting`) with the awaited event name written to `mageos_workflow_execution.waiting_event`; a `(status, waiting_event, entity_id)` index makes the event-side lookup an index hit, not a scan. Two paths race to wake it, and each execution is claimed exactly once:

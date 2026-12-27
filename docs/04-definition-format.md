@@ -32,7 +32,7 @@ The `definition` JSON is **the contract everything shares**: the single artifact
 | Type | Behavior |
 |---|---|
 | `action` | Executes a registered action (see [Action Framework](07-actions.md)); output merged into context under `steps.<key>` |
-| `delay` | Suspends the execution; ISO-8601 duration, absolute UTC arithmetic (see [Risks — timezones](14-risks.md)). Two optional fields: `business_days: true` (day components count Mon–Fri in the store's timezone) and `at: "HH:MM"` (store-local time to go on at: on the last day of a duration in whole days, so "P3D at 09:00" is the third day at 9; with hours in the duration, the next time it is this late after them). `full_days: true` lets the days pass first and is set on delays with `at` from schema 1 to 4, where that was the meaning |
+| `delay` | Suspends the execution; ISO-8601 duration, absolute UTC arithmetic (see [Risks — timezones](14-risks.md)). Optional settings include `business_days: true` (day components count Mon–Fri in the store's timezone) and `at: "HH:MM"` (store-local time to go on at: on the last day of a duration in whole days, so "P3D at 09:00" is the third day at 9; with hours in the duration, the next time it is this late after them). `full_days: true` lets the days pass first and is set on delays with `at` from schema 1 to 4, where that was the meaning |
 | `branch` | Evaluates a condition tree; follows `on_true` / `on_false`; carries `revalidate_entity` (see [Conditions §Delay semantics](06-conditions.md#delay-semantics)) |
 | `stop` | Completes the execution |
 | `wait` | Parks the execution until `config.event` fires **for the same entity**, or until `config.timeout` (ISO-8601 duration) elapses; follows `on_event` / `on_timeout`. Step output is `{resolution: "event"\|"timeout", event: <payload>}` for downstream conditions and interpolation (see [Execution Model §Wait steps](08-execution-model.md#wait-steps-schema-2)) |
@@ -74,6 +74,8 @@ An optional top-level `trigger_config` has own values for the settings of the tr
 An optional top-level `ui` block (canvas layout persistence) is **non-semantic**: preserved verbatim through parse/serialize, never read by the engine, legal at any schema version. It is the only whitelisted non-semantic key — there is no general unknown-key passthrough.
 
 Delay durations and wait timeouts are clamped at runtime to the `mageos_workflows/guards/max_delay_days` ceiling (default 365, with a logged warning when the clamp fires). A workflow with a longer wait can't go live (`Check/WaitLimitCheck` names the limit), so this only concerns workflows that were stored before or a limit that was lowered later.
+
+Set `config.follow_changes` to the boolean `true` on a timed delay to [continue with compatible published changes](08-execution-model.md#published-changes-during-a-delay). This also enables the [total timed wait limit](08-execution-model.md#total-timed-wait-per-path) for every path through that delay. Omitting it preserves the starting version.
 
 ## Save-time validation
 

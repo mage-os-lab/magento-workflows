@@ -589,12 +589,12 @@ class Definition
                     $visit($target);
                 }
             }
-            array_unshift($order, $key);
+            $order[] = $key;
         };
         foreach (array_reverse(array_keys($this->steps)) as $key) {
             $visit((string) $key);
         }
-        return $order;
+        return array_reverse($order);
     }
 
     /**

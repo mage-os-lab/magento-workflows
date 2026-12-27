@@ -842,6 +842,8 @@ class PhraseCatalog
             'Time' => (string) __('Time'),
             'Time is up' => (string) __('Time is up'),
             'Time zone:' => (string) __('Time zone:'),
+            'Timed waits on this path add up to more than %1 days. Shorten a wait or use a schedule.' => (string) __('Timed waits on this path add up to more than %1 days. Shorten a wait or use a schedule.'),
+            'Timed waits on this path can add up to %1 days. Other branches count separately.' => (string) __('Timed waits on this path can add up to %1 days. Other branches count separately.'),
             'To' => (string) __('To'),
             'To the next step' => (string) __('To the next step'),
             'Too many emails?' => (string) __('Too many emails?'),
