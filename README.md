@@ -15,7 +15,8 @@ Open **Marketing > Automation > Workflows** and choose **How workflows work** to
 Then set up the example, [choose a template](src/module-workflows-templates/CATALOG.md) or
 [describe a workflow to MAGO](#use-mago). Test it on a sample record before turning it on.
 
-The engine uses Magento’s queue and cron. External services are optional.
+[Try an order alert in a test shop](docs/26-merchant-beta.md). The engine uses Magento’s queue
+and cron. External services are optional.
 
 > [!WARNING]
 > This is an early development release. APIs, the database schema and the format of workflows may change between
@@ -42,8 +43,14 @@ composer config --json repositories.workflows '{"type":"path","url":"extensions/
 composer require --no-interaction $(php extensions/magento-workflows/dev/tools/suite-packages.php)
 bin/magento setup:upgrade
 bin/magento setup:di:compile
+bin/magento cache:flush
+bin/magento setup:db:status
 bin/magento workflow:health
 ```
+
+Start [cron and the consumers](docs/15-operations.md#required-infrastructure). On a new shop
+the first health check can flag cron until it has run. Check again after a few minutes,
+then [place a test order](docs/26-merchant-beta.md#check-a-real-order).
 
 The selector reads the shop’s `composer.lock` and the local package manifests. It prints a Composer
 requirement for each local package, including indirect dependencies, so the shop can keep its normal
@@ -158,7 +165,7 @@ These packages have additional requirements. The [checkout installer](#install-t
 
 | For | Read |
 |---|---|
-| **Merchants** | "How workflows work" above the list of workflows · [Use cases](docs/17-use-cases.md) · [Test a workflow for your shop](docs/22-merchant-automation.md) · [Report queries](docs/25-analytics-queries.md) · [Limits](docs/18-limitations.md) |
+| **Merchants** | [Try the beta with a test order](docs/26-merchant-beta.md) · [Use cases](docs/17-use-cases.md) · [Test a workflow for your shop](docs/22-merchant-automation.md) · [Report queries](docs/25-analytics-queries.md) · [Limits](docs/18-limitations.md) |
 | **Running it** | [Operations](docs/15-operations.md) · [Upgrade notes](UPGRADE.md) · [Permissions](docs/09-scope-acl-observability.md) · [Security](docs/10-security.md) |
 | **Extending it** | [Own starts, steps and values](docs/20-extending.md) · [Triggers](docs/05-triggers.md) · [Conditions](docs/06-conditions.md) · [Actions](docs/07-actions.md) · [Calculations](docs/calculations.md) · [Admin pages and editor](docs/11-admin-ui.md) |
 | **How it works** | [Overview](docs/01-overview.md) · [Packages](docs/02-packages.md) · [Data model](docs/03-domain-model.md) · [Definition format](docs/04-definition-format.md) · [Execution](docs/08-execution-model.md) |

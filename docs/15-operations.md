@@ -1,82 +1,56 @@
 # 15 — Operations Guide
 
-This is the runbook for keeping the workflow engine actually running after install, not
-just installed. It exists because of a specific failure mode: on a default Magento
-install (no RabbitMQ, no consumers started, cron possibly not configured), the engine
-looks fully functional — workflows save, triggers fire, `mageos_workflow_execution` rows
-appear with `status = pending` — and then **nothing ever processes them**. There is no
-error, no red banner, nothing in the default admin UI. The workflow silently does
-nothing forever. `workflow:health` and the admin grid notice described below exist to
-close that gap.
+A saved workflow needs cron and queue consumers to act on an order. If an event is waiting for
+delivery, you may see no run yet. If execution is waiting for a worker, the run appears as
+`pending`. Start with `bin/magento workflow:health` and the notice above the Workflows list.
+Check [a test order](26-merchant-beta.md#check-a-real-order) before relying on a new installation.
 
 ## Required infrastructure
 
-The engine has three moving parts beyond the web request/save path. All three must be
-running for an execution to progress end to end (see
-[Execution Model](08-execution-model.md)):
+Run Magento cron every minute and keep the three consumers below running. The queue
+connection must be consistent across web requests, cron and workers. See the
+[execution model](08-execution-model.md) for what each one does.
 
-1. **Magento cron** (`* * * * *` in the crontab, i.e. `bin/magento cron:run` actually
-   firing on schedule). These jobs of the module live in the `default` cron group
-   (`etc/crontab.xml`):
-   - `mageos_workflows_resume_sweeper` — every minute. On a db-queue install this *is*
-     the delay-resume mechanism (see below); it also recovers zombie steps whose consumer
-     died mid-step.
-   - `mageos_workflows_watch_events` — every minute. Notices events that wait in RabbitMQ
-     without a consumer, see `queue_backend` below.
-   - `mageos_workflows_prune_executions` — daily at 02:00. Retention/PII pruning (below).
+| Consumer | Job |
+|---|---|
+| `event.trigger.consumer` | Delivers events from Async Events. An order can exist before a workflow run appears. |
+| `mageos.workflow.execute` | Checks the conditions and runs the steps of a new workflow execution. |
+| `mageos.workflow.resume` | Continues a run after a delay, a matching event, a decision or a timeout. |
 
-   The scheduler module (`workflows-scheduler`) registers three more jobs in the same
-   group: `mageos_workflows_scheduler` (every minute; evaluates schedule-type
-   workflows), `mageos_workflows_abandoned_carts` (every 10 minutes), and
-   `mageos_workflows_stock_changes` (every minute, from `workflows-inventory`) — the
-   publisher of the `inventory.*` triggers. It compares the stock index with the last
-   run and only works while an enabled workflow uses one of them.
+The following cron jobs run in Magento's `default` group. Each package registers its own jobs.
 
-   `mageos_workflows_unpaid_invoices` (hourly, from `workflows-sales`) publishes
-   "Invoice Unpaid" once per invoice.
-
-   `mageos_workflows_sales` (hourly, from `workflows-catalog`) publishes "Product Goes on
-   Sale" for special prices that begin today. It does nothing until a new day has begun in
-   a website.
-
-   `mageos_workflows_scrub_emails` (daily at 02:30, from `workflows-customer`) removes the
-   emails of customers who were deleted since the last time from all runs. See
-   [Security §PII containment](10-security.md#pii-containment).
-
-   If Magento cron is not scheduled at all (no crontab entry, or `cron:run` never
-   invoked), none of these jobs ever execute, independent of queue backend.
-
-2. **Queue consumers.** Executions and delay-resumes are dispatched onto message queue
-   topics (`etc/queue_publisher.xml`, `etc/queue_consumer.xml`); a consumer process must
-   be running to actually pull those messages and do the work. At minimum, run:
-   - `mageos.workflow.execute` — processes newly dispatched executions (walks the step
-     graph, runs actions).
-   - `mageos.workflow.resume` — resumes executions parked at a `delay` step once
-     `resume_at` passes.
-
-   Also run whatever consumer(s) `mageos-async-events` uses for its event-trigger
-   delivery (`event.trigger.consumer` in that package's terminology) — event-triggered
-   workflows depend on async-events delivering the trigger before this module's
-   dispatcher ever runs. Check that package's own operations docs for the exact consumer
-   name(s) shipped in your version, and include them in the same consumer-running setup
-   as the two above.
-
-3. **A queue backend**: RabbitMQ (`amqp`) or the built-in MySQL-backed `db` connection.
+| Package | Job | Schedule |
+|---|---|---|
+| Engine | `mageos_workflows_resume_sweeper` checks waits, interrupted steps and lost messages | Every minute |
+| Engine | `mageos_workflows_watch_events` watches for unread events in RabbitMQ | Every minute |
+| Engine | `mageos_workflows_flush_batches` releases batches when their collection window closes | Every minute |
+| Engine | `mageos_workflows_prune_executions` removes old runs, steps and flushed batches | Daily at 02:00 |
+| Scheduler | `mageos_workflows_scheduler` checks scheduled workflows | Every minute |
+| Sales | `mageos_workflows_abandoned_carts` detects abandoned carts | Every 10 minutes |
+| Sales | `mageos_workflows_unpaid_invoices` checks unpaid invoices | Hourly at minute 5 |
+| Inventory | `mageos_workflows_stock_changes` checks stock when a workflow needs it | Every minute |
+| Catalog | `mageos_workflows_sales` checks for new special prices | Hourly at minute 2 |
+| Customer | `mageos_workflows_segments` checks segment membership | Every minute |
+| Customer | `mageos_workflows_birthday_upcoming` checks upcoming birthdays | Daily at 06:00 |
+| Customer | `mageos_workflows_scrub_emails` [removes matching customer data](10-security.md#pii-containment) | Daily at 02:30 |
+| Approvals | `mageos_workflows_approval_reconcile` closes obsolete tasks and `mageos_workflows_approval_remind` sends reminders | Every minute |
+| Triggers | `mageos_workflows_expire_recordings` cleans up expired test recordings | Every minute |
 
 ### RabbitMQ (recommended)
 
-Configure `queue_amqp` in `env.php` as usual. With RabbitMQ, consumers are normally run
-as long-lived supervised processes (supervisord, systemd, `bin/magento
-queue:consumers:start <consumer-name>` under a process manager), one or more instances
-per consumer for horizontal scale. Delay-step resumption uses a DLX+TTL parking-queue
-pattern for sub-minute precision — the same pattern async-events uses for retry backoff.
+Check `queue/amqp` in `app/etc/env.php`. After changing the connection, run `setup:upgrade`
+and restart workers. Run each consumer under a process manager or use the Magento cron runner.
+Use a separate virtual host for each test environment. On both backends, cron checks for
+[due delays](08-execution-model.md#resumption-after-delays) every minute. A busy queue or a
+stopped worker adds to the wait.
 
 ### DB queue (no RabbitMQ)
 
-If `env.php` has no `queue/amqp/host` configured, the `db` connection is used
-automatically for any publisher/consumer that doesn't pin a connection — this module's
-`queue_consumer.xml` deliberately omits a `connection` attribute for exactly this reason.
-On this path:
+Check the installed version of `mage-os/mageos-async-events` before choosing the database queue.
+The Workflows publisher and consumers use Magento's configured connection. Event triggers also
+need the Async Events consumer to read from the same broker. The [MySQL queue test](../dev/tests/shop/README.md)
+uses a [specific development revision](https://github.com/mage-os/mageos-async-events/pull/57).
+Verify a matching order on your installed packages. A successful manual run skips event delivery.
 
 - There is **no long-running consumer process by default**. You must either run
   `bin/magento queue:consumers:start mageos.workflow.execute` /
@@ -92,17 +66,16 @@ On this path:
       'consumers' => [
           'mageos.workflow.execute',
           'mageos.workflow.resume',
-          // plus your async-events consumer(s)
+          'event.trigger.consumer',
       ],
   ],
   ```
 
   Without one of these two, published messages sit in the `queue_message`/
   `queue_message_status` tables forever and executions never leave `pending`.
-- Delay-step resumption has **1-minute precision, not sub-minute** — it rides the
-  `mageos_workflows_resume_sweeper` cron job against the
-  `(status, resume_at)` index on `mageos_workflow_execution_step`, not a queue message.
-  This is a documented floor of the db-queue path, not a bug.
+
+If you specify a list of consumers in `cron_consumers_runner`, include the other consumers
+your shop already runs. Replacing the list can stop unrelated background work.
 
 ## `workflow:health` and `workflow:stats`
 
@@ -125,7 +98,7 @@ On this path:
 
 | Code | Meaning | Remediation |
 |---|---|---|
-| `queue_backend` | Whether something delivers events. | WARN (not FAIL) without RabbitMQ: db-queue is a supported path, not an error. Confirm you've wired consumers into `cron_consumers_runner` or a process manager per "DB queue" above. FAIL when events have been waiting for more than 15 minutes: `event.trigger.consumer` isn't running, so no workflow starts. RabbitMQ doesn't say how old a message is, so `mageos_workflows_watch_events` (every minute) remembers since when events wait there without a consumer and without getting fewer. |
+| `queue_backend` | Checks how Async Events delivers events. | A database queue can report WARN. Verify that Async Events supports it. This check can fail if the installed package requires RabbitMQ and no host is configured, or if events go unread for 15 minutes. Check the broker and `event.trigger.consumer`. |
 | `queue_mismatch` | The publisher sends events to a different connection from the one `event.trigger.consumer` reads. Even an empty queue can indicate a problem. | FAIL. Check that web requests, cron and workers use the same queue configuration, including environment overrides. Run `bin/magento cache:clean config`, restart workers and place a new test order. Check earlier orders separately before repeating any actions. |
 | `queue_unreachable` | In place of `queue_backend` when RabbitMQ doesn't answer or has no queue `event.trigger`. | FAIL. Check `queue/amqp` in `app/etc/env.php`, whether RabbitMQ runs, and run `setup:upgrade` for the queue. The error is in `var/log`, once per outage. |
 | `cron_alive` | Whether any `cron_schedule` row has `scheduled_at` in the last 15 minutes. | FAIL means Magento cron itself isn't running. Check your OS crontab has the Magento-generated entry, and that `bin/magento cron:run` isn't erroring (`var/log/cron.log`, `var/log/system.log`). |
@@ -135,6 +108,7 @@ On this path:
 | `former_owners` | Workflows that are on, although the admin user who turned them on was deleted, is inactive or lost the permission `MageOS_Workflows::enable`. Not known for workflows turned on before this was recorded. | WARN. They keep running. "Keep them" in the notice above the workflow grid puts the person who clicks in charge. |
 | `overdue_resumes` | Count of `mageos_workflow_execution_step` rows `status = waiting` with `resume_at` older than 10 minutes. | FAIL. Neither the `mageos.workflow.resume` consumer nor the `mageos_workflows_resume_sweeper` cron job is draining delay steps. Check both: consumer process status, and `sweeper_scheduled` above. |
 | `async_events_module` | Whether `MageOS_AsyncEvents` is enabled (`Magento\Framework\Module\Manager::isEnabled`). | FAIL if disabled. Event-triggered workflows (the majority of workflows in practice) will never fire — this module is a hard dependency (`etc/module.xml` sequence), so a disabled dependency here means someone ran `module:disable` on it directly. Re-enable it: `bin/magento module:enable MageOS_AsyncEvents`. |
+| `triggers` | Checks whether installed modules provide the triggers used by enabled workflows. | FAIL. Restore the package that supplies the trigger or turn off the affected workflow. |
 
 **Lost queue messages.** A broker outage or an interrupted worker can leave a live run
 `pending` or `running`. The resume sweeper resends eligible messages after 10 minutes,
@@ -156,21 +130,14 @@ stack trace.
 
 ## Retention / PII pruning
 
-Execution `context` snapshots hold entity data (order/customer fields referenced by the
-workflow), so unbounded retention is a PII liability, not just disk usage. The
-`mageos_workflows_prune_executions` cron job (daily, 02:00) deletes completed executions
-— and their step rows — older than the configured retention window:
+A run can store order and customer data in its context and step results. At 02:00 the daily
+`mageos_workflows_prune_executions` job removes old completed runs and their steps in
+batches of 1,000. Only rows with a completion time are eligible. Pending, running and
+waiting workflows remain in place.
 
-- Config path: `mageos_workflows/retention/days` (`Stores > Configuration`, or directly
-  via `bin/magento config:set mageos_workflows/retention/days <n>`).
-- Default: 90 days. Can be set as low as a few hours if your compliance posture requires
-  it; the job batches deletes (1000 executions/pass) so a large backlog doesn't hold long
-  locks.
-- Only rows with a `completed_at` are eligible — executions still in flight
-  (`pending`/`running`/`waiting`) are never pruned regardless of age.
-- This is retention pruning, not full GDPR erasure; see
-  [Security §PII containment](10-security.md#pii-containment) for the erasure-hook and
-  ES field-redaction controls, which are separate from this cron job.
+Set `mageos_workflows/retention/days` to a positive number of whole days. The default
+is 90. A value of zero or less restores that default. The customer package also
+[removes matching personal data after a customer deletion](10-security.md#pii-containment).
 
 **Dry-run audit rows** (`mode='dry_run'`, from persisted admin dry-runs of saved
 workflows) are previews, not history, and carry entity snapshots — so the same cron
@@ -437,13 +404,11 @@ To recover:
 4. Wait a couple of minutes for at least one cron cycle, then run
    `bin/magento workflow:health`. Everything should read OK except possibly
    `queue_backend` (WARN is expected and fine on a deliberate db-queue install).
-5. Create or import one workflow, trigger it (e.g. `bin/magento workflow:run
-   <workflow_id> --entity-id=<id>` for a manual smoke test), and confirm with
-   `bin/magento workflow:stats --workflow-id=<id>` that the execution reaches
-   `complete` rather than sitting in `pending`.
-6. Open the workflow grid in the admin UI — if anything above was missed, the health
-   notice block will say so directly on that page from now on; on a fully healthy
-   install it renders nothing.
+5. [Place a test order](26-merchant-beta.md#check-a-real-order) and check the run and its
+   result. A manual run can test the action while bypassing event delivery. Use
+   `bin/magento workflow:stats --workflow-id=<id>` to check how many runs completed.
+6. Recheck the health notice above the Workflows grid. It shows warnings and failures.
+   A clear notice alone cannot confirm that a provider accepted a message.
 
 ## Updating
 

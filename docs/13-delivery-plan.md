@@ -6,7 +6,7 @@
 |---|---|---|
 | **0 — Spike** | `WorkflowNotifier` E2E: subscription → dispatch → hardcoded condition → add-comment action. Validates the notifier seam and two-phase evaluation on a real payload | 2–3 wks |
 | **1 — MVP** | Core engine (linear + delays), rule-model condition pool for order/customer/product, 12–15 core actions, form UI, execution logging, import/export CLI, loop guards, docs | 3.5–4.5 eng-months |
-| **2 — Depth** | Scheduler + abandoned-cart trigger, branching in UI, webhook response capture, revalidation semantics, B2B pack, ES indexing of executions | 2–3 eng-months |
+| **2 — Depth** | Scheduler + abandoned-cart trigger, branching in UI, webhook response capture, revalidation semantics, B2B pack | 2–3 eng-months |
 | **3 — Polish** | Canvas, template gallery, dry-run, connectors program | 2–3 eng-months |
 
 **Phase 1 is a shippable, sellable product.**

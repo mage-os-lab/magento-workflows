@@ -31,9 +31,9 @@ class WorkflowNotifier implements NotifierInterface   // metadata: "workflow"
 }
 ```
 
-Enabling a workflow programmatically creates a hidden async-event subscription (`event_name` = trigger ref, `metadata` = `workflow`, `recipient_url` = `workflow:<id>`). Another trigger gets another subscription, because async-events never changes the event of one. Disabling deactivates it. Consequences, all favorable:
+Turning on an event workflow creates a hidden Async Events subscription. Its `event_name` is the trigger reference, `metadata` is `workflow` and `recipient_url` is `workflow:<id>`. Changing the trigger creates a separate subscription because the event on a subscription is fixed. Turning off the workflow deactivates its subscription.
 
-- The engine inherits async-events' **queue transport, quadratic backoff retry, dead-lettering, UUID tracing, replay, and ES-indexed searchability** with zero code. A failed workflow dispatch is just a failed delivery — replayable from the existing admin grid.
+- Async Events delivers the trigger and tracks delivery attempts. Check its event log if no workflow run appears. Once dispatch succeeds, use the [run history](09-scope-acl-observability.md#observability) to investigate individual steps.
 - The **payload arrives pre-hydrated** by the event's declared service class (`OrderRepositoryInterface::get` etc.) — the same snapshot an HTTP subscriber would get. This becomes the trigger snapshot placed into execution `context.trigger`.
 - **Trigger coverage = `async_events.xml` definitions.** `mageos-common-async-events` covers the basic events. The domain packs publish the rest themselves, because they know things a reloaded record doesn't, such as the old status. The complete list with labels and fields is in the `workflow_triggers.xml` files. See [which records to test](22-merchant-automation.md) when choosing a start. Cart abandoned¹ and stock changes² come from detectors.
 

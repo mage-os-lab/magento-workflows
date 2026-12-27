@@ -41,7 +41,7 @@ The webhook action ships **hardened, not hardenable**:
 - Dedicated ACL resource for secret CRUD.
 - Values encrypted via `EncryptorInterface`.
 - **Write-only in the UI** — never re-displayed.
-- Redacted in execution logs and ES documents by key prefix.
+- Stored values are masked in the run details. Keep credentials out of literal fields and error messages.
 - Definitions reference secrets **by name only** — exports never contain values.
 
 ### Signed requests
@@ -67,11 +67,21 @@ The test holds an encrypted record reference and allowlisted numeric and status 
 
 ## PII containment
 
-Execution `context` holds entity snapshots (names, emails, addresses). Three controls — **GA blockers, not fast-follows** (retrofitting redaction into an existing ES index is miserable):
+Run history can contain names, addresses, email and other fields used by a workflow. Restrict access to
+run details and check how long your shop needs this information. The workflow grid reads the shop database.
+Workflows does not send run records to a search index. Event delivery logs in Async Events have their own
+storage and access rules.
 
-1. **TTL pruning cron** — default 90 days, configurable down to hours.
-2. **Field-level redaction config** applied before ES indexing — index metadata + IDs by default, full payload opt-in. **Status: not implemented** ([#16](https://github.com/mage-os-lab/magento-workflows/issues/16)) — and neither is the thing it guards: execution records are not indexed into ES at all yet (that work sits in phase 2 of the [delivery plan](13-delivery-plan.md)). Nothing is leaking to an index today; the requirement is that the redaction layer lands *with* the indexing, not after it.
-3. **GDPR erasure hook** into `CustomerRepository::delete` / `deleteById` (`CustomerErasureScrubPlugin` in `mage-os/workflows-customer`, backed by `ExecutionPiiScrubber`): after a successful deletion, executions rooted on the deleted customer (workflow `entity_type=customer`, matching `entity_id`) have their context trigger snapshot and step outputs replaced wholesale with a `{"gdpr_redacted": true}` marker, and executions of *any* entity type whose context carries the customer's email (order/quote snapshots' `customer_email`, address `email` fields) get targeted redaction — every email occurrence plus the person-field siblings of each match (name parts, dob, taxvat, telephone, street, ...). Execution rows themselves survive as the audit trail (status, timestamps, workflow id, step keys); step-row result JSON and error text are scrubbed the same way. Known limits: snapshots carrying the customer's PII *without* their email anywhere in the same context cannot be attributed safely, and aggregation batch items are not scrubbed — both fall to TTL pruning (#1). Pinned by `ExecutionPiiScrubberTest` / `CustomerErasureScrubPluginTest`.
+- **Retention.** The daily cleanup removes completed runs after 90 days by default. Persisted test runs
+  have a shorter default of seven days. Both settings use whole days. See [retention and pruning](15-operations.md#retention--pii-pruning).
+- **Customer deletion.** With the customer package enabled, deleting a customer through the repository
+  scrubs the customer's own runs and approval text and removes their entries from the sent email list.
+  The run ID, status and timestamps remain. The shop queues the email address for the nightly
+  `mageos_workflows_scrub_emails` job, which looks for it in other runs, including orders and carts,
+  and removes matching details. Check that the job completes after a deletion.
+- **Limits.** A run about another record may contain personal data without a matching email address.
+  The scrubber cannot attribute that data reliably. Digest items also follow the retention schedule.
+  Check external recipients and any separate copies when handling a deletion request.
 
 ## Manual mass-run
 
