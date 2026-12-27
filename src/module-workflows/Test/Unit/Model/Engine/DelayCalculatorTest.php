@@ -55,6 +55,28 @@ class DelayCalculatorTest extends TestCase
         $this->assertFalse($clamped);
     }
 
+    public function testWholeWeeksAgreeWithCountingWeekdaysFromEveryStartingDay(): void
+    {
+        $from = new \DateTimeImmutable('2026-03-23 09:00:00', new \DateTimeZone('Europe/Berlin'));
+        $day = new \DateInterval('P1D');
+        for ($weekday = 0; $weekday < 7; ++$weekday) {
+            $expected = $from;
+            for ($n = 0; $n <= 15; ++$n) {
+                [$actual] = $this->calculator->computeResumeAt(
+                    $from->setTimezone(new \DateTimeZone('UTC')),
+                    ['duration' => 'P' . $n . 'D', 'business_days' => true],
+                    'Europe/Berlin',
+                    365
+                );
+                $this->assertSame($expected->getTimestamp(), $actual->getTimestamp());
+                do {
+                    $expected = $expected->add($day);
+                } while ((int) $expected->format('N') > 5);
+            }
+            $from = $from->add($day);
+        }
+    }
+
     public function testBusinessDaysWithTimeComponent(): void
     {
         // Thursday 2026-07-02 10:00 UTC

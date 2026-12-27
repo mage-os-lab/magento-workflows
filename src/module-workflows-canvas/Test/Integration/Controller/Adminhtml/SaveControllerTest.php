@@ -12,6 +12,7 @@ use Magento\TestFramework\TestCase\AbstractBackendController;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Lifecycle\IncompleteWorkflowException;
 use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 
 /**
@@ -65,6 +66,50 @@ class SaveControllerTest extends AbstractBackendController
         $fields = $this->_objectManager->get(WorkflowLifecycle::class)->getEditableFields($saved[0]);
         // The order of the keys may differ
         $this->assertEqualsCanonicalizing($definition, json_decode((string) $fields['definition'], true));
+    }
+
+    public function testAnOverlongPathCanBeSavedButCannotBeTurnedOn(): void
+    {
+        $definition = $this->withFollowingWait('P32D');
+        $answer = $this->save(json_encode($definition, JSON_THROW_ON_ERROR));
+        self::assertTrue($answer['ok']);
+        $lifecycle = $this->_objectManager->get(WorkflowLifecycle::class);
+        $id = (int) $answer['workflow']['id'];
+        try {
+            $lifecycle->apply($id, true);
+            self::fail('An overlong path was enabled.');
+        } catch (IncompleteWorkflowException $error) {
+            $found = array_filter($error->getMessages(), static fn ($m) => $m->getCode() === 'WAIT_PATH_TOO_LONG');
+            self::assertCount(1, $found);
+            self::assertSame('follow', reset($found)->getStepKey());
+        }
+        $stored = $this->saved()[0];
+        self::assertSame(WorkflowInterface::STATUS_DISABLED, (int) $stored->getStatus());
+        $draft = $lifecycle->getEditableFields($stored);
+        self::assertSame('P32D', json_decode($draft['definition'], true)['steps']['follow']['config']['duration']);
+    }
+
+    public function testAPathAtTheLimitCanBeTurnedOn(): void
+    {
+        $answer = $this->save(json_encode($this->withFollowingWait('P31D'), JSON_THROW_ON_ERROR));
+        self::assertTrue($answer['ok']);
+        $this->_objectManager->get(WorkflowLifecycle::class)->apply((int) $answer['workflow']['id'], true);
+        self::assertSame(WorkflowInterface::STATUS_ENABLED, (int) $this->saved()[0]->getStatus());
+    }
+
+    /** @return array<string, mixed> */
+    private function withFollowingWait(string $duration): array
+    {
+        return [
+            'schema' => Definition::SCHEMA_VERSION, 'entry' => 'start',
+            'steps' => [
+                'start' => ['type' => 'delay', 'config' => ['duration' => 'P60D'], 'next' => 'follow'],
+                'follow' => [
+                    'type' => 'delay', 'config' => ['duration' => $duration, 'follow_changes' => true], 'next' => 'log',
+                ],
+                'log' => ['type' => 'action', 'action' => 'flow.log', 'config' => ['message' => 'Remind the team']],
+            ],
+        ];
     }
 
     public function testStoresNothingThatCannotBeRead(): void

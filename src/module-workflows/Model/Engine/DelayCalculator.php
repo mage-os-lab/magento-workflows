@@ -109,6 +109,15 @@ class DelayCalculator
     private function addBusinessDays(\DateTimeImmutable $from, int $days): \DateTimeImmutable
     {
         $current = $from;
+        if ($days > 0 && $this->isWeekend($current)) {
+            $current = $this->skipWeekend($current);
+            --$days; // The first Monday counts.
+        }
+        // Every complete week from a weekday ends on the same weekday, including a change of offset.
+        if ($days >= 5) {
+            $current = $current->add(new \DateInterval('P' . intdiv($days, 5) . 'W'));
+            $days %= 5;
+        }
         $oneDay = new \DateInterval('P1D');
         for ($i = 0; $i < $days; $i++) {
             do {

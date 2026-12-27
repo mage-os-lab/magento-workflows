@@ -16,6 +16,7 @@
                 <debounce_window_seconds>60</debounce_window_seconds>
                 <circuit_breaker_threshold>10</circuit_breaker_threshold>
                 <max_delay_days>365</max_delay_days>
+                <max_path_delay_days>91</max_path_delay_days>
                 <relation_cap>100</relation_cap>
                 <fan_out_cap>5000</fan_out_cap>
                 <loop_limit>1000</loop_limit>

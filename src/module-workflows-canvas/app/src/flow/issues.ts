@@ -3,6 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
+import { overlongWaits } from './waitPaths';
 import { codeProblems } from './code';
 import { isEmail, notifyEmailError, payloadFieldError, readNotifyEmails, readPayloadFields } from '../approvalFields';
 import { isShorter, isTooLong, timeSpan } from '../duration';
@@ -90,6 +91,7 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
     issues.push({ step: null, field: 'conditions', blocking: true, isCheck: true, ...wrongStart });
   }
   unknownIn(null, { conditions_serialized: doc.conditions });
+  const overlong = overlongWaits(graph, config.limits?.pathWaitDays);
   const misplaced = misplacedInLoops(graph);
   for (const node of graph.nodes) {
     const add = (text: string, blocking = true): number => issues.push({ step: node.id, text, blocking });
@@ -118,6 +120,12 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
     const settings = step.config ?? {};
     if (step.type === 'foreach' && step.list === 'item.lines' && orderLines(graph, enclosingLoops(graph, node.id)[0]) === false) {
       issues.push({ step: node.id, field: 'list', text: t('Choose “Records with line items and total count” in Get Orders before using this list.'), blocking: true });
+    }
+    if (overlong.has(node.id) && !issues.some((issue) => issue.step === node.id && issue.field === 'duration')) {
+      issues.push({
+        step: node.id, field: 'duration', blocking: true,
+        text: t('Timed waits on this path add up to more than %1 days. Shorten a wait or use a schedule.').replace('%1', String(config.limits?.pathWaitDays)),
+      });
     }
     if (step.action === 'flow.run_code') {
       for (const [field, text] of Object.entries(codeProblems(settings))) {

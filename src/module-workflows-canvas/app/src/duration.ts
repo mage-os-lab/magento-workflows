@@ -83,9 +83,31 @@ export function composeDuration(amount: unknown, unit: unknown): string | null {
   return PATTERNS[unit as DurationUnit].replace('%d', String(n));
 }
 
+const ISO_DURATION = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/;
+
+/** Same Monday and non-leap year as the shop's WaitLimit. The wake-up clock is separate. */
+export function declaredSeconds(iso: string, business = false): number {
+  const match = ISO_DURATION.exec(iso);
+  if (!match) return 0;
+  const [years, months, weeks, days, hours, minutes, seconds] = match.slice(1).map((part) => Number(part) || 0);
+  const end = new Date(Date.UTC(2001 + years, months, 1));
+  let count = days + 7 * weeks;
+  if (business && count > 0) {
+    // When the calendar part ends on a weekend, the next Monday is the first working day.
+    const weekday = end.getUTCDay() || 7;
+    if (weekday > 5) {
+      end.setUTCDate(end.getUTCDate() + 8 - weekday);
+      count--;
+    }
+    const rest = count % 5;
+    count = Math.floor(count / 5) * 7 + rest + (end.getUTCDay() + rest > 5 ? 2 : 0);
+  }
+  return (end.getTime() - Date.UTC(2001, 0, 1)) / 1000 + count * 86400 + hours * 3600 + minutes * 60 + seconds;
+}
+
 /** Approximate ISO-8601 duration humanizer (mirrors the server's coarse form). */
 export function humanizeDuration(iso: string): string {
-  const m = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso);
+  const m = ISO_DURATION.exec(iso);
   if (!m) {
     return iso || t('a while');
   }

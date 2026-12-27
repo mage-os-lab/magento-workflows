@@ -44,6 +44,11 @@
                     <comment>No step can wait longer than this.</comment>
                     <validate>validate-digits</validate>
                 </field>
+                <field id="max_path_delay_days" translate="label comment" type="text" sortOrder="45" showInDefault="1">
+                    <label>Total Timed Wait per Path (days)</label>
+                    <comment>Applies to paths that use published changes after a wait. Each branch has its own total. Leave empty for 91 days.</comment>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                </field>
                 <field id="relation_cap" translate="label comment" type="text" sortOrder="50" showInDefault="1">
                     <label>Related Records per Condition</label>
                     <comment>A condition about related records, such as other orders of the customer, looks at this many of them at most.</comment>

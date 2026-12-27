@@ -890,6 +890,8 @@
 "Time","Time"
 "Time is up","Time is up"
 "Time zone:","Time zone:"
+"Timed waits on this path add up to more than %1 days. Shorten a wait or use a schedule.","Timed waits on this path add up to more than %1 days. Shorten a wait or use a schedule."
+"Timed waits on this path can add up to %1 days. Other branches count separately.","Timed waits on this path can add up to %1 days. Other branches count separately."
 "To","To"
 "To the next step","To the next step"
 "today","today"
