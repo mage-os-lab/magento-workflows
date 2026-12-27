@@ -547,21 +547,29 @@ test('knows the fields of a product that the newest one doesn’t have', async (
 
 test('a template asks for what is missing before it is used', async ({ page }) => {
   await editor.open({
+    endpoints: { ...config.endpoints, templates: '/__templates' },
     template: {
       code: 'note', version: '1.0.0', title: 'Leave a note', description: 'Adds a comment to new orders.',
       questions: [{ name: 'days', label: 'Days', type: 'number', required: true, default: '3' }, { name: 'text', label: 'Your note', type: 'text', required: true }],
       workflow: { name: 'Note', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created', definition: { schema: 5, entry: 's1', steps: { s1: { type: 'action', action: 'order.add_comment', config: { comment: '%param.text%' }, next: null } } } },
     },
   });
+  await expect(page.getByRole('link', { name: 'Back to templates' })).toHaveAttribute('href', '/__templates');
   await expect(page.getByText('Please fill this in.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Use this template' }).click();
   await expect(page.getByText('Please fill this in.')).toHaveCount(1);
   const note = page.getByRole('textbox', { name: 'Your note' });
   await expect(note).toBeFocused();
   await page.keyboard.type('Thank you');
+  await page.getByRole('button', { name: 'View steps', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Use this template' })).toHaveCount(0);
+  await expect(editor.card('Add Order Comment')).toContainText('Thank you');
+  await page.getByRole('button', { name: 'Show setup', exact: true }).click();
+  await expect(note).toHaveText('Thank you');
   await expect(page.getByText('Please fill this in.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Use this template' }).click();
   expect((await editor.saved()).steps.s1.config).toEqual({ comment: 'Thank you' });
+  await expect(page.getByRole('link', { name: 'All workflows' })).toHaveAttribute('href', '/__list');
 });
 
 test('a template works without a discount, and the step says what it lacks', async ({ page }) => {
