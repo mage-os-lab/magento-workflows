@@ -94,6 +94,9 @@ class TextCheck implements CheckInterface
         $fields = null;
         foreach ($config as $field => $value) {
             $type = $types[$field] ?? null;
+            if ($type === ConfigFieldTypesInterface::LITERAL) {
+                continue;
+            }
             $problems = $this->checkTexts(
                 $type === ConfigFieldTypesInterface::CONDITIONS ? $this->getConditionTexts($value, true) : [$value],
                 $stepKey,

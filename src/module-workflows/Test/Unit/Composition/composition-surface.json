@@ -48,6 +48,7 @@
         "flow.count": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Count",
         "flow.fail": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Fail",
         "flow.log": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Log",
+        "flow.run_code": "MageOS\\WorkflowsCode\\Action\\RunCode",
         "flow.set_variable": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\SetVariable",
         "flow.sum": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Sum",
         "gift_card.issue": "MageOS\\WorkflowsGiftCard\\Action\\GiftCard\\Issue",

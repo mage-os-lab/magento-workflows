@@ -445,6 +445,7 @@
      }
     ],
     "outputFields": {
+     "console": "Console log",
      "total": "Total number of groups",
      "has_more": "More groups matched",
      "to": "Recipients",

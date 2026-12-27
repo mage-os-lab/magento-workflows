@@ -122,6 +122,7 @@ These packages have additional requirements. The [checkout installer](#install-t
 | `mage-os/workflows-gift-card` | Gift cards | `MageOS_GiftCard`, not on Packagist yet |
 | `mage-os/workflows-loyalty` | Loyalty points | `MageOS_Loyalty`, not on Packagist yet |
 | `mage-os/workflows-blog` | Blog posts | `MageOS_Blog` |
+| `mage-os/workflows-code` | [Run a JavaScript transformation](docs/24-javascript.md) | Node.js on web and queue hosts, worker configuration and a dedicated permission |
 | `mage-os/workflows-webhook` | [Start a workflow from a signed message](docs/23-incoming-webhooks.md) | HTTPS and a sender supporting Standard Webhooks v1 |
 | `mage-os/workflows-slack` | Messages to Slack channels | A Slack app |
 | `mage-os/workflows-google-sheets` | Rows in Google Sheets | A Google service account |

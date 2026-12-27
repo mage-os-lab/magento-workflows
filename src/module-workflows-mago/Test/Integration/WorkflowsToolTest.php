@@ -194,6 +194,22 @@ class WorkflowsToolTest extends TestCase
         self::assertSame(['kind', 'capability', 'description', 'setup', 'admin_url'], array_keys($item));
     }
 
+    public function testRunCodeIsDiscoverableByPermissionWithoutSendingCodeOrDeploymentPaths(): void
+    {
+        $base = [Workflows::VIEW, Workflows::MANAGE, 'MageOS_Workflows::action_flow'];
+        $input = ['action' => 'capabilities', 'query' => 'Run Code', 'kind' => 'action'];
+        self::assertNotContains('Run Code', array_column($this->tool($base)->execute($input)['items'], 'capability'));
+        if (!Bootstrap::getObjectManager()->get(\MageOS\Workflows\Model\Action\ActionPool::class)->has('flow.run_code')) {
+            return;
+        }
+        $base[] = 'MageOS_WorkflowsCode::run_code';
+        $items = array_column($this->tool($base)->execute($input)['items'], null, 'capability');
+        self::assertArrayHasKey('Run Code', $items);
+        self::assertSame(['kind', 'capability', 'description', 'setup'], array_keys($items['Run Code']));
+        self::assertContains($items['Run Code']['setup'], ['needs_setup', 'saved_untested']);
+        self::assertStringNotContainsString('/bin/', json_encode($items));
+    }
+
     public function testCapabilitiesUseTheInstalledTriggersAndMaskSetupLinks(): void
     {
         $tool = $this->tool();

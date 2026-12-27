@@ -421,6 +421,7 @@ jobs:
           npm ci --omit=dev --ignore-scripts
           npm test
           echo "WORKFLOWS_TEST_NODE=$(command -v node)" >> "$GITHUB_ENV"
+          echo "MAGENTO_DC_WORKFLOWS__JAVASCRIPT__NODE=$(command -v node)" >> "$GITHUB_ENV"
 
       - name: Composer install
         working-directory: ${{ steps.setup-magento.outputs.path }}

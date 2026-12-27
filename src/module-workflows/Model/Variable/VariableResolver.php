@@ -138,6 +138,9 @@ class VariableResolver
         }
         $types = $action instanceof ConfigFieldTypesInterface ? $action->getConfigFieldTypes() : [];
         foreach ($config as $field => $value) {
+            if (($types[$field] ?? null) === ConfigFieldTypesInterface::LITERAL) {
+                continue;
+            }
             $config[$field] = is_string($value) && isset($types[$field])
                 ? $this->resolveTyped($value, $types[$field], $ctx)
                 : $this->resolveConfig([$value], $ctx)[0];
