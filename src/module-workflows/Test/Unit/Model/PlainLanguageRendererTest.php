@@ -281,6 +281,18 @@ class PlainLanguageRendererTest extends TestCase
         );
     }
 
+    public function testStrictLoopsExplainWhenProcessingStops(): void
+    {
+        $sentence = $this->render([
+            'schema' => 5, 'entry' => 'loop', 'steps' => [
+                'loop' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'note', 'next' => null,
+                    'config' => ['stop_on_overflow' => true]],
+                'note' => ['type' => 'action', 'action' => 'order.add_comment', 'next' => null],
+            ],
+        ]);
+        $this->assertStringContainsString('stop if the list exceeds the item limit, for each item', $sentence);
+    }
+
     public function testWaitStepRendered(): void
     {
         $sentence = $this->render([

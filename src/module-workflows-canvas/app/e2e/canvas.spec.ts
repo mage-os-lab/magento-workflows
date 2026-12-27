@@ -300,6 +300,7 @@ test('the picker adds one inner loop and explains the two-level limit on a third
   await repeat.click();
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-wf-loop="s2"]')).toContainText('For each inner item');
+  await expect(page.getByRole('switch', { name: /Stop if the list is too long/ })).toHaveCount(0);
   await expect(page.locator('.wfe-hint').filter({ hasText: 'Outer item' })).toBeVisible();
   expect(await editor.lines()).toEqual(['^>s1', 's1.body>s2']);
   const target = page.locator('[data-wf-point="s2|body"]');

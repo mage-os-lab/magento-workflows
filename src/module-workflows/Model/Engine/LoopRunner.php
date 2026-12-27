@@ -117,6 +117,10 @@ class LoopRunner
         ] + ($last === null ? ['started_at' => StepRows::now()] : []), $parent);
 
         $execution->setCurrentStep($run->root);
+        if (isset($list['error'])) {
+            $this->stepRows->fail($execution, $stepKey, $list['error'], [], $parent);
+            return $run->fail($stepKey, $list['error']);
+        }
         if ($parent !== null && $loopSteps !== []) {
             // Reserve this list before its first side effect. A resumed item is already counted.
             $error = $run->budget->reserve(max(0, $list['total'] - ($last === null ? 0 : $last + 1)));

@@ -81,6 +81,17 @@ class DefinitionTest extends TestCase
         }
     }
 
+    public function testTheOverflowSettingMustBeAnActualBoolean(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Definition::fromArray([
+            'schema' => 5, 'entry' => 'loop', 'steps' => [
+                'loop' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => null, 'next' => null,
+                    'config' => ['stop_on_overflow' => 'false']],
+            ],
+        ]);
+    }
+
     public function testInvalidStepKeyRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);

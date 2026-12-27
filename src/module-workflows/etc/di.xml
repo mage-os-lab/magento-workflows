@@ -261,6 +261,7 @@
     <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">
         <arguments>
             <argument name="providers" xsi:type="array">
+                <item name="loop_limit" xsi:type="object">MageOS\Workflows\Model\Engine\LoopItems</item>
                 <item name="wait_limit" xsi:type="object">MageOS\Workflows\Model\Validation\WaitLimit</item>
                 <item name="paused" xsi:type="object">MageOS\Workflows\Model\Suppression\PauseSwitch</item>
             </argument>

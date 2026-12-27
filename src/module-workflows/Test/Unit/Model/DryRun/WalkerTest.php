@@ -707,6 +707,25 @@ class WalkerTest extends TestCase
         $this->assertSame('Order 1?', $result['steps'][0]->getConfig()['question']);
     }
 
+    public function testAnOversizedListStopsThePreviewBeforeTheBodyOrTheNextStep(): void
+    {
+        $result = $this->walk(
+            [
+                'find' => ['type' => 'action', 'action' => 'data.find_orders', 'next' => 'loop'],
+                'loop' => ['type' => 'foreach', 'list' => 'steps.find.items', 'body' => 'mail', 'next' => 'after',
+                    'config' => ['stop_on_overflow' => true]],
+                'mail' => ['type' => 'action', 'action' => 'a.b'],
+                'after' => ['type' => 'action', 'action' => 'a.b'],
+            ],
+            'find',
+            ['a.b' => new StubSimulateableAction('a.b'),
+                'data.find_orders' => new StubRecordsAction(array_fill(0, 1001, ['entity_id' => 1]))]
+        );
+        self::assertCount(2, $result['steps']);
+        self::assertSame(TraceStepStatus::WOULD_FAIL, $result['steps'][1]->getStatus());
+        self::assertStringContainsString('1001 items', $result['steps'][1]->getError());
+    }
+
     public function testLoopShowsItsStepsForTheFirstItemsAndContinues(): void
     {
         $orders = array_map(static fn (int $id): array => ['entity_id' => $id], range(1, 12));

@@ -67,7 +67,7 @@
                 </field>
                 <field id="loop_limit" translate="label comment" type="text" sortOrder="70" showInDefault="1">
                     <label>Items per Loop</label>
-                    <comment>The step "Repeat for each item" stops after this many items. The run says so when a list was longer.</comment>
+                    <comment>For a longer list, a loop can stop the run or process up to this many items. All inner lists share a separate limit of the same size.</comment>
                     <validate>validate-digits validate-greater-than-zero</validate>
                 </field>
                 <field id="max_timeout" translate="label comment" type="text" sortOrder="80" showInDefault="1">

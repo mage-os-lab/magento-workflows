@@ -806,6 +806,7 @@
    }
   ],
   "limits": {
+   "loopItems": 1000,
    "waitDays": 365,
    "pathWaitDays": 91
   },

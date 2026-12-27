@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Engine;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use MageOS\Workflows\Api\EditorConfigProviderInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Model\Action\MissingRecordException;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
@@ -17,7 +18,7 @@ use MageOS\Workflows\Model\Variable\ItemList;
  * The items a loop goes through, and the record behind each of them. Shared
  * by real runs and dry-runs so both see the same.
  */
-class LoopItems
+class LoopItems implements EditorConfigProviderInterface
 {
     public const CONFIG_LIMIT = 'mageos_workflows/guards/loop_limit';
     public const DEFAULT_LIMIT = 1000;
@@ -43,7 +44,7 @@ class LoopItems
 
     /**
      * @param array<string, mixed> $step the loop
-     * @return array{items: array<int, mixed>, total: int, message: string|null}
+     * @return array{items: array<int, mixed>, total: int, message: string|null, error?: string}
      */
     public function getItems(array $step, ExecutionContext $ctx, string $workflowEntity): array
     {
@@ -59,6 +60,21 @@ class LoopItems
             return ['items' => [], 'total' => 0, 'message' => (string) $message];
         }
 
+        $limit = $this->limit();
+        // Inner lists have their own shared allowance. Only the outer loop offers a choice.
+        if ($total > $limit && $ctx->getIteration() === null && ($step['config']['stop_on_overflow'] ?? false) === true) {
+            return [
+                'items' => [],
+                'total' => $total,
+                'message' => null,
+                'error' => (string) __(
+                    'The list has %1 items. The limit is %2. Use a smaller list or change the loop settings.',
+                    $total,
+                    $limit
+                ),
+            ];
+        }
+
         // The items of a digest are records of the workflow's own kind
         if ($path === 'trigger.items' && !empty($ctx->getTrigger()['batch'])) {
             $items = array_map(
@@ -69,7 +85,6 @@ class LoopItems
             );
         }
 
-        $limit = $this->limit();
         if ($total <= $limit) {
             return ['items' => $items, 'total' => $total, 'message' => null];
         }
@@ -82,6 +97,12 @@ class LoopItems
                 $limit
             ),
         ];
+    }
+
+    /** @inheritDoc */
+    public function getConfig(): array
+    {
+        return ['limits' => ['loopItems' => $this->limit()]];
     }
 
     public function limit(): int

@@ -37,7 +37,7 @@ export function blankStep(type: StepType, action?: string): StepNode {
     case 'switch':
       return { type: 'switch', cases: [blankCase('case_1'), blankCase('case_2')], default: null };
     case 'foreach':
-      return { type: 'foreach', list: '', body: null, next: null };
+      return { type: 'foreach', list: '', config: { stop_on_overflow: true }, body: null, next: null };
     case 'approval':
       return {
         type: 'approval',
