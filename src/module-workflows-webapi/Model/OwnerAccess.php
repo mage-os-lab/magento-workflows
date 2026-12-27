@@ -20,7 +20,7 @@ use Magento\Integration\Model\Integration;
  * Check the current permissions of whoever switched this workflow on, even in a long-lived consumer.
  * The owner has a separate ACL instance so neither the integration nor the admin session lends it permissions.
  */
-class OwnerAccess
+class OwnerAccess implements OwnerPermissionInterface
 {
     private ?int $actingRole = null;
 

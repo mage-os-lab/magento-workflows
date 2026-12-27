@@ -24,6 +24,7 @@ use MageOS\WorkflowsWebapi\Action\Api\CallApi;
 use MageOS\WorkflowsWebapi\Model\ActingIntegration;
 use MageOS\WorkflowsWebapi\Model\Integrations;
 use MageOS\WorkflowsWebapi\Model\OwnerAccess;
+use MageOS\WorkflowsWebapi\Model\OwnerPermissionInterface;
 use MageOS\WorkflowsWebapi\Model\Routes;
 use PHPUnit\Framework\TestCase;
 
@@ -39,6 +40,22 @@ class OwnerAccessTest extends TestCase
     private const ENABLE = 'MageOS_Workflows::enable';
     private const STORES = 'Magento_Backend::store';
     private const ROUTE = 'GET /V1/store/storeViews';
+
+    public function testThePermissionProxyReadsTheCurrentRoleOnlyInsideTheCall(): void
+    {
+        $role = (int) $this->createManager()->getRoleId();
+        $this->grant($role, [self::STORES]);
+        $permissions = $this->om()->get(OwnerPermissionInterface\Proxy::class);
+        $owner = $this->om()->get(OwnerAccess::class);
+
+        self::assertFalse($permissions->isAllowed(self::STORES));
+        self::assertSame('result', $owner->run($role, static function () use ($permissions): string {
+            self::assertTrue($permissions->isAllowed(self::STORES));
+            self::assertFalse($permissions->isAllowed('Magento_Catalog::products'));
+            return 'result';
+        }));
+        self::assertFalse($permissions->isAllowed(self::STORES));
+    }
 
     /**
      * @magentoDataFixture Magento/Sales/_files/order.php
