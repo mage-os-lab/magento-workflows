@@ -19,6 +19,7 @@
             "applied_by": true,
             "enabled_by": true,
             "enabled_by_id": true,
+            "enabled_by_integration_id": true,
             "error_notified_at": true,
             "error_told_at": true,
             "retry_told_at": true
