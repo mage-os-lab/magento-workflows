@@ -1,0 +1,18 @@
+{
+    "mageos_workflow_test_case": {
+        "column": {
+            "test_id": true,
+            "workflow_id": true,
+            "user_id": true,
+            "test_input": true
+        },
+        "index": {
+            "MAGEOS_WORKFLOW_TEST_CASE_USER_ID_WORKFLOW_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_96994F241BAADE79CD53681BEFFAF2F0": true,
+            "MAGEOS_WORKFLOW_TEST_CASE_USER_ID_ADMIN_USER_USER_ID": true
+        }
+    }
+}

@@ -12,6 +12,7 @@
             <module name="MageOS_Workflows"/>
             <module name="Magento_Backend"/>
             <module name="Magento_Ui"/>
+            <module name="Magento_User"/>
         </sequence>
     </module>
 </config>

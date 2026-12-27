@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="mageos_workflow_test_case" resource="default" engine="innodb"
+           comment="Private Test Inputs for the Workflow Editor">
+        <column xsi:type="int" name="test_id" unsigned="true" nullable="false" identity="true" comment="Test ID"/>
+        <column xsi:type="int" name="workflow_id" unsigned="true" nullable="false" comment="Workflow ID"/>
+        <column xsi:type="int" name="user_id" unsigned="true" nullable="false" comment="Admin User ID"/>
+        <column xsi:type="text" name="test_input" nullable="false" comment="Encrypted Test Inputs"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="test_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_TEST_CASE_WORKFLOW"
+                    table="mageos_workflow_test_case" column="workflow_id"
+                    referenceTable="mageos_workflow" referenceColumn="workflow_id" onDelete="CASCADE"/>
+        <constraint xsi:type="foreign" referenceId="MAGEOS_WF_TEST_CASE_USER"
+                    table="mageos_workflow_test_case" column="user_id"
+                    referenceTable="admin_user" referenceColumn="user_id" onDelete="CASCADE"/>
+        <index referenceId="MAGEOS_WF_TEST_CASE_OWNER" indexType="btree">
+            <column name="user_id"/>
+            <column name="workflow_id"/>
+        </index>
+    </table>
+</schema>
