@@ -111,11 +111,23 @@ abstract class GroupedReport extends AbstractAction implements
         if (!$this->usesQuery($config)) {
             return $this->getRecordFields();
         }
+        return $this->getQueryColumns($config)['fields'];
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @return array{fields: array<string, string>, money: list<string>}
+     */
+    public function getQueryColumns(array $config): array
+    {
         try {
             $plan = $this->queryLanguage()?->parse($config, new \DateTimeImmutable('today'));
-            return $plan?->fields($this->groups(), $this->metrics()) ?? [];
+            return [
+                'fields' => $plan?->fields($this->groups(), $this->metrics()) ?? [],
+                'money' => $plan?->moneyColumns() ?? [],
+            ];
         } catch (SearchException) {
-            return [];
+            return ['fields' => [], 'money' => []];
         }
     }
 

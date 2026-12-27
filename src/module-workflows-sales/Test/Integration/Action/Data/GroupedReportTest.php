@@ -189,6 +189,12 @@ class GroupedReportTest extends TestCase
         $definition['steps']['get']['config']['query'] = 'FROM sales SHOW orders, total_sales SINCE today';
         $lifecycle->saveDraft($id, ['definition' => json_encode($definition, JSON_THROW_ON_ERROR)]);
         self::assertSame([], $lifecycle->getMessages($id));
+        $definition['steps']['get']['config']['query'] = 'FROM sales SHOW total_sales AS turnover SINCE today';
+        $lifecycle->saveDraft($id, ['definition' => json_encode($definition, JSON_THROW_ON_ERROR)]);
+        self::assertSame('RESULT_FIELD_MISSING', $lifecycle->getMessages($id)[0]->getCode());
+        $definition['steps']['repeat']['config']['field'] = 'turnover';
+        $lifecycle->saveDraft($id, ['definition' => json_encode($definition, JSON_THROW_ON_ERROR)]);
+        self::assertSame([], $lifecycle->getMessages($id));
         $lifecycle->apply($id, true);
         self::assertSame(WorkflowInterface::STATUS_ENABLED, $lifecycle->getState($id)['status']);
     }
@@ -279,6 +285,12 @@ class GroupedReportTest extends TestCase
             self::assertSame(3, $output['total']);
             self::assertSame($skip < 2, $output['has_more']);
         }
+        $named = 'FROM sales SHOW total_sales AS turnover, orders AS purchases GROUP BY payment_method '
+            . 'HAVING turnover >= 9 AND purchases > 0 SINCE 2024-03-30 UNTIL 2024-04-01 '
+            . 'ORDER BY turnover DESC LIMIT 1 OFFSET 1';
+        $output = $get->execute($this->context, ['report_mode' => 'query', 'query' => $named])->getOutput();
+        self::assertSame('card', $output['items'][0]['payment_method']);
+        self::assertSame(['payment_method', 'label', 'turnover', 'purchases'], array_keys($output['items'][0]));
         $plain = 'FROM sales SHOW orders GROUP BY payment_method SINCE 2024-03-30 UNTIL 2024-04-01 '
             . 'ORDER BY payment_method ASC LIMIT 2 OFFSET 1';
         $profiler = $this->db()->getProfiler();

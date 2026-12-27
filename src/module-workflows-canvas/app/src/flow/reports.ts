@@ -21,14 +21,32 @@ export function previewableReport(action: string): boolean {
   return action === 'data.sales_figures' || groupedReport(action) !== undefined;
 }
 
+interface SelectedMeasure { key: string; name?: string }
+
+export function measureLabel(action: PaletteAction, { key, name }: SelectedMeasure): string {
+  const aliases = action.configForm.find((f) => f.name === 'query')?.analytics?.aliases;
+  const metric = aliases && Object.prototype.hasOwnProperty.call(aliases, key) ? aliases[key] : key;
+  const label = action.itemFields && Object.prototype.hasOwnProperty.call(action.itemFields, metric) ? action.itemFields[metric] : key;
+  return name ? name[0].toUpperCase() + name.slice(1).replace(/_/g, ' ') + ' (' + label + ')' : label;
+}
+
 /** The picker only needs names. Never send WHERE values, dates or the query itself for a variable lookup. */
-export function queryShape(step?: StepNode): { source: string; measures: string[]; dimension?: string } | undefined {
+export function queryShape(step?: StepNode): { source: string; measures: SelectedMeasure[]; dimension?: string } | undefined {
   if (!step?.action || !groupedReport(step.action) || step.config?.report_mode !== 'query') return undefined;
   const query = String(step.config.query ?? '').slice(0, 2000).replace(/'[^']*'/g, ' ').toLowerCase();
-  const match = /^\s*from\s+([a-z]\w*)\s+show\s+([a-z]\w*(?:\s*,\s*[a-z]\w*)*)/.exec(query);
+  const match = /^\s*from\s+([a-z]\w*)\s+show\s+/.exec(query);
   if (!match) return undefined;
+  const measures: SelectedMeasure[] = [];
+  const column = /([a-z]\w*)(?:\s+as\s+([a-z]\w*))?\s*(,\s*)?/y;
+  column.lastIndex = match[0].length;
+  for (;;) {
+    const part = column.exec(query);
+    if (!part || (part[2] && (part[2].length > 48 || ['constructor', 'prototype'].includes(part[2])))) return undefined;
+    measures.push({ key: part[1], name: part[2] });
+    if (!part[3]) break;
+  }
   const dimension = /\b(?:group\s+by|timeseries)\s+([a-z]\w*)/.exec(query)?.[1];
-  return { source: match[1], measures: match[2].split(/\s*,\s*/), dimension };
+  return { source: match[1], measures, dimension };
 }
 
 export function queryOutput(step: StepNode): Record<string, string> {
@@ -36,7 +54,8 @@ export function queryOutput(step: StepNode): Record<string, string> {
   if (!shape) return { report_mode: 'query', query: '' };
   const group = shape.dimension ? ' GROUP BY ' + shape.dimension : '';
   const period = step.action === 'data.inventory_report' ? '' : ' DURING today';
-  return { report_mode: 'query', query: 'FROM ' + shape.source + ' SHOW ' + shape.measures.join(', ') + group + period };
+  const measures = shape.measures.map(({ key, name }) => name ? key + ' AS ' + name : key);
+  return { report_mode: 'query', query: 'FROM ' + shape.source + ' SHOW ' + measures.join(', ') + group + period };
 }
 
 /** Before the server answers, offer the selected names from the report's own vocabulary. */
@@ -52,7 +71,9 @@ export function queryFields(action?: PaletteAction, step?: StepNode): Record<str
     fields.label = action.itemFields?.label ?? 'label';
   }
   for (const column of shape.measures) {
-    if (spec.measures.includes(column)) fields[column] = action.itemFields?.[spec.aliases[column] ?? column] ?? column;
+    if (!spec.measures.includes(column.key)) continue;
+    if (column.name && (spec.measures.includes(column.name) || spec.groups.includes(column.name) || column.name === 'label')) continue;
+    fields[column.name ?? column.key] = measureLabel(action, column);
   }
   return fields;
 }

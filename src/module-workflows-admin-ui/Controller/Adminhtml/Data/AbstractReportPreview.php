@@ -16,6 +16,7 @@ use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Api\ConfiguredRecordsInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
+use MageOS\Workflows\Model\Action\GroupedReport;
 use MageOS\Workflows\Model\DryRun\SimulationContextFactory;
 use MageOS\Workflows\Model\Report\Ranking;
 use MageOS\Workflows\Model\Search\RecordSearch;
@@ -120,9 +121,14 @@ abstract class AbstractReportPreview extends AbstractJsonAction implements HttpP
             return $this->failure(422, (string) $result->getError());
         }
         $output = $result->getOutput();
-        $response = $this->json(($config['report_mode'] ?? '') === 'query' && $action instanceof ConfiguredRecordsInterface
-            ? $this->selectedColumns($output, $action->getConfiguredRecordFields($config))
-            : $this->present($output, $config, $kind));
+        if (($config['report_mode'] ?? '') === 'query' && $action instanceof ConfiguredRecordsInterface) {
+            $columns = $action instanceof GroupedReport
+                ? $action->getQueryColumns($config)
+                : ['fields' => $action->getConfiguredRecordFields($config), 'money' => Ranking::MONEY_COLUMNS];
+            $response = $this->json($this->selectedColumns($output, $columns['fields'], $columns['money']));
+        } else {
+            $response = $this->json($this->present($output, $config, $kind));
+        }
         $response->setHeader('Cache-Control', 'private, no-store', true);
         return $response;
     }
@@ -139,9 +145,10 @@ abstract class AbstractReportPreview extends AbstractJsonAction implements HttpP
      *
      * @param array<string, mixed> $output
      * @param array<string, string> $fields
+     * @param string[] $money
      * @return array<string, mixed>
      */
-    private function selectedColumns(array $output, array $fields): array
+    private function selectedColumns(array $output, array $fields, array $money): array
     {
         $format = $this->formats->get(0);
         // A grouped row has both a key and a label. Show the label once, under the group heading.
@@ -154,7 +161,7 @@ abstract class AbstractReportPreview extends AbstractJsonAction implements HttpP
                 $raw = (string) $item[$column];
                 $cells[] = match (true) {
                     $column === $dimension => (string) $item['label'],
-                    in_array($column, Ranking::MONEY_COLUMNS, true) => $format->formatMoney($raw, $output['currency']),
+                    in_array($column, $money, true) => $format->formatMoney($raw, $output['currency']),
                     default => $format->formatNumber($raw),
                 };
             }

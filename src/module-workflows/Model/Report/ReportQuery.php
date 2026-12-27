@@ -84,11 +84,23 @@ class ReportQuery
         }
         $words->expect('show');
         $columns = [];
+        $renamed = [];
+        $seen = [];
         do {
             $name = $words->next();
             $metric = $this->aliases[$name] ?? $name;
-            if (!isset($this->metrics[$metric]) || isset($columns[$name])) {
+            if (!isset($this->metrics[$metric]) || isset($seen[$name])) {
                 throw new SearchException((string) __('After SHOW, use each measure once. Choose from %1.', implode(', ', $this->measures())));
+            }
+            $seen[$name] = true;
+            if ($words->take('as')) {
+                $name = $words->next();
+                if (isset($columns[$name]) || !$this->isOutputName($name)) {
+                    throw new SearchException((string) __(
+                        'Choose a new name after AS. Start with a letter and use up to 48 letters, digits or underscores.'
+                    ));
+                }
+                $renamed[] = $name;
             }
             $columns[$name] = $metric;
         } while ($words->take(','));
@@ -143,13 +155,27 @@ class ReportQuery
             'direction' => $direction,
             'limit' => (int) $limit,
             'conditions' => $conditions,
-        ]);
+        ], $renamed);
     }
 
     /** @return string[] */
     public function measures(): array
     {
         return array_keys($this->metrics + $this->aliases);
+    }
+
+    /** Names are for output paths only. Keep report keys, object members and record identifiers unambiguous. */
+    private function isOutputName(string $name): bool
+    {
+        return preg_match('/\A[a-z][a-z0-9_]{0,47}\z/', $name)
+            && !str_ends_with($name, '_id')
+            && !isset($this->metrics[$name]) && !isset($this->aliases[$name]) && !isset($this->groups[$name])
+            && !in_array($name, [
+                'prototype', 'constructor', 'id', 'label', 'key', 'count', 'total', 'has_more', 'items', 'currency',
+                'size', 'first', 'last', 'length', 'group_key', 'row_count', 'page_row', 'metadata_only',
+                'from', 'show', 'where', 'by', 'group', 'timeseries', 'order', 'since', 'during', 'until', 'to',
+                'having', 'limit', 'offset', 'asc', 'desc', 'and', 'or', 'as',
+            ], true);
     }
 
     private function conditions(QueryWords $words, mixed $existing): string

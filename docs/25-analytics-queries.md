@@ -117,7 +117,12 @@ are outside this dataset. The step requires product view reporting and never ena
 
 ## Change the columns of a saved report
 
-Later steps use the names after `SHOW`. If you remove `total_sales` from the weekly
+Later steps use the names after `SHOW`. For example, `SHOW orders AS purchases` makes
+`purchases` available in `HAVING`, `ORDER BY` and the picker for the next step. A
+renamed amount keeps its currency in the preview. If a later sum still uses the old
+name, validation points to that step so you can select the new column before activating.
+
+If you remove `total_sales` from the weekly
 example, **Sum** and the message in the loop still need it. The editor marks each
 affected step. Add `total_sales` back to the query or choose another field in those
 steps. Use **Test** to confirm the new total.
@@ -143,7 +148,7 @@ A query cannot execute SQL or select an external data source.
 | Clause | How it works |
 |---|---|
 | `FROM` | Use `sales` or `payments` in **Group Sales and Payments**, `products` in **Group Ordered Products**, `inventory` in **Group Inventory** and `product_visits` in **Group Product Visits**. |
-| `SHOW` | Choose one or more measures, separated by commas. Use the names in the editor. |
+| `SHOW` | Choose one or more measures, separated by commas. Use the names in the editor. To rename a column, add `AS new_name`. Use a unique name of up to 48 letters, digits or underscores starting with a letter. Names are lowercased. Avoid reserved names, existing measures, groups, `id` and names ending in `_id`. |
 | `WHERE` | Optional. Compare up to five listed fields with a number or single-quoted text using `=`, `!=`, `<`, `>`, `<=` or `>=`. Join filters with `AND`. The usual conditions below the query still apply. |
 | `GROUP BY` | Pick one dimension. Only matching groups appear. The row contains the dimension value, `label` and the selected measures. |
 | `TIMESERIES` | Use `day` or `month` where available, in place of `GROUP BY`. Includes quiet periods as zero rows, oldest first. |
