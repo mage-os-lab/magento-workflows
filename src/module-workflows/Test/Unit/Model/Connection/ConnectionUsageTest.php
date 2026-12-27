@@ -99,6 +99,13 @@ class ConnectionUsageTest extends TestCase
     /**
      * Removing the account would break the workflow once the package is back
      */
+    public function testTheConnectionOfAnIncomingMessageIsAlsoInUse(): void
+    {
+        $definition = '{"trigger_config":{"connection":"Warehouse"},"steps":{}}';
+        $this->assertSame(['Warehouse'], $this->usage->getNamesIn($definition));
+        $this->assertSame([], $this->usage->getNamesIn('{"trigger_config":{"connection":[]}}'));
+    }
+
     public function testAStepWhosePackageIsOffStillUsesItsAccount(): void
     {
         $definition = str_replace('notify.chat', 'notify.fax', $this->definition(['line' => 'Team/C1', 'text' => 'Hi']));

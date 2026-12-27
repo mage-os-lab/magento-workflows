@@ -336,6 +336,29 @@ class DraftWriterTest extends TestCase
         );
     }
 
+    public function testTheAssistantCanChangeOtherSettingsWithoutSeeingAnIncomingConnection(): void
+    {
+        $draft = $this->write([
+            'trigger' => ['type' => 'event', 'ref' => 'order.created'],
+            'entry' => 'a',
+            'steps' => ['a' => ['type' => 'action', 'action' => 'order.hold', 'next' => null]],
+        ]);
+        $current = $draft['workflow'];
+        $definition = json_decode($current['definition'], true);
+        $definition['trigger_config'] = ['connection' => 'MyShippingDesk'];
+        $current['definition'] = json_encode($definition, JSON_THROW_ON_ERROR);
+        $changed = $this->write([
+            'trigger' => ['type' => 'event', 'ref' => 'order.created', 'config' => []],
+            'entry' => 'a',
+            'steps' => ['a' => ['keep' => true]],
+        ], $current);
+        $this->assertStringNotContainsString('MyShippingDesk', json_encode($this->provider->requests));
+        $this->assertSame(
+            ['connection' => 'MyShippingDesk'],
+            json_decode($changed['workflow']['definition'], true)['trigger_config']
+        );
+    }
+
     public function testTheSettingOfATriggerIsSetAndStays(): void
     {
         $hold = ['a' => ['type' => 'action', 'action' => 'order.hold', 'next' => null]];

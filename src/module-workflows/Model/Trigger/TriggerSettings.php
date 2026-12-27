@@ -17,9 +17,13 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
  */
 class TriggerSettings
 {
+    /**
+     * @param TriggerFormInterface[] $forms editor settings keyed by event, for non-numeric triggers
+     */
     public function __construct(
         private readonly TriggerRegistry $triggerRegistry,
-        private readonly ScopeConfigInterface $scopeConfig
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly array $forms = []
     ) {
     }
 
@@ -77,6 +81,9 @@ class TriggerSettings
      */
     public function getForm(string $event): ?array
     {
+        if (isset($this->forms[$event])) {
+            return $this->forms[$event]->getForm();
+        }
         $setting = $this->triggerRegistry->getByEvent($event)['setting'] ?? null;
         if (!isset($setting['field'])) {
             return null;

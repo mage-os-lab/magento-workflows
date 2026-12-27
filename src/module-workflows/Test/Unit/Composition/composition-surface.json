@@ -250,6 +250,7 @@
         "sales.return.requested": "sales_order|Returns",
         "sales.shipment.created": "sales_order|Sales",
         "sales.shipment.tracking_added": "sales_order|Sales",
+        "webhook.received": "none|Workflows",
         "wishlist.item_added": "catalog_product|Marketing",
         "workflow.failed": "none|Workflows"
     },
