@@ -153,6 +153,8 @@ test('an order starts a workflow, one that doesn’t match its condition does no
   await expect(row).toBeVisible();
   await page.setViewportSize({ width: 1024, height: 900 });
   await expectPageToFit(page);
+  // Long addresses in other rows must not push the action off the right edge of the default table.
+  await expect(row.getByRole('link', { name: 'View', exact: true })).toBeInViewport({ ratio: 1 });
   // At the compact breakpoint the desktop table must not intercept clicks on the menu.
   await page.setViewportSize({ width: 1023, height: 844 });
   await checkRunToolbar(page);
