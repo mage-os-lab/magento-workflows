@@ -226,7 +226,9 @@ function StepForm(props: Props): JSX.Element {
           <Field label={t('Go through')} name="list" required help={t('The steps inside the loop run once for every item.')}>
             {(id) => <VariableField id={id} value={String(step.list ?? '')} variables={variables} accepts="list" readOnly={readOnly} onChange={(v) => onStep({ ...step, list: v }, 'list')} />}
           </Field>
-          <p className="wfe-hint">{t('Inside the loop you find its values under “Current item”. Up to 1,000 items, and no waiting steps.')}</p>
+          <p className="wfe-hint">{inLoop
+            ? t('Use “Current item” for each entry in this list and “Outer item” for the entry that contains it. All inner lists share one item limit.')
+            : t('Inside the loop, find values under “Current item”. You can add one more level of loops. Waiting steps must go outside.')}</p>
         </>
       )}
 

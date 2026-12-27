@@ -255,13 +255,23 @@ class Executor
         $lastItem = $isLoop
             ? $this->stepRows->findLastItem($execution, $definition->getLoopSteps($stepKey) ?: [''])
             : null;
+        $pinnedLists = [];
+        if ($lastItem !== null) {
+            foreach ($definition->getLoopSteps($stepKey) as $key) {
+                $inner = $definition->getStep($key);
+                if (($inner['type'] ?? '') === Definition::STEP_FOREACH) {
+                    $pinnedLists[] = trim((string) ($inner['list'] ?? ''));
+                }
+            }
+        }
         $this->freshData->load(
             $ctx,
             $definition,
             $entityType,
             $event,
             $isLoop ? trim((string) ($step['list'] ?? '')) : '',
-            $lastItem === null ? 0 : $lastItem + 1
+            $lastItem === null ? 0 : $lastItem + 1,
+            $pinnedLists
         );
     }
 
@@ -532,7 +542,7 @@ class Executor
                 'output' => $result->getOutput(),
             ]),
             'finished_at' => StepRows::now(),
-        ], $ctx->getIteration());
+        ], $ctx->getIteration(), $ctx->getParentIteration());
         $this->saveProgress($execution, $ctx);
     }
 
@@ -586,11 +596,11 @@ class Executor
                     $this->stepRows->save($execution, $stepKey, [
                         'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
                         'finished_at' => StepRows::now(),
-                    ], $ctx->getIteration());
+                    ], $ctx->getIteration(), $ctx->getParentIteration());
                     return null;
             }
         } catch (\InvalidArgumentException $e) {
-            $this->stepRows->fail($execution, $stepKey, $e->getMessage(), [], $ctx->getIteration());
+            $this->stepRows->fail($execution, $stepKey, $e->getMessage(), [], $ctx->getIteration(), $ctx->getParentIteration());
             return false;
         }
 
@@ -600,7 +610,8 @@ class Executor
             ? $this->callActionForItem($code, $ctx, $config, $this->resolveEntityType($workflow, $ctx))
             : ActionResult::failure(ActionPool::describeMissing($code));
         if ($this->actionPool->has($code)
-            && ($ctx->getIteration() < StepRows::LOOP_ITEMS_SHOWN || $result->isFailure())
+            && ($result->isFailure() || ($ctx->getIteration() < StepRows::LOOP_ITEMS_SHOWN
+                && ($ctx->getParentIteration() ?? 0) < StepRows::LOOP_ITEMS_SHOWN))
         ) {
             $this->storeInput($execution, $stepKey, $this->actionPool->get($code), $config, $ctx);
         }
@@ -610,7 +621,8 @@ class Executor
                 $stepKey,
                 $result->getError() ?? (string) __('This step didn\'t work, but gave no reason.'),
                 $result->getOutput(),
-                $ctx->getIteration()
+                $ctx->getIteration(),
+                $ctx->getParentIteration()
             );
             return false;
         }
@@ -632,9 +644,10 @@ class Executor
         $this->secretMask->startStep();
         try {
             $config = $this->resolverFor($ctx)->resolveActionConfig($action, $config, $ctx);
+            $types = $action instanceof ActionMetadataInterface ? $action->getApplicableEntities() : [];
             $ctx->setItemEntityId($this->loopItems->getRecordId(
-                $action instanceof ActionMetadataInterface ? $action->getApplicableEntities() : [],
-                $ctx->getItem(),
+                $types,
+                $this->loopItems->itemFor($types, $ctx),
                 $entityType
             ));
         } catch (MissingRecordException $e) {
@@ -859,7 +872,7 @@ class Executor
             'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
             'result' => StepRows::encode(['result' => $result] + ($checks !== [] ? ['checks' => $checks] : [])),
             'finished_at' => StepRows::now(),
-        ], $ctx->getIteration());
+        ], $ctx->getIteration(), $ctx->getParentIteration());
         $this->saveProgress($execution, $ctx);
 
         $edges = $definition->getStepEdges($stepKey);
@@ -920,7 +933,7 @@ class Executor
             'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
             'result' => StepRows::encode(['matched' => $matched] + ($checks !== [] ? ['checks' => $checks] : [])),
             'finished_at' => StepRows::now(),
-        ], $ctx->getIteration());
+        ], $ctx->getIteration(), $ctx->getParentIteration());
         $this->saveProgress($execution, $ctx);
 
         return $target;
@@ -991,7 +1004,13 @@ class Executor
                     $value = mb_substr($value, 0, self::MAX_INPUT_LENGTH) . '…';
                 }
             });
-            $this->stepRows->save($execution, $stepKey, ['input' => StepRows::encode($input)], $ctx->getIteration());
+            $this->stepRows->save(
+                $execution,
+                $stepKey,
+                ['input' => StepRows::encode($input)],
+                $ctx->getIteration(),
+                $ctx->getParentIteration()
+            );
         } catch (\Throwable $e) {
             // Only a note for the merchant, the step itself reports what is wrong
             $this->logger->warning(sprintf(

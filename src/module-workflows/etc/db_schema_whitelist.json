@@ -121,6 +121,7 @@
             "execution_id": true,
             "step_key": true,
             "iteration": true,
+            "parent_iteration": true,
             "status": true,
             "result": true,
             "error": true,
@@ -134,7 +135,8 @@
         "index": {
             "MAGEOS_WORKFLOW_EXECUTION_STEP_EXECUTION_ID": true,
             "MAGEOS_WORKFLOW_EXECUTION_STEP_EXECUTION_ID_STEP_KEY_ITERATION": true,
-            "MAGEOS_WORKFLOW_EXECUTION_STEP_STATUS_RESUME_AT": true
+            "MAGEOS_WORKFLOW_EXECUTION_STEP_STATUS_RESUME_AT": true,
+            "IDX_D5A7087C705E27E4071EC4055F62535E": true
         },
         "constraint": {
             "PRIMARY": true,

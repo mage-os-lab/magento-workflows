@@ -165,10 +165,10 @@ export function variablesFor(
       ...known.filter((v) => v.path.startsWith('steps.')).map((v) => ({ ...v, label: v.name ?? v.label, group: titleOf(v.path.split('.')[1]) })),
     );
   } else if (stepId !== null) {
-    for (const loop of enclosingLoops(graph, stepId)) {
-      result.unshift(...itemsOf(graph, loop, config, result));
-    }
-    results.push(...stepsBefore(graph, stepId).flatMap((id) => resultsOf(graph, id, config, titleOf, catalog.variables)));
+    const loops = enclosingLoops(graph, stepId);
+    loops.forEach((loop, i) => result.unshift(...itemsOf(graph, loop, config, result, i < loops.length - 1)));
+    const available = stepsBefore(graph, stepId).filter((id) => !loops.includes(id) && enclosingLoops(graph, id).every((loop) => loops.includes(loop)));
+    results.push(...available.flatMap((id) => resultsOf(graph, id, config, titleOf, catalog.variables)));
   }
   // Behind the item of a loop
   result.splice(result.findIndex((v) => !v.path.startsWith('item') && !v.path.startsWith('loop.')) >>> 0, 0, ...results);
@@ -204,11 +204,12 @@ export function allVariables(catalog: Catalog, graph: Graph, config: MountConfig
 }
 
 /** What the steps inside a loop know about the current item. */
-function itemsOf(graph: Graph, loop: string, config: MountConfig, variables: Variable[]): Variable[] {
+function itemsOf(graph: Graph, loop: string, config: MountConfig, variables: Variable[], parent = false): Variable[] {
   const list = String(findStep(graph, loop)?.data.step.list ?? '');
   const columns = listVariable(variables, graph, list, config)?.columns ?? [];
-  const group = t('Current item');
-  return [...columns.map((c) => variable(`item.${c}`, humanize(c), group)), variable('loop.index', t('Position (1, 2, 3 …)'), group)];
+  const group = parent ? t('Outer item') : t('Current item');
+  const prefix = parent ? 'loop.parent' : 'item';
+  return [...columns.map((c) => variable(prefix + '.' + c, humanize(c), group)), variable(parent ? 'loop.parent_index' : 'loop.index', t('Position (1, 2, 3 …)'), group)];
 }
 
 function resultsOf(graph: Graph, id: string, config: MountConfig, titleOf: (stepId: string) => string, record: Variable[]): Variable[] {
@@ -236,7 +237,9 @@ function resultsOf(graph: Graph, id: string, config: MountConfig, titleOf: (step
 
 /** A new loop goes through what the closest "Get data" step found, or the only list the event has. */
 export function withLikelyList(graph: Graph, loopId: string, config: MountConfig, variables: Variable[]): Graph {
-  const before = stepsBefore(graph, loopId);
+  // Don't multiply the same list by itself just because the outer loop uses it.
+  const nested = enclosingLoops(graph, loopId).length > 0;
+  const before = nested ? [] : stepsBefore(graph, loopId);
   const source = readingOrder(graph)
     .filter((id) => before.includes(id))
     .reverse()
@@ -244,7 +247,7 @@ export function withLikelyList(graph: Graph, loopId: string, config: MountConfig
       const step = findStep(graph, id)?.data.step;
       return !countsOnly(step?.action, step?.config) && Object.keys(actionOf(config, step?.action)?.itemFields ?? {}).length > 0;
     });
-  const lists = variables.filter((v) => v.type === 'list' && v.kind !== 'record' && v.common);
+  const lists = variables.filter((v) => v.type === 'list' && v.kind !== 'record' && (nested ? v.path.startsWith('item.') : v.common));
   const list = source !== undefined ? `steps.${source}.items` : lists.length === 1 ? lists[0].path : null;
   return list === null
     ? graph
@@ -285,15 +288,16 @@ export function enclosingLoops(graph: Graph, stepId: string): string[] {
   const loops = once(graph, 'loops', () =>
     graph.nodes
       .filter((n) => n.data.step.type === 'foreach')
-      .map(({ id }) => ({ id, inside: reachableFrom(graph, targetAt(graph, { source: id, handle: 'body' })) })),
+      .map(({ id }) => ({ id, inside: reachableFrom(graph, targetAt(graph, { source: id, handle: 'body' })) }))
+      .sort((a, b) => b.inside.size - a.inside.size),
   );
   return loops.filter(({ inside }) => inside.has(stepId)).map(({ id }) => id);
 }
 
-/** The loops a step added here would be in. */
+/** The loops a step added here would be in, innermost first for the drop target. */
 export function loopsAt(graph: Graph, point: Point): string[] {
   const own = point.handle === 'body' ? [point.source] : [];
-  return point.source === START ? [] : [...own, ...enclosingLoops(graph, point.source)];
+  return point.source === START ? [] : [...own, ...enclosingLoops(graph, point.source).reverse()];
 }
 
 function listVariable(

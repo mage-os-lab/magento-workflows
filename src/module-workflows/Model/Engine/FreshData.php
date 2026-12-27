@@ -34,6 +34,7 @@ class FreshData
     /**
      * @param string $list what the loop goes through in which the run stopped, or nothing
      * @param int $started so many items of it have their results already, so these keep their places
+     * @param string[] $pinnedLists lists used by inner loops must keep the same positions across deliveries
      */
     public function load(
         ExecutionContext $ctx,
@@ -41,12 +42,17 @@ class FreshData
         string $entityType,
         ?string $event,
         string $list = '',
-        int $started = 0
+        int $started = 0,
+        array $pinnedLists = []
     ): void {
         $trigger = $ctx->getTrigger();
+        $keepFields = [];
+        foreach ($pinnedLists as $path) {
+            $keepFields += $this->keepList($trigger, $path);
+        }
         $ctx->setTrigger(!empty($trigger['batch'])
-            ? $this->refreshDigest($trigger, $entityType, $event, $list === 'trigger.items' ? $started : 0)
-            : $this->keepList($trigger, $started > 0 ? $list : '') + $this->triggerPayload->refresh(
+            ? $keepFields + $this->refreshDigest($trigger, $entityType, $event, $list === 'trigger.items' ? $started : 0)
+            : $keepFields + $this->keepList($trigger, $started > 0 ? $list : '') + $this->triggerPayload->refresh(
                 $entityType,
                 $ctx->getEntityId(),
                 $trigger,
@@ -60,6 +66,9 @@ class FreshData
                 : '';
             $action = $this->actionPool->has($code) ? $this->actionPool->get($code) : null;
             if (!$action instanceof FindRecords || !is_array($output['items'] ?? null) || $output['items'] === []) {
+                continue;
+            }
+            if (in_array('steps.' . $stepKey . '.items', $pinnedLists, true)) {
                 continue;
             }
             $keep = $list === 'steps.' . $stepKey . '.items' ? $started : 0;

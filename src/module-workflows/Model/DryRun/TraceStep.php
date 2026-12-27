@@ -21,6 +21,8 @@ class TraceStep
     /** @var string[] */
     private array $notes;
 
+    private ?int $parentIteration = null;
+
     private bool $stale = false;
 
     private ?string $error = null;
@@ -56,9 +58,15 @@ class TraceStep
         return $this->iteration;
     }
 
-    public function setIteration(int $iteration): void
+    public function setIteration(int $iteration, ?int $parent = null): void
     {
         $this->iteration = $iteration;
+        $this->parentIteration = $parent;
+    }
+
+    public function getParentIteration(): ?int
+    {
+        return $this->parentIteration;
     }
 
     public function getStepKey(): string
@@ -184,6 +192,7 @@ class TraceStep
     {
         return [
             'step_key' => $this->stepKey,
+            ...($this->parentIteration === null ? [] : ['parent_iteration' => $this->parentIteration]),
             'iteration' => $this->iteration,
             'type' => $this->type,
             'status' => $this->status->value,

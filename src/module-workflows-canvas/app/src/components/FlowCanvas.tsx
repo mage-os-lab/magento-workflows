@@ -235,7 +235,7 @@ export function FlowCanvas(props: Props): JSX.Element {
             zIndex: -1,
             draggable: false,
             selectable: false,
-            data: { label: t('For each item'), loop: node.id },
+            data: { label: enclosingLoops(graph, node.id).length > 0 ? t('For each inner item') : t('For each item'), loop: node.id },
           });
         }
       }

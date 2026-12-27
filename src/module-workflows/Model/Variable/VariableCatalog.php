@@ -186,13 +186,13 @@ class VariableCatalog
         }
         $examples = $withRecords ? $this->findExamples($definition, $stepKey) : [];
         $this->reader = $this->createReader(['trigger' => $payload, 'steps' => $examples], $entityType);
-        $loopKey = $definition->getLoopOf($stepKey);
+        $loops = $definition->getEnclosingLoops($stepKey);
         $names = $this->getStepNames($definition);
         $variables = [];
         $emails = [];
         foreach ($definition->getStepsBefore($stepKey) as $key) {
             // The results of another loop's steps are gone once it is done
-            if ($key !== $loopKey && in_array($definition->getLoopOf($key), [null, $loopKey], true)) {
+            if (!in_array($key, $loops, true) && in_array($definition->getLoopOf($key), [null, ...$loops], true)) {
                 if ($this->getAction($definition, $key) instanceof PreviewsEmailInterface) {
                     $emails[] = $key;
                 } else {
@@ -205,23 +205,53 @@ class VariableCatalog
             $this->addStepOutput($variables, $definition, $key, $names[$key], []);
         }
         $variables = $this->tellApart($variables);
-        if ($loopKey === null) {
-            return array_values($variables);
+        $known = array_column([...$triggerVariables, ...array_values($variables)], null, 'path');
+        $samples = ['trigger' => $payload, 'steps' => $examples];
+        foreach ($loops as $level => $loopKey) {
+            $list = trim((string) ($definition->getStep($loopKey)['list'] ?? ''));
+            $first = $this->firstItem($samples, $list);
+            $parent = $level === 0 && count($loops) > 1;
+            $this->addItem($variables, $known[$list] ?? [], $first, $list, $parent);
+            $samples['item'] = $first;
+            // A list on an item (for example the lines of an order). A record, such
+            // as a shipping address, is not a second list.
+            foreach ($first as $name => $value) {
+                if (is_array($value) && array_is_list($value) && preg_match('/^[a-zA-Z0-9_-]+$/D', (string) $name)) {
+                    $path = 'item.' . $name;
+                    $known[$path] = $this->variable(
+                        $path,
+                        ValueNames::humanize((string) $name),
+                        (string) __('Current item'),
+                        true,
+                        $value
+                    );
+                    if (!$parent) {
+                        $variables[$path] = $known[$path];
+                    }
+                }
+            }
         }
+        return array_values($variables);
+    }
 
-        $group = (string) __('Current item');
-        $list = (string) ($definition->getStep($loopKey)['list'] ?? '');
-        $known = array_column([...$triggerVariables, ...array_values($variables)], null, 'path')[$list] ?? null;
+    /**
+     * @param array<string, array<string, mixed>> $variables
+     * @param array<string, mixed> $known list description
+     * @param array<string, mixed> $first
+     */
+    private function addItem(array &$variables, array $known, array $first, string $list, bool $parent): void
+    {
+        $group = (string) ($parent ? __('Outer item') : __('Current item'));
+        $prefix = $parent ? 'loop.parent' : 'item';
         $columns = $known['columns'] ?? [];
         if ($columns === []) {
-            $variables['item'] = $this->variable('item', $group, $group, true, '');
+            $variables[$prefix] = $this->variable($prefix, $group, $group, true, '');
         }
-        $first = $this->firstItem(['trigger' => $payload, 'steps' => $examples], $list);
-        // A "Get …" step only has fields worth knowing, an item of an order has a hundred
         $isFound = str_starts_with($list, 'steps.');
         foreach ($columns as $column) {
-            $variables['item.' . $column] = $this->variable(
-                'item.' . $column,
+            $path = $prefix . '.' . $column;
+            $variables[$path] = $this->variable(
+                $path,
                 (string) ($known['column_labels'][$column] ?? ValueNames::humanize($column)),
                 $group,
                 isset(self::ITEM_LABELS[$column]) || ($isFound && !in_array($column, self::RARE_COLUMNS, true)),
@@ -230,8 +260,8 @@ class VariableCatalog
                 true
             );
         }
-        $variables['loop.index'] = $this->variable('loop.index', (string) __('Position in the list'), $group, true, '1');
-        return array_values($variables);
+        $index = $parent ? 'loop.parent_index' : 'loop.index';
+        $variables[$index] = $this->variable($index, (string) __('Position in the list'), $group, true, '1');
     }
 
     /**

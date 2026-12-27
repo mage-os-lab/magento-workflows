@@ -14,6 +14,7 @@ interface Visited {
   step_key: string;
   edge_taken: string | null;
   iteration?: number | null;
+  parent_iteration?: number | null;
 }
 
 export interface OutlineRow<S> {
@@ -27,7 +28,18 @@ export interface OutlineRow<S> {
 }
 
 export function outline<S extends Visited>(steps: S[], graph: Graph): OutlineRow<S>[] {
-  const once = steps.filter((s) => typeof s.iteration !== 'number');
+  const once: S[] = [];
+  const byParent = new Map<number | null, S[]>();
+  for (const step of steps) {
+    if (typeof step.iteration !== 'number') {
+      once.push(step);
+    } else {
+      const parent = step.parent_iteration ?? null;
+      const group = byParent.get(parent) ?? [];
+      group.push(step);
+      byParent.set(parent, group);
+    }
+  }
   const rows = walk(targetAt(graph, START_POINT), new Map(once.map((s) => [s.step_key, s])), new Set(), null);
   return rows;
 
@@ -47,7 +59,7 @@ export function outline<S extends Visited>(steps: S[], graph: Graph): OutlineRow
       const node = findStep(graph, id)?.data.step;
       const outputs = outputsOf(graph, id);
       if (node?.type === 'foreach') {
-        row.paths = items(id);
+        row.paths = items(id, step.iteration ?? null);
         id = targetAt(graph, { source: id, handle: 'next' });
       } else if (outputs.length < 2 || step.edge_taken) {
         const handle = step.edge_taken ?? outputs[0]?.handle;
@@ -71,14 +83,20 @@ export function outline<S extends Visited>(steps: S[], graph: Graph): OutlineRow
     return found;
   }
 
-  function items(loop: string): OutlineRow<S>['paths'] {
+  function items(loop: string, parent: number | null): OutlineRow<S>['paths'] {
     const body = targetAt(graph, { source: loop, handle: 'body' });
     const inside = reachable(body, null);
-    const own = steps.filter((s) => typeof s.iteration === 'number' && inside.has(s.step_key));
-    return [...new Set(own.map((s) => s.iteration as number))].map((iteration) => ({
+    const visits = new Map<number, Map<string, S>>();
+    for (const step of byParent.get(parent) ?? []) {
+      if (!inside.has(step.step_key) || typeof step.iteration !== 'number') continue;
+      const group = visits.get(step.iteration) ?? new Map<string, S>();
+      group.set(step.step_key, step);
+      visits.set(step.iteration, group);
+    }
+    return [...visits].map(([iteration, group]) => ({
       label: t('Item %1').replace('%1', String(iteration + 1)),
       isEnd: false,
-      rows: walk(body, new Map(own.filter((s) => s.iteration === iteration).map((s) => [s.step_key, s])), new Set(), null),
+      rows: walk(body, group, new Set(), null),
     }));
   }
 

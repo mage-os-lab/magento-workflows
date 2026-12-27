@@ -222,6 +222,87 @@ class ExecutorLoopTest extends TestCase
         $this->assertNull($this->steps->row('loop')['error']);
     }
 
+    /** @return array<string, mixed> */
+    private function nested(): array
+    {
+        $graph = $this->definition();
+        $graph['steps']['loop']['body'] = 'items';
+        $graph['steps']['items'] = ['type' => 'foreach', 'list' => 'item.lines', 'body' => 'note', 'next' => 'mail'];
+        $graph['steps']['note']['next'] = null;
+        $graph['steps']['note']['config']['line'] = '{{ loop.parent_index }}.{{ loop.index }} '
+            . '{{ loop.parent.number }} {{ item.sku }}';
+        $graph['steps']['mail']['config']['line'] = '{{ item.number }}: {{ steps.items.count }}';
+        return $graph;
+    }
+
+    public function testEachParentGetsItsOwnItemsAndSummaryEvenForAnEmptyList(): void
+    {
+        $this->runLoop($this->nested(), [
+            ['number' => 'A', 'lines' => [['sku' => 'hat'], ['sku' => 'bag']]],
+            ['number' => 'B', 'lines' => []],
+            ['number' => 'C', 'lines' => [['sku' => 'cup']]],
+        ]);
+        self::assertSame(['1.1 A hat', '1.2 A bag', 'A: 2', 'B: 0', '3.1 C cup', 'C: 1', 'after:3 of 3'], $this->log);
+        self::assertSame('complete', $this->steps->row('note', 0, 0)['status']);
+        self::assertNull($this->steps->row('note', 0, 1));
+        self::assertSame('complete', $this->steps->row('note', 0, 2)['status']);
+        $context = json_decode((string) $this->execution->getContext(), true);
+        self::assertSame(['loop', 'after'], array_keys($context['steps']));
+    }
+
+    public function testTwoFailuresOnTheSameOrderCountAsOneFailedOrder(): void
+    {
+        $this->runLoop($this->nested(), [
+            ['number' => 'A', 'lines' => [['sku' => 'hat'], ['sku' => 'bag']]],
+            ['number' => 'B', 'lines' => [['sku' => 'cup']]],
+        ], ['note' => static fn (string $line) => str_contains($line, ' A ')
+            ? ActionResult::failure('Check stock')
+            : ActionResult::success()]);
+        $summary = json_decode($this->steps->row('loop')['result'], true)['output'];
+        self::assertSame(1, $summary['failed']);
+        self::assertSame(1, $summary['succeeded']);
+        self::assertSame(2, json_decode($this->steps->row('items', 0)['result'], true)['output']['failed']);
+        self::assertSame('complete', $this->steps->row('note', 0, 1)['status']);
+        self::assertCount(1, $this->events['workflow_execution_items_failed']);
+    }
+
+    public function testNestedListsShareOneLimitInsteadOfMultiplyingIt(): void
+    {
+        $this->runLoop($this->nested(), [
+            ['number' => 'A', 'lines' => [['sku' => 'hat'], ['sku' => 'bag']]],
+            ['number' => 'B', 'lines' => [['sku' => 'cup']]],
+        ], [], [LoopItems::CONFIG_LIMIT => 2]);
+        self::assertSame(['1.1 A hat', '1.2 A bag', 'A: 2'], $this->log);
+        self::assertSame('failed', $this->execution->getStatus());
+        self::assertSame('failed', $this->steps->row('items', 1)['status']);
+        self::assertStringContainsString('2', $this->steps->row('loop')['error']);
+    }
+
+    public function testAStopInsideAnInnerLoopClosesBothLoops(): void
+    {
+        $graph = $this->nested();
+        $graph['steps']['note']['next'] = 'end';
+        $graph['steps']['end'] = ['type' => 'stop'];
+        $this->runLoop($graph, [['number' => 'A', 'lines' => [['sku' => 'hat'], ['sku' => 'cup']]]]);
+        self::assertSame(['1.1 A hat'], $this->log);
+        self::assertSame('complete', $this->execution->getStatus());
+        self::assertSame('complete', $this->steps->row('items', 0)['status']);
+        self::assertSame('complete', $this->steps->row('loop')['status']);
+    }
+
+    public function testAnInnerItemAddsItsOwnPositionAndRestoresItsParent(): void
+    {
+        $ctx = new ExecutionContext(new WorkflowExecutionStub('uuid', 7, 1));
+        $ctx->enterItem(4, ['number' => 'A']);
+        $ctx->enterItem(2, ['sku' => 'bag']);
+        self::assertSame('uuid:mail:4:2', $ctx->getDedupeKey('mail'));
+        self::assertSame('A', $ctx->resolvePath('loop.parent.number'));
+        $ctx->leaveItem([]);
+        self::assertSame('uuid:mail:4', $ctx->getDedupeKey('mail'));
+        self::assertSame('A', $ctx->resolvePath('item.number'));
+        self::assertNull($ctx->resolvePath('loop.parent'));
+    }
+
     public function testEveryItemHasItsOwnDedupeKey(): void
     {
         $execution = new WorkflowExecutionStub('uuid', 7, 1);

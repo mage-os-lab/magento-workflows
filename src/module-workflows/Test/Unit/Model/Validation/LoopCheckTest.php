@@ -55,13 +55,12 @@ class LoopCheckTest extends TestCase
         }
     }
 
-    public function testWaitingApprovalsAndLoopsAreNotAllowedInside(): void
+    public function testWaitingAndApprovalsAreNotAllowedInside(): void
     {
         $forbidden = [
             ['type' => 'delay', 'config' => ['duration' => 'PT1H']],
             ['type' => 'wait', 'config' => ['event' => 'sales.order.paid', 'timeout' => 'P1D']],
             ['type' => 'approval', 'config' => ['title' => 'Ok?', 'timeout' => 'P1D']],
-            ['type' => 'foreach', 'list' => 'trigger.items', 'body' => null, 'next' => null],
         ];
         foreach ($forbidden as $step) {
             $this->assertTrue(
@@ -69,6 +68,18 @@ class LoopCheckTest extends TestCase
                 $step['type']
             );
         }
+    }
+
+    public function testOneInnerLoopCanUseAListOnTheCurrentItemButCannotContainAThird(): void
+    {
+        $inner = ['type' => 'foreach', 'list' => 'item.items', 'body' => 'line', 'next' => null];
+        $line = ['type' => 'action', 'action' => 'flow.log', 'next' => null];
+        self::assertSame([], $this->findings(['hold' => $inner, 'line' => $line]));
+        self::assertSame([[LoopCheck::CODE_STEP_FORBIDDEN, 'line']], $this->findings([
+            'hold' => $inner,
+            'line' => ['type' => 'foreach', 'list' => 'item.options', 'body' => 'option', 'next' => null],
+            'option' => $line,
+        ]));
     }
 
     public function testABodyThatLeadsOutOfTheLoopIsRefused(): void

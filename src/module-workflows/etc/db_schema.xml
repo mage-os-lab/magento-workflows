@@ -270,6 +270,8 @@
         <column xsi:type="varchar" name="step_key" length="64" nullable="false" comment="Step Key"/>
         <column xsi:type="int" name="iteration" unsigned="true" nullable="true"
                 comment="Item Of A Loop (from 0); null outside of one"/>
+        <column xsi:type="int" name="parent_iteration" unsigned="true" nullable="true"
+                comment="Outer Item Of A Nested Loop (from 0)"/>
         <column xsi:type="varchar" name="status" length="16" nullable="false"
                 comment="Status (pending|running|waiting|complete|failed|skipped)"/>
         <column xsi:type="mediumtext" name="input" nullable="true"
@@ -292,6 +294,12 @@
                     referenceTable="mageos_workflow_execution" referenceColumn="execution_id" onDelete="CASCADE"/>
         <index referenceId="MAGEOS_WORKFLOW_EXECUTION_STEP_EXECUTION_ID_STEP_KEY_ITERATION" indexType="btree">
             <column name="execution_id"/>
+            <column name="step_key"/>
+            <column name="iteration"/>
+        </index>
+        <index referenceId="IDX_D5A7087C705E27E4071EC4055F62535E" indexType="btree">
+            <column name="execution_id"/>
+            <column name="parent_iteration"/>
             <column name="step_key"/>
             <column name="iteration"/>
         </index>

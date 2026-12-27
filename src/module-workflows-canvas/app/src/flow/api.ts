@@ -178,6 +178,7 @@ export interface TestStep {
   /** Settings and results in words, by name. */
   details?: { input: Record<string, string>; output: Record<string, string> };
   iteration?: number | null;
+  parent_iteration?: number | null;
   /** Its check looked at the data from before a step that changes the record. */
   stale?: boolean;
 }

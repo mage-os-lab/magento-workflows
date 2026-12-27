@@ -127,6 +127,7 @@ class Test extends AbstractTestAction implements HttpPostActionInterface
                 ? ['resume_at' => WorkflowLifecycle::isoDate($timing['resume_at'])]
                 : [])),
             'details' => ['input' => (object) $details['input'], 'output' => (object) $details['output']],
+            'parent_iteration' => $step->getParentIteration(),
             'iteration' => $data['iteration'] ?? null,
         ];
     }

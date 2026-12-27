@@ -17,6 +17,23 @@ const text = (rows: OutlineRow<{ step_key: string }>[]): string =>
   rows.map((r) => `${r.isAfterwards ? 'then ' : ''}${r.step.step_key}${r.way ? `(${r.way})` : ''}${r.paths.length > 0 ? `[${r.paths.map((p) => `${p.label}: ${text(p.rows) || (p.isEnd ? 'end' : 'below')}`).join(' | ')}]` : ''}`).join(' ');
 
 describe('the steps of a test', () => {
+  it('keeps the first line of each order with the correct order', () => {
+    const graph = makeGraph({
+      schema: 5, entry: 'orders', steps: {
+        orders: { type: 'foreach', list: 'trigger.orders', body: 'lines', next: 'end' },
+        lines: { type: 'foreach', list: 'item.lines', body: 'line', next: null },
+        line: run(), end: run(),
+      },
+    });
+    const steps = [visited('orders'), visited('lines', 'next', 0), { ...visited('line', 'next', 0), parent_iteration: 0 },
+      { ...visited('line', 'next', 1), parent_iteration: 0 }, visited('lines', 'next', 1),
+      { ...visited('line', 'next', 0), parent_iteration: 1 }, visited('end')];
+    const rows = outline(steps, graph);
+    expect(text(rows)).toBe('orders[Item 1: lines[Item 1: line | Item 2: line] | Item 2: lines[Item 1: line]] end');
+    expect(rows[0].paths[0].rows[0].paths[0].rows[0].step).toBe(steps[2]);
+    expect(rows[0].paths[1].rows[0].paths[0].rows[0].step).toBe(steps[5]);
+  });
+
   it('stand side by side when only one path happens, and the common rest comes after them', () => {
     const graph = makeGraph({
       schema: 5,

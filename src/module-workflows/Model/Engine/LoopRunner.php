@@ -63,126 +63,172 @@ class LoopRunner
         callable $runStep,
         callable $endsRun
     ): string|false|null {
-        $list = $this->loopItems->getItems($step, $ctx, $entityType);
-        $loopSteps = $definition->getLoopSteps($stepKey);
-        $count = count($list['items']);
+        $run = new LoopRun(
+            $execution,
+            $ctx,
+            $definition,
+            $stepKey,
+            $entityType,
+            \Closure::fromCallable($runStep),
+            \Closure::fromCallable($endsRun),
+            time() + $this->secondsPerMessage
+        );
+        $next = $this->walk($run, $stepKey, $step);
+        if ($run->stopped) {
+            $this->runState->complete($execution, $ctx);
+        } elseif ($run->error !== null) {
+            $this->runState->fail($execution, $run->failedStep, $run->error, $ctx, false, $run->onPurpose);
+        }
+        return $next;
+    }
 
-        $lastItem = $loopSteps === [] ? null : $this->stepRows->findLastItem($execution, $loopSteps);
+    /**
+     * A nested loop's own row belongs to its outer item. Its body rows
+     * have both positions, so two orders can each have a first line.
+     *
+     * @param array<string, mixed> $step
+     */
+    private function walk(LoopRun $run, string $stepKey, array $step, bool $resume = true): string|false|null
+    {
+        $execution = $run->execution;
+        $ctx = $run->context;
+        $parent = $ctx->getIteration();
+        $list = $this->loopItems->getItems($step, $ctx, $run->entityType);
+        $loopSteps = $run->definition->getLoopSteps($stepKey);
+        $count = count($list['items']);
+        // A new child has no progress to fetch. Only a running row can be resuming.
+        $last = $resume && $loopSteps !== [] ? $this->stepRows->findLastItem($execution, $loopSteps, $parent) : null;
+        $entries = [];
+        if ($parent === null && $last !== null) {
+            foreach ($loopSteps as $key) {
+                $body = $run->definition->getStepEdges($key)['body'] ?? null;
+                if ($body !== null) {
+                    $entries[] = $body;
+                }
+            }
+        }
+        if ($parent === null) {
+            $run->budget = new LoopBudget($this->loopItems->limit(), $this->stepRows->nestedItemCount($execution, $entries));
+        }
         $this->stepRows->save($execution, $stepKey, [
             'status' => WorkflowExecutionStepInterface::STATUS_RUNNING,
             'error' => null,
             'claimed_at' => StepRows::now(),
-        ] + ($lastItem === null ? ['started_at' => StepRows::now()] : []));
+        ] + ($last === null ? ['started_at' => StepRows::now()] : []), $parent);
 
-        $handOverAt = time() + $this->secondsPerMessage;
-        for ($index = (int) $lastItem; $loopSteps !== [] && $index < $count; $index++) {
+        $execution->setCurrentStep($run->root);
+        if ($parent !== null && $loopSteps !== []) {
+            // Reserve this list before its first side effect. A resumed item is already counted.
+            $error = $run->budget->reserve(max(0, $list['total'] - ($last === null ? 0 : $last + 1)));
+            if ($error !== null) {
+                $this->stepRows->fail($execution, $stepKey, $error, [], $parent);
+                return $run->fail($stepKey, $error);
+            }
+        }
+
+        for ($index = (int) $last; $loopSteps !== [] && $index < $count; $index++) {
             if (!$this->runState->save($execution)) {
                 return false;
             }
-            $doneRows = $index === $lastItem ? $this->stepRows->getItem($execution, $loopSteps, $index) : [];
+            $done = $index === $last ? $this->stepRows->getItem($execution, $loopSteps, $index, $parent) : [];
             $ctx->enterItem($index, $list['items'][$index]);
             try {
-                $goOn = $this->runItem($execution, $ctx, $definition, $stepKey, $doneRows, $runStep, $endsRun);
+                $goOn = $this->runItem($run, $stepKey, $done);
             } finally {
                 $ctx->leaveItem($loopSteps);
-                $execution->setCurrentStep($stepKey);
+                $execution->setCurrentStep($run->root);
             }
             if (!$goOn) {
+                if ($run->stopped) {
+                    $this->finish($execution, $stepKey, $loopSteps, $index + 1, parent: $parent);
+                } elseif ($run->error !== null) {
+                    $this->stepRows->fail($execution, $stepKey, $run->error, [], $parent);
+                }
                 return false;
             }
-            // The results of this one stay: a cancelled run may go on with it, and with a longer loop
-            $this->stepRows->shortenItem($execution, $loopSteps, $index - 1);
-
+            // Keep the most recent item for replay until a later one finishes.
+            $this->stepRows->shortenItem($execution, $loopSteps, $index - 1, $parent);
             if (($index + 1) % self::ITEMS_PER_CACHE_CLEAN === 0) {
                 $this->entityCacheCleaner->clean();
             }
-            // Each message gets at least one item further
-            if ($index + 1 < $count && $index !== $lastItem && time() >= $handOverAt) {
+            if ($index + 1 < $count && $index !== $last && time() >= $run->handOverAt) {
                 $this->publisher->publish(ResumeSweeper::TOPIC_EXECUTE, (string) $execution->getExecutionId());
                 return false;
             }
         }
 
-        $output = $this->finish($execution, $stepKey, $loopSteps, $count, $list['total'], $list['message']);
-        $this->stepRows->shortenItem($execution, $loopSteps, $count - 1);
+        $output = $this->finish($execution, $stepKey, $loopSteps, $count, $list['total'], $list['message'], $parent);
+        $this->stepRows->shortenItem($execution, $loopSteps, $count - 1, $parent);
         $ctx->setStepOutput($stepKey, $output);
-        $this->runState->save($execution, $ctx);
-        if ($output['failed'] > 0) {
-            $this->eventManager->dispatch('workflow_execution_items_failed', [
-                'execution' => $execution,
-                'step_key' => $output['errors'][0]['step'],
-                'error' => RunState::describeFailedItems($output),
-            ]);
+        if ($parent === null) {
+            $this->runState->save($execution, $ctx);
+            if ($output['failed'] > 0) {
+                $this->eventManager->dispatch('workflow_execution_items_failed', [
+                    'execution' => $execution,
+                    'step_key' => $output['errors'][0]['step'],
+                    'error' => RunState::describeFailedItems($output),
+                ]);
+            }
         }
-
-        return $definition->getStepEdges($stepKey)['next'];
+        return $run->definition->getStepEdges($stepKey)['next'];
     }
 
     /**
-     * One item. Steps found in $doneRows ran before an interruption: their
-     * stored result is used instead of running them again.
+     * Replay completed steps of an interrupted item from their rows. A
+     * running inner loop resumes from its own last child, never from zero.
      *
      * @param array<string, array{status: string, result: ?string}> $doneRows
-     * @param callable(string, array<string, mixed>): (string|false|null) $runStep
-     * @param callable(array<string, mixed>): bool $endsRun
-     * @return bool false when the whole run is over
      */
-    private function runItem(
-        WorkflowExecutionInterface $execution,
-        ExecutionContext $ctx,
-        Definition $definition,
-        string $loopKey,
-        array $doneRows,
-        callable $runStep,
-        callable $endsRun
-    ): bool {
+    private function runItem(LoopRun $run, string $loopKey, array $doneRows): bool
+    {
+        $execution = $run->execution;
+        $ctx = $run->context;
+        $definition = $run->definition;
         $stepKey = $definition->getStepEdges($loopKey)['body'];
         $visited = [];
         while ($stepKey !== null) {
             $step = $definition->getStep($stepKey);
-            // Steps ask for the current one to build their dedupe key
             $execution->setCurrentStep($stepKey);
             $status = $doneRows[$stepKey]['status'] ?? null;
-
-            if (isset($visited[$stepKey]) || !in_array($step['type'], Definition::LOOP_STEP_TYPES, true)) {
-                // Saving refuses this; only a definition that never went through it gets here
+            $parent = $ctx->getParentIteration();
+            $iteration = (int) $ctx->getIteration();
+            $nested = $step['type'] === Definition::STEP_FOREACH;
+            if (isset($visited[$stepKey]) || !in_array($step['type'], Definition::LOOP_STEP_TYPES, true)
+                || ($nested && $parent !== null)
+            ) {
                 $error = (string) __('This step can\'t be used inside a loop.');
-                $this->stepRows->fail($execution, $stepKey, $error, [], $ctx->getIteration());
-                $this->endRun($execution, $ctx, $loopKey, $stepKey, $error);
-                return false;
+                $this->stepRows->fail($execution, $stepKey, $error, [], $iteration, $parent);
+                return $run->fail($stepKey, $error);
             }
             $visited[$stepKey] = true;
 
             if ($status === WorkflowExecutionStepInterface::STATUS_COMPLETE) {
                 $next = $this->replay($ctx, $definition, $stepKey, $step, $doneRows[$stepKey]['result']);
+            } elseif ($nested) {
+                $next = $this->walk($run, $stepKey, $step, $status !== null);
+                if ($next === false) {
+                    return false;
+                }
             } elseif ($status === WorkflowExecutionStepInterface::STATUS_FAILED) {
                 $next = false;
             } else {
                 $this->stepRows->save($execution, $stepKey, [
                     'status' => WorkflowExecutionStepInterface::STATUS_RUNNING,
                     'started_at' => StepRows::now(),
-                ], $ctx->getIteration());
-                $next = $runStep($stepKey, $step);
+                ], $iteration, $parent);
+                $next = ($run->runStep)($stepKey, $step);
             }
 
             if ($step['type'] === Definition::STEP_STOP) {
-                $execution->setCurrentStep($loopKey);
-                $this->finish(
-                    $execution,
-                    $loopKey,
-                    $definition->getLoopSteps($loopKey),
-                    (int) $ctx->getIteration() + 1
-                );
-                $this->runState->complete($execution, $ctx);
+                $run->stopped = true;
                 return false;
             }
             if ($next === false) {
-                if (!$endsRun($step)) {
+                if (!($run->endsRun)($step)) {
                     return true;
                 }
-                $row = $this->stepRows->getItem($execution, [$stepKey], (int) $ctx->getIteration())[$stepKey] ?? [];
-                $this->endRun($execution, $ctx, $loopKey, $stepKey, (string) ($row['error'] ?? ''), true);
-                return false;
+                $row = $this->stepRows->getItem($execution, [$stepKey], $iteration, $parent)[$stepKey] ?? [];
+                return $run->fail($stepKey, (string) ($row['error'] ?? ''), true);
             }
             $stepKey = $next;
         }
@@ -208,30 +254,11 @@ class LoopRunner
                 return $edges[($result['result'] ?? false) ? 'on_true' : 'on_false'];
             case Definition::STEP_SWITCH:
                 return $edges[isset($result['matched']) ? 'case:' . $result['matched'] : 'default'] ?? null;
+            case Definition::STEP_FOREACH:
             case Definition::STEP_ACTION:
                 $ctx->setStepOutput($stepKey, (array) ($result['output'] ?? []));
         }
         return $edges['next'] ?? null;
-    }
-
-    /**
-     * @param bool $onPurpose the workflow itself ended the run as failed
-     */
-    private function endRun(
-        WorkflowExecutionInterface $execution,
-        ExecutionContext $ctx,
-        string $loopKey,
-        string $stepKey,
-        string $error,
-        bool $onPurpose = false
-    ): void {
-        $execution->setCurrentStep($loopKey);
-        $this->stepRows->save($execution, $loopKey, [
-            'status' => WorkflowExecutionStepInterface::STATUS_FAILED,
-            'error' => $error,
-            'finished_at' => StepRows::now(),
-        ]);
-        $this->runState->fail($execution, $stepKey, $error, $ctx, false, $onPurpose);
     }
 
     /**
@@ -246,9 +273,10 @@ class LoopRunner
         array $loopSteps,
         int $count,
         ?int $total = null,
-        ?string $message = null
+        ?string $message = null,
+        ?int $parent = null
     ): array {
-        $failedRows = $this->stepRows->getFailedItems($execution, $loopSteps);
+        $failedRows = $this->stepRows->getFailedItems($execution, $loopSteps, $parent);
         $output = [
             'count' => $count,
             'succeeded' => $count - count($failedRows),
@@ -268,7 +296,7 @@ class LoopRunner
             'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
             'result' => StepRows::encode(['status' => ActionResultInterface::STATUS_SUCCESS, 'output' => $output]),
             'finished_at' => StepRows::now(),
-        ]);
+        ], $parent);
         return $output;
     }
 }

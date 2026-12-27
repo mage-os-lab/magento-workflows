@@ -44,7 +44,8 @@ class StepRows
         WorkflowExecutionInterface $execution,
         string $stepKey,
         array $data,
-        ?int $iteration = null
+        ?int $iteration = null,
+        ?int $parent = null
     ): void {
         if (isset($data['error'])) {
             $data['error'] = $this->secretMask->hide($data['error']);
@@ -56,6 +57,7 @@ class StepRows
             ->from($table, [WorkflowExecutionStepInterface::STEP_EXECUTION_ID])
             ->where('execution_id = ?', (int) $execution->getExecutionId())
             ->where('step_key = ?', $stepKey)
+            ->where($parent === null ? 'parent_iteration IS NULL' : 'parent_iteration = ?', $parent)
             ->where($iteration === null ? 'iteration IS NULL' : 'iteration = ?', $iteration)
             ->limit(1);
         $stepExecutionId = $connection->fetchOne($select);
@@ -70,6 +72,7 @@ class StepRows
             $connection->insert($table, array_merge([
                 'execution_id' => (int) $execution->getExecutionId(),
                 'step_key' => $stepKey,
+                'parent_iteration' => $parent,
                 'iteration' => $iteration,
                 'status' => WorkflowExecutionStepInterface::STATUS_PENDING,
             ], $data));
@@ -84,7 +87,8 @@ class StepRows
         string $stepKey,
         string $error,
         array $output = [],
-        ?int $iteration = null
+        ?int $iteration = null,
+        ?int $parent = null
     ): void {
         $this->logger->error(sprintf(
             'Workflow execution %d step "%s" failed: %s',
@@ -99,7 +103,7 @@ class StepRows
                 ? self::encode(['status' => ActionResultInterface::STATUS_FAILURE, 'output' => $output])
                 : null,
             'finished_at' => self::now(),
-        ], $iteration);
+        ], $iteration, $parent);
     }
 
     /**
@@ -156,7 +160,7 @@ class StepRows
      *
      * @param string[] $loopSteps
      */
-    public function findLastItem(WorkflowExecutionInterface $execution, array $loopSteps): ?int
+    public function findLastItem(WorkflowExecutionInterface $execution, array $loopSteps, ?int $parent = null): ?int
     {
         $connection = $this->resourceConnection->getConnection();
         $last = $connection->fetchOne(
@@ -164,6 +168,7 @@ class StepRows
                 ->from($this->getTable(), ['iteration'])
                 ->where('execution_id = ?', (int) $execution->getExecutionId())
                 ->where('step_key IN (?)', $loopSteps)
+                ->where($parent === null ? 'parent_iteration IS NULL' : 'parent_iteration = ?', $parent)
                 ->where('iteration IS NOT NULL')
                 ->order('iteration DESC')
                 ->limit(1)
@@ -175,7 +180,12 @@ class StepRows
      * @param string[] $loopSteps
      * @return array<string, array{status: string, result: ?string, error: ?string}> by step
      */
-    public function getItem(WorkflowExecutionInterface $execution, array $loopSteps, int $iteration): array
+    public function getItem(
+        WorkflowExecutionInterface $execution,
+        array $loopSteps,
+        int $iteration,
+        ?int $parent = null
+    ): array
     {
         $connection = $this->resourceConnection->getConnection();
         $rows = $connection->fetchAll(
@@ -183,6 +193,7 @@ class StepRows
                 ->from($this->getTable(), ['step_key', 'status', 'result', 'error'])
                 ->where('execution_id = ?', (int) $execution->getExecutionId())
                 ->where('step_key IN (?)', $loopSteps)
+                ->where($parent === null ? 'parent_iteration IS NULL' : 'parent_iteration = ?', $parent)
                 ->where('iteration = ?', $iteration)
         );
         return array_column($rows, null, 'step_key');
@@ -190,23 +201,51 @@ class StepRows
 
     /**
      * @param string[] $loopSteps
-     * @return array<int, array{iteration: string, step_key: string, error: ?string}>
+     * @return array<int, array{iteration: string, parent_iteration: ?string, step_key: string, error: ?string}>
      */
-    public function getFailedItems(WorkflowExecutionInterface $execution, array $loopSteps): array
+    public function getFailedItems(WorkflowExecutionInterface $execution, array $loopSteps, ?int $parent = null): array
     {
         if ($loopSteps === []) {
             return [];
         }
         $connection = $this->resourceConnection->getConnection();
 
-        return $connection->fetchAll(
+        $select = $connection->select()
+            ->from($this->getTable(), ['iteration', 'parent_iteration', 'step_key', 'error'])
+            ->where('execution_id = ?', (int) $execution->getExecutionId())
+            ->where('step_key IN (?)', $loopSteps)
+            ->where('iteration IS NOT NULL')
+            ->where('status = ?', WorkflowExecutionStepInterface::STATUS_FAILED)
+            ->order('step_execution_id ASC');
+        if ($parent !== null) {
+            $select->where('parent_iteration = ?', $parent);
+        }
+        // A parent item failed if any of its children did. Count it once and keep the first reason.
+        $failed = [];
+        foreach ($connection->fetchAll($select) as $row) {
+            $index = $parent === null ? $row['parent_iteration'] ?? $row['iteration'] : $row['iteration'];
+            $failed[(int) $index] ??= ['iteration' => (string) $index] + $row;
+        }
+        return array_values($failed);
+    }
+
+    /**
+     * Once on redelivery. Each inner item starts at its body's first step.
+     *
+     * @param string[] $entries
+     */
+    public function nestedItemCount(WorkflowExecutionInterface $execution, array $entries): int
+    {
+        if ($entries === []) {
+            return 0;
+        }
+        $connection = $this->resourceConnection->getConnection();
+        return (int) $connection->fetchOne(
             $connection->select()
-                ->from($this->getTable(), ['iteration', 'step_key', 'error'])
+                ->from($this->getTable(), ['COUNT(*)'])
                 ->where('execution_id = ?', (int) $execution->getExecutionId())
-                ->where('step_key IN (?)', $loopSteps)
-                ->where('iteration IS NOT NULL')
-                ->where('status = ?', WorkflowExecutionStepInterface::STATUS_FAILED)
-                ->order('iteration ASC')
+                ->where('step_key IN (?)', $entries)
+                ->where('parent_iteration IS NOT NULL')
         );
     }
 
@@ -216,22 +255,27 @@ class StepRows
      *
      * @param string[] $loopSteps
      */
-    public function shortenItem(WorkflowExecutionInterface $execution, array $loopSteps, int $iteration): void
+    public function shortenItem(
+        WorkflowExecutionInterface $execution,
+        array $loopSteps,
+        int $iteration,
+        ?int $parent = null
+    ): void
     {
-        $rows = $loopSteps === [] || $iteration < 0 ? [] : $this->getItem($execution, $loopSteps, $iteration);
+        $rows = $loopSteps === [] || $iteration < 0 ? [] : $this->getItem($execution, $loopSteps, $iteration, $parent);
         foreach ($rows as $stepKey => $row) {
             if (strlen((string) $row['result']) <= ShortResult::MIN_LENGTH) {
                 continue;
             }
             $result = (array) json_decode((string) $row['result'], true);
             if (is_array($result['output'] ?? null)) {
-                $isShown = $iteration < self::LOOP_ITEMS_SHOWN
+                $isShown = max($parent ?? 0, $iteration) < self::LOOP_ITEMS_SHOWN
                     || $row['status'] === WorkflowExecutionStepInterface::STATUS_FAILED;
                 $result['output'] = $isShown
                     ? (new ShortResult())->get($result['output'])
                     : (new ShortResult())->getSingleValues($result['output']);
             }
-            $this->save($execution, $stepKey, ['result' => self::encode($result)], $iteration);
+            $this->save($execution, $stepKey, ['result' => self::encode($result)], $iteration, $parent);
         }
     }
 

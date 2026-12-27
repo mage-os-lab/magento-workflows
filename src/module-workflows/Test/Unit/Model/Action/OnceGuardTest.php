@@ -94,6 +94,19 @@ class OnceGuardTest extends TestCase
         foreach ([[0, true], [1, true], [1, false]] as [$iteration, $expected]) {
             $ctx->enterItem($iteration, ['id' => 5]);
             $this->assertSame($expected, $this->guard->claim($ctx, 'a'));
+            $ctx->leaveItem([]);
+        }
+    }
+
+    public function testFirstLineIsDistinctForEachOrderAndReplayIsSafe(): void
+    {
+        $ctx = $this->ctx();
+        foreach ([[0, true], [1, true], [1, false]] as [$order, $expected]) {
+            $ctx->enterItem($order, ['id' => 5]);
+            $ctx->enterItem(0, ['sku' => 'same']);
+            $this->assertSame($expected, $this->guard->claim($ctx, 'a'));
+            $ctx->leaveItem([]);
+            $ctx->leaveItem([]);
         }
     }
 

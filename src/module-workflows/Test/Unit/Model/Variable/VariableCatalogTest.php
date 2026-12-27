@@ -265,6 +265,31 @@ class VariableCatalogTest extends TestCase
         }
     }
 
+    public function testAnInnerStepSeesBothItemsAndTheStepsOnItsParentOnlyWhileInside(): void
+    {
+        $definition = Definition::fromArray(['schema' => 5, 'entry' => 'orders', 'steps' => [
+            'lines' => ['type' => 'foreach', 'list' => 'item.lines', 'body' => 'inside', 'next' => 'receipt'],
+            'orders' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'lines', 'next' => null],
+            'inside' => ['type' => 'action', 'action' => 'flow.log', 'next' => null],
+            'receipt' => ['type' => 'stop'],
+        ]]);
+        $trigger = [['path' => 'trigger.items', 'columns' => ['number']]];
+        $payload = ['items' => [['number' => '100', 'lines' => [['sku' => 'hat']]]]];
+        $at = fn (string $step): array => array_column(
+            $this->catalog->getStepVariables($definition, $step, $trigger, $payload),
+            null,
+            'path'
+        );
+        self::assertSame(['sku'], $at('lines')['item.lines']['columns']);
+        self::assertSame('100', $at('inside')['loop.parent.number']['raw']);
+        self::assertSame('hat', $at('inside')['item.sku']['raw']);
+        self::assertNull($definition->getLoopOf('orders'));
+        self::assertSame('orders', $definition->getLoopOf('lines'));
+        self::assertSame('lines', $definition->getLoopOf('inside'));
+        self::assertFalse(isset($at('receipt')['loop.parent.number']));
+        self::assertArrayHasKey('steps.lines.count', $at('receipt'));
+    }
+
     public function testAStepSeesEarlierResultsAndTheCurrentItem(): void
     {
         $definition = Definition::fromArray(['schema' => 5, 'entry' => 'find', 'steps' => [
