@@ -340,6 +340,7 @@ class PhraseCatalog
             'For:' => (string) __('For:'),
             'Found:' => (string) __('Found:'),
             'Friday' => (string) __('Friday'),
+            'From step %1' => (string) __('From step %1'),
             'From the step “%1”' => (string) __('From the step “%1”'),
             'Get data' => (string) __('Get data'),
             'Get one list a day' => (string) __('Get one list a day'),

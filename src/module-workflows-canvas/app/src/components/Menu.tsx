@@ -137,6 +137,7 @@ function hiddenBy(menu: { left: number; right: number; top: number; bottom: numb
 export function Popover({
   anchor,
   width: wantedWidth = 320,
+  above = false,
   beside = 0,
   still = 0,
   label,
@@ -145,6 +146,8 @@ export function Popover({
 }: {
   anchor: Anchor;
   width?: number;
+  /** Keep a button in the bottom toolbar visible while its menu is open. */
+  above?: boolean;
   /** Open to the right or left, this far from the middle of the anchor, if there's room. */
   beside?: number;
   /** Has room for this height below its top, so that nothing moves while the list in it gets longer and shorter. */
@@ -165,6 +168,12 @@ export function Popover({
         anchor instanceof HTMLElement
           ? anchor.getBoundingClientRect()
           : { left: anchor.x, right: anchor.x, top: anchor.y - (anchor.height ?? 0), bottom: anchor.y };
+      if (above) {
+        const bottom = window.innerHeight - from.top + 6;
+        const left = Math.max(EDGE, Math.min(from.left, right - width - EDGE));
+        setPlace({ width, left, bottom, maxHeight: Math.max(0, window.innerHeight - bottom - EDGE) });
+        return;
+      }
       // A list can be scrolled, but a form with its button below the edge looks unfinished
       const highest = Math.min(still > 0 ? TALL : Infinity, window.innerHeight - 2 * EDGE);
       const natural = Math.min(highest, Math.max(box.current?.scrollHeight ?? 0, still));
@@ -204,7 +213,7 @@ export function Popover({
       observer.disconnect();
       window.removeEventListener('resize', put);
     };
-  }, [anchor, wantedWidth, beside, still]);
+  }, [anchor, wantedWidth, above, beside, still]);
 
   // What grows, for example with the columns of a table, moves up just as far as it has to
   useEffect(() => {
@@ -447,7 +456,7 @@ export function SearchMenu({
 }
 
 /** A menu of actions with their shortcuts, in groups. */
-export function CommandMenu({ anchor, label, title, commands, onClose }: { anchor: Anchor; label: string; title?: string; commands: Command[][]; onClose: () => void }): JSX.Element {
+export function CommandMenu({ anchor, above, label, title, commands, onClose }: { anchor: Anchor; above?: boolean; label: string; title?: string; commands: Command[][]; onClose: () => void }): JSX.Element {
   const list = useRef<HTMLDivElement>(null);
   const buttons = (): HTMLElement[] => [...(list.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
   const mark = (ids: string[] = []): void =>
@@ -457,7 +466,7 @@ export function CommandMenu({ anchor, label, title, commands, onClose }: { ancho
     return mark;
   }, []);
   return (
-    <Popover anchor={anchor} width={300} label={label} onClose={onClose}>
+    <Popover anchor={anchor} above={above} width={300} label={label} onClose={onClose}>
       <div
         className="wfe-menu"
         role="menu"

@@ -7,14 +7,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useReactFlow, useStore, useStoreApi } from '@xyflow/react';
 import { setView, type Box } from '../flow/drag';
 import { prefersStill } from '../flow/motion';
-import { fitZoom, freeArea, intoRoom, intoSight, limits, moved, opening, openingX, openingY, overlaps, wholeFlow, zoomed } from '../flow/view';
+import { fitZoom, freeArea, intoRoom, intoSight, limits, moved, narrow, opening, openingX, openingY, overlaps, wholeFlow, zoomed } from '../flow/view';
 
 /** Below this size, cards show only their name, but bigger. */
 const FAR = 0.6;
+/** Prefer large titles over tiny descriptions in a template overview. */
+const TEMPLATE_FAR = 0.75;
 /** Width of the form beside the flow. */
 const FORM = 400;
 /** How far the view goes past the last step while something is dragged. */
 const END = 64;
+
+export type TemplateView = 'setup' | 'steps' | null;
 
 export interface FlowView {
   /** The first frame is set. */
@@ -40,8 +44,17 @@ export interface FlowView {
  * @param cards where every card is
  * @param start the card on top
  * @param focus what should be in sight: the selected card, or a new one with its "+"
+ * @param templateView show a readable start during setup and the whole template in the steps view
  */
-export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content: Box, cards: Record<string, Box>, start: Box, focus: { key: string; box: Box } | null): FlowView {
+export function useView(
+  canvas: RefObject<HTMLDivElement>,
+  bounds: Box,
+  content: Box,
+  cards: Record<string, Box>,
+  start: Box,
+  focus: { key: string; box: Box } | null,
+  templateView: TemplateView,
+): FlowView {
   const flow = useReactFlow();
   const store = useStoreApi();
   const width = useStore((s) => s.width);
@@ -69,7 +82,7 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
   const latest = useRef({ bounds, cards });
   latest.current = { bounds, cards };
 
-  const frame = free && free.right - free.left <= 480 ? content : bounds;
+  const frame = free && narrow(free) ? content : bounds;
   const framed = useRef<{ width: number; bottom: number; x: number } | null>(null);
   const manual = useRef(false);
 
@@ -109,9 +122,10 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
     if (!free) return;
     // At 820px and below the form can sit below the canvas.
     const form = free.canvasWidth > 820 && free.right === free.canvasWidth ? FORM : 0;
-    if (!framed.current) {
-      const first = opening(frame, free, start, form);
+    if (!framed.current || (templateView !== null && !manual.current)) {
+      const first = templateView === 'steps' ? wholeFlow(frame, free) : opening(frame, free, start, form);
       framed.current = { width: free.canvasWidth, bottom: free.bottom, x: first.x };
+      going.current.until = 0;
       void flow.setViewport(first);
     } else if (!manual.current) {
       const { x, y, zoom } = place();
@@ -126,7 +140,7 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
       framed.current.bottom = free.bottom;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [free]);
+  }, [free, templateView]);
   // List and form take room, and a new path needs some
   useEffect(() => {
     if (framed.current && free !== null) {
@@ -171,15 +185,16 @@ export function useView(canvas: RefObject<HTMLDivElement>, bounds: Box, content:
       if (zoom !== known) {
         known = zoom;
         store.getState().setTranslateExtent(limits(bounds, free, { width, height }, zoom));
-        if (zoom < FAR !== far.current) {
-          far.current = zoom < FAR;
+        const compact = zoom < (templateView === 'steps' ? TEMPLATE_FAR : FAR);
+        if (compact !== far.current) {
+          far.current = compact;
           canvas.current?.toggleAttribute('data-far', far.current);
         }
       }
     };
     update(store.getState().transform[2]);
     return store.subscribe((s) => update(s.transform[2]));
-  }, [canvas, store, bounds, free, width, height]);
+  }, [canvas, store, bounds, free, width, height, templateView]);
 
   useEffect(() => {
     setView({

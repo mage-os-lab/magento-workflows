@@ -572,6 +572,113 @@ test('a template asks for what is missing before it is used', async ({ page }) =
   await expect(page.getByRole('link', { name: 'All workflows' })).toHaveAttribute('href', '/__list');
 });
 
+test('View steps fits a branching template on a phone until the merchant zooms', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const title = 'Explain why the order is waiting for a manual check';
+  const steps = {
+    s1: { type: 'action', action: 'order.add_comment', config: { comment: 'Please check the total before passing the order on to the warehouse for shipping.' }, next: 's2' },
+    s2: {
+      type: 'branch', on_true: 's3', on_false: null,
+      conditions_serialized: JSON.stringify({
+        type: 'Combine', aggregator: 'all', value: '1',
+        conditions: [{ type: 'Attribute', attribute: 'grand_total', operator: '>', value: '500' }],
+      }),
+    },
+    s3: { type: 'action', action: 'order.hold', config: {}, next: null },
+  };
+  await editor.open({
+    template: {
+      code: 'hold', version: '1.0.0', title: 'Check large orders', description: 'Hold orders over 500.', questions: [],
+      workflow: {
+        name: 'Check', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created',
+        definition: { schema: 5, entry: 's1', steps, ui: { nodes: { s1: { x: 0, y: 0, title } } } },
+      },
+    },
+  });
+  const show = page.getByRole('button', { name: 'View steps', exact: true });
+  await show.click();
+  const cards = page.locator('.wfe-card');
+  await expect(cards).toHaveCount(4);
+  const clipped = () => cards.evaluateAll((elements) => {
+    const { left, right, top } = document.querySelector('.wfe-canvas')!.getBoundingClientRect();
+    const bottom = document.querySelector('.wfe-tools')!.getBoundingClientRect().top;
+    return elements.filter((card) => {
+      const box = card.getBoundingClientRect();
+      return box.left < left + 8 || box.right > right - 8 || box.top < top + 8 || box.bottom > bottom - 8;
+    }).map((card) => card.textContent);
+  });
+  await expect.poll(clipped).toEqual([]);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(clipped).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect.poll(clipped).toEqual([]);
+  const name = page.locator('[data-far] .wfe-card__title', { hasText: title });
+  await expect(name).toBeVisible();
+  expect(await name.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+
+  const zoom = page.locator('.wfe-tools .is-zoom');
+  await expect(zoom).not.toHaveText('100%');
+  await zoom.click();
+  await expect(zoom).toHaveText('100%');
+  await page.getByRole('button', { name: 'Show setup', exact: true }).click();
+  await show.click();
+  await expect(editor.card('Hold Order')).toBeVisible();
+  await expect(zoom).toHaveText('100%');
+  expect(editor.posted).toHaveLength(0);
+});
+
+test('a template lists every outcome at normal size and opens the right read-only step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const comment = (text: string) => ({ type: 'action', action: 'order.add_comment', config: { comment: text }, next: null });
+  const steps = {
+    ask: { type: 'approval', config: { title: 'Release the order?', timeout: 'P1D' }, on_approved: 'yes', on_rejected: 'no', on_timeout: 'late' },
+    yes: comment('Ready to ship'), no: comment('Return to stock'), late: comment('Ask the team'),
+  };
+  await editor.open({
+    template: {
+      code: 'check', version: '1.0.0', title: 'Check an order', description: 'Leave a note about the decision.', questions: [],
+      workflow: {
+        name: 'Check', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created',
+        definition: { schema: 5, entry: 'ask', steps },
+      },
+    },
+  });
+  const list = page.getByRole('button', { name: 'Steps', exact: true });
+  await expect(list).toHaveCount(0);
+  await page.getByRole('button', { name: 'View steps', exact: true }).click();
+  await list.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Steps' });
+  const items = menu.getByRole('menuitem');
+  await expect(list).toHaveAttribute('aria-expanded', 'true');
+  await expect(items).toHaveCount(5);
+  await expect(items.first()).toBeFocused();
+  await expect(items.first()).toContainText('Order Created');
+  await expect(items.filter({ hasText: 'Approved' })).toContainText('Add Order Comment');
+  await expect(items.filter({ hasText: 'Rejected' })).toContainText('Add Order Comment');
+  await expect(items.filter({ hasText: 'Time is up' })).toContainText('Add Order Comment');
+  await expect(items.filter({ hasText: 'Approved' })).toContainText('From step 1');
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  const box = (await menu.boundingBox())!;
+  expect(box.y + box.height).toBeLessThan((await list.boundingBox())!.y);
+  expect(await items.first().evaluate((item) => parseFloat(getComputedStyle(item).fontSize))).toBeGreaterThanOrEqual(14);
+  await page.keyboard.press('Escape');
+  await expect(list).toBeFocused();
+  await expect(list).toHaveAttribute('aria-expanded', 'false');
+  await list.press('Enter');
+  await page.keyboard.press('ArrowUp');
+  await expect(items.filter({ hasText: 'Time is up' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.wfe-panel')).toContainText('Ask the team');
+  await expect(page.locator('[data-wf-card="late"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await list.click();
+  await items.filter({ hasText: 'Approved' }).click();
+  await expect(page.locator('.wfe-panel')).toContainText('Ready to ship');
+  await page.getByRole('button', { name: 'Show setup', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Use this template' })).toBeVisible();
+  expect(editor.posted).toHaveLength(0);
+});
+
 test('a template works without a discount, and the step says what it lacks', async ({ page }) => {
   const step = (text: string): object => ({ s1: { type: 'action', action: 'order.add_comment', config: { comment: '%param.text%' }, next: 's2' }, s2: { type: 'action', action: 'order.add_comment', config: { comment: text }, next: null } });
   const template = (text: string): object => ({
