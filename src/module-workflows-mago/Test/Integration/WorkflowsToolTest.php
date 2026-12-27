@@ -10,6 +10,7 @@ namespace MageOS\WorkflowsMago\Test\Integration;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\AuthorizationInterface;
+use MageOS\Workflows\Api\TriggerMetadataProviderInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 use MageOS\Workflows\Model\ResourceModel\WorkflowDraft;
@@ -139,7 +140,7 @@ class WorkflowsToolTest extends TestCase
     public function testRegistrationAndPermissions(): void
     {
         $widgets = Bootstrap::getObjectManager()->get(AnswerWidgets::class);
-        foreach (['workflowRequest', 'workflowResults', 'workflowOverview', 'workflowRun'] as $name) {
+        foreach (['workflowRequest', 'workflowResults', 'workflowCapabilities', 'workflowOverview', 'workflowRun'] as $name) {
             self::assertContains($name, $widgets->getTypes());
             self::assertStringContainsString('"' . $name . '"', $widgets->toPromptSection());
         }
@@ -148,7 +149,7 @@ class WorkflowsToolTest extends TestCase
         self::assertTrue($tool->isReadOnly());
         self::assertSame(Workflows::VIEW, $tool->getMagentoAcl());
         self::assertSame(Workflows::MANAGE, $tool->getActionAcl([]));
-        foreach (['find', 'explain', 'runs', 'explain_run', 'templates', 'draft'] as $action) {
+        foreach (['find', 'explain', 'runs', 'explain_run', 'capabilities', 'templates', 'draft'] as $action) {
             $input = ['action' => $action];
             self::assertTrue($tool->isReadOnlyAction($input));
             self::assertArrayHasKey('error', $this->tool([])->execute($input));
@@ -157,6 +158,7 @@ class WorkflowsToolTest extends TestCase
         self::assertArrayHasKey('items', $viewer->execute(['action' => 'runs']));
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'draft']));
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'templates']));
+        self::assertArrayHasKey('error', $viewer->execute(['action' => 'capabilities']));
         self::assertArrayHasKey('error', $this->tool()->execute(['action' => 'enable']));
         self::assertArrayHasKey('error', $this->tool()->execute(['action' => 'draft', 'workflow_id' => 'wrong']));
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'runs', 'status' => 'anything']));
@@ -169,6 +171,46 @@ class WorkflowsToolTest extends TestCase
         }
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'find', 'state' => 'anything']));
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'runs', 'state' => 'off']));
+    }
+
+    public function testCapabilitiesUseTheInstalledTriggersAndMaskSetupLinks(): void
+    {
+        $tool = $this->tool();
+        $input = ['action' => 'capabilities', 'query' => 'inventory', 'kind' => 'trigger'];
+        self::assertSame(Workflows::MANAGE, $tool->getActionAcl($input));
+        self::assertContains('capabilities', $tool->getParameterSchema()['properties']['action']['enum']);
+        $result = $tool->execute($input);
+        $om = Bootstrap::getObjectManager();
+        $labels = array_column($result['items'], 'capability');
+        foreach ($om->get(TriggerMetadataProviderInterface::class)->getTriggers() as $trigger) {
+            if ($trigger->isAvailable() && str_starts_with($trigger->getEvent(), 'inventory.')) {
+                self::assertContains($trigger->getLabel(), $labels);
+            }
+        }
+        self::assertSame(0, $result['action_count']);
+        self::assertSame([], $tool->execute(['action' => 'capabilities', 'query' => 'unknownchannel999'])['items']);
+        $result['items'][] = [
+            'kind' => 'action',
+            'capability' => 'Send a message',
+            'setup' => 'needs_setup',
+            'admin_url' => 'https://store.example/admin/mageos_workflows/connection/index/',
+        ];
+        $privacy = $om->get(PrivacyFilter::class);
+        $fields = $tool->getFieldClassification('capabilities');
+        self::assertSame([], $privacy->findUndeclaredPaths($fields, $result));
+        $sent = $privacy->filter($fields, $result);
+        self::assertSame($result['trigger_count'], $sent['trigger_count']);
+        self::assertSame('Send a message', $sent['items'][count($labels)]['capability']);
+        self::assertStringNotContainsString('store.example', json_encode($sent, JSON_THROW_ON_ERROR));
+    }
+
+    public function testCapabilityQuestionsDoNotTakeWorkflowOrRunParameters(): void
+    {
+        $tool = $this->tool();
+        foreach ([['kind' => 'step'], ['query' => []], ['workflow_id' => 1], ['run_id' => 2], ['state' => 'on']] as $params) {
+            self::assertArrayHasKey('error', $tool->execute(['action' => 'capabilities'] + $params));
+        }
+        self::assertArrayHasKey('error', $tool->execute(['action' => 'templates', 'kind' => 'action']));
     }
 
     public function testANewDraftIsNeverDescribedAsPublished(): void
