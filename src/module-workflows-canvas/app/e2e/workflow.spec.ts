@@ -309,6 +309,31 @@ test('a deleted order uses the example ID and never asks for a real order or off
   expect(kinds()).not.toContain('runNow');
 });
 
+test('the assistant opens Test without starting a test or asking for suggestions', async ({ page }) => {
+  await editor.openSteps({ s1: hold() }, 's1', { id: 8, conditionsSerialized: status('processing') }, {
+    endpoints: { ...config.endpoints, testCases: '/__testCases' }, notices: { testAssistant: 'MAGO' },
+  });
+  const panel = page.getByRole('complementary', { name: 'Test' });
+  await page.evaluate(() => { location.hash = 'test'; });
+  await expect(panel.getByRole('button', { name: /Generate test cases/ })).toBeVisible();
+  expect(await page.evaluate(() => location.hash)).toBe('');
+  await expect(panel.getByRole('button', { name: 'Run test' })).toBeEnabled();
+  expect(kinds()).not.toContain('testCases');
+  expect(kinds()).not.toContain('test');
+  expect(kinds()).not.toContain('runNow');
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await page.evaluate(() => { location.hash = 'test'; });
+  await expect(panel).toBeVisible();
+});
+
+test('a test link cannot open the panel without test permission', async ({ page }) => {
+  await page.addInitScript(() => { location.hash = 'test'; });
+  await editor.openSteps({ s1: hold() }, 's1', { id: 8 }, { grants: { ...config.grants, dryRun: false } });
+  await expect(editor.card('Hold Order')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Test' })).toHaveCount(0);
+  expect(kinds()).not.toContain('entitySearch');
+});
+
 test('test both outcomes with the assistant, edit a value and go back to the real order', async ({ page }) => {
   const conditions = status('processing');
   await editor.openSteps({ s1: comment('For processing') }, 's1', { conditionsSerialized: conditions }, {

@@ -86,6 +86,7 @@ class Workflows implements
                 'action' => __('Checking workflow actions…'),
                 default => __('Checking workflow triggers and actions…'),
             },
+            'test_cases' => __('Finding the workflow to test…'),
             'templates' => __('Finding templates for this shop…'),
             'runs' => __('Checking recent workflow runs…'),
             'explain_run' => __('Checking the run and its progress…'),
@@ -102,7 +103,7 @@ class Workflows implements
     {
         return 'Check available workflow triggers, actions and connections, find and explain workflows or runs, '
             . 'find templates or prepare a workflow in the visual editor. Use draft to create or change a rule. '
-            . 'Never saves, activates or runs anything.';
+            . 'Use test_cases to open the test panel. Never saves, activates or runs anything.';
     }
 
     /**
@@ -112,6 +113,8 @@ class Workflows implements
     {
         return 'For what this shop can automate, available triggers, actions or connector setup, use workflows '
             . 'capabilities once per topic. Use templates only when asked for examples of ready-made workflows. '
+            . 'For testing an existing workflow or generating example cases, use test_cases with workflow_id. '
+            . 'Find the workflow first when needed. Never fetch an order or test from chat. '
             . 'To create a new automation for future events (including putting orders on hold), use workflows draft '
             . 'alone. Do not fetch records or change shop settings. Pass only the requested business rules, in '
             . 'the merchant’s own words. Do not invent status codes, prices, currencies or extra actions.';
@@ -132,6 +135,9 @@ class Workflows implements
             . 'For saved_untested say the settings are saved and a live test is still needed. Never promise it works. '
             . 'For needs_setup explain what to check. For ask_admin, ask an administrator. '
             . 'Missing setup field means unchecked. '
+            . 'For test_cases use workflowResults with kind workflow, the name token as title and admin_url '
+            . 'as href. Explain that this opens Test. Choose a record and use Generate test cases if offered. '
+            . 'No cases have been generated or run. Never invent outcomes. '
             . 'For find, templates and runs use the workflowResults widget, '
             . 'one row per requested match. Copy each matching admin_url once as href. Omit missing links. '
             . 'Use the workflow name, template title or "Run #N" as title. For runs put the workflow name, '
@@ -201,10 +207,11 @@ class Workflows implements
             'properties' => [
                 'action' => [
                     'type' => 'string',
-                    'enum' => ['find', 'explain', 'runs', 'explain_run', 'capabilities', 'templates', 'draft'],
+                    'enum' => ['find', 'explain', 'runs', 'explain_run', 'capabilities', 'templates', 'draft', 'test_cases'],
                     'description' => 'capabilities for what this shop can automate and connector setup, '
                         . 'find existing workflows, explain what a workflow does, runs for recent '
-                        . 'activity, explain_run for one run and next steps, templates for ideas, draft to create or edit.',
+                        . 'activity, explain_run for one run and next steps, templates for ideas, draft to create or edit, '
+                        . 'test_cases to open Test in the editor.',
                 ],
                 'query' => [
                     'type' => 'string',
@@ -226,7 +233,7 @@ class Workflows implements
                 'workflow_id' => [
                     'type' => 'integer',
                     'minimum' => 1,
-                    'description' => 'Required for explain. Optional for find, runs or draft. Omit for a new automation.',
+                    'description' => 'Required for explain or test_cases. Optional for find, runs or draft.',
                 ],
                 'run_id' => [
                     'type' => 'integer',
@@ -330,6 +337,17 @@ class Workflows implements
             if ($id === false || (!is_string($params['workflow_id']) && !is_int($params['workflow_id']))) {
                 return ['error' => 'Use an existing workflow ID.'];
             }
+        }
+        if (($params['action'] ?? '') === 'test_cases') {
+            if (!$this->authorization->isAllowed(ScenarioConfig::RESOURCE)) {
+                return ['error' => 'You do not have permission to test workflows.'];
+            }
+            if ($id === null || isset($params['query']) || isset($params['request']) || isset($params['kind'])
+                || isset($params['state']) || isset($params['period']) || isset($params['mode']) || isset($params['status'])
+            ) {
+                return ['error' => 'Find the workflow first and supply only its workflow_id.'];
+            }
+            return $this->catalog->testCases($id);
         }
         $query = is_string($params['query'] ?? null) ? mb_substr(trim($params['query']), 0, 100) : '';
         $kind = $params['kind'] ?? null;

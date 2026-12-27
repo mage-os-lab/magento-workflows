@@ -172,7 +172,7 @@ class WorkflowsToolTest extends TestCase
         self::assertTrue($tool->isReadOnly());
         self::assertSame(Workflows::VIEW, $tool->getMagentoAcl());
         self::assertSame(Workflows::MANAGE, $tool->getActionAcl([]));
-        foreach (['find', 'explain', 'runs', 'explain_run', 'capabilities', 'templates', 'draft'] as $action) {
+        foreach (['find', 'explain', 'runs', 'explain_run', 'capabilities', 'templates', 'draft', 'test_cases'] as $action) {
             $input = ['action' => $action];
             self::assertTrue($tool->isReadOnlyAction($input));
             self::assertArrayHasKey('error', $this->tool([])->execute($input));
@@ -194,6 +194,28 @@ class WorkflowsToolTest extends TestCase
         }
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'find', 'state' => 'anything']));
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'runs', 'state' => 'off']));
+    }
+
+    public function testTheAssistantCanOnlyOpenTheTestPanelAfterAnExplicitChoice(): void
+    {
+        $allowed = [Workflows::VIEW, Workflows::MANAGE, 'MageOS_Workflows::dry_run'];
+        $tool = $this->tool($allowed);
+        $workflow = $tool->execute(['action' => 'find'])['items'][0];
+        $id = $workflow['workflow_id'];
+        $input = ['action' => 'test_cases', 'workflow_id' => $id];
+        self::assertContains('test_cases', $tool->getParameterSchema()['properties']['action']['enum']);
+        self::assertSame(Workflows::MANAGE, $tool->getActionAcl($input));
+        self::assertArrayHasKey('error', $this->tool()->execute($input));
+        self::assertArrayHasKey('error', $this->tool([Workflows::VIEW, 'MageOS_Workflows::dry_run'])->execute($input));
+        self::assertArrayHasKey('error', $tool->execute(['action' => 'test_cases']));
+        self::assertArrayHasKey('error', $tool->execute($input + ['query' => 'anything']));
+        self::assertArrayHasKey('error', $tool->execute(['action' => 'test_cases', 'workflow_id' => 2147483647]));
+        $answer = $tool->execute($input);
+        self::assertSame(['items', 'more'], array_keys($answer));
+        self::assertCount(1, $answer['items']);
+        self::assertSame(['name', 'admin_url'], array_keys($answer['items'][0]));
+        self::assertSame($workflow['name'], $answer['items'][0]['name']);
+        self::assertSame($workflow['admin_url'] . '#test', $answer['items'][0]['admin_url']);
     }
 
     /**

@@ -102,6 +102,26 @@ class Catalog
     }
 
     /**
+     * A link only. The editor checks record access and asks before generating or running anything.
+     *
+     * @return array<string, mixed>
+     */
+    public function testCases(int $id): array
+    {
+        if (!$this->editor->hasVisualEditor()) {
+            return ['error' => 'Test cases require the visual workflow editor.'];
+        }
+        $workflow = $this->find($id, '')['items'][0] ?? null;
+        if (empty($workflow['admin_url'])) {
+            return ['error' => 'Find an existing workflow you can edit.'];
+        }
+        return [
+            'items' => [['name' => $workflow['name'], 'admin_url' => $workflow['admin_url'] . '#test']],
+            'more' => false,
+        ];
+    }
+
+    /**
      * Keep activation separate from having unpublished changes.
      */
     public static function state(int $status): string

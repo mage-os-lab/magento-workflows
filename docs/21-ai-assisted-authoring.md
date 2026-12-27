@@ -46,7 +46,7 @@ Try a shorter search if you get no matches. A third-party service may need a sep
 
 ### What the assistant can do
 
-The `workflows` skill exposes `find`, `runs`, `explain`, `explain_run`, `capabilities`, `templates` and `draft`.
+The `workflows` skill exposes `find`, `runs`, `explain`, `explain_run`, `capabilities`, `templates`, `draft` and `test_cases`.
 It has no action to publish a change, retry a run or enable a workflow. It checks the [current role](09-scope-acl-observability.md#acl)
 and MAGO skill settings. If a link expires, request another one from the same account. The request
 is cached in encrypted form for up to 30 minutes and is scoped to the admin and the target workflow.
@@ -57,6 +57,10 @@ available steps. Inspect provider settings and costs before testing. An [AI step
 can send values from a record, including during a test. Review each such step before using real data.
 
 ### How test cases use the assistant
+
+Try “Help me test my Hold large orders workflow.” Choose the matching workflow if the
+assistant finds several. The link opens **Test** in the visual editor. Choose a record and
+decide whether to generate examples. The chat can’t run the test for you.
 
 The optional MAGO package can suggest a matching and a non-matching example for a condition.
 For example, a total above 500 can be tested with 500.01 and 500. The selected chat service receives
