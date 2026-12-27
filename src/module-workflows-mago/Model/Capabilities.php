@@ -24,12 +24,6 @@ use MageOS\Workflows\Model\Trigger\TriggerAvailability;
 class Capabilities
 {
     private const LIMIT = 8;
-    private const SETUP_PAGES = [
-        'mageos_workflows/connection/index',
-        'adminhtml/system_config/edit/section/reports',
-        'adminhtml/system_config/edit/section/mageos_ai',
-        'adminhtml/system_config/edit/section/mageos_ai/from_workflows/1',
-    ];
 
     public function __construct(
         private readonly TriggerMetadataProviderInterface $triggers,
@@ -169,10 +163,24 @@ class Capabilities
         if (!$this->authorization->isAllowed($missing['resource'])) {
             return ['setup' => 'ask_admin'];
         }
-        $result = ['setup' => 'needs_setup'];
-        if (in_array($missing['path'], self::SETUP_PAGES, true)) {
-            $result['admin_url'] = $this->url->getUrl($missing['path']);
+        // Use fixed instructions for known pages. A connector's own message can name a private account.
+        $next = match ($missing['path']) {
+            'mageos_workflows/connection/index' => __('Add a connection for this service, then test it.'),
+            'adminhtml/system_config/edit/section/reports',
+            'adminhtml/system_config/edit/section/reports/from_workflows/1' => __(
+                'Under General Options, check Enable Reports, then Enable "Product View" Report. Both need to be Yes.'
+            ),
+            'adminhtml/system_config/edit/section/mageos_ai',
+            'adminhtml/system_config/edit/section/mageos_ai/from_workflows/1' => __('Configure an AI provider.'),
+            default => null,
+        };
+        if ($next === null) {
+            return ['setup' => 'needs_setup'];
         }
-        return $result;
+        return [
+            'setup' => 'needs_setup',
+            'admin_url' => $this->url->getUrl($missing['path']),
+            'next_step' => (string) $next,
+        ];
     }
 }

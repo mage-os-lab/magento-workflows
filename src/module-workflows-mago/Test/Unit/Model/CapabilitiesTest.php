@@ -72,13 +72,14 @@ class CapabilitiesTest extends TestCase
     {
         $action = new class ('team.post', 'Post to team') extends StubAction implements NeedsSetupInterface {
             public bool $connected = false;
+            public string $path = 'mageos_workflows/connection/index';
 
             public function getMissingSetup(): ?array
             {
                 return $this->connected ? null : [
                     'text' => 'Private workspace name',
                     'resource' => 'connections.manage',
-                    'path' => 'mageos_workflows/connection/index',
+                    'path' => $this->path,
                 ];
             }
 
@@ -93,12 +94,25 @@ class CapabilitiesTest extends TestCase
         $result = $allowed->search('team', null);
         self::assertSame('needs_setup', $result['items'][0]['setup']);
         self::assertStringContainsString('mageos_workflows/connection/index', $result['items'][0]['admin_url']);
+        self::assertStringContainsString('connection', $result['items'][0]['next_step']);
         self::assertStringNotContainsString('Private', json_encode($result, JSON_THROW_ON_ERROR));
         $item = $restricted->search('team', null)['items'][0];
         self::assertSame('ask_admin', $item['setup']);
-        self::assertFalse(array_key_exists('admin_url', $item));
+        self::assertArrayNotHasKey('admin_url', $item);
+        self::assertArrayNotHasKey('next_step', $item);
+        $action->path = 'adminhtml/system_config/edit/section/mageos_ai/from_workflows/1';
+        $item = $allowed->search('team', null)['items'][0];
+        self::assertStringContainsString('AI provider', $item['next_step']);
+        self::assertStringContainsString($action->path, $item['admin_url']);
+        $action->path = 'adminhtml/system_config/edit/section/general';
+        $item = $allowed->search('team', null)['items'][0];
+        self::assertSame('needs_setup', $item['setup']);
+        self::assertArrayNotHasKey('admin_url', $item);
+        self::assertArrayNotHasKey('next_step', $item);
         $action->connected = true;
-        self::assertSame('saved_untested', $allowed->search('team', null)['items'][0]['setup']);
+        $item = $allowed->search('team', null)['items'][0];
+        self::assertSame('saved_untested', $item['setup']);
+        self::assertArrayNotHasKey('next_step', $item);
     }
 
     public function testCountsAllMatchesButChecksSetupOnlyForTheVisiblePage(): void

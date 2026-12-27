@@ -155,7 +155,7 @@ class ProductVisitsTest extends TestCase
     {
         $setup = $this->report->getMissingSetup();
         self::assertSame('Magento_Reports::reports', $setup['resource']);
-        self::assertSame('adminhtml/system_config/edit/section/reports', $setup['path']);
+        self::assertSame('adminhtml/system_config/edit/section/reports/from_workflows/1', $setup['path']);
         self::assertNotEmpty($this->report->findConfigProblems(self::RANGE));
         $result = $this->report->simulate($this->context, self::RANGE);
         self::assertTrue($result->isFailure());

@@ -8,7 +8,8 @@ define(['mage/translate'], function ($t) {
     // Only the read and edit screens returned by the tool. A suggestion opens the editor for review.
     var route = /\/(?:mageos_workflows_canvas\/canvas\/(?:edit|view)|mageos_workflows\/(?:workflow\/(?:index|edit)|execution\/(?:index|view)|template\/(?:index|view)))(?:\/|$)/;
     var request = /\/mageos_workflows_canvas\/canvas\/edit\/(?:[^?#]*\/)?suggestion\/[a-f0-9]{32}(?:\/|$)/;
-    var setup = /\/(?:mageos_workflows\/connection\/index|admin\/system_config\/edit\/section\/mageos_ai)(?:\/key\/[a-z0-9]+)?\/?$/;
+    // Match the setup pages in Capabilities, including their compact views and earlier chat links.
+    var setup = /\/(?:mageos_workflows\/connection\/index|admin\/system_config\/edit\/section\/(?:reports|mageos_ai)(?:\/from_workflows\/1)?)(?:\/key\/[a-z0-9]+)?\/?$/;
 
     function text(value) {
         return typeof value === 'string' ? value.trim() : '';

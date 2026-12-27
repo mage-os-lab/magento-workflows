@@ -144,7 +144,7 @@ class ProductVisits extends GroupedReport implements NeedsSetupInterface
         }
         return [
             'text' => (string) __('Product view reporting is off. This step needs recorded product views.'),
-            'path' => $installed ? 'adminhtml/system_config/edit/section/reports' : '',
+            'path' => $installed ? 'adminhtml/system_config/edit/section/reports/from_workflows/1' : '',
             'resource' => 'Magento_Reports::reports',
         ];
     }

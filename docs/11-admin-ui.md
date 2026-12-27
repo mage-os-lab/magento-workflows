@@ -249,5 +249,6 @@ from **Set it up** in a step or from **Open assistant settings** in the guide wh
 2. Under **Services**, choose a provider, enter its API key and choose a model.
 3. Choose **Save Config**. Return to Workflows and choose **Check again** in the step.
 
-Workflows fits its settings and these setup links to the screen. Opening AI or MAGO configuration
-directly from Stores keeps the shop's usual layout.
+Workflows fits its settings and these setup links to the screen. The same layout applies when you
+open Reports from [Group Product Visits](21-ai-assisted-authoring.md#check-what-your-shop-supports).
+Opening AI, MAGO or Reports directly from Stores keeps the shop's usual layout.

@@ -79,6 +79,28 @@ class WorkflowsToolTest extends TestCase
         }
     }
 
+    /**
+     * @magentoConfigFixture default/mago/chat/display_mode both
+     */
+    public function testTheAssistantLeavesSetupFieldsUncoveredOnlyOnWorkflowLinks(): void
+    {
+        $om = Bootstrap::getObjectManager();
+        $config = $om->get(RepositoryInterface::class);
+        $request = $om->get(RequestInterface::class);
+        $request->setRouteName('adminhtml');
+        $request->setControllerName('system_config');
+        $request->setActionName('edit');
+        $request->setParam('section', 'reports');
+        self::assertSame(RepositoryInterface::DISPLAY_MODE_BOTH, $config->getDisplayMode());
+        $request->setParam('from_workflows', '1');
+        foreach (['reports', 'mageos_ai', 'mago'] as $section) {
+            $request->setParam('section', $section);
+            self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());
+        }
+        $request->setParam('section', 'general');
+        self::assertSame(RepositoryInterface::DISPLAY_MODE_BOTH, $config->getDisplayMode());
+    }
+
     /** A custom assistant name should appear only for a merchant who can actually use this shortcut. */
     public function testGuideShortcut(): void
     {
@@ -187,11 +209,22 @@ class WorkflowsToolTest extends TestCase
         self::assertSame('Group Product Visits', $item['capability']);
         self::assertSame('ask_admin', $item['setup']);
         self::assertArrayNotHasKey('admin_url', $item);
+        self::assertArrayNotHasKey('next_step', $item);
         $base[] = 'Magento_Reports::reports';
-        $item = $this->tool($base)->execute($input)['items'][0];
+        $tool = $this->tool($base);
+        $response = $tool->execute($input);
+        $item = $response['items'][0];
         self::assertSame('needs_setup', $item['setup']);
-        self::assertStringContainsString('system_config/edit/section/reports', $item['admin_url']);
-        self::assertSame(['kind', 'capability', 'description', 'setup', 'admin_url'], array_keys($item));
+        self::assertStringContainsString('system_config/edit/section/reports/from_workflows/1', $item['admin_url']);
+        self::assertStringContainsString('Enable Reports', $item['next_step']);
+        self::assertStringContainsString('Enable "Product View" Report', $item['next_step']);
+        self::assertSame(['kind', 'capability', 'description', 'setup', 'admin_url', 'next_step'], array_keys($item));
+        $privacy = Bootstrap::getObjectManager()->get(PrivacyFilter::class);
+        $fields = $tool->getFieldClassification('capabilities');
+        self::assertSame([], $privacy->findUndeclaredPaths($fields, $response));
+        $sent = $privacy->filter($fields, $response);
+        self::assertSame($item['next_step'], $sent['items'][0]['next_step']);
+        self::assertNotSame($item['admin_url'], $sent['items'][0]['admin_url']);
     }
 
     public function testRunCodeIsDiscoverableByPermissionWithoutSendingCodeOrDeploymentPaths(): void

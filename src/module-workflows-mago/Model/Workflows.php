@@ -75,6 +75,8 @@ class Workflows implements
 
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $input
      */
     public function getStatusMessage(string $action, array $input): string
     {
@@ -122,13 +124,13 @@ class Workflows implements
     {
         return 'Answer in the merchant’s language. For capabilities, use the matching trigger_count and action_count '
             . 'for the requested kind only. Always use workflowCapabilities for matches. For each item copy kind, '
-            . 'capability as title, setup if present and admin_url as href. Write a short description in detail '
-            . 'in the language of the question. Keep the titles as they appear in the admin. '
+            . 'capability as title and admin_url as href when present. Use next_step for detail if present, '
+            . 'otherwise briefly describe the step. Write detail in the merchant’s language. Keep admin titles. '
             . 'When more is true these are examples. Narrow the query for details. No match means unavailable to '
             . 'this role under that term. For an unavailable marketplace say a connector is needed. '
-            . 'Copy setup exactly when present. Keep it out of detail. For saved_untested, only the settings '
-            . 'are saved. Say a live test is still needed. Never promise it works or is ready. '
-            . 'For needs_setup, link the admin_url if present. For ask_admin, ask an administrator. '
+            . 'Copy setup codes exactly into the widget setup field only. Never print codes in prose or detail. '
+            . 'For saved_untested say the settings are saved and a live test is still needed. Never promise it works. '
+            . 'For needs_setup explain what to check. For ask_admin, ask an administrator. '
             . 'Missing setup field means unchecked. '
             . 'For find, templates and runs use the workflowResults widget, '
             . 'one row per requested match. Copy each matching admin_url once as href. Omit missing links. '
@@ -161,6 +163,8 @@ class Workflows implements
 
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $input
      */
     public function isReadOnlyAction(array $input): bool
     {
@@ -169,6 +173,8 @@ class Workflows implements
 
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $input
      */
     public function getMagentoAcl(array $input = []): string
     {
@@ -185,6 +191,8 @@ class Workflows implements
 
     /**
      * @inheritDoc
+     *
+     * @return array<string, mixed>
      */
     public function getParameterSchema(): array
     {
@@ -293,6 +301,9 @@ class Workflows implements
 
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
      */
     public function execute(array $params): array
     {

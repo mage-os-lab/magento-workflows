@@ -10,13 +10,13 @@ namespace MageOS\WorkflowsAdminUi\Model;
 use Magento\Framework\App\RequestInterface;
 
 /**
- * Only the two setup pages linked from Workflows opt into its configuration layout.
+ * Only setup pages opened from Workflows opt into its configuration layout.
  */
 class SetupPage
 {
     public static function isRequested(RequestInterface $request): bool
     {
         return $request->getParam('from_workflows') === '1'
-            && in_array($request->getParam('section'), ['mageos_ai', 'mago'], true);
+            && in_array($request->getParam('section'), ['mageos_ai', 'mago', 'reports'], true);
     }
 }
