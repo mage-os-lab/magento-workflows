@@ -98,8 +98,8 @@ class CapabilitiesTest extends TestCase
         self::assertStringNotContainsString('Private', json_encode($result, JSON_THROW_ON_ERROR));
         $item = $restricted->search('team', null)['items'][0];
         self::assertSame('ask_admin', $item['setup']);
-        self::assertArrayNotHasKey('admin_url', $item);
-        self::assertArrayNotHasKey('next_step', $item);
+        self::assertFalse(array_key_exists('admin_url', $item));
+        self::assertFalse(array_key_exists('next_step', $item));
         $action->path = 'adminhtml/system_config/edit/section/mageos_ai/from_workflows/1';
         $item = $allowed->search('team', null)['items'][0];
         self::assertStringContainsString('AI provider', $item['next_step']);
@@ -107,12 +107,12 @@ class CapabilitiesTest extends TestCase
         $action->path = 'adminhtml/system_config/edit/section/general';
         $item = $allowed->search('team', null)['items'][0];
         self::assertSame('needs_setup', $item['setup']);
-        self::assertArrayNotHasKey('admin_url', $item);
-        self::assertArrayNotHasKey('next_step', $item);
+        self::assertFalse(array_key_exists('admin_url', $item));
+        self::assertFalse(array_key_exists('next_step', $item));
         $action->connected = true;
         $item = $allowed->search('team', null)['items'][0];
         self::assertSame('saved_untested', $item['setup']);
-        self::assertArrayNotHasKey('next_step', $item);
+        self::assertFalse(array_key_exists('next_step', $item));
     }
 
     public function testCountsAllMatchesButChecksSetupOnlyForTheVisiblePage(): void
