@@ -128,6 +128,28 @@ test('a sales period never shows the count of all orders in the shop', async ({ 
   await expect(page.locator('.wfe-matches')).toHaveCount(0);
 });
 
+test('a search uses the websites just chosen in Settings, including clearing them', async ({ page }) => {
+  const find = { ...config.actionsMeta[1], code: 'data.find_orders', label: 'Get Orders',
+    configForm: [{ name: 'conditions', label: 'Conditions', type: 'conditions', entity: 'data.find_orders' }] };
+  const editor = await new EditorPage(page).open({
+    actionsMeta: [...config.actionsMeta, find],
+    actions: { ...config.actions, 'data.find_orders': { label: 'Get Orders', group: 'Sales' } },
+    endpoints: { ...config.endpoints, matchCount: '/__matchCount' },
+    workflowOptions: { ...config.workflowOptions, websites: [{ value: '1', label: 'Main store' }, { value: '2', label: 'Outlet' }] },
+  });
+  const requests = (): string[][] => editor.posted.filter((p) => p.kind === 'matchCount').map((p) => p.fields.getAll('website_ids[]'));
+  await editor.startWith('Order Created');
+  await editor.add('get orders');
+  await expect.poll(requests).toEqual([[]]);
+  for (const selected of [true, false]) {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    await page.getByRole('checkbox', { name: 'Outlet' }).setChecked(selected);
+    await editor.card('Get Orders').click();
+    await expect.poll(requests).toEqual(selected ? [[], ['2']] : [[], ['2'], []]);
+  }
+});
+
 test('counts what a search finds without moving the form', async ({ page }) => {
   const find = { ...config.actionsMeta[1], code: 'data.find_orders', label: 'Get Orders', configForm: [{ name: 'conditions', label: 'Conditions', type: 'conditions', entity: 'data.find_orders' }, { name: 'limit', label: 'Maximum', type: 'text' }] };
   let answer = (): void => undefined;
