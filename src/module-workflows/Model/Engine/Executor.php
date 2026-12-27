@@ -703,7 +703,9 @@ class Executor
         ]);
 
         $execution->setStatus(WorkflowExecutionInterface::STATUS_WAITING);
-        $execution->setWaitingFor(WorkflowExecutionInterface::WAITING_FOR_TIME);
+        $execution->setWaitingFor(($step['config']['follow_changes'] ?? false)
+            ? WorkflowExecutionInterface::WAITING_FOR_PUBLISHED
+            : WorkflowExecutionInterface::WAITING_FOR_TIME);
         $execution->setCurrentStep($definition->getStepEdges($stepKey)['next']);
         $this->runState->save($execution, $ctx);
     }

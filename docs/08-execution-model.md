@@ -27,6 +27,14 @@ Both paths converge on a `workflow.resume` consumer. It continues with the recor
 
 `resume_at` — for delays and wait timeouts alike — is ceiling-clamped to `mageos_workflows/guards/max_delay_days` (default 365) with a logged warning when the clamp fires, so a mistyped duration cannot park an execution silently for a year.
 
+### Published changes during a delay
+
+A timed delay normally keeps the version that started the run. Enable **Use published changes after this wait** on that step to let a waiting run pick up the latest publication. The choice is saved when the run enters the wait. Turning it on later does not change a run already waiting on its original version.
+
+The wake-up time stays fixed. At resume, the worker locks the workflow and verifies its claim on the run. It ignores drafts. If the trigger, filters, websites, batching, earlier steps or the wait's identity no longer match, the run ends with a reason in its history. Removing the option on a paused step also cancels that run. Turning off the workflow or switching its running mode cancels these waits, including those already claimed by the queue.
+
+A compatible publication can add, replace or remove the steps after the wait. The worker commits the new version, snapshot, next step and completed wait together. Run details show both versions. Completed actions are never replayed by the switch.
+
 ## Wait steps (schema 2)
 
 A `wait` step parks the execution (`status = waiting`) with the awaited event name written to `mageos_workflow_execution.waiting_event`; a `(status, waiting_event, entity_id)` index makes the event-side lookup an index hit, not a scan. Two paths race to wake it, and each execution is claimed exactly once:

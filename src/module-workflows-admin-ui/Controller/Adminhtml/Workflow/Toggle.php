@@ -35,7 +35,7 @@ class Toggle extends AbstractLifecycleAction
     /**
      * "openRuns" says how many runs still work, wait or failed: {"going": 3, "retrying": 2, "failed": 1}, see
      * RunControl::countUnfinished().
-     * After turning off they go on unless someone cancels them (execution/cancelOpen).
+     * Waits that follow published changes end on turn-off. Remaining runs can be canceled separately.
      *
      * @inheritDoc
      */

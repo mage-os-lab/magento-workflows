@@ -418,6 +418,11 @@ class Definition
      */
     private static function assertDelayExtras(array $step, string $key): void
     {
+        if (array_key_exists('follow_changes', $step['config']) && !is_bool($step['config']['follow_changes'])) {
+            throw new \InvalidArgumentException(
+                sprintf('Delay step "%s" config.follow_changes must be boolean', $key)
+            );
+        }
         $businessDays = $step['config']['business_days'] ?? null;
         $at = $step['config']['at'] ?? null;
         $fullDays = $step['config']['full_days'] ?? null;

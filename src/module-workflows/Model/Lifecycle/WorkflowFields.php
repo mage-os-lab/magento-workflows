@@ -199,6 +199,53 @@ class WorkflowFields
     }
 
     /**
+     * Compare the settings and upstream steps of a waiting run. The display
+     * name and layout may change. The trigger, filters, websites, batching,
+     * loop guard and every step that supplied data must still mean the same.
+     *
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    public static function sameBeforeDelay(
+        array $before,
+        Definition $original,
+        array $after,
+        Definition $published,
+        string $delay
+    ): bool {
+        if (!$published->hasStep($delay) || ($published->getStep($delay)['type'] ?? '') !== Definition::STEP_DELAY
+            || empty($published->getStep($delay)['config']['follow_changes'])
+            || $published->getEnclosingLoops($delay) !== []
+        ) {
+            return false;
+        }
+        return self::beforeDelay($before, $original, $delay) === self::beforeDelay($after, $published, $delay);
+    }
+
+    /**
+     * @param array<string, mixed> $settings
+     * @return array<int|string, mixed>
+     */
+    private static function beforeDelay(array $settings, Definition $definition, string $delay): array
+    {
+        unset($settings['name'], $settings['definition']);
+        $settings['conditions_serialized'] = json_decode((string) ($settings['conditions_serialized'] ?? ''), true);
+        $settings['entry'] = $definition->getEntryKey();
+        $settings['trigger_config'] = $definition->getTriggerConfig();
+        $settings['steps'] = [];
+        foreach ($definition->getStepsBefore($delay) as $key) {
+            $step = $definition->getStep($key);
+            $settings['steps'][$key] = $step;
+            if ($step['type'] === Definition::STEP_FOREACH) {
+                foreach ($definition->getLoopSteps($key) as $inside) {
+                    $settings['steps'][$inside] = $definition->getStep($inside);
+                }
+            }
+        }
+        return self::sortKeys($settings);
+    }
+
+    /**
      * @param array<int|string, mixed> $values
      * @return array<int|string, mixed>
      */

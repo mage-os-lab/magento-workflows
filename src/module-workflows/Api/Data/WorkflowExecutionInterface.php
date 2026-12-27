@@ -40,6 +40,7 @@ interface WorkflowExecutionInterface
     public const STATUS_CANCELLED = 'cancelled';
 
     /** What a waiting run waits for: a time, an event, a decision, or its next attempt after an error */
+    public const WAITING_FOR_PUBLISHED = 'published_time';
     public const WAITING_FOR_TIME = 'time';
     public const WAITING_FOR_EVENT = 'event';
     public const WAITING_FOR_APPROVAL = 'approval';

@@ -70,11 +70,15 @@ export function RunsBanners({ live, config }: { live: Live; config: MountConfig 
   if (left === null) {
     return null;
   }
-  const { going, retrying, failed = 0, version } = left;
+  const { going, retrying, following = 0, failed = 0, version } = left;
   return (
     <>
       {going > 0 && (
-        <Banner text={plural(going, t('Your changes are live for new runs. 1 run that already started goes on without them.'), t('Your changes are live for new runs. %1 runs that already started go on without them.'))}>
+        <Banner text={following > 0
+          ? plural(following, t('1 waiting run will check your published changes before continuing.'), t('%1 waiting runs will check your published changes before continuing.'))
+            + ' ' + t('Changes before a wait cancel affected runs.')
+            + (going > following ? ' ' + t('Other runs keep their original steps.') : '')
+          : plural(going, t('Your changes are live for new runs. 1 run that already started goes on without them.'), t('Your changes are live for new runs. %1 runs that already started go on without them.'))}>
           {config.endpoints.runs && (
             <a className="wfe-link" href={config.endpoints.runs}>
               {going === 1 ? t('Show it') : t('Show them')}

@@ -106,6 +106,8 @@ export interface SaveAnswer {
 export interface OpenRuns {
   going: number;
   retrying: number;
+  /** Part of going. These waits check published changes on resume. */
+  following?: number;
   /** Gave up in the last days */
   failed?: number;
 }

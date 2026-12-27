@@ -179,7 +179,7 @@ export class EditorPage {
   testResult: object | null = null;
 
   /** What the workflow left behind when it goes live or is turned off. */
-  openRuns: { going: number; retrying: number; failed?: number } = { going: 0, retrying: 0 };
+  openRuns: { going: number; retrying: number; failed?: number; following?: number } = { going: 0, retrying: 0 };
   /** What the history says about drafts, see DraftRow. */
   formerDrafts: object[] = [];
 

@@ -149,6 +149,7 @@ export function describeStep(step: StepNode, config: MountConfig, inLoop = false
         title: `${t('Wait')} ${humanizeDuration(String(settings.duration ?? ''))}`,
         facts: humanizeDuration(String(settings.duration ?? '')),
         text: [
+          settings.follow_changes === true ? t('Uses published changes') : '',
           settings.business_days ? t('Counts working days only') : '',
           settings.at ? `${t('Continues at')} ${String(settings.at)}` : '',
         ]

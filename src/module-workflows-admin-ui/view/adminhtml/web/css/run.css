@@ -265,6 +265,19 @@
     }
 }
 @media (max-width: 620px) {
+    /* The fixed admin toolbar otherwise reserves the desktop menu width
+       and covers the run history with a clipped title and multiple rows. */
+    .wf-compact-admin.mageos_workflows-execution-view .page-actions._fixed {
+        inset-inline: 0;
+        padding: 8px 14px;
+    }
+    .wf-compact-admin.mageos_workflows-execution-view .page-actions._fixed .page-actions-inner::before {
+        display: none;
+    }
+    .wf-compact-admin.mageos_workflows-execution-view .page-actions .page-actions-buttons > button {
+        margin: 0;
+        padding-inline: 14px;
+    }
     #mageos-run .mageos-run-summary th {
         width: 92px;
     }

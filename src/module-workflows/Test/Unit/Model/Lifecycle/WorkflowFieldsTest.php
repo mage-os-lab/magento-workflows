@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Model\Lifecycle;
 
+use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Lifecycle\WorkflowFields;
 use MageOS\Workflows\Model\Rule\ConditionTypeResolver;
 use MageOS\Workflows\Test\Unit\Stub\InMemoryWorkflows;
@@ -15,6 +16,32 @@ use PHPUnit\Framework\TestCase;
 
 class WorkflowFieldsTest extends TestCase
 {
+    public function testOnlyCompatibleChangesCanReachTheOtherSideOfAWait(): void
+    {
+        $steps = [
+            'orders' => ['type' => 'foreach', 'list' => 'trigger.orders', 'body' => 'lines', 'next' => 'hold'],
+            'lines' => ['type' => 'foreach', 'list' => 'item.lines', 'body' => 'note', 'next' => null],
+            'note' => ['type' => 'action', 'action' => 'flow.log', 'config' => ['message' => 'line'], 'next' => null],
+            'hold' => ['type' => 'delay', 'config' => ['duration' => 'P1D', 'follow_changes' => true], 'next' => null],
+        ];
+        $parse = static fn (array $nodes): Definition => Definition::fromArray([
+            'schema' => 5, 'entry' => 'orders', 'steps' => $nodes,
+        ]);
+        $before = ['name' => 'Original', 'website_ids' => [1], 'trigger_ref' => 'orders.placed'];
+        $original = $parse($steps);
+        $steps['hold']['config'] = ['follow_changes' => true, 'duration' => 'P2D'];
+        $steps['hold']['next'] = 'new';
+        $steps['new'] = ['type' => 'stop'];
+        $after = ['name' => 'New name'] + $before;
+        $tail = $parse($steps);
+        $this->assertTrue(WorkflowFields::sameBeforeDelay($before, $original, $after, $tail, 'hold'));
+        foreach (['trigger_ref' => 'orders.paid', 'website_ids' => [2], 'aggregation' => 'other'] as $key => $value) {
+            $this->assertFalse(WorkflowFields::sameBeforeDelay($before, $original, [$key => $value] + $after, $tail, 'hold'));
+        }
+        $steps['note']['config']['message'] = 'changed line';
+        $this->assertFalse(WorkflowFields::sameBeforeDelay($before, $original, $after, $parse($steps), 'hold'));
+    }
+
     public function testFieldsThatWerentPostedKeepTheirValueExceptTheWebsites(): void
     {
         $current = (new WorkflowFields(new ConditionTypeResolver()))->normalize([

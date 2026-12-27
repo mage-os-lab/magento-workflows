@@ -59,6 +59,10 @@ function stateText(path: RunPath | null): string {
       return t('It’s running.');
     case 'waiting':
       switch (path.waiting_for) {
+        case 'published_time':
+          return time
+            ? t('Waits until %1, then checks for published changes.').replace('%1', time)
+            : t('Checks for published changes after the wait.');
         case 'approval':
           return time ? t('Waits for a decision until %1.').replace('%1', time) : t('Waits for a decision.');
         case 'retry':

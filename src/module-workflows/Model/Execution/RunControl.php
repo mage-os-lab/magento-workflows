@@ -388,6 +388,47 @@ class RunControl
     }
 
     /**
+     * The run read by the consumer before taking the workflow lock may have
+     * been cancelled while the worker waited for a concurrent publication.
+     */
+    public function lockClaimedDelay(int $workflowId, int $executionId): bool
+    {
+        $connection = $this->resourceConnection->getConnection();
+        return (bool) $connection->fetchOne(
+            $connection->select()->from($this->getExecutionTable(), 'execution_id')
+                ->where('execution_id = ?', $executionId)
+                ->where('workflow_id = ?', $workflowId)
+                ->where('waiting_for = ?', WorkflowExecutionInterface::WAITING_FOR_PUBLISHED)
+                ->where('status = ?', WorkflowExecutionInterface::STATUS_PENDING)
+                ->forUpdate()
+        );
+    }
+
+    /**
+     * Called with the workflow locked. A claimed delay is already pending but
+     * keeps its marker until the resume consumer commits its choice of steps.
+     */
+    public function cancelFollowingDelays(int $workflowId): void
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $after = 0;
+        do {
+            $ids = $connection->fetchCol(
+                $this->selectOpen($workflowId, 'execution_id')
+                    ->where('waiting_for = ?', WorkflowExecutionInterface::WAITING_FOR_PUBLISHED)
+                    ->where('execution_id > ?', $after)
+                    ->order('execution_id ASC')
+                    ->limit(self::CANCEL_BATCH)
+                    ->forUpdate()
+            );
+            if ($ids !== []) {
+                $this->cancelMany($ids, (string) __('The workflow was turned off or its running mode changed.'));
+                $after = (int) end($ids);
+            }
+        } while (count($ids) === self::CANCEL_BATCH);
+    }
+
+    /**
      * A workflow that waits for weeks can have thousands of open runs, so they end in batches.
      *
      * @param array<int, int|string> $executionIds
@@ -478,25 +519,39 @@ class RunControl
      */
     public function countOpen(?int $workflowId = null): array
     {
+        $counts = $this->openCounts($workflowId);
+        // Callers sum the two disjoint counts. "following" is a subset of "going".
+        return ['going' => $counts['going'], 'retrying' => $counts['retrying']];
+    }
+
+    /** @return array{going: int, retrying: int, following?: int} */
+    private function openCounts(?int $workflowId): array
+    {
+        $isFollowing = "waiting_for = '" . WorkflowExecutionInterface::WAITING_FOR_PUBLISHED . "'";
         $isRetrying = 'status = \'waiting\' AND waiting_for = \'retry\'';
         $counts = $this->resourceConnection->getConnection()->fetchRow($this->selectOpen($workflowId, [
+            'following' => new Expression('COUNT(CASE WHEN ' . $isFollowing . ' THEN 1 END)'),
             'open' => new Expression('COUNT(*)'),
             'retrying' => new Expression('COUNT(CASE WHEN ' . $isRetrying . ' THEN 1 END)'),
         ]));
         $retrying = (int) ($counts['retrying'] ?? 0);
 
-        return ['going' => (int) ($counts['open'] ?? 0) - $retrying, 'retrying' => $retrying];
+        $open = ['going' => (int) ($counts['open'] ?? 0) - $retrying, 'retrying' => $retrying];
+        if (!empty($counts['following'])) {
+            $open['following'] = (int) $counts['following'];
+        }
+        return $open;
     }
 
     /**
      * What happens to the runs of a workflow after a change: see countOpen(), and "failed" are those of the last
      * seven days that nobody started over
      *
-     * @return array{going: int, retrying: int, failed: int}
+     * @return array{going: int, retrying: int, failed: int, following?: int}
      */
     public function countUnfinished(int $workflowId): array
     {
-        $open = $this->countOpen($workflowId);
+        $open = $this->openCounts($workflowId);
         $stopped = (int) $this->resourceConnection->getConnection()->fetchOne(
             $this->selectStopped($workflowId, true)->columns(new Expression('COUNT(*)'))
         );

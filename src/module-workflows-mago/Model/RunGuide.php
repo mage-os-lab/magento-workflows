@@ -87,7 +87,7 @@ class RunGuide
         } elseif ((int) $counts['completed'] === 1) {
             $progress .= "\n" . (string) __('One step completed.');
         }
-        if ($counts['due'] && in_array($wait, [Run::WAITING_FOR_TIME, Run::WAITING_FOR_RETRY], true)) {
+        if ($counts['due'] && in_array($wait, [Run::WAITING_FOR_TIME, Run::WAITING_FOR_PUBLISHED, Run::WAITING_FOR_RETRY], true)) {
             $progress .= "\n" . (string) __('Scheduled for %1.', $this->localTime($counts['due']));
         }
 
