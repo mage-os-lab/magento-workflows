@@ -5,23 +5,72 @@
  *
  * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Template\Index $block
  * @var \Magento\Framework\Escaper $escaper
+ * @var \MageOS\WorkflowsAdminUi\ViewModel\TemplateStart $start
  */
 $topics = $block->getTopics();
+$start = $block->getViewModel();
+$templates = array_merge(...array_values($topics));
+$needs = $block->getGalleryNeeds($templates);
+$create = $block->getCreateUrl();
+$showSetup = count($needs) < count($templates) || array_filter($needs);
 ?>
-<?php if ($topics === []): ?>
-    <div class="message message-notice">
-        <?= $escaper->escapeHtml(__('There are no templates yet. They come with the package mage-os/workflows-templates.')) ?>
+<div class="wf-gallery wf-library" data-mage-init='{"MageOS_WorkflowsAdminUi/js/template-gallery": {}}'>
+    <div class="wf-library__head">
+        <img alt="" width="90" height="90"
+             src="<?= $escaper->escapeUrl($block->getViewFileUrl('MageOS_WorkflowsAdminUi::images/guide/condition.webp')) ?>">
+        <div>
+            <h2><?= $escaper->escapeHtml(__('What would you like to automate?')) ?></h2>
+            <p><?= $escaper->escapeHtml(__('Pick a starting point. You can change every step before you turn it on.')) ?></p>
+        </div>
+        <div class="wf-library__actions">
+            <?php if ($create !== ''): ?>
+                <a class="wf-library__blank" href="<?= $escaper->escapeUrl($create) ?>">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                    <?= $escaper->escapeHtml(__('Start empty')) ?>
+                </a>
+            <?php endif; ?>
+            <?= $block->getChildHtml('assistant') ?>
+        </div>
     </div>
-<?php else: ?>
-    <div class="wf-gallery" data-mage-init='{"MageOS_WorkflowsAdminUi/js/template-gallery": {}}'>
-        <p><?= $escaper->escapeHtml(__('Pick a starting point. You see every step first, and nothing runs until you turn it on.')) ?></p>
+    <?php if (!$templates): ?>
+        <div class="wf-library__empty">
+            <h2><?= $escaper->escapeHtml(__('No templates installed')) ?></h2>
+            <p><?= $escaper->escapeHtml(__('Ask your administrator to install the template pack, or start empty.')) ?></p>
+        </div>
+    <?php else: ?>
         <div class="wf-gallery__find">
-            <input type="search" class="admin__control-text" data-role="search"
-                   aria-label="<?= $escaper->escapeHtmlAttr(__('Search templates')) ?>"
-                   placeholder="<?= $escaper->escapeHtmlAttr(__('Search, for example “coupon”')) ?>"/>
+            <label class="wf-library__search">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <input type="search" class="admin__control-text" data-role="search"
+                       aria-label="<?= $escaper->escapeHtmlAttr(__('Search templates')) ?>"
+                       placeholder="<?= $escaper->escapeHtmlAttr(__('Search, e.g. low stock')) ?>"/>
+            </label>
+            <select class="wf-library__select" data-role="start"
+                    aria-label="<?= $escaper->escapeHtmlAttr(__('How the workflow starts')) ?>">
+                <option value=""><?= $escaper->escapeHtml(__('Any start')) ?></option>
+                <option value="event"><?= $escaper->escapeHtml(__('Shop event')) ?></option>
+                <option value="schedule"><?= $escaper->escapeHtml(__('Scheduled')) ?></option>
+                <option value="manual"><?= $escaper->escapeHtml(__('Manual')) ?></option>
+            </select>
+            <select class="wf-library__select wf-library__compact" data-role="topic"
+                    aria-label="<?= $escaper->escapeHtmlAttr(__('Topics')) ?>">
+                <option value=""><?= $escaper->escapeHtml(__('All topics')) ?></option>
+                <?php foreach ($topics as $topic => $summaries): ?>
+                    <option value="<?= $escaper->escapeHtmlAttr($topic) ?>"><?= $escaper->escapeHtml(__($topic)) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <?php if ($showSetup): ?>
+                <label class="wf-library__setup">
+                    <input type="checkbox" data-role="ready"/>
+                    <?= $escaper->escapeHtml(__('Hide templates that need setup')) ?>
+                </label>
+            <?php endif; ?>
+        </div>
+        <div class="wf-library__browse">
+            <a class="wf-library__skip" href="#wf-library-results"><?= $escaper->escapeHtml(__('Skip to templates')) ?></a>
             <div class="wf-gallery__topics" role="group" aria-label="<?= $escaper->escapeHtmlAttr(__('Topics')) ?>">
                 <button type="button" data-topic="" aria-pressed="true">
-                    <?= $escaper->escapeHtml(__('All')) ?> <span><?= count(array_merge(...array_values($topics))) ?></span>
+                    <?= $escaper->escapeHtml(__('All topics')) ?> <span><?= count($templates) ?></span>
                 </button>
                 <?php foreach ($topics as $topic => $summaries): ?>
                     <button type="button" data-topic="<?= $escaper->escapeHtmlAttr($topic) ?>" aria-pressed="false">
@@ -29,42 +78,80 @@ $topics = $block->getTopics();
                     </button>
                 <?php endforeach; ?>
             </div>
+            <div class="wf-library__results" id="wf-library-results" tabindex="-1">
+                <div class="wf-library__summary">
+                    <span data-role="count" role="status" aria-atomic="true"
+                          data-one="<?= $escaper->escapeHtmlAttr(__('1 template')) ?>"
+                          data-many="<?= $escaper->escapeHtmlAttr(__('%1 templates')) ?>"><?=
+                        $escaper->escapeHtml(__('%1 templates', count($templates))) ?></span>
+                    <button type="button" data-role="clear" hidden><?= $escaper->escapeHtml(__('Clear filters')) ?></button>
+                </div>
+                <?php foreach ($topics as $topic => $summaries): ?>
+                    <section data-topic="<?= $escaper->escapeHtmlAttr($topic) ?>">
+                        <h2><?= $escaper->escapeHtml(__($topic)) ?></h2>
+                        <ul class="wf-gallery__cards">
+                            <?php foreach ($summaries as $summary): ?>
+                                <?php
+                                $usable = $block->isCompatible($summary);
+                                $setup = $needs[$summary->getCode()] ?? [];
+                                $label = $start->getLabel($summary);
+                                $type = $summary->getTriggerType();
+                                ?>
+                                <li class="<?= $usable ? 'is-available' : 'is-off' ?>"
+                                    data-words="<?= $escaper->escapeHtmlAttr($block->getWords($summary)) ?>"
+                                    data-start="<?= $escaper->escapeHtmlAttr($type) ?>"
+                                    data-ready="<?= $usable && !$setup ? 'yes' : 'no' ?>">
+                                    <div class="wf-library__start">
+                                        <?php if ($label !== ''): ?>
+                                            <svg aria-hidden="true" viewBox="0 0 24 24">
+                                                <?php if ($type === 'schedule'): ?>
+                                                    <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+                                                <?php elseif ($type === 'manual'): ?>
+                                                    <path d="M4 3l16 8-7 2-3 7zM14 14l6 6"/>
+                                                <?php else: ?>
+                                                    <path d="M14 2 4 14h7l-1 8 10-13h-7z"/>
+                                                <?php endif; ?>
+                                            </svg>
+                                            <span><?= $escaper->escapeHtml($label) ?></span>
+                                        <?php endif; ?>
+                                        <?php if ($usable): ?>
+                                            <svg class="wf-library__open" aria-hidden="true" viewBox="0 0 24 24">
+                                                <path d="M5 12h14m-6-6 6 6-6 6"/>
+                                            </svg>
+                                        <?php endif; ?>
+                                    </div>
+                                    <h3>
+                                        <?php if ($usable): ?>
+                                            <a href="<?= $escaper->escapeUrl($block->getUseUrl($summary)) ?>"><?=
+                                                $escaper->escapeHtml($block->getTitle($summary)) ?></a>
+                                        <?php else: ?>
+                                            <?= $escaper->escapeHtml($block->getTitle($summary)) ?>
+                                        <?php endif; ?>
+                                    </h3>
+                                    <p><?= $escaper->escapeHtml($block->getDescription($summary)) ?></p>
+                                    <?php foreach ($usable ? [] : $block->getReasons($summary) as $reason): ?>
+                                        <p class="wf-gallery__reason"><?= $escaper->escapeHtml($reason) ?></p>
+                                    <?php endforeach; ?>
+                                    <?php foreach ($setup as $need): ?>
+                                        <p class="wf-gallery__reason">
+                                            <?= $escaper->escapeHtml($need['text']) ?>
+                                            <?php if ($need['path'] !== ''): ?>
+                                                <a href="<?= $escaper->escapeUrl($block->getUrl($need['path'])) ?>"><?=
+                                                    $escaper->escapeHtml(__('Set it up')) ?></a>
+                                            <?php endif; ?>
+                                        </p>
+                                    <?php endforeach; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </section>
+                <?php endforeach; ?>
+                <div class="wf-library__empty" data-role="none" hidden>
+                    <h2><?= $escaper->escapeHtml(__('No matching templates')) ?></h2>
+                    <p><?= $escaper->escapeHtml(__('Try a shorter search or clear the filters to see every topic.')) ?></p>
+                    <button type="button" data-role="reset"><?= $escaper->escapeHtml(__('Show all templates')) ?></button>
+                </div>
+            </div>
         </div>
-        <?php foreach ($topics as $topic => $summaries): ?>
-            <section data-topic="<?= $escaper->escapeHtmlAttr($topic) ?>">
-                <h2><?= $escaper->escapeHtml(__($topic)) ?></h2>
-                <ul class="wf-gallery__cards">
-                    <?php foreach ($summaries as $summary): ?>
-                        <?php $usable = $block->isCompatible($summary); ?>
-                        <li<?= $usable ? '' : ' class="is-off"' ?> data-words="<?= $escaper->escapeHtmlAttr($block->getWords($summary)) ?>">
-                            <h3>
-                                <?php if ($usable): ?>
-                                    <a href="<?= $escaper->escapeUrl($block->getUseUrl($summary)) ?>"><?= $escaper->escapeHtml($block->getTitle($summary)) ?></a>
-                                <?php else: ?>
-                                    <?= $escaper->escapeHtml($block->getTitle($summary)) ?>
-                                <?php endif; ?>
-                            </h3>
-                            <p><?= $escaper->escapeHtml($block->getDescription($summary)) ?></p>
-                            <?php foreach ($usable ? [] : $block->getReasons($summary) as $reason): ?>
-                                <p class="wf-gallery__reason"><?= $escaper->escapeHtml($reason) ?></p>
-                            <?php endforeach; ?>
-                            <?php foreach ($block->getNeeds($summary) as $need): ?>
-                                <p class="wf-gallery__reason">
-                                    <?= $escaper->escapeHtml($need['text']) ?>
-                                    <?php if ($need['path'] !== ''): ?>
-                                        <a href="<?= $escaper->escapeUrl($block->getUrl($need['path'])) ?>"><?=
-                                            $escaper->escapeHtml(__('Set it up')) ?></a>
-                                    <?php endif; ?>
-                                </p>
-                            <?php endforeach; ?>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            </section>
-        <?php endforeach; ?>
-        <p class="wf-gallery__none" data-role="none" role="status" hidden>
-            <?= $escaper->escapeHtml(__('Nothing found. Try another word or topic, or build it yourself.')) ?>
-            <a href="<?= $escaper->escapeUrl($block->getCreateUrl()) ?>"><?= $escaper->escapeHtml(__('Start with an empty workflow')) ?></a>
-        </p>
-    </div>
-<?php endif; ?>
+    <?php endif; ?>
+</div>

@@ -102,16 +102,16 @@ class BundledTemplateSource implements TemplateSourceInterface
             $files = glob($directory . '/*.json') ?: [];
             sort($files);
             foreach ($files as $file) {
-                $node = $this->readTemplateNode($file);
-                if ($node === null) {
+                $summary = $this->readSummary($file);
+                if ($summary === null) {
                     continue;
                 }
-                $code = (string) ($node['code'] ?? '');
+                $code = $summary->getCode();
                 if ($code === '' || isset($this->pathsByCode[$code])) {
                     continue;
                 }
                 $this->pathsByCode[$code] = $file;
-                $this->summaries[$code] = TemplateSummary::fromTemplateNode($node);
+                $this->summaries[$code] = $summary;
             }
         }
     }
@@ -132,9 +132,9 @@ class BundledTemplateSource implements TemplateSourceInterface
     }
 
     /**
-     * @return array<string, mixed>|null the envelope's `template` node, or null when unreadable/invalid
+     * Read the start with the template metadata to avoid opening every file a second time in the gallery.
      */
-    private function readTemplateNode(string $file): ?array
+    private function readSummary(string $file): ?TemplateSummary
     {
         $contents = file_get_contents($file);
         if ($contents === false) {
@@ -145,6 +145,7 @@ class BundledTemplateSource implements TemplateSourceInterface
             return null;
         }
         $node = $decoded['template'] ?? null;
-        return is_array($node) ? $node : null;
+        $workflow = $decoded['workflow'] ?? null;
+        return is_array($node) ? TemplateSummary::fromTemplateNode($node, is_array($workflow) ? $workflow : []) : null;
     }
 }

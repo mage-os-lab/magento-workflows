@@ -1,0 +1,446 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+/* The first-workflow screen also uses the basic card grid. Only load these controls in the full gallery. */
+.wf-library {
+    --ink: #202124;
+    --text: #53565d;
+    --rule: #dedee1;
+    --accent: #9c3e08;
+    color: var(--ink);
+    container: gallery / inline-size;
+    margin: 0 auto 32px;
+    max-width: 1540px;
+}
+.wf-library [hidden] {
+    display: none !important;
+}
+.wf-library :is(button, input, select, a):focus-visible {
+    outline: 3px solid #3667ce;
+    outline-offset: 3px;
+}
+.wf-library svg {
+    fill: none;
+    flex: none;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    width: 18px;
+}
+.wf-library__head,
+.wf-library__actions,
+.wf-library__actions > *,
+.wf-gallery__find,
+.wf-library__setup,
+.wf-library__summary,
+.wf-library__start {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+}
+.wf-library__head {
+    background: linear-gradient(105deg, #fff5ea, white 32%);
+    border-radius: 18px;
+    box-shadow: 0 1px 3px #24160808, 0 0 0 1px #24160805;
+    gap: 18px;
+    padding: 14px 26px 14px 18px;
+}
+.wf-library__head img {
+    flex: none;
+    object-fit: contain;
+}
+.wf-library__head h2 {
+    color: var(--ink);
+    font-size: clamp(20px, 2cqi, 26px);
+    font-weight: 650;
+    letter-spacing: -.025em;
+    line-height: 1.2;
+    margin: 0 0 6px;
+}
+.wf-library p {
+    color: var(--text);
+    line-height: 1.5;
+}
+.wf-library__actions {
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+    max-width: 46%;
+}
+.wf-library__actions a,
+.wf-library__actions button {
+    background: #fff;
+    border: 1px solid #d5d5d6;
+    border-radius: 24px;
+    box-shadow: none;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 600;
+    gap: 6px;
+    justify-content: center;
+    line-height: 1.3;
+    min-height: 42px;
+    padding: 10px 16px;
+    text-decoration: none;
+    white-space: normal;
+}
+.wf-library__actions .wf-library__blank:hover {
+    background: #fafafa;
+    border-color: #858589;
+}
+.wf-library__actions .wf-guide-mago {
+    background: #efedff;
+    border-color: #dfdaff;
+    color: #4936b8;
+}
+.wf-library__actions .wf-guide-mago:hover {
+    background: #e5e0ff;
+    border-color: #b6a9ff;
+}
+.wf-gallery__find {
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 20px 0;
+    scroll-margin-top: 16px;
+}
+.wf-library__search {
+    flex: 1 1 310px;
+    position: relative;
+}
+.wf-library__search svg {
+    color: var(--text);
+    inset-inline-start: 16px;
+    pointer-events: none;
+    position: absolute;
+    top: calc(50% - 9px);
+}
+.wf-library .wf-library__select,
+.wf-library__search input.admin__control-text {
+    background: #fff;
+    border: 1px solid #c8c8cc;
+    border-radius: 10px;
+    box-shadow: 0 1px 1px #24160806;
+    color: var(--ink);
+    font: inherit;
+    height: 46px;
+    min-width: 0;
+    padding: 8px 14px;
+}
+.wf-library__search input.admin__control-text {
+    padding-inline-start: 45px;
+    width: 100%;
+}
+.wf-library .wf-library__select {
+    appearance: auto;
+    cursor: pointer;
+    width: auto;
+}
+.wf-library .wf-library__compact {
+    display: none;
+}
+.wf-library__setup {
+    cursor: pointer;
+    font-weight: 500;
+    min-height: 40px;
+    padding: 0 8px;
+}
+.wf-library__setup input {
+    accent-color: var(--ink);
+    height: 17px;
+    margin: 0;
+    width: 17px;
+}
+.wf-library__browse {
+    align-items: start;
+    display: grid;
+    gap: 24px;
+    grid-template-columns: minmax(214px, 19%) minmax(0, 1fr);
+    position: relative;
+}
+.wf-library__skip:not(:focus) {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    width: 1px;
+}
+.wf-library__skip:focus {
+    background: white;
+    padding: 10px;
+    position: absolute;
+    z-index: 1;
+}
+.wf-gallery__topics {
+    background: #fff;
+    border: 1px solid #e8e8ea;
+    border-radius: 16px;
+    display: grid;
+    gap: 3px;
+    padding: 9px;
+}
+@media (min-height: 760px) {
+    .wf-gallery__topics {
+        max-height: calc(100vh - 44px);
+        overflow-y: auto;
+        position: sticky;
+        top: 18px;
+    }
+}
+.wf-gallery__topics button {
+    align-items: center;
+    background: none;
+    border: 0;
+    border-radius: 9px;
+    box-shadow: none;
+    color: #3a3b40;
+    display: flex;
+    font: inherit;
+    font-weight: 500;
+    gap: 6px;
+    justify-content: space-between;
+    min-height: 42px;
+    padding: 8px 12px;
+    text-align: start;
+    white-space: normal;
+}
+.wf-gallery__topics button:hover {
+    background: #f5f5f7;
+}
+.wf-gallery__topics button[aria-pressed="true"] {
+    background: var(--ink);
+    color: white;
+    font-weight: 600;
+}
+.wf-gallery__topics span {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+.wf-gallery__topics .is-empty[aria-pressed="false"] {
+    color: #71727b;
+}
+.wf-library__summary {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    justify-content: space-between;
+    margin: 0 0 8px;
+    min-height: 32px;
+}
+.wf-library__summary button,
+.wf-library__empty button {
+    background: none;
+    border: 0;
+    box-shadow: none;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 600;
+    min-height: 32px;
+    padding: 3px 4px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.wf-library__results {
+    min-width: 0;
+    scroll-margin-top: 14px;
+}
+.wf-library__results:focus {
+    outline: none;
+}
+.wf-library section {
+    margin: 0 0 26px;
+}
+.wf-library section h2 {
+    color: var(--ink);
+    font-size: 19px;
+    letter-spacing: -.02em;
+    line-height: 1.3;
+}
+.wf-library .wf-gallery__cards {
+    gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(min(285px, 100%), 1fr));
+}
+.wf-library .wf-gallery__cards li {
+    border-color: #e4e4e6;
+    border-radius: 15px;
+    box-shadow: 0 1px 2px #24160806;
+    overflow-wrap: anywhere;
+    padding: 19px 20px 20px;
+}
+.wf-library .wf-gallery__cards li:not(.is-off):hover {
+    border-color: #bc6e3a;
+    box-shadow: 0 3px 12px #4420000c;
+}
+.wf-library__start {
+    color: #166258;
+    font-size: 12.5px;
+    font-weight: 600;
+    gap: 7px;
+    line-height: 1.35;
+    margin-bottom: 12px;
+    min-height: 22px;
+}
+.wf-library__start svg:first-child:not(.wf-library__open) {
+    background: #e3f5ef;
+    border-radius: 7px;
+    box-sizing: content-box;
+    height: 15px;
+    padding: 5px;
+    width: 15px;
+}
+.wf-library [data-start="schedule"] .wf-library__start {
+    color: #574293;
+}
+.wf-library [data-start="schedule"] .wf-library__start svg:first-child {
+    background: #f1edfc;
+}
+.wf-library [data-start="manual"] .wf-library__start {
+    color: var(--accent);
+}
+.wf-library [data-start="manual"] .wf-library__start svg:first-child {
+    background: #fff0dd;
+}
+.wf-library__open {
+    color: #777980;
+    margin-inline-start: auto;
+}
+.wf-library li:hover .wf-library__open {
+    color: var(--accent);
+}
+.wf-library h3 {
+    color: var(--ink);
+    font-size: 16px;
+    letter-spacing: -.01em;
+    margin-bottom: 7px;
+}
+.wf-library .wf-gallery__reason {
+    background: #fff5df;
+    border-radius: 8px;
+    color: #754207;
+    margin-top: 12px;
+    padding: 9px 11px;
+}
+.wf-library .wf-gallery__reason a {
+    color: inherit;
+    display: block;
+    font-weight: 600;
+    min-height: 32px;
+    padding-block: 6px;
+    position: relative;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    z-index: 1;
+}
+.wf-library .wf-gallery__cards .is-off {
+    background: #f8f8f9;
+    border-style: dashed;
+}
+.wf-library__empty {
+    background: white;
+    border-radius: 14px;
+    margin-top: 12px;
+    padding: 40px 22px;
+    text-align: center;
+}
+.wf-library__empty h2 {
+    font-size: 19px;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+.wf-library__empty button {
+    margin-top: 12px;
+}
+@container gallery (max-width: 875px) {
+    .wf-library__head {
+        display: grid;
+        gap: 12px 16px;
+        grid-template-columns: auto 1fr;
+        padding: 18px;
+    }
+    .wf-library__actions {
+        grid-column: 2;
+        justify-content: flex-start;
+        margin: 0;
+        max-width: none;
+    }
+    .wf-library__head img {
+        height: 70px;
+        width: 70px;
+    }
+    .wf-library__browse {
+        display: block;
+    }
+    .wf-gallery__topics,
+    .wf-library__skip {
+        display: none;
+    }
+    .wf-library .wf-library__compact {
+        display: block;
+    }
+    .wf-gallery__find {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .wf-library__search,
+    .wf-library__setup {
+        grid-column: 1 / -1;
+    }
+    .wf-library .wf-library__select {
+        width: 100%;
+    }
+}
+@container gallery (max-width: 520px) {
+    .wf-library__head {
+        background: linear-gradient(130deg, #fff5ea, white 54%);
+        gap: 12px;
+        padding: 16px;
+    }
+    .wf-library__head img {
+        height: 54px;
+        width: 54px;
+    }
+    .wf-library__head h2 {
+        font-size: 18px;
+    }
+    .wf-library__head p {
+        font-size: 13px;
+    }
+    .wf-library__actions {
+        align-items: stretch;
+        display: grid;
+        gap: 8px;
+        grid-column: 1 / -1;
+        grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+    }
+    .wf-library__actions :is(button, a) {
+        font-size: 13px;
+        gap: 4px;
+        padding-inline: 8px;
+    }
+    .wf-gallery__find {
+        gap: 8px;
+        margin: 14px 0 6px;
+    }
+    .wf-library__search input.admin__control-text {
+        font-size: 16px;
+    }
+    .wf-library .wf-library__select {
+        padding: 6px;
+    }
+    .wf-library .wf-gallery__cards {
+        gap: 10px;
+    }
+    .wf-library__summary button {
+        min-height: 42px;
+    }
+}
+@media (forced-colors: active) {
+    .wf-gallery__topics button[aria-pressed="true"],
+    .wf-library__actions > * {
+        border: 2px solid currentColor;
+    }
+}
