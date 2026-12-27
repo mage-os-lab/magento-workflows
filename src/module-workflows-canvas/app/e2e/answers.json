@@ -229,6 +229,7 @@
    "schedulePreview": "/mageos_workflows/data/schedulePreview/",
    "secretSave": "/mageos_workflows/secret/save/",
    "matchCount": "/mageos_workflows/data/matchCount/",
+   "salesPreview": "/mageos_workflows/data/salesPreview/",
    "list": "/mageos_workflows/workflow/index/",
    "templates": "/mageos_workflows/template/index/",
    "edit": "/mageos_workflows_canvas/canvas/edit/",
@@ -882,6 +883,12 @@
   "workflow_id": 195,
   "url": "/mageos_workflows_canvas/canvas/edit/workflow…",
   "messages": []
+ },
+ "salesPreview": {
+  "currency": "USD",
+  "selected": { "from": "Jun 7, 2024", "to": "Jun 12, 2024", "orders": "2", "revenue": "$125.00", "average": "$62.50", "refunded": "$5.00", "afterRefunds": "$120.00" },
+  "comparison": { "from": "Jun 1, 2024", "to": "Jun 6, 2024", "orders": "1", "revenue": "$100.00", "average": "$100.00", "refunded": "$0.00", "afterRefunds": "$100.00" },
+  "change": { "revenue": "$25.00", "afterRefunds": "$20.00", "percent": "25%" }
  },
  "matchCount": {
   "count": 1,
