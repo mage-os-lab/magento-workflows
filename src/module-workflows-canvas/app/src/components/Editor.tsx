@@ -273,6 +273,18 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
   const { result } = testing;
   const { saved } = saving;
   const { endpoints, grants } = mounted;
+  const canTest = grants.dryRun && endpoints.test && mounted.executionId === null && version === null && preview === null && proposal === null;
+  useEffect(() => {
+    const openFromAssistant = (): void => {
+      if (window.location.hash === '#test' && canTest && workflow.id && !locked && !suggestion) {
+        setSide('test');
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      }
+    };
+    openFromAssistant();
+    window.addEventListener('hashchange', openFromAssistant);
+    return () => window.removeEventListener('hashchange', openFromAssistant);
+  }, [canTest, locked, workflow.id, suggestion]);
   const { runs } = config.endpoints;
   const showRuns = runs ? { label: t('Show runs'), run: () => window.location.assign(runs) } : undefined;
   const [isPaused, setPaused] = useState(mounted.notices?.paused !== undefined);
@@ -786,7 +798,7 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
             </button>
           ) : undefined
         }
-        onTest={grants.dryRun && endpoints.test && mounted.executionId === null && version === null && preview === null && proposal === null ? () => (side === 'test' ? close() : setSide('test')) : undefined}
+        onTest={canTest ? () => (side === 'test' ? close() : setSide('test')) : undefined}
       >
         {preview && (
           <button type="button" className="wfe-button" aria-expanded={setupOpen} onClick={() => {
