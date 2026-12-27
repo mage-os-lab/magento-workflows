@@ -7,72 +7,134 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsApprovals\Ui\Component\Listing\Column;
 
+use Magento\Framework\Escaper;
+use Magento\Framework\Phrase;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\UiComponent\ContextInterface;
 use Magento\Framework\View\Element\UiComponentFactory;
 use Magento\Ui\Component\Listing\Columns\Column;
-use MageOS\WorkflowsApprovals\Model\EntityUrlResolver;
+use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Execution\RunDefinitions;
+use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
+use MageOS\WorkflowsApprovals\Model\Decider;
+use MageOS\WorkflowsApprovals\Model\DecisionEffects;
+use MageOS\WorkflowsApprovals\Model\NoteFields;
 
 /**
- * Row actions for the approvals grid (docs/discovery/approval-gate.md §6):
- * "view" opens the decision view (the grid's primary row action); "workflow"
- * deep-links the owning workflow's edit page; "entity" deep-links the subject
- * entity when EntityUrlResolver knows its type. Follows the same
- * href/label-array actionsColumn contract as admin-ui's ExecutionActions —
- * the one link mechanism already proven in this codebase's grids.
+ * Decide right in the list, after a question that says what will happen
  */
 class ApprovalActions extends Column
 {
-    private const URL_DECISION_VIEW = 'mageos_workflows_approvals/approval/view';
-    private const URL_WORKFLOW_EDIT = 'mageos_workflows/workflow/edit';
-
     public function __construct(
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,
         private readonly UrlInterface $urlBuilder,
-        private readonly EntityUrlResolver $entityUrlResolver,
+        private readonly Decider $decider,
+        private readonly DecisionEffects $effects,
+        private readonly RunDefinitions $runDefinitions,
+        private readonly NoteFields $noteFields,
+        private readonly Escaper $escaper,
         array $components = [],
         array $data = []
     ) {
         parent::__construct($context, $uiComponentFactory, $components, $data);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function prepareDataSource(array $dataSource): array
     {
-        if (!isset($dataSource['data']['items'])) {
-            return $dataSource;
+        $items = $dataSource['data']['items'] ?? [];
+        $open = array_filter($items, fn (array $item): bool => $item['status'] === ApprovalInterface::STATUS_OPEN
+            && $this->decider->mayDecide(
+                $item['required_role'],
+                $item['assignee_user'],
+                (int) $item['assignee_user_id']
+            ));
+        $definitions = $this->runDefinitions->get(array_map(intval(...), array_column($open, 'execution_id')));
+        foreach ($items as $key => $item) {
+            $url = $this->urlBuilder->getUrl('mageos_workflows_approvals/approval/view', ['uuid' => $item['uuid']]);
+            $dataSource['data']['items'][$key]['decision_url'] = $url;
+            $definition = isset($open[$key]) ? $definitions[(int) $item['execution_id']] ?? null : null;
+            $dataSource['data']['items'][$key][$this->getData('name')] = [
+                'view' => ['href' => $url, 'label' => isset($open[$key]) ? __('Decide') : __('View')],
+            ] + ($definition === null ? [] : $this->getDecisions($item, $definition));
         }
-
-        $name = $this->getData('name');
-        foreach ($dataSource['data']['items'] as &$item) {
-            if (!isset($item['uuid'])) {
-                continue;
-            }
-            $actions = [
-                'view' => [
-                    'href' => $this->urlBuilder->getUrl(self::URL_DECISION_VIEW, ['uuid' => $item['uuid']]),
-                    'label' => __('View'),
-                ],
-            ];
-            if (!empty($item['workflow_id'])) {
-                $actions['workflow'] = [
-                    'href' => $this->urlBuilder->getUrl(
-                        self::URL_WORKFLOW_EDIT,
-                        ['workflow_id' => $item['workflow_id']]
-                    ),
-                    'label' => __('View Workflow'),
-                ];
-            }
-            $entityUrl = $this->entityUrlResolver->getUrl(
-                (string) ($item['entity_type'] ?? ''),
-                (int) ($item['entity_id'] ?? 0)
-            );
-            if ($entityUrl !== null) {
-                $actions['entity'] = ['href' => $entityUrl, 'label' => __('View Entity')];
-            }
-            $item[$name] = $actions;
-        }
-
         return $dataSource;
+    }
+
+    /**
+     * @param array<string, mixed> $item
+     * @return array<string, array<string, mixed>>
+     */
+    private function getDecisions(array $item, Definition $definition): array
+    {
+        $stepKey = (string) $item['step_key'];
+        $actions = [];
+        if (!$this->asksForValues($definition, $stepKey)) {
+            $actions['approve'] = $this->getDecision(
+                $item,
+                $definition,
+                DecisionEffects::APPROVED,
+                __('Approve'),
+                __('If you approve: %1.', $this->effects->get($definition, $stepKey, DecisionEffects::APPROVED))
+            );
+        }
+        $actions['reject'] = $this->getDecision(
+            $item,
+            $definition,
+            DecisionEffects::REJECTED,
+            __('Reject'),
+            __('If you reject: %1.', $this->effects->get($definition, $stepKey, DecisionEffects::REJECTED))
+        );
+        return $actions;
+    }
+
+    /**
+     * @param array<string, mixed> $item
+     * @return array<string, mixed>
+     */
+    private function getDecision(
+        array $item,
+        Definition $definition,
+        string $way,
+        Phrase $label,
+        Phrase $effect
+    ): array {
+        $isApproval = $way === DecisionEffects::APPROVED;
+        $fields = $this->noteFields->get($definition, (string) $item['step_key'], (string) $item['entity_type'], $way);
+
+        return [
+            'href' => $this->urlBuilder->getUrl(
+                'mageos_workflows_approvals/approval/decide',
+                [
+                    'uuid' => $item['uuid'],
+                    'decision' => $isApproval ? ApprovalInterface::STATUS_APPROVED : ApprovalInterface::STATUS_REJECTED,
+                ]
+            ),
+            'label' => $label,
+            'confirm' => [
+                // The question comes with values of the record. It is shown as HTML, and the list runs "${...}"
+                'title' => $this->escaper->escapeHtml($item['title']),
+                'message' => $this->escaper->escapeHtml($effect),
+                'yes' => $label,
+                'fields' => array_map(static fn (array $field): array => [
+                    'required' => $field['isNeededToReject'] ? __('Say why you reject this.') : '',
+                ] + $field, $fields),
+                '__disableTmpl' => true,
+            ],
+            'post' => true,
+        ];
+    }
+
+    /**
+     * Values that an approval can't do without need the form
+     */
+    private function asksForValues(Definition $definition, string $stepKey): bool
+    {
+        $fields = $definition->hasStep($stepKey) ? $definition->getStep($stepKey)['config']['payload_fields'] ?? [] : [];
+
+        return in_array(true, array_column(is_array($fields) ? $fields : [], 'required'), true);
     }
 }

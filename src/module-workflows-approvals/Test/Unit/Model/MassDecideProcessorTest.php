@@ -7,25 +7,33 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsApprovals\Test\Unit\Model;
 
+use MageOS\Workflows\Model\Action\ActionPool;
+use MageOS\Workflows\Model\Definition\StepNames;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 use MageOS\WorkflowsApprovals\Model\ApprovalService;
+use MageOS\WorkflowsApprovals\Model\Assignee;
 use MageOS\WorkflowsApprovals\Model\BulkDecideFilter;
 use MageOS\WorkflowsApprovals\Model\DecisionPayloadValidator;
 use MageOS\WorkflowsApprovals\Model\Exception\MassDecideCapExceededException;
 use MageOS\WorkflowsApprovals\Model\GateConfigReader;
 use MageOS\WorkflowsApprovals\Model\MassDecideProcessor;
+use MageOS\WorkflowsApprovals\Model\NoteReaders;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\FakeApproval;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\FakeApprovalAuthorization;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\FakeResourceConnection;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\FakeWorkflowExecutionRepository;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\InMemoryConnection;
+use MageOS\WorkflowsApprovals\Test\Unit\Stub\RecordingEventManager;
+use MageOS\WorkflowsApprovals\Test\Unit\Stub\RecordingInboxMessages;
 use MageOS\WorkflowsApprovals\Test\Unit\Stub\RecordingPublisher;
+use MageOS\WorkflowsApprovals\Test\Unit\Stub\StubAuthor;
 use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The mass-decide loop (docs/discovery/approval-gate.md §6): the allow_bulk
+ * The mass-decide loop: the allow_bulk
  * gate is enforced per row (never just a grid filter), every outcome is
  * counted and reported, and each row goes through the exact same
  * ApprovalService::decide() as REST/the decision view.
@@ -43,7 +51,7 @@ class MassDecideProcessorTest extends TestCase
         $this->executionRepository = new FakeWorkflowExecutionRepository();
     }
 
-    private function seedGate(int $executionId, string $stepKey, bool $allowBulk, string $taskStatus, string $uuid): FakeApproval
+    private function seedGate(int $executionId, string $stepKey, bool $allowBulk, string $taskStatus, string $uuid, array $config = []): FakeApproval
     {
         $definition = (string) json_encode([
             'schema' => 4,
@@ -51,7 +59,7 @@ class MassDecideProcessorTest extends TestCase
             'steps' => [
                 $stepKey => [
                     'type' => 'approval',
-                    'config' => ['title' => 'x', 'timeout' => 'P1D', 'allow_bulk' => $allowBulk],
+                    'config' => $config + ['title' => 'x', 'timeout' => 'P1D', 'allow_bulk' => $allowBulk],
                     'on_approved' => 'done',
                     'on_rejected' => 'done',
                     'on_timeout' => 'done',
@@ -84,8 +92,12 @@ class MassDecideProcessorTest extends TestCase
             new FakeResourceConnection($this->connection),
             $this->publisher,
             new DecisionPayloadValidator(),
-            new FakeApprovalAuthorization($authorized),
-            new NullLogger()
+            new Assignee(new FakeResourceConnection($this->connection), new FakeApprovalAuthorization($authorized)),
+            new NoteReaders(new StepNames(new ActionPool(), new StubTriggerRegistry())),
+            new NullLogger(),
+            new StubAuthor(),
+            new RecordingInboxMessages(),
+            new RecordingEventManager()
         );
         $bulkDecideFilter = new BulkDecideFilter(new GateConfigReader($this->executionRepository));
         return new MassDecideProcessor($approvalService, $bulkDecideFilter, new NullLogger());
@@ -106,10 +118,11 @@ class MassDecideProcessorTest extends TestCase
             200
         );
 
-        $this->assertSame(1, $result->getDecided());
-        $this->assertSame(1, $result->getSkippedNotBulk());
-        $this->assertSame(1, $result->getAlreadyDecided());
-        $this->assertSame(0, $result->getFailed());
+        $this->assertSame([1, 1], [$result->getDecided(), $result->getLeftOut()]);
+        $this->assertSame(
+            '1 request approved. Left out, open them one by one: 1. Decided already or no longer needed: 1.',
+            $result->toMessage('approved')
+        );
         $this->assertSame('approved', $this->connection->approvals[1]['status']);
         // The ineligible rows were never touched.
         $this->assertSame(ApprovalInterface::STATUS_OPEN, $this->connection->approvals[2]['status']);
@@ -139,9 +152,10 @@ class MassDecideProcessorTest extends TestCase
 
         $result = $this->processor()->process([$task], 'approved', null, 'admin', '5', 200);
 
-        $this->assertSame(0, $result->getDecided());
-        $this->assertSame(1, $result->getAlreadyDecided());
-        $this->assertSame(0, $result->getFailed());
+        $this->assertSame(
+            'Nothing was decided. Decided already or no longer needed: 1.',
+            $result->toMessage('approved')
+        );
     }
 
     public function testPublishFailureCountsAsFailedNotDecided(): void
@@ -151,18 +165,37 @@ class MassDecideProcessorTest extends TestCase
 
         $result = $this->processor()->process([$task], 'approved', null, 'admin', '5', 200);
 
-        $this->assertSame(0, $result->getDecided());
-        $this->assertSame(1, $result->getFailed());
-        $this->assertSame(0, $result->getAlreadyDecided());
+        $this->assertSame([0, 1], [$result->getDecided(), $result->getLeftOut()]);
+        $this->assertStringContainsString('Not saved because of an error', $result->toMessage('approved'));
     }
 
-    public function testToMessageNamesEveryOutcome(): void
+    /**
+     * Several of one kind are one answer: only the ones that need more are left out, and it says why
+     */
+    public function testSaysWhatIsMissing(): void
     {
-        $bulkTask = $this->seedGate(1, 'gate', true, ApprovalInterface::STATUS_OPEN, 'u-bulk');
-        $notBulkTask = $this->seedGate(2, 'gate', false, ApprovalInterface::STATUS_OPEN, 'u-not-bulk');
+        $tasks = [
+            $this->seedGate(1, 'gate', true, ApprovalInterface::STATUS_OPEN, 'u-1'),
+            $this->seedGate(2, 'gate', true, ApprovalInterface::STATUS_OPEN, 'u-2', ['reject_needs_note' => true]),
+        ];
 
-        $result = $this->processor()->process([$bulkTask, $notBulkTask], 'approved', null, 'admin', '5', 200);
+        $without = $this->processor()->process($tasks, 'rejected', null, 'admin', '5', 200);
+        $this->assertSame(
+            '1 request rejected. Left out, a rejection needs a note there: 1.',
+            $without->toMessage('rejected')
+        );
+        $this->processor()->process($tasks, 'rejected', null, 'admin', '5', 200, 'Too expensive');
+        $this->assertSame('Too expensive', $this->connection->approvals[2]['internal_note']);
+    }
 
-        $this->assertSame('1 decided, 1 skipped (not bulk-enabled).', $result->toMessage());
+    public function testSaysThatSomebodyElseDecides(): void
+    {
+        $task = $this->seedGate(1, 'gate', true, ApprovalInterface::STATUS_OPEN, 'u-1');
+        $this->connection->approvals[1]['assignee_role'] = 'Finance';
+
+        $this->assertSame(
+            'Nothing was decided. Left out, somebody else has to decide: 1.',
+            $this->processor(false)->process([$task], 'approved', null, 'admin', '5', 200)->toMessage('approved')
+        );
     }
 }

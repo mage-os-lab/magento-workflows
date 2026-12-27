@@ -13,10 +13,7 @@ use MageOS\WorkflowsApprovals\Api\Data\ApprovalDecisionResultInterface;
 use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 
 /**
- * REST entry point for the decision endpoint (§5). Resolves the acting actor
- * (admin user vs integration) from the web-api user context and delegates to
- * ApprovalService::decide — the single decision path shared with the admin UI
- * (Stage 3). The int task PK is never exposed; the uuid is the sole handle.
+ * Decides for whoever calls the REST API: an integration or an admin user
  */
 class ApprovalManagement implements ApprovalManagementInterface
 {

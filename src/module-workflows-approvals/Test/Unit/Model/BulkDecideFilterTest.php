@@ -16,7 +16,7 @@ use MageOS\WorkflowsApprovals\Test\Unit\Stub\FakeWorkflowExecutionRepository;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The allow_bulk gate for mass-decide (docs/discovery/approval-gate.md §6):
+ * The allow_bulk gate for mass-decide:
  * server-side enforcement per row, never just a grid filter.
  */
 class BulkDecideFilterTest extends TestCase
@@ -51,16 +51,16 @@ class BulkDecideFilterTest extends TestCase
 
     public function testEligibleWhenOpenAndBulkAllowed(): void
     {
-        $this->assertTrue($this->filter(true)->isEligible($this->task(ApprovalInterface::STATUS_OPEN)));
+        $this->assertTrue($this->filter(true)->isEligible($this->task(ApprovalInterface::STATUS_OPEN), 'approved'));
     }
 
     public function testIneligibleWhenBulkNotAllowed(): void
     {
-        $this->assertFalse($this->filter(false)->isEligible($this->task(ApprovalInterface::STATUS_OPEN)));
+        $this->assertFalse($this->filter(false)->isEligible($this->task(ApprovalInterface::STATUS_OPEN), 'approved'));
     }
 
     public function testIneligibleWhenNotOpenEvenIfBulkAllowed(): void
     {
-        $this->assertFalse($this->filter(true)->isEligible($this->task(ApprovalInterface::STATUS_APPROVED)));
+        $this->assertFalse($this->filter(true)->isEligible($this->task(ApprovalInterface::STATUS_APPROVED), 'approved'));
     }
 }

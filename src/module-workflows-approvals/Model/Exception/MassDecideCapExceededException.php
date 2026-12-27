@@ -8,19 +8,16 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsApprovals\Model\Exception;
 
 /**
- * The mass-decide selection cap was exceeded (docs/discovery/approval-gate.md
- * §6, borrowing the manual mass-run cap vocabulary — 10-security.md#manual-mass-run
- * / MageOS\Workflows\Model\Engine\Executor's guard config family). Thrown BEFORE
- * any row is processed — a run either fully respects the cap or does nothing.
+ * More approvals are selected than the configuration allows. Nothing was decided.
  */
 class MassDecideCapExceededException extends \RuntimeException
 {
     public function __construct(private readonly int $selected, private readonly int $cap)
     {
-        parent::__construct(sprintf(
-            '%d task(s) selected, exceeding the mass-decide cap of %d. Narrow the selection and try again.',
-            $selected,
-            $cap
+        parent::__construct((string) __(
+            'You can decide up to %1 approvals at a time, but %2 are selected. Select fewer and try again.',
+            $cap,
+            $selected
         ));
     }
 

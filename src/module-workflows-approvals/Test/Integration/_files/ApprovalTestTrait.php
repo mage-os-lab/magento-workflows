@@ -16,13 +16,12 @@ use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 use MageOS\WorkflowsApprovals\Model\ApprovalService;
 
 /**
- * Approval-suite helpers (docs/20-integration-test-plan.md §2.4, suite #26).
- * Builds on the engine-spine trait (workflow save, execution seeding, timestamp
- * rewinding) and adds the approval-gate specifics: a stop-step gate definition
- * (so the resumed walk terminates with no real entity/action needed), the
- * park/decide/resume drivers via the REAL DI consumers (approvalTaskManager
- * bound), task-row lookups, and raw authorization_role seeding for the role
- * enforcement path.
+ * Approval-suite helpers. Builds on the engine-spine trait (workflow save,
+ * execution seeding, timestamp rewinding) and adds the approval-gate specifics:
+ * a stop-step gate definition (so the resumed walk terminates without a real
+ * action), the park/decide/resume drivers via the REAL DI consumers
+ * (approvalTaskManager bound), task-row lookups, and raw authorization_role
+ * seeding for the role enforcement path.
  *
  * Not a test — a trait mixed into the suites, autoloaded via the module PSR-4
  * root (MageOS\WorkflowsApprovals\ => module dir).
@@ -221,6 +220,11 @@ trait ApprovalTestTrait
             'user_id' => $adminUserId,
             'user_type' => UserContextInterface::USER_TYPE_ADMIN,
             'role_name' => $roleName,
+        ]);
+        $connection->insert($this->table('authorization_rule'), [
+            'role_id' => $groupRoleId,
+            'resource_id' => 'MageOS_WorkflowsApprovals::approvals_decide',
+            'permission' => 'allow',
         ]);
     }
 }
