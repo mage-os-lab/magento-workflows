@@ -154,11 +154,11 @@ These packages have additional requirements. The [checkout installer](#install-t
 
 | For | Read |
 |---|---|
-| **Merchants** | "How workflows work" above the list of workflows · [Use cases](docs/17-use-cases.md) · [Test a workflow for your shop](docs/22-merchant-automation.md) · [Limits](docs/18-limitations.md) |
+| **Merchants** | "How workflows work" above the list of workflows · [Use cases](docs/17-use-cases.md) · [Test a workflow for your shop](docs/22-merchant-automation.md) · [Report queries](docs/25-analytics-queries.md) · [Limits](docs/18-limitations.md) |
 | **Running it** | [Operations](docs/15-operations.md) · [Upgrade notes](UPGRADE.md) · [Permissions](docs/09-scope-acl-observability.md) · [Security](docs/10-security.md) |
 | **Extending it** | [Own starts, steps and values](docs/20-extending.md) · [Triggers](docs/05-triggers.md) · [Conditions](docs/06-conditions.md) · [Actions](docs/07-actions.md) · [Calculations](docs/calculations.md) · [Admin pages and editor](docs/11-admin-ui.md) |
 | **How it works** | [Overview](docs/01-overview.md) · [Packages](docs/02-packages.md) · [Data model](docs/03-domain-model.md) · [Definition format](docs/04-definition-format.md) · [Execution](docs/08-execution-model.md) |
-| **Assistant and authoring tools** | [MAGO and AI-assisted drafting](docs/21-ai-assisted-authoring.md) |
+| **Assistant and authoring tools** | [MAGO and AI-assisted drafting](docs/21-ai-assisted-authoring.md) · [Run Code](docs/24-javascript.md) |
 | **Working on this repository** | [Tests](docs/19-testing-strategy.md) |
 
 ## Repository

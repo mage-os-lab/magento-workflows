@@ -27,6 +27,9 @@ The [checkout installer](../README.md#install-the-suite-from-this-checkout) adds
 `workflows-mago` on supported shops. Neither is required by the metapackage. MAGO uses the native assistant
 and the shop’s AI configuration. An administrator still needs to set up a provider and enable the assistant.
 
+`mage-os/workflows-code` adds the [Run Code](24-javascript.md) action. Install it separately
+and configure a JavaScript worker on the web and queue hosts. The standard suite works without Node.js.
+
 ## Rules for new code
 
 1. The package that needs a Magento module owns everything about its records.

@@ -26,6 +26,10 @@ triggers are available?” Compare the answer with the start picker in the edito
 events can offer a stock alert even if it has no matching templates. The list depends on the enabled
 extensions and your role. A scheduled start counts once when the scheduler is available.
 
+For a shop with the optional [Run Code](24-javascript.md) package, ask whether your role can use
+JavaScript. A permitted author configures the step in the editor. The drafting service keeps the code,
+input map and result declaration out of the prompt and leaves those settings alone when suggesting edits.
+
 Ask “Can I send a Slack message with Workflows?” The assistant can check for the step even if you have
 never used it. If a connection is missing, open setup or ask your administrator for help. **Settings saved**
 means the shop has local settings. The lookup never contacts Slack. Check delivery separately before
