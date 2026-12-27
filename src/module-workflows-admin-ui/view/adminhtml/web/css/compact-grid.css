@@ -10,6 +10,26 @@
 .wf-compact-grid .admin__data-grid-header-row:not(.row-gutter) {
     min-height: 38px;
 }
+/* Addresses in a record link or step description can widen the whole table.
+   Keep room for run numbers and leave headings and action menus alone. */
+.wf-runs-grid td .data-grid-cell-content {
+    min-width: 8ch;
+    overflow-wrap: anywhere;
+}
+/* Keep a typical order reference together even with extra columns enabled. */
+.wf-runs-grid td .data-grid-cell-content:has(a) {
+    min-width: 12ch;
+}
+/* A saved view can have more columns than fit even on a desktop. */
+.wf-runs-grid [data-role="grid-wrapper"] {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+/* The scroll area also clips menus vertically. Leave room for View, Try again
+   and Start over when the menu opens near the bottom of the table. */
+.wf-runs-grid [data-role="grid-wrapper"]:has(.data-row:nth-last-child(-n + 2) .action-menu._active) {
+    padding-bottom: 10em;
+}
 @media (max-width: 1023px) {
     /* Magento positions a second toolbar over the list while scrolling. Once the controls
        wrap, that copy can fill the whole viewport and intercept clicks on a run. */
