@@ -73,7 +73,8 @@ class DigestDraftTest extends AbstractBackendController
         self::assertNull($steps['found']['on_false']);
         self::assertArrayNotHasKey('to', $steps['email']['config']);
         self::assertContains(CompletenessCheck::CODE_STEP_INCOMPLETE, array_column($answer['messages'], 'code'));
-        self::assertSame(['Who should get the email?'], $answer['open_points']);
+        self::assertSame([], $answer['open_points']);
+        self::assertSame(['Who should get the email?'], $answer['setup_notes']);
     }
 
     public function testOrderSearchExampleRequiresPermissionToReadOrders(): void

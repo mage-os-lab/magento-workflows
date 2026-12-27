@@ -188,7 +188,8 @@ test('Mago proposes segment conditions for review and cannot choose a website or
     { field: 'spent', operator: 'gte', value: '250' },
   ] };
   editor.drafts.push({
-    ok: true, summary: 'Check the suggested segment.', open_points: [], messages: [],
+    ok: true, summary: 'Check the suggested segment.', open_points: ['Discuss timing with the team.'], messages: [],
+    setup_notes: ['Choose the saved segment to watch.'],
     trigger_suggestion: { segment: criteria },
     workflow: {
       name: 'Loyal shoppers', entity_type: 'customer', trigger_type: 'event', trigger_ref: source.event,
@@ -199,6 +200,13 @@ test('Mago proposes segment conditions for review and cannot choose a website or
   });
   await page.getByRole('button', { name: 'Build a draft' }).click();
   await expect(page.getByText('Review the suggested conditions or choose a saved segment.').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Done: Discuss timing with the team.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Done: Choose the saved segment to watch.' })).toHaveCount(0);
+  const notes = page.getByText('Notes from the original suggestion');
+  await expect(page.getByText('Choose the saved segment to watch.', { exact: true })).not.toBeVisible();
+  await notes.press('Enter');
+  await expect(page.getByText('Choose the saved segment to watch.', { exact: true })).toBeVisible();
+  await notes.press('Enter');
   const before = await editor.saved();
   expect(before.trigger_config).toBeUndefined();
   expect(JSON.stringify(before)).not.toContain('spent');
@@ -229,5 +237,6 @@ test('Mago proposes segment conditions for review and cannot choose a website or
     websiteId: 2, name: 'Loyal shoppers', match: 'all', rules: [criteria.rules[0], { ...criteria.rules[1], value: '300' }],
   });
   expect((await editor.saved()).trigger_config).toEqual({ segment: 'sg4' });
+  await expect(editor.card(source.label)).not.toContainText('Needs attention');
   expect(editor.posted.some((post) => post.kind === 'toggle' || post.kind === 'apply')).toBe(false);
 });

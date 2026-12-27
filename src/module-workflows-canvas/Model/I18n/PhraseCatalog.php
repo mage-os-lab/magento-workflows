@@ -480,6 +480,7 @@ class PhraseCatalog
             'Note' => (string) __('Note'),
             'Note about the decision' => (string) __('Note about the decision'),
             'Notes' => (string) __('Notes'),
+            'Notes from the original suggestion' => (string) __('Notes from the original suggestion'),
             'Nothing' => (string) __('Nothing'),
             'Nothing else happens, the workflow ends.' => (string) __('Nothing else happens, the workflow ends.'),
             'Nothing found.' => (string) __('Nothing found.'),

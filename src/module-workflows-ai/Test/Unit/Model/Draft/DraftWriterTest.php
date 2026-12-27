@@ -227,6 +227,36 @@ class DraftWriterTest extends TestCase
         $this->assertSame([], $this->getSteps($draft['workflow'])['a']['config']);
     }
 
+    public function testTheEditorAsksOnceForARecipientAndKeepsSeparateChecksAndWarnings(): void
+    {
+        $open = ValidationMessage::error(CompletenessCheck::CODE_STEP_INCOMPLETE, 'Recipient needed.', 'mail', field: 'to');
+        $this->lifecycle->findings = [[$open]];
+        $draft = $this->write([
+            'trigger' => ['type' => 'event', 'ref' => 'order.created'],
+            'entry' => 'mail',
+            'steps' => [
+                'mail' => ['type' => 'action', 'action' => 'notify.email', 'config' => ['subject' => 'Update'], 'next' => 'send'],
+                'send' => ['type' => 'action', 'action' => 'notify.webhook', 'config' => [
+                    'headers' => "Authorization: Bearer {{ secrets.erp | default: 'x' }}",
+                ], 'next' => null],
+            ],
+            'open_points' => [
+                'Wer soll die E-Mail erhalten?',
+                'Wer soll die E-Mail erhalten?',
+                ['check' => 'Ask the <b>warehouse</b>.'],
+                ['check' => 'Ask the warehouse.'],
+                ['unknown' => 'Ignored'],
+                'Ask the warehouse.',
+            ],
+        ]);
+        self::assertSame([$open], $draft['messages']);
+        self::assertSame(['Wer soll die E-Mail erhalten?'], $draft['setup_notes']);
+        self::assertSame([
+            'Ask the warehouse.',
+            'Send HTTP Request needs a password or key under Headers. Only you can choose it.',
+        ], $draft['open_points']);
+    }
+
     public function testAKeyInATextIsLeftOutInsteadOfRefused(): void
     {
         $draft = $this->write($this->answerWith([
