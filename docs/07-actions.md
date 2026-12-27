@@ -193,15 +193,30 @@ Each file is a `mageos-workflow-template/1` envelope ([`spec/workflow-template.s
 ## HTTP requests
 
 **Tell Another System (Webhook)** (`notify.webhook`) makes an outbound request. Enter the HTTPS address,
-then choose POST (the default), GET, PUT, PATCH, DELETE or HEAD. Use a JSON object for custom headers.
+then choose POST (the default), GET, PUT, PATCH, DELETE, HEAD or OPTIONS. The editor offers a request
+body for POST, PUT, PATCH and DELETE. Open **More settings** for the timeout and custom headers.
 In a JSON body, each substituted value stays a value even if it includes quotation marks.
 
 - For bearer or basic authentication, choose the authentication type and give the **name** of a
   [stored secret](10-security.md#secrets). Leave the Authorization header empty when using that setting.
 - Set required response keys to a JSON list of paths such as `["score"]` to check the answer.
   A subsequent condition can use `{{ steps.check.response.score }}` for a step named `check`.
-- Check the receiver’s handling of repeated delivery. A connection error or 5xx response can lead to
-  another attempt. A 4xx response fails the step. The status is available as `status_code`.
+- Choose what happens if a request is rejected (4xx) and what happens if the service is unavailable
+  (5xx, rate limit 429 or connection timeout). These choices apply to this step only.
+
+| Choice | What happens next |
+| --- | --- |
+| Use the default retry rules | Preserve the behavior of older steps. A 4xx response, including 429, stops the run. The engine can retry timeouts and 5xx responses. |
+| Retry, then stop if it still fails | A normal step waits 5, 30 and 120 minutes between attempts. In a loop, an item gets one immediate retry. |
+| Stop this run immediately | Mark the step failed and skip the remaining path. |
+| Continue to the next step | Supply the response and `status_code` to later steps. A connection failure has status 0 and no response data. The run records that it continued after an error. |
+
+For example, when checking whether a supplier has a SKU, **Continue** on a missing record and **Retry**
+on a rate limit. Branch on `{{ steps.check.status_code }}` before using any response fields. A workflow that
+creates an order at the supplier should retry only if sending the same request twice is safe.
+
+The choices apply to responses and connection failures. Invalid settings, blocked destinations and required
+fields missing from an otherwise successful response still stop the run. A test preview sends no request.
 
 ## Calling the Mage-OS API
 

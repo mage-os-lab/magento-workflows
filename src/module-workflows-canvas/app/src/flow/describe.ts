@@ -323,6 +323,9 @@ export function triggerGroups(triggers: readonly TriggerMeta[]): Array<{ label: 
  */
 function summarizeSettings(action: PaletteAction, settings: Record<string, unknown>, said?: string): Pick<Described, 'text' | 'more' | 'full'> {
   const parts: string[] = [];
+  if (action.code === 'notify.webhook') {
+    return { text: httpSummary(settings) };
+  }
   if (action.code.startsWith('data.find_')) {
     const limited = (text: string): string => `${text}\n${t('Up to %1 of them').replace('%1', shownNumber(String(settings.limit ?? 10), 'number'))}`;
     return shortConditions(settings.conditions as string | undefined, action.code, limited) ?? { text: limited(t('All of them')) };
@@ -341,6 +344,27 @@ function summarizeSettings(action: PaletteAction, settings: Record<string, unkno
     }
   }
   return { text: parts.join(' · ') };
+}
+
+/** A bare "continue" can be misleading. Say which responses the choice applies to. */
+function httpSummary(settings: Record<string, unknown>): string {
+  const method = String(settings.method || 'POST').toUpperCase();
+  const url = String(settings.url ?? '').trim();
+  let destination = '';
+  if (url) {
+    try {
+      const { protocol, host } = new URL(url);
+      if (['https:', 'http:'].includes(protocol) && !/[{}%]/.test(host)) destination = host;
+    } catch {
+      // The address may still be a template or only partly typed.
+    }
+  }
+  const policy = (group: string, value: unknown): string => {
+    const choice = value === 'fail' ? t('Stop') : value === 'continue' ? t('Continue') : value === 'retry' ? t('Retry') : '';
+    return choice ? group + ' → ' + choice : '';
+  };
+  const choices = [policy('4xx', settings.on_client_error), policy('5xx/429', settings.on_server_error)].filter(Boolean);
+  return [[method, destination].filter(Boolean).join(' '), choices.join(' · ')].filter(Boolean).join('\n');
 }
 
 function settingInWords(field: ConfigField, value: unknown): string {
