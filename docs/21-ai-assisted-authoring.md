@@ -35,6 +35,12 @@ never used it. If a connection is missing, open setup or ask your administrator 
 means the shop has local settings. The lookup never contacts Slack. Check delivery separately before
 relying on a notification.
 
+Ask “Can I report on product visits?” If the shop needs setup and your role can manage Reports,
+choose **Open setup** under **Group Product Visits**. Expand **General Options**. When **Enable Reports**
+is set to **Yes**, you can check **Enable "Product View" Report**. Opening the page leaves both settings
+unchanged. The report uses [recorded product views](25-analytics-queries.md), so it cannot recover
+visits from before collection began.
+
 You can narrow a search by service, event or task. Results include up to eight matches at a time.
 Try a shorter search if you get no matches. A third-party service may need a separate connector.
 

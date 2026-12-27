@@ -7,11 +7,13 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsMago\Plugin;
 
+use Magento\Framework\App\Request\Http;
 use Magento\Framework\App\RequestInterface;
+use MageOS\WorkflowsAdminUi\Model\SetupPage;
 use MagoAssistant\Mago\Api\Config\RepositoryInterface;
 
 /**
- * The floating dock can cover canvas controls, grid actions and the guide's search field.
+ * The floating dock can cover canvas controls, grid actions, search and setup fields.
  */
 class EditorDisplay
 {
@@ -33,6 +35,14 @@ class EditorDisplay
     {
         $module = $this->request->getModuleName();
         if ($module === 'mageos_workflows_canvas') {
+            return RepositoryInterface::DISPLAY_MODE_BUTTON;
+        }
+        if (!$this->request instanceof Http) {
+            return $result;
+        }
+        if ($this->request->getFullActionName() === 'adminhtml_system_config_edit'
+            && SetupPage::isRequested($this->request)
+        ) {
             return RepositoryInterface::DISPLAY_MODE_BUTTON;
         }
         if ($module === 'mageos_workflows') {

@@ -75,6 +75,23 @@ class WorkflowSettingsTest extends AbstractBackendController
         $this->assertOriginalLayout('mageos_ai_services');
     }
 
+    public function testTheProductVisitsSetupLinkKeepsTheNativeReportsFields(): void
+    {
+        $this->requireModule('Magento_Reports');
+        $this->dispatch('backend/admin/system_config/edit/section/reports/from_workflows/1');
+        $this->assertCompactForm('reports_options');
+        $html = (string) $this->getResponse()->getBody();
+        self::assertStringContainsString('id="reports_options_enabled"', $html);
+        self::assertStringContainsString('id="reports_options_product_view_enabled"', $html);
+    }
+
+    public function testReportsOutsideWorkflowsKeepsItsOriginalLayout(): void
+    {
+        $this->requireModule('Magento_Reports');
+        $this->dispatch('backend/admin/system_config/edit/section/reports');
+        $this->assertOriginalLayout('reports_options');
+    }
+
     public function testTheSetupParameterCannotAffectOtherSections(): void
     {
         $this->dispatch('backend/admin/system_config/edit/section/general/from_workflows/1');
@@ -94,6 +111,14 @@ class WorkflowSettingsTest extends AbstractBackendController
     {
         $this->requireModule('MagoAssistant_Mago');
         $this->saveSettings('mago/from_workflows/1');
+        $this->assertRedirect(self::stringContains('/from_workflows/1/'));
+    }
+
+    public function testSavingReportsFromWorkflowsKeepsTheSetupLayout(): void
+    {
+        $this->requireModule('Magento_Reports');
+        $this->saveSettings('reports/from_workflows/1');
+        $this->assertRedirect(self::stringContains('/section/reports/'));
         $this->assertRedirect(self::stringContains('/from_workflows/1/'));
     }
 

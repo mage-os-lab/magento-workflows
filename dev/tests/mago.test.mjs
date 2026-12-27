@@ -60,22 +60,27 @@ test('following a workflow in this tab uncovers the destination on phones and in
         follow(event);
     }
     assert.equal(closed, 0);
-    for (const path of ['mageos_workflows_canvas/canvas/edit/', 'mageos_workflows/execution/view/execution_id/4/',
-        'mageos_workflows/workflow/index/', 'mageos_workflows/template/index/']) {
+    const destinations = [
+        'mageos_workflows_canvas/canvas/edit/', 'mageos_workflows/execution/view/execution_id/4/',
+        'mageos_workflows/workflow/index/', 'mageos_workflows/template/index/',
+        'admin/system_config/edit/section/reports/from_workflows/1/',
+        'admin/system_config/edit/section/mageos_ai/from_workflows/1/'
+    ];
+    for (const path of destinations) {
         link.href = adminPath + path;
         follow(event);
     }
-    assert.equal(closed, 4);
+    assert.equal(closed, destinations.length);
     viewport.clientWidth = 1440;
     panel.offsetWidth = 440;
     follow(event);
-    assert.equal(closed, 4);
+    assert.equal(closed, destinations.length);
     panel.offsetWidth = 1440;
     follow(event);
-    assert.equal(closed, 5);
+    assert.equal(closed, destinations.length + 1);
     classes.add('is-embedded');
     follow(event);
-    assert.equal(closed, 5);
+    assert.equal(closed, destinations.length + 1);
 });
 
 test('show distinct run IDs even when the name and time match', () => {
@@ -180,23 +185,41 @@ test('render text without a link for unrelated screens, other shops and write ac
     assert.equal(rows[0].value[1].value[0].value, items[0].title);
 });
 
-test('capability results only open the connections list and AI provider settings in this admin', () => {
+test('a missing prerequisite opens only the setup pages offered by the workflow tool', () => {
     const connections = adminPath + 'mageos_workflows/connection/index/';
-    const ai = adminPath + 'admin/system_config/edit/section/mageos_ai/';
+    const section = adminPath + 'admin/system_config/edit/section/';
+    const ai = section + 'mageos_ai/';
+    const reports = section + 'reports/';
+    const key = 'key/' + 'a'.repeat(64) + '/';
+    const ui = widgets();
+    const render = href => ui.workflowCapabilities({
+        items: [{kind: 'action', title: 'Workflow step', setup: 'needs_setup', href}]
+    })[0];
+    for (const page of [connections, ai, ai + 'from_workflows/1/', reports, reports + 'from_workflows/1/']) {
+        for (const href of [page, page + key]) {
+            const row = render(href);
+            assert.equal(row.href, location.origin + href);
+            assert.equal(row.value[1].value[2].value, 'Open setup');
+        }
+    }
     const links = [
-        connections, ai + 'key/' + 'a'.repeat(64) + '/',
         connections + 'delete/', connections + '?id=8', adminPath + 'mageos_workflows/connection/save/',
-        ai.replace('mageos_ai', 'general'), 'https://other.example' + ai, ai + 'extra/1/'
+        section + 'general/', 'https://other.example' + ai, ai + 'extra/1/', ai + 'from_workflows/0/',
+        reports + 'from_workflows/2/', reports + 'website/1/', reports + '?id=8',
+        reports.replace('/backend/', '/other/'), 'https://other.example' + reports
     ];
-    const items = links.map(href => ({kind: 'action', title: 'Send a message', setup: 'needs_setup', href}));
-    const rows = widgets().workflowCapabilities({items});
-    assert.equal(rows[0].href, location.origin + links[0]);
-    assert.equal(rows[1].href, location.origin + links[1]);
-    assert.equal(rows[0].value[1].value[2].value, 'Open setup');
-    assert.equal(rows[2].value[1].value[2].value, 'Setup required');
-    assert.ok(rows.slice(2).every(row => row.tag === 'div' && !row.href));
-    assert.equal(widgets().workflowResults({kind: 'template', items})[0].tag, 'div');
-    assert.equal(widgets().workflowRequest({start: 'Start', href: connections})[3], null);
+    for (const href of links) {
+        const row = render(href);
+        assert.equal(row.tag, 'div');
+        assert.equal(row.href, undefined);
+        assert.equal(row.value[1].value[2].value, 'Setup required');
+    }
+    const item = {kind: 'action', title: 'Group Product Visits', setup: 'needs_setup', href: reports};
+    for (const override of [{kind: 'trigger'}, {setup: 'ask_admin'}, {setup: 'saved_untested'}, {setup: ''}]) {
+        assert.equal(ui.workflowCapabilities({items: [{...item, ...override}]})[0].tag, 'div');
+    }
+    assert.equal(ui.workflowResults({kind: 'template', items: [item]})[0].tag, 'div');
+    assert.equal(ui.workflowRequest({start: 'Start', href: connections})[3], null);
 });
 
 test('distinguish starts from actions and make clear what was checked', () => {
