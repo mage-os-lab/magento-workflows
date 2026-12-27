@@ -30,6 +30,20 @@ The data patches update condition names and comparisons with empty values, ident
 runs and distinguish waits for time, events and approvals. A shop that was paused stays paused. The switch
 is now on the **Workflows** page. The default columns of the workflow and run lists reset. Saved views stay.
 
+## Check the workflow defaults
+
+The step history table gains a nullable `parent_iteration` for [loops inside loops](docs/08-execution-model.md#loops).
+Finish `setup:upgrade` before starting the updated workers. Earlier runs have no outer position.
+
+- New loops created in the editor stop before the first item when the list is too long. Existing loops
+  keep processing the first items up to the shop limit. Check **Stop if the list is too long** on each outer loop.
+- Timed delays keep the starting version unless you enable [published changes](docs/08-execution-model.md#published-changes-during-a-delay).
+  Check the total delay on each affected path and repeat lookups after the wait if later steps use them.
+- [HTTP requests](docs/07-actions.md#http-requests) keep the existing retry schedule. Before selecting
+  **Up to 24 hours**, check that the receiving system can handle a repeated request.
+- [Run Code](docs/24-javascript.md#set-up-the-optional-package) needs a separate package, worker setup and
+  permission. An upgrade of the suite alone leaves it unavailable.
+
 ## Review calls to the shop API
 
 Find workflows using **Call the Mage-OS API**. Each live call needs the permissions of both the configured
@@ -50,7 +64,7 @@ coupon. Select **Only send to newsletter subscribers** on each marketing email. 
 include a link using `{{var unsubscribe_url}}`. See [Email settings](docs/07-actions.md#marketing-email). You can also install a new copy, apply your changes and
 turn the old one off before turning on its replacement.
 
-Runs that already started keep their own steps. Check waiting runs separately before restarting the workers.
+Check waiting runs separately before restarting the workers. Runs already waiting on their starting version keep its steps.
 
 ## Verify the shop
 

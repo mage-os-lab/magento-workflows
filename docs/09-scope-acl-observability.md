@@ -21,6 +21,8 @@
   owner and integration at execution time.
 - The approvals inbox uses `MageOS_Workflows::approvals_view` and the decision uses
   `MageOS_Workflows::approvals_decide`. Configure the assignee on each [approval](08-execution-model.md#approval-steps-schema-4).
+- [Run Code](24-javascript.md#permissions-and-the-assistant) requires `MageOS_WorkflowsCode::run_code` in
+  addition to the workflow permissions for the operation. This also applies to testing and saving drafts.
 - Workflows in MAGO uses `MagoAssistant_Mago::assistant_read` and the workflow viewing permission.
   Finding templates, checking available steps and preparing drafts require workflow management access.
   The catalog checks record and action permissions. Opening setup requires the corresponding permission
