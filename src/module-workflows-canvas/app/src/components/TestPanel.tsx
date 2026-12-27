@@ -3,14 +3,14 @@
  * See LICENSE.txt for license details.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { Api, TestResult } from '../flow/api';
 import type { Described } from '../flow/describe';
 import type { Doc } from '../flow/doc';
 import { prefersStill } from '../flow/motion';
 import { valueAt, type Testing } from '../flow/useTesting';
-import { eventValues, type RecentRecord, type Variable } from '../flow/variables';
+import { eventValues, variableLabel, type RecentRecord, type Variable } from '../flow/variables';
 import { Field } from './Fields';
 import { labelled } from './FormState';
 import { Icon, type IconName } from './icons';
@@ -24,6 +24,7 @@ import { Panel } from './Panel';
 /** Try the workflow with a real record. Nothing is changed or sent. */
 export function TestPanel({ workflowId, doc, api, recent, variables, describe, testing, onRun, onSelect, onClose }: { workflowId: number; doc: Doc; api: Api; recent: RecentRecord[]; variables: Variable[]; describe: (id: string) => Described; testing: Testing; onRun: (both?: boolean) => void; onSelect: (id: string) => void; onClose: () => void }): JSX.Element {
   const { record, values, result, isRunning } = testing;
+  const [recording, setRecording] = useState(false);
   const example = api.testExample(doc);
   const hasRecord = !example && doc.meta.entityType !== 'none';
   // The result is below the form, which can fill a small window
@@ -37,9 +38,17 @@ export function TestPanel({ workflowId, doc, api, recent, variables, describe, t
   }, [result, isRunning]);
 
   // Values only a real event knows, such as the previous status
-  const extra = eventValues(variables)
+  const extra: Array<{ name: string; path: string; label: string; sample: string | null }> = eventValues(variables)
     .map((v) => ({ ...v, name: v.path.replace(/^trigger\./, '') }))
     .filter(({ name }) => (!record?.payload || valueAt(record.payload, name) !== undefined) && !testing.cases?.labels[name]);
+  // Recorded inputs also include fields of the record, such as the order total.
+  // Show every override, including ones from a saved or previously captured event.
+  for (const name of Object.keys(values)) {
+    if (!extra.some((v) => v.name === name) && !testing.cases?.labels[name]) {
+      const path = 'trigger.' + name;
+      extra.push({ path, name, label: variableLabel(path), sample: null });
+    }
+  }
   const content = JSON.stringify([doc.conditions, doc.graph.nodes]);
   const used = extra.filter(({ name }) => new RegExp(`(trigger\\.|\\W)${name.replace(/\./g, '\\.')}\\b`).test(content));
   const rest = extra.filter((v) => !used.includes(v));
@@ -59,18 +68,18 @@ export function TestPanel({ workflowId, doc, api, recent, variables, describe, t
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="wfe-button is-primary" disabled={(record === null && hasRecord) || isRunning} onClick={() => onRun()}>
+          <button type="button" className="wfe-button is-primary" disabled={recording || (record === null && hasRecord) || isRunning} onClick={() => onRun()}>
             <Icon name="play" size={16} />
             {isRunning ? t('Testing…') : t('Run test')}
           </button>
-          <span className={`wfe-verdict${summary ? ` is-${summary.mark}` : ''}`} role="status">
+          {!recording && <span className={`wfe-verdict${summary ? ` is-${summary.mark}` : ''}`} role="status">
             {summary && (
               <>
                 <Icon name={summary.icon} size={16} />
                 {summary.text}
               </>
             )}
-          </span>
+          </span>}
         </>
       }
     >
@@ -79,20 +88,20 @@ export function TestPanel({ workflowId, doc, api, recent, variables, describe, t
       </p>
       {hasRecord && <RecordPicker label={t('Test with')} doc={doc} api={api} recent={recent} record={record} takesNewest onRecord={testing.setRecord} />}
       {hasRecord && workflowId > 0 && api.hasTestLibrary() && (
-        <SavedTests key={JSON.stringify([workflowId, doc.meta.triggerType, doc.meta.triggerRef, doc.meta.entityType])} api={api} doc={doc} workflowId={workflowId} testing={testing} />
+        <SavedTests key={JSON.stringify([workflowId, doc.meta.triggerType, doc.meta.triggerRef, doc.meta.entityType, doc.meta.websiteIds])} api={api} doc={doc} workflowId={workflowId} testing={testing} onReview={setRecording} />
       )}
-      {hasRecord && record && (api.testAssistant() || testing.cases) && (
+      {!recording && hasRecord && record && (api.testAssistant() || testing.cases) && (
         <CasePicker key={record.id} api={api} doc={doc} testing={testing} onBoth={() => onRun(true)} />
       )}
-      {used.map(field)}
-      {rest.length > 0 && (
+      {!recording && used.map(field)}
+      {!recording && rest.length > 0 && (
         <details className="wfe-details" onToggle={showOpened}>
           <summary>{used.length > 0 ? t('More values for this test') : t('Values for this test')}</summary>
           <div className="wfe-panel__section">{rest.map(field)}</div>
         </details>
       )}
       <div ref={outcome} className="wfe-anchor">
-        {result !== null && <TestOutcome result={result} doc={doc} describe={describe} onSelect={onSelect} />}
+        {!recording && result !== null && <TestOutcome result={result} doc={doc} describe={describe} onSelect={onSelect} />}
       </div>
     </Panel>
   );

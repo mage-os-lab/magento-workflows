@@ -309,6 +309,90 @@ test('a deleted order uses the example ID and never asks for a real order or off
   expect(kinds()).not.toContain('runNow');
 });
 
+const withRecording = {
+  grants: { ...config.grants, recordEvents: ['sales.order.created'] },
+  endpoints: { ...config.endpoints, savedTests: '/__savedTests', recordEvent: '/__recordEvent' },
+};
+
+test('a recorded event is reviewed and edited before the dry run', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await editor.openSteps({ s1: hold() }, 's1', { conditionsSerialized: status('processing') }, withRecording);
+  const calls: string[] = [];
+  await page.route('**/__recordEvent', async (route) => {
+    const fields = new URLSearchParams(route.request().postData()!);
+    const op = fields.get('operation')!;
+    calls.push(op);
+    expect(fields.get('workflow_id')).toBe('7');
+    expect(fields.get('trigger_ref')).toBe('sales.order.created');
+    expect(fields.has('payload')).toBe(false);
+    if (op === 'start') return route.fulfill({ json: { state: 'waiting', id: 'one', seconds: 300 } });
+    expect(fields.get('recording_id')).toBe('one');
+    return route.fulfill({ json: { state: 'ready', record: { id: 21, label: 'Order 21' }, values: { status: 'pending', grand_total: '502.00', order_currency_code: 'USD' } } });
+  });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Test' });
+  const button = panel.getByRole('button', { name: 'Record next event' });
+  await expect(button).toBeVisible();
+  expect(calls).toEqual([]);
+  await button.click();
+  await expect(panel.getByText('Waiting for an event…')).toBeVisible();
+  await expect(panel.getByText('$502.00')).toBeVisible({ timeout: 9000 });
+  await expect(panel.getByRole('button', { name: 'Run test', exact: true })).toBeDisabled();
+  await panel.getByRole('button', { name: 'Use event' }).click();
+  expect(calls).toEqual(['start', 'check']);
+  expect(kinds()).not.toContain('test');
+  const input = panel.getByRole('textbox', { name: /status/i });
+  await expect(input).toHaveValue('pending');
+  await input.fill('processing');
+  await panel.getByRole('button', { name: 'Run test', exact: true }).click();
+  await expect(panel.locator('.wfe-verdict')).toHaveText('It would run');
+  const post = editor.posted.find((p) => p.kind === 'test')!;
+  expect(post.fields.get('entity_id')).toBe('21');
+  expect(JSON.parse(post.fields.get('payload')!)).toEqual({ status: 'processing', grand_total: '502.00', order_currency_code: 'USD' });
+  expect(kinds()).not.toContain('toggle');
+});
+
+test('closing a recording while it starts still releases its subscription', async ({ page }) => {
+  await editor.openSteps({ s1: hold() }, 's1', {}, withRecording);
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  const calls: string[] = [];
+  await page.route('**/__recordEvent', async (route) => {
+    const fields = new URLSearchParams(route.request().postData()!);
+    calls.push(fields.get('operation')! + fields.get('recording_id'));
+    if (fields.get('operation') === 'start') {
+      await wait;
+      return route.fulfill({ json: { state: 'waiting', id: 'window', seconds: 300 } });
+    }
+    return route.fulfill({ json: { state: 'stopped' } });
+  });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: 'Record next event' }).click();
+  await expect.poll(() => calls).toEqual(['start']);
+  await page.getByRole('complementary', { name: 'Test' }).getByRole('button', { name: 'Close' }).click();
+  release();
+  await expect.poll(() => calls).toEqual(['start', 'cancelwindow']);
+  expect(kinds()).not.toContain('test');
+});
+
+test('a start outside the allowed events has no recording button', async ({ page }) => {
+  await editor.openSteps({ s1: hold() }, 's1', {}, {
+    ...withRecording, grants: { ...config.grants, recordEvents: ['sales.invoice.created'] },
+  });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'My tests' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Record next event' })).toHaveCount(0);
+});
+
+test('a refused recording keeps the existing test usable', async ({ page }) => {
+  await editor.openSteps({ s1: hold() }, 's1', {}, withRecording);
+  await page.route('**/__recordEvent', (route) => route.fulfill({ status: 403, json: { error: 'Recording isn’t available for this event.' } }));
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: 'Record next event' }).click();
+  await expect(page.getByText('Recording isn’t available for this event.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run test', exact: true })).toBeEnabled();
+});
+
 test('reopen and update a saved pair without the assistant, then cancel and confirm deletion', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await editor.openSteps({ s1: hold() }, 's1', { conditionsSerialized: status('processing') }, {

@@ -36,6 +36,7 @@ export function readMountConfig(el: Element | null): MountConfig | null {
     grants: {
       manage: Boolean(c.grants?.manage),
       dryRun: Boolean(c.grants?.dryRun),
+      ...(Array.isArray(c.grants?.recordEvents) ? { recordEvents: c.grants.recordEvents.filter((v) => typeof v === 'string') } : {}),
       enable: Boolean(c.grants?.enable),
       run: Boolean(c.grants?.run),
       secrets: Boolean(c.grants?.secrets),
