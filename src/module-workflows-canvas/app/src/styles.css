@@ -898,3 +898,20 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
 @media (prefers-reduced-motion: reduce) {
     .wfe *, .wfe-notice p { animation: none !important; transition: none !important; }
 }
+
+/* Comparing temporary inputs in the test panel */
+.wfe-cases { scroll-margin-top: 12px; background: var(--soft); border-radius: 12px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); padding: 14px; }
+.wfe-cases h3, .wfe-cases > .wfe-link { align-items: center; display: flex; gap: 7px; text-align: left; }
+.wfe-cases h3 svg, .wfe-cases > .wfe-link svg { color: var(--accent); flex: none; }
+.wfe-cases p { color: var(--muted); font-size: 13px; }
+.wfe-cases .wfe-cases__error { color: var(--bad); }
+.wfe-cases__pair { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wfe .wfe-cases__pair button { align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 9px; display: flex; flex-direction: column; font-size: 13px; gap: 5px; justify-content: flex-start; overflow-wrap: anywhere; padding: 10px; text-align: left; }
+.wfe .wfe-cases__pair button:hover { border-color: var(--accent); }
+.wfe .wfe-cases__pair button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.wfe-cases__pair span { font-size: 15px; font-variant-numeric: tabular-nums; }
+.wfe-cases__pair small { font-size: 12px; font-weight: 600; margin-top: auto; }
+.wfe-cases__pair .is-good { color: var(--good); }
+.wfe-cases__pair .is-check { color: var(--bad); }
+.wfe-cases__controls { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
+.wfe .wfe-cases__controls .wfe-link { align-self: center; font-size: 13px; }
