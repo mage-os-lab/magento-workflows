@@ -109,6 +109,7 @@ const ICONS = {
   'flow.count': 'calculator',
   'flow.fail': 'stop',
   'flow.log': 'note',
+  'flow.run_code': 'braces',
   'flow.set_variable': 'braces',
   'flow.sum': 'calculator',
   gift_card: 'gift',
