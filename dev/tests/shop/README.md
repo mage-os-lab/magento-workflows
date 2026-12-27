@@ -121,6 +121,12 @@ active example when it still matches `large-orders.json`. If several copies are 
 or an active copy has been edited, the server stops before checkout. Keep only the
 original example active or use a fresh test shop.
 
+When product prices update on a schedule, `prepare.php` processes the price changes
+before the browser creates a cart. Otherwise the first cron run can mark that cart
+for recalculation between the shipping estimate and the selection. The shop can
+then reject the flat rate it just offered. If price changes are still pending,
+check the price indexer in the disposable shop and restart the test.
+
 The editor test puts its new workflow ID in the order comment. It checks for one
 matching comment on the large order and none on the small order, then switches off
 that workflow. The orders and workflow history remain available for inspection.
