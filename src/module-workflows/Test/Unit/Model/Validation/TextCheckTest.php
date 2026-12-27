@@ -145,6 +145,17 @@ class TextCheckTest extends TestCase
         $this->assertSame(['TEXT_SECRET_NOT_ALLOWED:'], $this->codes([], [], $compare));
     }
 
+    public function testOnlyAReferenceToAStoredKeyCanSignARequest(): void
+    {
+        $form = ['action' => 'with.form'];
+        $signed = '{{ trigger.sku | hmac_sha256: secrets.delivery }}';
+        $this->assertSame([], $this->codes(['headers' => $signed], $form));
+        $this->assertSame(['TEXT_SECRET_NOT_ALLOWED:a.message'], $this->codes(['message' => $signed], $form));
+        foreach (['hmac_sha256: "literal"', 'hmac_sha256', 'hmac_sha1: trigger.name', 'hmac_bad: secrets.key'] as $bad) {
+            $this->assertSame(['TEXT_INVALID:a.headers'], $this->codes(['headers' => '{{ trigger.id | ' . $bad . ' }}'], $form));
+        }
+    }
+
     public function testAStepWithAStoredKeyNamesItsServer(): void
     {
         $call = ['type' => 'action', 'action' => 'typed'];

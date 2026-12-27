@@ -229,6 +229,20 @@ class Parser
             preg_match('/\|\s*([a-z0-9_]+)/', $filter, $name);
             $arguments = substr($filter, (int) strpos($filter, $name[1]) + strlen($name[1]));
             preg_match_all('/' . self::VALUE . '/', $arguments, $values);
+            if (str_starts_with($name[1], 'hmac_')) {
+                if (!in_array($name[1], ['hmac_sha256', 'hmac_sha1'], true)
+                    || count($values[0]) !== 1
+                    || !preg_match('/\Asecrets\.[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\z/i', $values[0][0])
+                    || !str_starts_with($values[0][0], 'secrets.')
+                ) {
+                    throw new TextException((string) __(
+                        'Choose a stored signing key, for example hmac_sha256: secrets.delivery.'
+                    ));
+                }
+            }
+            if ($name[1] === 'blake3' && !in_array('blake3', hash_algos(), true)) {
+                throw new TextException((string) __('This server cannot calculate %1.', $name[1]));
+            }
             $filters[] = [$name[1], $values[0]];
         }
         return $filters;

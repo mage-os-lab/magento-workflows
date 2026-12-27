@@ -164,6 +164,12 @@
         </arguments>
     </type>
 
+    <type name="MageOS\Workflows\Model\Variable\VariableResolver">
+        <arguments>
+            <argument name="secretMask" xsi:type="object">MageOS\Workflows\Model\Secrets\SecretMask</argument>
+        </arguments>
+    </type>
+
     <!-- Simulation substrate: a variable resolver whose secrets resolve
          to ***name***. Bound as a named virtualType — never a preference
          swap of the shared production resolver. Consumers: dry-run,
