@@ -66,6 +66,7 @@ class GuideTopicsTest extends TestCase
             );
             self::assertNull($guide->getAssistantName());
             self::assertNull($guide->getRunAssistantName());
+            self::assertNull($guide->getSetupAssistantName());
             $plugin = new GuideTopics($guide, $acl, $config, $this->createStub(AiSetup::class));
             self::assertSame([], $plugin->afterGetTopics($this->createStub(Help::class), []));
             $request = $this->createStub(RequestInterface::class);
@@ -93,6 +94,26 @@ class GuideTopicsTest extends TestCase
         $assistant = new Assistant($om->get(Session::class), $om->get(PermissionChecker::class), $client);
         self::assertFalse($assistant->isConfigured());
         self::assertFalse($assistant->isConfigured());
+    }
+
+    /** A provider administrator only has a setup question while a service is missing. */
+    public function testTheWelcomeLinkHasAnAccessibleDestination(): void
+    {
+        $acl = $this->createStub(AuthorizationInterface::class);
+        $acl->method('isAllowed')->willReturnCallback(static fn ($resource) => $resource !== 'MagoAssistant_Mago::config');
+        $config = $this->createStub(RepositoryInterface::class);
+        $config->method('getAssistantName')->willReturn('Team helper');
+        $config->method('isEnabled')->willReturn(true);
+        $assistant = $this->createStub(Assistant::class);
+        $assistant->method('hasSkill')->willReturn(true);
+        $assistant->method('isConfigured')->willReturn(false, false, true);
+        $provider = $this->createMock(Provider::class);
+        $provider->expects(self::exactly(2))->method('isAvailable')->willReturn(false, true);
+        $guide = new Guide($config, $acl, $this->createStub(EditorUrl::class), $provider, $assistant);
+
+        self::assertSame('Team helper', $guide->getSetupAssistantName());
+        self::assertNull($guide->getSetupAssistantName());
+        self::assertNull($guide->getSetupAssistantName());
     }
 
     /** Read-only team members get questions they can ask, and no drafting or configuration links. */

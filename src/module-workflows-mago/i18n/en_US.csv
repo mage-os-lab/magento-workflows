@@ -117,7 +117,7 @@
 "Try conditions on numbers or choices such as order total or status. You can also test manually.","Try conditions on numbers or choices such as order total or status. You can also test manually."
 "Try the example below. You can edit the question before sending it. Open the proposed draft, choose a recipient in the editor and test it. Only turn it on when the result looks right.","Try the example below. You can edit the question before sending it. Open the proposed draft, choose a recipient in the editor and test it. Only turn it on when the result looks right."
 "Under General Options, check Enable Reports, then Enable ""Product View"" Report. Both need to be Yes.","Under General Options, check Enable Reports, then Enable ""Product View"" Report. Both need to be Yes."
-"Under Services, add a provider, choose a model and use Test Connection. Save the configuration. You can keep using templates without a connection.","Under Services, add a provider, choose a model and use Test Connection. Save the configuration. You can keep using templates without a connection."
+"Under Services, add a provider, choose a model and use Test Connection. If a package is missing, ask your developer to install the package named in the message. Save after the test succeeds. You can keep using templates without a connection.","Under Services, add a provider, choose a model and use Test Connection. If a package is missing, ask your developer to install the package named in the message. Save after the test succeeds. You can keep using templates without a connection."
 "Wait %1","Wait %1"
 "Wait for an event","Wait for an event"
 "Wait for an interval","Wait for an interval"

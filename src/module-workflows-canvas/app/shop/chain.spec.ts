@@ -333,6 +333,32 @@ test('workflow settings keep the scope, save button and provider fields within a
   await checkAssistantSettings(page);
 });
 
+test('the guide stays readable beside a docked assistant', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 840 });
+  await page.goto('backend/mageos_workflows/help/index/');
+  const guide = page.locator('.wf-guide');
+  // Leave the same space as the dock on a 1024px screen, including on shops without a chat service.
+  await guide.evaluate(root => { root.style.maxWidth = '464px'; });
+  const search = guide.getByRole('searchbox');
+  await expect(search).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const labels = await guide.locator('.wf-guide__steps strong').evaluateAll(elements => elements.map(el => {
+    const box = el.getBoundingClientRect();
+    return { left: box.left, right: box.right, width: box.width, content: el.scrollWidth };
+  }));
+  expect(labels).toHaveLength(3);
+  labels.forEach((label, index) => {
+    expect(label.content).toBeLessThanOrEqual(Math.ceil(label.width));
+    if (index) expect(label.left).toBeGreaterThanOrEqual(labels[index - 1].right);
+  });
+  expect(await search.evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(210);
+  await search.fill('workflow');
+  await expect(guide.locator('.wf-guide__results')).toContainText('Search results');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await page.screenshot({ path: test.info().outputPath('guide-beside-assistant.png'), fullPage: true });
+});
+
 test('a merchant can filter templates on a phone and preview one without saving', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('backend/mageos_workflows/template/index');

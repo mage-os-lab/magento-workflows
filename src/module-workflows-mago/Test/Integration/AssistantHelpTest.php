@@ -10,6 +10,7 @@ namespace MageOS\WorkflowsMago\Test\Integration;
 use Magento\Framework\Acl\Builder;
 use Magento\TestFramework\Bootstrap;
 use Magento\TestFramework\TestCase\AbstractBackendController;
+use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use MageOS\WorkflowsMago\Model\Assistant;
 use MageOS\WorkflowsMago\Model\Workflows;
 
@@ -19,11 +20,45 @@ use MageOS\WorkflowsMago\Model\Workflows;
  */
 class AssistantHelpTest extends AbstractBackendController
 {
+    use WorkflowEngineTestTrait;
+
     /** @var string */
     protected $uri = 'backend/mageos_workflows/help/index';
 
     /** @var string */
     protected $resource = 'MageOS_Workflows::workflows';
+
+    /**
+     * @magentoDbIsolation enabled
+     * @magentoConfigFixture default/mago/general/enabled 0
+     */
+    public function testTheWelcomePageLeadsToTheSetupTopic(): void
+    {
+        $this->db()->delete($this->table('mageos_workflow'));
+        $this->dispatch('backend/mageos_workflows/workflow/index');
+        $body = $this->getResponse()->getBody();
+        self::assertStringContainsString('Start from a template', $body);
+        self::assertStringContainsString('mageos_workflows/help/index', $body);
+        self::assertStringContainsString('#wf-topic-assistant', $body);
+        self::assertStringNotContainsString('class="wf-guide-mago"', $body);
+    }
+
+    /**
+     * @magentoDbIsolation enabled
+     * @magentoConfigFixture default/mago/general/enabled 0
+     */
+    public function testAnAuthorWhoCannotChangeSettingsStillHasBothWaysToStart(): void
+    {
+        $this->db()->delete($this->table('mageos_workflow'));
+        $acl = $this->_objectManager->get(Builder::class)->getAcl();
+        $acl->deny(Bootstrap::ADMIN_ROLE_ID, 'MageOS_AiBase::configuration');
+        $acl->deny(Bootstrap::ADMIN_ROLE_ID, 'MagoAssistant_Mago::config');
+        $this->dispatch('backend/mageos_workflows/workflow/index');
+        $body = $this->getResponse()->getBody();
+        self::assertStringContainsString('Start from a template', $body);
+        self::assertStringContainsString('Start empty', $body);
+        self::assertStringNotContainsString('#wf-topic-assistant', $body);
+    }
 
     /**
      * @magentoConfigFixture default/mago/general/enabled 0
