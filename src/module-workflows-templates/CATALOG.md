@@ -16,7 +16,7 @@ records, or [how to write a template](templates/README.md).
 
 <!-- Written by dev/tools/template-catalog.php, don't edit below this line. -->
 
-77 templates.
+78 templates.
 
 ## Sell more
 
@@ -47,6 +47,7 @@ records, or [how to write a template](templates/README.md).
 | **Ask before large orders are processed**<br>`approve-large-orders` | Orders above your limit wait on hold until somebody says yes or no. A no cancels the order and tells the customer why. A reminder goes out every two days. | Order Created | Ask about orders above<br>Who decides? | `workflows-approvals`<br>`workflows-sales` |
 | **Check large orders with your fraud service**<br>`high-value-order-fraud-hold` | Orders above the amount you choose are put on hold and sent to your fraud service. If nobody releases an order within four hours, you get a message. | Order Created | Check orders above<br>Address (URL) of your fraud service<br>Key for the signature | `workflows-sales` |
 | **Check orders that ship to another country**<br>`check-different-countries` | If an order above the amount you choose ships to another country than the billing address, it is put on hold. Your team gets an email to check it. | Order Created | Hold orders above<br>Who gets the email? | `workflows-sales` |
+| **Email your team about large orders**<br>`email-large-orders` | Get the order number, total and a link by email when an order exceeds your limit. The order stays in its current status. | Order Created | Send an alert for orders above<br>Who on your team gets the email? | `workflows-sales` |
 | **Get an email about suspected fraud**<br>`suspected-fraud-alert` | As soon as an order gets the status "Suspected Fraud", your team gets an email with the details. | Order Suspected Fraud | Who gets the email? | `workflows-sales` |
 | **Hold large orders**<br>`hold-large-orders` | Orders above the amount you choose are put on hold. Your team gets an email and releases them after a check. | Order Created | Hold orders above<br>Who gets the email? | `workflows-sales` |
 | **Hold large orders from new customers**<br>`hold-large-first-orders` | If the first order of a customer is above the amount you choose, it is put on hold. Your team gets an email to check it. | Order Created | Hold orders above<br>Who gets the email? | `workflows-sales` |

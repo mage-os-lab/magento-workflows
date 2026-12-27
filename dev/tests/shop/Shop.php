@@ -562,7 +562,7 @@ class Shop
     }
 
     /**
-     * Places an order over a total (shipping included), paid by check
+     * Places an order paid by check. The default product costs $total before shipping.
      *
      * @param array<string, mixed> $options customer, email, shipping (address fields), coupon, product, qty
      */
