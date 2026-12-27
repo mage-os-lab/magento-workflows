@@ -3,6 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
+import { results } from './code';
 import { groupedReport } from './reports';
 import { deciderOf } from '../approvalFields';
 import { t } from '../i18n';
@@ -131,6 +132,13 @@ export function describeStep(step: StepNode, config: MountConfig, inLoop = false
       const code = String(step.action ?? '');
       const action = actionOf(config, code);
       const known = config.actions[code];
+      if (code === 'flow.run_code' && action) {
+        const labels = results(settings.outputs)?.map(([key]) => variableLabel(key));
+        return {
+          ...actionLook(code), kind: groupLabel(action.group), title: action.label,
+          text: settings.code && labels?.length ? t('Returns %1').replace('%1', labels.join(', ')) : t('Choose inputs and results'),
+        };
+      }
       const named = action && nameOfAction(action.configForm, settings);
       return {
         ...actionLook(code),

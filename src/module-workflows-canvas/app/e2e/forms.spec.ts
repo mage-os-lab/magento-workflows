@@ -811,6 +811,15 @@ test('a step somebody may not use can be read, but not changed', async ({ page }
   await expect(panel).toContainText('Call them');
   await expect(panel.locator('[contenteditable=true], input:enabled')).toHaveCount(0);
 
+  await expect(panel.getByRole('button', { name: 'Duplicate' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Duplicate: Add Order Comment' })).toHaveCount(0);
+  await page.keyboard.press('Control+d');
+  await expect(page.locator('.wfe-notice')).toContainText('You can only view this step.');
+  await expect(editor.card('Add Order Comment')).toHaveCount(1);
+
+  await page.keyboard.press('Control+x');
+  await expect(editor.card('Add Order Comment')).toHaveCount(1);
+
   // The shop says it with the way out, and once is enough
   const messages = [{ severity: 'error', code: 'ACTION_UNAUTHORIZED', message: 'Ask somebody who may.', step_key: 's1', edge: null }];
   await editor.openSteps({ s1: comment('Call them', 's2'), s2: hold() }, 's1', {}, { actionsMeta: others, actionsToRead: [remark], messages });

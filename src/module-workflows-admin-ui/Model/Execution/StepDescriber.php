@@ -10,6 +10,9 @@ namespace MageOS\WorkflowsAdminUi\Model\Execution;
 use Magento\Framework\Phrase;
 use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\ConfigFieldTypesInterface;
+use MageOS\Workflows\Api\ConfiguredListsInterface;
+use MageOS\Workflows\Api\ConfiguredOutputInterface;
 use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ReturnsRecordsInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
@@ -78,17 +81,31 @@ class StepDescriber
         $simulated = !empty($output['simulated']);
         $nothingToDo = $type === Definition::STEP_ACTION
             && ($result['status'] ?? '') === ActionResultInterface::STATUS_SKIPPED;
-        [$input, $usual] = $this->describeInput($this->decode($row['input'] ?? null), $action);
+        [$input, $usual] = $this->describeInput(
+            $this->visibleInput($step, $this->decode($row['input'] ?? null)),
+            $action
+        );
         // An answer that isn't JSON says nothing here
         $output = array_filter($output, static fn (mixed $value): bool => $value !== ['parse_error' => true]);
         $output = array_diff_key($output, ['simulated' => 1, 'note' => 1] + ($nothingToDo ? ['reason' => 1] : []));
         // "Status code. 200 is fine, 0 means no answer"
         $labels = array_map(
             static fn (string $label): string => explode('. ', $label)[0],
-            $action instanceof DescribesOutputInterface ? $action->getOutputFields() : []
+            match (true) {
+                $action instanceof ConfiguredOutputInterface => $action->getConfiguredOutputFields(
+                    (array) ($step['config'] ?? [])
+                ),
+                $action instanceof DescribesOutputInterface => $action->getOutputFields(),
+                default => [],
+            }
         );
         $fields = array_column($action === null ? [] : $this->getForm($action), null, 'name');
-        $format = function (mixed $value, string $name) use ($fields, $recordType, $output, $storeId): string {
+        $declared = $action instanceof ConfiguredListsInterface;
+        $format = function (mixed $value, string $name) use ($fields, $recordType, $output, $storeId, $declared): string {
+            // A user-named field such as "amount" has no implied currency or shop-specific meaning.
+            if ($declared) {
+                return $this->formatter->formatDeclared($value);
+            }
             // "Disabled" for the status and the previous status, the same word as in the form of the step
             $field = $fields[(string) preg_replace('/^previous_/', '', $name)] ?? [];
             $isChoice = is_string($value) && in_array($value, array_column($field['options'] ?? [], 'value'), true);
@@ -98,7 +115,7 @@ class StepDescriber
         };
         $details = array_filter(
             $output,
-            static fn (int|string $name): bool => in_array($name, self::DETAILS, true)
+            static fn (int|string $name): bool => (!$declared && in_array($name, self::DETAILS, true))
                 || ($labels !== [] && !isset($labels[$name])),
             ARRAY_FILTER_USE_KEY
         );
@@ -258,6 +275,26 @@ class StepDescriber
     private function getForm(ActionMetadataInterface $action): array
     {
         return $this->forms[$action->getCode()] ??= $action->getConfigForm();
+    }
+
+    /**
+     * Source text and field declarations belong to the editor. They are not inputs to display or echo back in tests.
+     *
+     * @param array<string, mixed> $step
+     * @param array<int|string, mixed> $input
+     * @return array<int|string, mixed>
+     */
+    public function visibleInput(array $step, array $input): array
+    {
+        $action = $this->getAction($step);
+        if ($action instanceof ConfigFieldTypesInterface) {
+            foreach ($action->getConfigFieldTypes() as $name => $type) {
+                if ($type === ConfigFieldTypesInterface::LITERAL) {
+                    unset($input[$name]);
+                }
+            }
+        }
+        return $input;
     }
 
     /**
