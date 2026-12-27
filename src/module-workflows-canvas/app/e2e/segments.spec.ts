@@ -155,3 +155,79 @@ for (const [direction, label] of [['joined', 'Customer Joined Segment'], ['left'
     await expect(panel).not.toContainText('Choose an available option');
   });
 }
+
+test('Mago proposes segment conditions for review and cannot choose a website or save the segment', async ({ page }) => {
+  const calls: URLSearchParams[] = [];
+  const source = {
+    event: 'customer.segment_joined', entity: 'customer', label: 'Customer Joined Segment',
+    group: 'Customer', available: true, fields: step.configForm,
+  };
+  const editor = await new EditorPage(page).open({
+    suggestion: { prompt: 'Log customers who have spent at least 250 after their third order.', source: 'Mago' },
+    triggers: [...config.triggers, source],
+    endpoints: { ...config.endpoints, segments: '/__segments' },
+    actionsMeta: config.actionsMeta.map((item) => item.code === 'order.add_comment' ? { ...item, applicableEntities: [] } : item),
+    workflow: { ...config.workflow, websiteIds: [2] },
+  });
+  await page.route('**/__segments', (route) => {
+    const form = new URLSearchParams(route.request().postData() ?? '');
+    calls.push(form);
+    const task = form.get('task');
+    if (task === 'choices') return route.fulfill({ json: {
+      websites: [{ value: '1', label: 'Main store', currency: 'USD' }, { value: '2', label: 'Outlet', currency: 'EUR' }],
+      groups: [], countries: [], maxRules: 20, canPreview: true,
+    } });
+    if (task === 'preview') return route.fulfill({ json: { count: 15, more: false } });
+    if (task === 'save') return route.fulfill({ json: { code: 'sg4', options: [
+      { value: 'sg4', label: 'Loyal shoppers · Outlet', websiteId: 2 },
+    ] } });
+    return route.fulfill({ json: { options: [] } });
+  });
+  const criteria = { match: 'all', rules: [
+    { field: 'orders', operator: 'gte', value: '3' },
+    { field: 'spent', operator: 'gte', value: '250' },
+  ] };
+  editor.drafts.push({
+    ok: true, summary: 'Check the suggested segment.', open_points: [], messages: [],
+    trigger_suggestion: { segment: criteria },
+    workflow: {
+      name: 'Loyal shoppers', entity_type: 'customer', trigger_type: 'event', trigger_ref: source.event,
+      conditions_serialized: null, definition: JSON.stringify({ schema: 5, entry: 'note', steps: {
+        note: { type: 'action', action: 'order.add_comment', config: { comment: 'Returning buyer' }, next: null },
+      } }),
+    },
+  });
+  await page.getByRole('button', { name: 'Build a draft' }).click();
+  await expect(page.getByText('Review the suggested conditions or choose a saved segment.').first()).toBeVisible();
+  const before = await editor.saved();
+  expect(before.trigger_config).toBeUndefined();
+  expect(JSON.stringify(before)).not.toContain('spent');
+  expect(calls.map((call) => call.get('task'))).not.toContain('save');
+  await editor.card(source.label).click();
+  const review = page.getByRole('button', { name: 'Review suggested conditions' });
+  await review.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Review suggested segment' });
+  await expect(dialog.getByLabel('Website')).toHaveCSS('border-top-color', 'rgb(181, 181, 181)');
+  await expect(dialog.getByLabel('Segment name')).toHaveValue('');
+  await expect(dialog.getByLabel('Website')).toHaveValue('2');
+  await expect(dialog.getByLabel('Value for condition 1')).toHaveValue('3');
+  await expect(dialog.getByLabel('Value for condition 2')).toHaveValue('250');
+  await expect(dialog.getByRole('status')).toHaveText('15 customers');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(calls.some((call) => call.get('task') === 'save')).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await review.click();
+  await dialog.getByLabel('Segment name').fill('Loyal shoppers');
+  await dialog.getByLabel('Value for condition 2').fill('300');
+  await dialog.getByRole('button', { name: 'Save segment' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(review).toHaveCount(0);
+  const saves = calls.filter((call) => call.get('task') === 'save');
+  expect(saves).toHaveLength(1);
+  expect(JSON.parse(saves[0].get('criteria') ?? '{}')).toEqual({
+    websiteId: 2, name: 'Loyal shoppers', match: 'all', rules: [criteria.rules[0], { ...criteria.rules[1], value: '300' }],
+  });
+  expect((await editor.saved()).trigger_config).toEqual({ segment: 'sg4' });
+  expect(editor.posted.some((post) => post.kind === 'toggle' || post.kind === 'apply')).toBe(false);
+});

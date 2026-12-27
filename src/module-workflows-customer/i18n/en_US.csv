@@ -41,7 +41,7 @@
 "Check the segment conditions.","Check the segment conditions."
 "Check the value of the segment condition.","Check the value of the segment condition."
 "Check whether the customer belongs to a saved segment. Use the answer in a condition.","Check whether the customer belongs to a saved segment. Use the answer in a condition."
-"Checked every five minutes. The first check after switching on records the current members without starting any runs.","Checked every five minutes. The first check after switching on records the current members without starting any runs."
+"Checked every five minutes. The first check records current members silently. A customer who leaves and returns can qualify again.","Checked every five minutes. The first check records current members silently. A customer who leaves and returns can qualify again."
 "Choose a customer group in this step","Choose a customer group in this step"
 "Choose a customer, order or cart.","Choose a customer, order or cart."
 "Choose a field and a comparison for each condition.","Choose a field and a comparison for each condition."

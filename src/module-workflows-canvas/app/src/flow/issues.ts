@@ -68,7 +68,10 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
   for (const field of start?.fields ?? []) {
     const value = String(doc.startConfig[field.name] ?? '').trim();
     const { min, max } = field;
-    if (value === '' && !field.placeholder) {
+    if (isSegmentStart(meta.triggerRef) && field.name === 'segment' && !value && doc.triggerSuggestion?.segment) {
+      const text = t('Review the suggested conditions or choose a saved segment.');
+      issues.push({ step: null, field: field.name, text, atField: text, blocking: true });
+    } else if (value === '' && !field.placeholder) {
       issues.push({ step: null, field: field.name, text: `${t('Fill in:')} ${field.label}`, atField: t('Please fill this in.'), blocking: true });
     } else if (isSegmentStart(meta.triggerRef) && field.name === 'segment') {
       const text = segmentProblem(value, config);

@@ -17,7 +17,7 @@ import { parseColumns } from '../flow/columns';
 import { send } from '../flow/http';
 import { SalesPreview } from './SalesPreview';
 import { SegmentField } from './SegmentField';
-import { isSegmentStart } from '../flow/segmentRules';
+import { isSegmentStart, type SegmentSuggestion } from '../flow/segmentRules';
 import { numberOf, takesEmail, unfinished } from '../flow/issues';
 import { variableLabel, type Variable } from '../flow/variables';
 import { ColumnsField } from './ColumnsField';
@@ -151,8 +151,9 @@ export interface FieldProps {
   /** The other settings, for fields that depend on them. */
   settings?: Record<string, unknown>;
   error?: string | null;
-  /** Code of the action the setting belongs to. */
+  /** Code of the action or trigger the setting belongs to. */
   place?: string;
+  segmentSuggestion?: SegmentSuggestion;
   readOnly: boolean;
   onChange: (value: unknown) => void;
 }
@@ -202,7 +203,7 @@ function MyEmail({ config, onChange }: { config: MountConfig; onChange: (email: 
 }
 
 /** One setting of an action, drawn by its declared type. */
-export function SettingField({ field, value, config, variables: all, settings = {}, error, place = '', readOnly, onChange }: FieldProps): JSX.Element {
+export function SettingField({ field, value, config, variables: all, settings = {}, error, place = '', segmentSuggestion, readOnly, onChange }: FieldProps): JSX.Element {
   // A password has no business in an email
   const known = field.secrets ? all : all.filter((v) => !v.secret);
   const variables = takesEmail(field) ? [...known.filter(isEmailAddress), ...known.filter((v) => !isEmailAddress(v))] : known;
@@ -268,7 +269,7 @@ export function SettingField({ field, value, config, variables: all, settings = 
     <Field label={field.label} name={field.name} required={isRequired} help={help} shortcut={shortcut} error={error} group={field.type === 'multiselect'}>
       {(id) => {
         if ((place === 'data.customer_segment' || isSegmentStart(place)) && field.name === 'segment') {
-          return <SegmentField id={id} value={text} config={config} readOnly={readOnly} onChange={onChange} />;
+          return <SegmentField id={id} value={text} config={config} readOnly={readOnly} onChange={onChange} suggestion={segmentSuggestion} />;
         }
         if (field.options_search) {
           return <SearchField id={id} field={field} multi={field.type === 'multiselect'} value={text} config={config} readOnly={readOnly} onChange={onChange} />;

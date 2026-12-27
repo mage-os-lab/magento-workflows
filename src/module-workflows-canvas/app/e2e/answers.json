@@ -1,6 +1,18 @@
 {
  "aiDraft": {
   "ok": true,
+  "trigger_suggestion": {
+   "segment": {
+    "match": "all",
+    "rules": [
+     {
+      "field": "orders",
+      "operator": "gte",
+      "value": "2"
+     }
+    ]
+   }
+  },
   "messages": [
    {
     "severity": "warning",
