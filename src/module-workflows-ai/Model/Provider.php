@@ -107,7 +107,7 @@ class Provider
                 ? $builder->withUserMessage($message['text'])
                 : $builder->withAssistantMessage($message['text']);
         }
-        $this->countRequest();
+        $this->reserveRequest();
         try {
             $options = ['max_tokens' => $maxTokens];
             $answer = $seconds === null
@@ -136,7 +136,7 @@ class Provider
      *
      * @throws ServiceException when it's one too many
      */
-    private function countRequest(): void
+    public function reserveRequest(): void
     {
         $limit = (int) $this->scopeConfig->getValue(self::CONFIG_LIMIT);
         $isTrial = (bool) $this->roleLocator->getAclRoleId();

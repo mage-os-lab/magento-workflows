@@ -56,6 +56,18 @@ conversation. The workflow editor uses a separate request to draft a workflow fr
 available steps. Inspect provider settings and costs before testing. An [AI step](07-actions.md#ai)
 can send values from a record, including during a test. Review each such step before using real data.
 
+### How test cases use the assistant
+
+The optional MAGO package can suggest a matching and a non-matching example for a condition.
+For example, a total above 500 can be tested with 500.01 and 500. The selected chat service receives
+the comparison and numbered positions for possible values. The amount, field names, selected order
+and workflow steps stay in the shop. The request uses the Workflows daily allowance for AI tests.
+
+A suggestion requires permission to view, edit and test workflows, use AI, use the assistant and
+read the record type. The Workflows skill must be enabled. The shop checks both suggestions
+with its condition evaluator. If either outcome is wrong, no suggestions are offered.
+Generating cases does not run any steps or create a conversation.
+
 ## Ask for a customer segment
 
 Ask “Email me when a customer joins a segment with at least two orders and at least 250 paid after
