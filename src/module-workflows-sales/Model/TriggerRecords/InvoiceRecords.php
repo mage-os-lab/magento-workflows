@@ -11,14 +11,14 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Select;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use Magento\Sales\Model\Order\Invoice;
-use MageOS\Workflows\Api\ChecksStartInterface;
+use MageOS\Workflows\Api\BatchStartCheckInterface;
 use MageOS\Workflows\Model\Lookup\EntityLookupPool;
 use MageOS\Workflows\Model\Text\ShopFormats;
 
 /**
  * Invoices for sales.invoice.*
  */
-class InvoiceRecords extends AbstractOrderRecords implements ChecksStartInterface
+class InvoiceRecords extends AbstractOrderRecords implements BatchStartCheckInterface
 {
     /**
      * @param ResourceConnection $resourceConnection
@@ -44,10 +44,26 @@ class InvoiceRecords extends AbstractOrderRecords implements ChecksStartInterfac
      */
     public function getObstacle(int $entityId): ?string
     {
-        return $this->state === Invoice::STATE_OPEN
-            && !$this->getConnection()->fetchOne($this->getSelect()->where('main.order_id = ?', $entityId)->limit(1))
-                ? (string) __('This order has no invoice that still has to be paid.')
-                : null;
+        return $this->getObstacles([$entityId])[$entityId] ?? null;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getObstacles(array $entityIds): array
+    {
+        if ($this->state !== Invoice::STATE_OPEN || $entityIds === []) {
+            return [];
+        }
+        $open = $this->select('sales_invoice', ['order_id'])
+            ->reset(Select::ORDER)
+            ->distinct()
+            ->where('main.state = ?', Invoice::STATE_OPEN)
+            ->where('main.order_id IN (?)', $entityIds);
+        return array_fill_keys(
+            array_diff($entityIds, $this->getConnection()->fetchCol($open)),
+            (string) __('This order has no invoice that still has to be paid.')
+        );
     }
 
     protected function getSelect(): Select
