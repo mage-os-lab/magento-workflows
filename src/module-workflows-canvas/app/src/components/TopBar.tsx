@@ -42,7 +42,7 @@ export function TopBar(props: Props): JSX.Element {
   const { name, back, readOnly, state, waiting, openRuns, saving, history, issues, commands } = props;
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   // On a phone there's no room for the arrows
-  const tiny = menu !== null && (menu.parentElement?.clientWidth ?? 0) <= 480;
+  const tiny = menu !== null && !menu.parentElement?.querySelector<HTMLElement>('.wfe-top__undo')?.offsetWidth;
   const undoing: Command[] = history
     ? [
         { label: t('Undo'), icon: 'undo', disabled: !history.canUndo, run: history.undo },
@@ -58,18 +58,22 @@ export function TopBar(props: Props): JSX.Element {
           <Icon name="arrowLeft" />
         </a>
       )}
-      <NameField name={name} readOnly={readOnly} onRename={props.onRename} />
-      {state !== null && <span className={`wfe-state is-${state}`}>{{ on: t('On'), off: t('Off'), trial: t('Trial run'), stopped: t('Off after errors') }[state]}</span>}
-      {openRuns && openRuns.count > 0 && (
-        <button type="button" className="wfe-link wfe-top__runs" onClick={openRuns.ask}>
-          {plural(openRuns.count, t('1 run still going'), t('%1 runs still going'))}
-        </button>
-      )}
-      {props.reviewing ? (
-        <span className="wfe-state is-preview" role="status">{t('Preview only')}</span>
-      ) : saving ? (
-        <SaveState saving={saving} waiting={waiting} />
-      ) : state !== null && waiting && <span className="wfe-saving">{t('With changes that aren’t live yet')}</span>}
+      <div className="wfe-heading">
+        <NameField name={name} readOnly={readOnly} onRename={props.onRename} />
+        <div className="wfe-heading__meta">
+          {state !== null && <span className={`wfe-state is-${state}`}>{{ on: t('On'), off: t('Off'), trial: t('Trial run'), stopped: t('Off after errors') }[state]}</span>}
+          {openRuns && openRuns.count > 0 && (
+            <button type="button" className="wfe-link wfe-top__runs" onClick={openRuns.ask}>
+              {plural(openRuns.count, t('1 run still going'), t('%1 runs still going'))}
+            </button>
+          )}
+          {props.reviewing ? (
+            <span className="wfe-state is-preview" role="status">{t('Preview only')}</span>
+          ) : saving ? (
+            <SaveState saving={saving} waiting={waiting} />
+          ) : state !== null && waiting && <span className="wfe-saving"><DraftState readOnly /></span>}
+        </div>
+      </div>
       <span className="wfe-top__space" />
       {props.first}
       {count > 0 && (
@@ -142,6 +146,16 @@ function NameField({ name, readOnly, onRename }: { name: string; readOnly: boole
   );
 }
 
+function DraftState({ readOnly = false }: { readOnly?: boolean }): JSX.Element {
+  const detail = readOnly ? t('With changes that aren’t live yet') : t('Saved. Your changes aren’t live yet.');
+  return (
+    <>
+      <span className="wfe-saving__full">{detail}</span>
+      <span className="wfe-saving__short" title={detail}>{t('Draft')}</span>
+    </>
+  );
+}
+
 function SaveState({ saving, waiting }: { saving: Saving; waiting: boolean }): JSX.Element | null {
   const { phase, saved } = saving;
   if (phase === 'failed') {
@@ -162,7 +176,7 @@ function SaveState({ saving, waiting }: { saving: Saving; waiting: boolean }): J
   }
   return (
     <span className="wfe-saving" role="status">
-      {phase === 'saved' ? (waiting ? t('Saved. Your changes aren’t live yet.') : t('Saved')) : t('Saving…')}
+      {phase === 'saved' ? (waiting ? <DraftState /> : t('Saved')) : t('Saving…')}
     </span>
   );
 }

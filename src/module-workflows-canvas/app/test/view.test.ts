@@ -57,6 +57,8 @@ describe('the view', () => {
 
   it('makes room beside a form or the list, but moves nothing without need', () => {
     expect(intoRoom({ left: 300, right: 800 }, free)).toBe(0);
+    // A branch and a single action fit on a phone if they share the remaining 14 px.
+    expect(intoRoom({ left: -31, right: 345 }, { ...free, left: 0, right: 390 })).toBe(38);
     expect(intoRoom({ left: 100, right: 600 }, free)).toBe(260 + 16 - 100);
     expect(intoRoom({ left: 900, right: 1400 }, free)).toBe(1200 - 16 - 1400);
     // Too wide: any part of it can be looked at, but not what is beside it

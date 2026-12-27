@@ -105,6 +105,7 @@ const nodeTypes: NodeTypes = { card: Card, add: AddHere, loop: LoopFrame, note: 
 const edgeTypes: EdgeTypes = { line: Line };
 const NOTE = 'note:';
 const ADD = 'add:';
+const PATH_LABEL_WIDTH = 100;
 
 export function FlowCanvas(props: Props): JSX.Element {
   const { config, doc, issues, selected, active, overlay, readOnly } = props;
@@ -155,17 +156,23 @@ export function FlowCanvas(props: Props): JSX.Element {
   const boxes = useMemo(() => {
     const cards = Object.fromEntries(Object.entries({ ...layout.nodes, [START]: layout.trigger }).map(([id, place]) => [id, around(place, { width: CARD_W, height: heights[id] ?? CARD_H })]));
     // The name of a path is wider than its "+"
-    const ends = Object.fromEntries(Object.entries(layout.open).map(([key, { x, y }]) => [key, around({ x: x - 50, y }, { width: 100, height: SIZES.add.height })]));
+    const ends = Object.fromEntries(Object.entries(layout.open).map(([key, { x, y }]) => [key, around({ x: x - PATH_LABEL_WIDTH / 2, y }, { width: PATH_LABEL_WIDTH, height: SIZES.add.height })]));
     return { cards, ends };
   }, [layout, heights]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const noteSizes = useSame(useMemo(() => noteHeights(notes), [notes, fonts]));
   const lines = useMemo(() => [...Object.values(boxes.ends), ...lineBoxes(graph, layout, boxes.cards)], [graph, layout, boxes]);
   const noteBoxes = useSame(useMemo(() => placeNotes(notes, noteSizes, boxes.cards, lines, held), [notes, noteSizes, boxes, lines, held]));
-  const bounds = useMemo(
-    () => unite([...Object.values(boxes.cards), ...Object.values(boxes.ends), ...Object.values(layout.loops).map((box) => around(box, box)), ...Object.values(noteBoxes)]),
-    [boxes, layout, noteBoxes],
-  );
+  const { bounds, content } = useMemo(() => {
+    const body = unite([...Object.values(boxes.cards), ...Object.values(layout.loops).map((box) => around(box, box)), ...Object.values(noteBoxes)]);
+    const ends = Object.values(boxes.ends);
+    if (ends.length === 0) return { bounds: body, content: body };
+    // Keep room for path names when zooming to fit. On phones, prioritise the cards and + controls.
+    const paths = unite(ends);
+    const inset = (PATH_LABEL_WIDTH - (readOnly ? SIZES.end.width : SIZES.add.width)) / 2;
+    const content = unite([body, { ...paths, left: paths.left + inset, right: paths.right - inset }]);
+    return { bounds: unite([body, paths]), content };
+  }, [boxes, layout, noteBoxes, readOnly]);
 
   // ---- cards, lines and everything between ---------------------------------
   /** What belongs to a card glides along with it. */
@@ -335,7 +342,7 @@ export function FlowCanvas(props: Props): JSX.Element {
   useEffect(() => {
     settled.current = shown.join();
   }, [shown]);
-  const view = useView(canvas, bounds, boxes.cards, boxes.cards[START], focus);
+  const view = useView(canvas, bounds, content, boxes.cards, boxes.cards[START], focus);
   useEffect(() => {
     seen.current = new Set(order);
   }, [order]);
@@ -557,19 +564,19 @@ export function FlowCanvas(props: Props): JSX.Element {
         )}
         <div className="wfe-tools" role="toolbar" aria-label={t('View')}>
           {props.onShowList && (
-            <button type="button" className="wfe-button wfe-tools__list" onClick={props.onShowList}>
+            <button type="button" className="wfe-button wfe-tools__list" aria-label={t('Steps')} title={t('Steps')} onClick={props.onShowList}>
               <Icon name="plus" size={16} />
-              {t('Steps')}
+              <span>{t('Steps')}</span>
             </button>
           )}
-          <button type="button" title={`${t('Find a step')} (${keyLabel('Ctrl+F')})`} onClick={() => props.onSearch(searched)}>
+          <button type="button" aria-label={t('Find')} title={`${t('Find a step')} (${keyLabel('Ctrl+F')})`} onClick={() => props.onSearch(searched)}>
             <Icon name="search" size={16} />
-            {t('Find')}
+            <span className="wfe-tools__label">{t('Find')}</span>
           </button>
           {!readOnly && (
-            <button type="button" title={t('Add a note')} onClick={() => addNote()}>
+            <button type="button" aria-label={t('Note')} title={t('Add a note')} onClick={() => addNote()}>
               <Icon name="note" size={16} />
-              {t('Note')}
+              <span className="wfe-tools__label">{t('Note')}</span>
             </button>
           )}
           <span className="wfe-top__space" />
