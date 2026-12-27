@@ -49,6 +49,10 @@ if ($prices->isScheduled()) {
     // A scheduled update between the shipping estimate and selection can invalidate the cart's rates.
     $view = $prices->getView();
     $view->update();
+    $shop->assert(
+        (int) $view->getState()->getVersionId() >= (int) $view->getChangelog()->getVersion(),
+        'Finish indexing the test products before starting checkout.'
+    );
 }
 
 fwrite(STDOUT, $matches ? "ready\n" : "import\n");
