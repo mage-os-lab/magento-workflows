@@ -24,12 +24,14 @@ class WorkflowValidator
 {
     /**
      * @param CheckInterface[] $checks ordered check pool (di.xml)
+     * @param CheckInterface[] $publishChecks read-only trials after permissions and configuration passed
      */
     public function __construct(
         private readonly StepNames $stepNames,
-        private readonly array $checks = []
+        private readonly array $checks = [],
+        private readonly array $publishChecks = []
     ) {
-        foreach ($this->checks as $name => $check) {
+        foreach ([...$this->checks, ...$this->publishChecks] as $name => $check) {
             if (!$check instanceof CheckInterface) {
                 throw new \InvalidArgumentException(
                     sprintf('Validation check "%s" must implement %s', (string) $name, CheckInterface::class)
@@ -47,6 +49,13 @@ class WorkflowValidator
             }
             if ($check instanceof StructuralCheck && $subject->getDefinition() === null) {
                 break;
+            }
+        }
+        if ($context->isPublishing() && $subject->isEnabled() && !$context->isDryRun()
+            && ($messages === [] || !(new ValidationResult($messages))->hasErrors())
+        ) {
+            foreach ($this->publishChecks as $check) {
+                array_push($messages, ...$check->check($subject, $context));
             }
         }
         return new ValidationResult($this->nameSteps($messages, $subject->getDefinitionJson()));

@@ -251,6 +251,9 @@
                 <item name="text" xsi:type="object">MageOS\Workflows\Model\Validation\Check\TextCheck</item>
                 <item name="search" xsi:type="object">MageOS\Workflows\Model\Validation\Check\SearchCheck</item>
             </argument>
+            <argument name="publishChecks" xsi:type="array">
+                <item name="analytics" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ReportQueryCheck</item>
+            </argument>
         </arguments>
     </type>
     <type name="MageOS\Workflows\Model\Editor\EditorConfigPool">

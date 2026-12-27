@@ -8,11 +8,16 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsSales\Test\Integration\Action\Data;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Exception\ValidatorException;
 use Magento\Store\Model\StoreManagerInterface;
+use MageOS\Workflows\Api\Data\WorkflowInterface;
+use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Engine\Executor;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Model\Lifecycle\IncompleteWorkflowException;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 use MageOS\Workflows\Model\Search\RecordSearch;
 use MageOS\Workflows\Model\Variable\VariableCatalog;
 use MageOS\Workflows\Model\WorkflowExecution;
@@ -43,6 +48,124 @@ class GroupedReportTest extends TestCase
         $this->currency = (string) $this->om()->get(ScopeConfigInterface::class)->getValue('currency/options/base');
         $this->context = new ExecutionContext($this->om()->create(WorkflowExecution::class), simulation: true);
         $this->context->setPreviewWebsites([$this->website]);
+    }
+
+    private function queryDefinition(array $changes = []): array
+    {
+        $config = $changes + [
+            'report_mode' => 'query',
+            'query' => 'FROM sales SHOW total_sales SINCE 2024-03-30 UNTIL 2024-04-01',
+        ];
+        return ['schema' => 5, 'entry' => 'get', 'steps' => [
+            'get' => ['type' => 'action', 'action' => 'data.sales_report', 'next' => 'repeat', 'config' => $config],
+            'repeat' => ['type' => 'action', 'action' => 'data.sales_report', 'next' => null, 'config' => $config],
+        ]];
+    }
+
+    public function testTheTrialUsesTheProposedWebsitesAndARejectedChangeStaysInTheDraft(): void
+    {
+        $this->order('base', 10, 'card', [
+            'store_id' => 0, 'base_currency_code' => $this->foreign(), 'base_to_global_rate' => 0,
+        ]);
+        $workflow = $this->createWorkflow([
+            'definition' => $this->queryDefinition(), 'websiteIds' => [$this->website],
+        ]);
+        $id = (int) $workflow->getWorkflowId();
+        $repo = $this->om()->get(WorkflowRepositoryInterface::class);
+        $lifecycle = $this->om()->get(WorkflowLifecycle::class);
+        $lifecycle->saveDraft($id, ['website_ids' => []]);
+        self::assertTrue($lifecycle->hasDraft($id));
+        try {
+            $lifecycle->apply($id);
+            self::fail('Applying the widened scope should have failed.');
+        } catch (IncompleteWorkflowException $e) {
+            self::assertStringContainsString('exchange rate', $e->getMessage());
+            self::assertSame(['get', 'repeat'], array_map(fn ($message) => $message->getStepKey(), $e->getMessages()));
+            self::assertSame('query', $e->getMessages()[0]->getField());
+            self::assertStringNotContainsString('WF-Report-base', $e->getMessage());
+        }
+        self::assertTrue($lifecycle->hasDraft($id));
+        self::assertSame([$this->website], array_map('intval', $repo->getById($id)->getWebsiteIds()));
+    }
+
+    public function testTurningOnRunsDuplicateReportsOnceAndTurningOffNeverReadsOrders(): void
+    {
+        $workflow = $this->createWorkflow([
+            'definition' => $this->queryDefinition(), 'status' => WorkflowInterface::STATUS_DISABLED,
+        ]);
+        $repo = $this->om()->get(WorkflowRepositoryInterface::class);
+        $workflow->setStatus(WorkflowInterface::STATUS_ENABLED);
+        $this->order('sorted', 10, 'card');
+        self::assertSame(1, $this->reportReads(fn () => $repo->save($workflow)));
+        $workflow->setName('Renamed report');
+        self::assertSame(0, $this->reportReads(fn () => $repo->save($workflow)));
+        $id = (int) $workflow->getWorkflowId();
+        $lifecycle = $this->om()->get(WorkflowLifecycle::class);
+        self::assertSame(0, $this->reportReads(fn () => $lifecycle->saveDraft($id, ['website_ids' => [$this->website]])));
+        self::assertSame(1, $this->reportReads(fn () => $lifecycle->apply($id)));
+        self::assertFalse($lifecycle->hasDraft($id));
+        self::assertSame(0, $this->reportReads(fn () => $lifecycle->disable($id)));
+    }
+
+    public function testTheTrialNeverExpandsAFilterThatNeedsTheTriggerRecord(): void
+    {
+        $this->order('unrelated', 10, 'card', ['base_currency_code' => $this->foreign(), 'base_to_global_rate' => 0]);
+        $conditions = json_encode(['conditions' => [[
+            'attribute' => 'base_grand_total', 'operator' => '>=', 'value' => '{{ trigger.grand_total }}',
+        ]]], JSON_THROW_ON_ERROR);
+        self::assertSame(0, $this->reportReads(fn () => $this->createWorkflow([
+            'definition' => $this->queryDefinition(['conditions' => $conditions]),
+        ])));
+        self::assertSame(0, $this->reportReads(fn () => $this->createWorkflow([
+            'definition' => $this->queryDefinition(['report_mode' => 'fields'] + self::RANGE),
+        ])));
+    }
+
+    public function testInvalidSyntaxStopsBeforeTheTrialAndMissingRatesBlockTheRepositorySave(): void
+    {
+        try {
+            $this->reportReads(fn () => $this->createWorkflow([
+                'definition' => $this->queryDefinition(['query' => 'FROM sales SHOW nonexistent SINCE today']),
+            ]));
+            self::fail('Invalid measure must prevent activation.');
+        } catch (ValidatorException $e) {
+            self::assertStringContainsString('SHOW', $e->getMessage());
+        }
+        self::assertSame(0, $this->countReads());
+        $this->order('problem', 20, 'card', ['base_currency_code' => $this->foreign(), 'base_to_global_rate' => 0]);
+        $workflow = $this->createWorkflow([
+            'definition' => $this->queryDefinition(), 'status' => WorkflowInterface::STATUS_DISABLED,
+        ]);
+        $repo = $this->om()->get(WorkflowRepositoryInterface::class);
+        $workflow->setStatus(WorkflowInterface::STATUS_ENABLED);
+        try {
+            $repo->save($workflow);
+            self::fail('The repository must also test the query.');
+        } catch (ValidatorException $e) {
+            self::assertStringContainsString('exchange rate', $e->getMessage());
+        }
+        self::assertSame(WorkflowInterface::STATUS_DISABLED, $repo->getById($workflow->getWorkflowId())->getStatus());
+    }
+
+    private function reportReads(\Closure $operation): int
+    {
+        $profiler = $this->db()->getProfiler();
+        $enabled = $profiler->getEnabled();
+        $profiler->clear();
+        $profiler->setEnabled(true);
+        try {
+            $operation();
+        } finally {
+            $profiler->setEnabled($enabled);
+        }
+        return $this->countReads();
+    }
+
+    private function countReads(): int
+    {
+        $queries = $this->db()->getProfiler()->getQueryProfiles(\Zend_Db_Profiler::SELECT) ?: [];
+        return count(array_filter($queries, static fn (\Zend_Db_Profiler_Query $query): bool =>
+            str_contains($query->getQuery(), 'sales_order') && str_contains($query->getQuery(), 'group_key')));
     }
 
     public function testOnlySelectedReportColumnsAreOfferedToLaterSteps(): void

@@ -14,6 +14,7 @@ use MageOS\Workflows\Model\Rule\AttributeClassifier;
 use MageOS\Workflows\Model\Trigger\SnapshotShapeProvider;
 use MageOS\Workflows\Model\Validation\Check\ActionAuthorizationCheck;
 use MageOS\Workflows\Model\Validation\Check\ActionCodesCheck;
+use MageOS\Workflows\Model\Validation\Check\CheckInterface;
 use MageOS\Workflows\Model\Validation\Check\ConditionsShapeCheck;
 use MageOS\Workflows\Model\Validation\Check\GraphCheck;
 use MageOS\Workflows\Model\Validation\Check\ProfileCheck;
@@ -28,8 +29,11 @@ use PHPUnit\Framework\TestCase;
 
 class WorkflowValidatorTest extends TestCase
 {
-    private function validator(bool $authorized = true, array $profiles = []): WorkflowValidator
-    {
+    private function validator(
+        bool $authorized = true,
+        array $profiles = [],
+        array $publishChecks = []
+    ): WorkflowValidator {
         $pool = new ActionPool([
             'order.add_comment' => new StubAction('order.add_comment', 'Add Order Comment'),
             'notify.webhook' => new StubAction(
@@ -56,7 +60,34 @@ class WorkflowValidatorTest extends TestCase
             'action_codes' => new ActionCodesCheck($pool),
             'action_authorization' => new ActionAuthorizationCheck($pool, $authorization),
             'conditions_shape' => new ConditionsShapeCheck(),
-        ]);
+        ], $publishChecks);
+    }
+
+    public function testTrialsOnlyRunForAuthorizedValidPublications(): void
+    {
+        $trial = new class implements CheckInterface {
+            public int $calls = 0;
+
+            public function check(ValidationSubject $subject, ValidationContext $context): array
+            {
+                ++$this->calls;
+                return [ValidationMessage::error('TRIAL_FAILED', 'Check the report.', 's1')];
+            }
+        };
+        $publish = new ValidationContext(publishing: true);
+        $subject = new ValidationSubject(json_encode($this->validDefinition(), JSON_THROW_ON_ERROR), enabled: true);
+        $blocked = $this->validator(false, publishChecks: [$trial])->validate($subject, $publish);
+        self::assertTrue($blocked->hasErrorWithCode(ActionAuthorizationCheck::CODE_ACTION_UNAUTHORIZED));
+        $validator = $this->validator(publishChecks: [$trial]);
+        $validator->validate($subject, new ValidationContext());
+        $validator->validate($subject, new ValidationContext(dryRun: true, publishing: true));
+        $validator->validate(new ValidationSubject('not a graph', enabled: true), $publish);
+        $validator->validate($this->subject($this->validDefinition()), $publish);
+        self::assertSame(0, $trial->calls);
+        $result = $validator->validate($subject, $publish);
+        self::assertSame(1, $trial->calls);
+        self::assertTrue($result->hasErrorWithCode('TRIAL_FAILED'));
+        self::assertSame('s1', $result->getErrors()[0]->getStepKey());
     }
 
     private function subject(array $definition, ?string $conditions = null): ValidationSubject

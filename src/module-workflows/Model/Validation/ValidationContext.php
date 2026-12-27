@@ -42,8 +42,15 @@ class ValidationContext
         private readonly string $authMode = self::MODE_ADMIN_CONTEXT,
         private readonly string $workflowKind = self::KIND_STANDARD,
         private readonly bool $dryRun = false,
-        private readonly ?string $entityType = null
+        private readonly ?string $entityType = null,
+        private readonly bool $publishing = false
     ) {
+    }
+
+    /** Only the repository can publish. Draft validation also checks readiness for activation. */
+    public function isPublishing(): bool
+    {
+        return $this->publishing;
     }
 
     public function getAuthMode(): string
