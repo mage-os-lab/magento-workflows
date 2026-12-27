@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { fitZoom, freePlace, intoRoom, intoSight, limits, opening, READABLE, wholeFlow, zoomed } from '../src/flow/view';
+import { fitZoom, freePlace, intoRoom, intoSight, limits, opening, openingY, READABLE, wholeFlow, zoomed } from '../src/flow/view';
 
 const free = { left: 260, top: 0, right: 1200, bottom: 600 };
 const small = { left: -144, top: 0, right: 144, bottom: 300 };
@@ -33,6 +33,13 @@ describe('the view', () => {
     expect(opening(tall, free, start, 400).x + start.right * zoom).toBe(1200 - 400 - 16);
     // There's no room for that
     expect(opening(tall, { ...free, right: 700 }, start, 400).x).toBe(480);
+  });
+
+  it('restores a short flow above the fold without jumping to the start of a long one', () => {
+    expect(openingY(small, free, 1, -60)).toBe(opening(small, free, small, 0).y);
+    expect(openingY(tall, free, 1, -560)).toBe(-560);
+    expect(openingY(small, { ...free, bottom: 350 }, 1, -60)).toBe(-60);
+    expect(openingY(small, { ...free, bottom: 350 }, 0.9, -60)).toBeGreaterThan(32);
   });
 
   it('shares space between the list and the form for a single column', () => {

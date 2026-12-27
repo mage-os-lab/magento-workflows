@@ -17,7 +17,7 @@ import { Editor } from './Editor';
  * controllers check the permissions again.
  */
 export function CanvasApp({ config }: { config: MountConfig }): JSX.Element {
-  const place = usePlace();
+  const { place, narrow } = usePlace();
   useClosableMessages();
   const definition = config.workflow?.definition ?? null;
   if (config.workflow === null || definition === null) {
@@ -37,7 +37,7 @@ export function CanvasApp({ config }: { config: MountConfig }): JSX.Element {
     <div className="wfe-page" style={place}>
       <ReactFlowProvider>
         <Contain fallback={<Crashed />}>
-          <Editor config={config} workflow={config.workflow} readOnly={readOnly} />
+          <Editor config={config} workflow={config.workflow} readOnly={readOnly} narrow={narrow} />
         </Contain>
       </ReactFlowProvider>
     </div>
@@ -57,6 +57,8 @@ function Crashed(): JSX.Element {
 
 /** So low that the header of the admin would take too much of it. */
 const LOW = 600;
+/** Below this width the step list opens over the canvas. Matches the wfe-page container query. */
+const NARROW = 1180;
 
 /** Messages of the page before, such as "This is the copy", would take room until somebody leaves. */
 function useClosableMessages(): void {
@@ -79,11 +81,13 @@ function useClosableMessages(): void {
  * Below the header of the admin and its messages, wherever the theme puts
  * them, also after the page was scrolled. In low windows it covers the header.
  */
-function usePlace(): React.CSSProperties {
+function usePlace(): { place: React.CSSProperties; narrow: boolean } {
   const [place, setPlace] = useState<React.CSSProperties>({});
+  const [narrow, setNarrow] = useState(() => (document.querySelector('.page-content')?.clientWidth || window.innerWidth) <= NARROW);
   useLayoutEffect(() => {
     const measure = (): void => {
       const content = document.querySelector('.page-content')?.getBoundingClientRect();
+      setNarrow((content?.width || window.innerWidth) <= NARROW);
       const messages = document.querySelector('#messages')?.getBoundingClientRect();
       if (content) {
         const top = Math.max(0, window.innerHeight < LOW ? 0 : content.top, messages?.height ? messages.bottom : 0);
@@ -105,5 +109,5 @@ function usePlace(): React.CSSProperties {
       observer.disconnect();
     };
   }, []);
-  return place;
+  return { place, narrow };
 }
