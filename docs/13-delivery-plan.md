@@ -1,5 +1,7 @@
 # 13 — Delivery Plan
 
+> **Historical plan.** For current behavior and installation, see the [documentation index](../README.md#documentation).
+
 | Phase | Scope | Effort (senior M2 eng) |
 |---|---|---|
 | **0 — Spike** | `WorkflowNotifier` E2E: subscription → dispatch → hardcoded condition → add-comment action. Validates the notifier seam and two-phase evaluation on a real payload | 2–3 wks |

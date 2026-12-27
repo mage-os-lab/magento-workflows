@@ -1,40 +1,39 @@
-# 01 — Overview & Positioning
+# Overview
 
-A merchant-facing, admin-native **trigger → condition → action** workflow engine, entirely on-prem, composed from existing Magento primitives. The target user is the merchant admin (not the ops engineer), the target deployment is any Magento Open Source / Mage-OS / Adobe Commerce ≥ 2.4.5 install, and the target authoring experience is the Magento admin itself.
+A workflow has a **start**, **conditions** and **steps**. The start says when it runs: an event in the shop, a
+schedule, or a click. The conditions say for which records. The steps say what happens, and they can branch, wait,
+repeat and ask somebody.
 
-## Locked decisions
+One start for one record is a **run**. The page of a run shows every step, what went in and what came out.
 
-These decisions were carried in from prior analysis and are treated as constraints, not open questions:
+## From an event to a step
 
-| Decision | Rationale |
+1. Magento saves an order. An observer publishes the event `sales.order.created` through
+   [`mage-os/mageos-async-events`](https://github.com/mage-os/mageos-async-events).
+2. Its consumer passes the event to every workflow that starts with it. The dispatcher checks website, pause and
+   the guards against endless loops and double starts, and creates the run.
+3. The consumer `mageos.workflow.execute` checks the conditions and walks through the steps.
+4. When a step has to wait, the run is parked in the database. A cron job wakes it, and the consumer
+   `mageos.workflow.resume` goes on.
+
+The steps run outside the checkout request. [Execution](08-execution-model.md) has the details.
+
+## Decisions that shape the code
+
+| Decision | Why |
 |---|---|
-| **Build native; do not embed n8n** | Licensing (Sustainable Use / embed license), payload-JSON impedance vs. EAV/scopes/B2B, wrong user (ops vs. merchant) |
-| **`mageos-async-events` is the event bus** | Inherits queue transport, quadratic-backoff retry, UUID trace logging, ES/Lucene search, subscription model |
-| **Conditions extend `Magento\Rule\Model`** | Free EAV introspection, merchant-familiar UI widget, battle-tested evaluation |
-| **Actions are a DI-registered pool** | Standard Magento pattern (payment methods, totals collectors); third-party extensible by `di.xml` |
-| **v1 UI is adminhtml forms, not a canvas** | ~20% of the cost of React Flow; AutomateWoo proves the model. Canvas is v2 (since implemented as the optional `workflows-canvas` module — pending live-install verification) |
-| **External connectors via webhook action → iPaaS** | Don't compete with 400-connector ecosystems; own the data model instead |
+| Everything runs in the shop | Queue workers run the workflow locally. External actions and AI features can send data to configured services |
+| Conditions extend Magento's rules (`Magento\Rule`) | Attributes of products and customers are there without a mapping, own ones too |
+| Triggers, steps, values and lists are DI pools | Other modules add theirs in the same way as the packages here, see [Extending](20-extending.md) |
+| One JSON format for everything | The editor, the REST API, files and templates use the same [definition](04-definition-format.md) |
+| A run keeps a copy of the definition | A change to a workflow never changes a run that is already on its way |
+| Workflows act on the shop, other systems are called over HTTP | Slack and Google Sheets are packages of their own. Everything else goes through "Tell Another System (Webhook)" |
 
-## Non-goals for v1
+What isn't possible is in [Limits](18-limitations.md).
 
-- Storefront-facing anything
-- Adobe I/O Events interop
-- Loops/iterators over collections
-- Approval-chain UI (B2B native approvals remain in Commerce core) — since narrowed and
-  implemented at its narrowest point: a single `approval` step gate (schema 4), with tiers
-  modeled as chained gate steps, not a dedicated chain/task-management subsystem (see
-  [Known Boundaries §Human-in-the-loop](18-limitations.md#human-in-the-loop),
-  [approval-gate.md](discovery/approval-gate.md))
+## Where to start
 
-## Strategy: open spec, commercial layers
-
-The engine is only "merchant-facing" if a non-developer can trust and understand it, and it only wins the ecosystem if third parties can build on it:
-
-- **Open spec as strategy:** publish and semver the definition JSON Schema, the `workflow_triggers.xml` XSD, and a conformance fixture set. Third parties (canvas alternatives, CI linters, AI tools, competing UIs) building on the format grow the moat rather than eroding it — the format wins, and the reference engine is the default implementation.
-- **Licensing:** core engine under OSL-3.0/MIT via Mage-OS maximizes install base. The template gallery *UI* ships open (only the bundled content pack, `workflows-templates`, is trimmable); the commercial layer is the [B2B pack](12-b2b.md), curated/premium template packs, and support.
-- **Agencies are the actual buyers:** workflow-as-code (import/export CLI, data-patch installability, git-versionable definitions — see [Definition Format](04-definition-format.md)) matters more to agencies than the canvas does.
-- **Positioning vs. Adobe App Builder:** different market — on-prem/OS merchants and agencies who won't take a SaaS dependency; the engine also runs on Adobe Commerce PaaS untouched.
-
-## Reading order
-
-For a first pass, read [Domain Model](03-domain-model.md) → [Triggers](05-triggers.md) → [Conditions](06-conditions.md) → [Actions](07-actions.md) → [Execution Model](08-execution-model.md). Security-minded reviewers should start with the [Security Model](10-security.md).
+- **Building workflows:** the page "How workflows work" in the admin, then [Use cases](17-use-cases.md).
+- **Understanding the code:** [Data model](03-domain-model.md), [Triggers](05-triggers.md),
+  [Conditions](06-conditions.md), [Actions](07-actions.md), [Execution](08-execution-model.md).
+- **Reviewing security:** [Security](10-security.md) and [Permissions](09-scope-acl-observability.md).

@@ -1,5 +1,7 @@
 # Discovery — Phase 3, Branching & Capability Enhancements
 
+> **Historical plan.** For current behavior and installation, see the [documentation index](../../README.md#documentation).
+
 Planning/evaluation documents for the deferred Phase-3 scope ([13 — Delivery Plan](../13-delivery-plan.md)),
 branching capabilities, and a second track of capability enhancements that attack the structural
 through-lines in [18 — Known Boundaries](../18-limitations.md). One document per feature; each
@@ -24,7 +26,7 @@ other and with the shipped engine.
 ## Track 2 — Capability enhancements (beyond Phase 3)
 
 These relax three of the structural through-lines catalogued in
-[18 — Known Boundaries](../18-limitations.md#the-five-structural-through-lines) — deliberately,
+[18 — Known Boundaries](../18-limitations.md#five-limits-behind-most-of-the-others) — deliberately,
 at the seams where the existing architecture already points.
 
 | Doc | Feature | Recommendation in one line | Est. |

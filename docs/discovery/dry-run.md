@@ -239,7 +239,7 @@ hardening.
 - **UX quality:** trace rendering reuses the plain-language vocabulary
   (`PlainLanguageRenderer` labels) so the preview reads like the summary the merchant already
   saw; failure lines follow the merchant-readable + "technical details" expander pattern from
-  [11 §Failure UX](../11-admin-ui.md#merchant-accessibility--openness).
+  [11 §Failure UX](../11-admin-ui.md#finding-your-way-around).
 
 ## 8. Sequencing & effort
 

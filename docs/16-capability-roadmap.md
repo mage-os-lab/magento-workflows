@@ -1,5 +1,7 @@
 # 16 — Capability Roadmap (post-review execution plan)
 
+> **Historical plan.** For current behavior and installation, see the [documentation index](../README.md#documentation).
+
 **Status:** Implemented — waves 1–5 landed (July 2026); wave 6 test coverage in progress. This plan operationalized the July 2026 state-and-outlook review.
 **Scope rule:** everything from the review **except** Phase 3 (canvas, template gallery, dry-run UI, connectors program) and the B2B company pack. (Canvas, the template gallery, and the dry-run UI were subsequently implemented via the discovery track — pending live-install verification — see [docs/discovery/](discovery/README.md); the connectors program and the B2B company pack remain deferred per [13 — Delivery Plan](13-delivery-plan.md).)
 

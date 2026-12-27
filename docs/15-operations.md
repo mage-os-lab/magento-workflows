@@ -16,21 +16,32 @@ running for an execution to progress end to end (see
 [Execution Model](08-execution-model.md)):
 
 1. **Magento cron** (`* * * * *` in the crontab, i.e. `bin/magento cron:run` actually
-   firing on schedule). Two of this module's own jobs live in the `default` cron group
+   firing on schedule). These jobs of the module live in the `default` cron group
    (`etc/crontab.xml`):
    - `mageos_workflows_resume_sweeper` — every minute. On a db-queue install this *is*
      the delay-resume mechanism (see below); it also recovers zombie steps whose consumer
      died mid-step.
+   - `mageos_workflows_watch_events` — every minute. Notices events that wait in RabbitMQ
+     without a consumer, see `queue_backend` below.
    - `mageos_workflows_prune_executions` — daily at 02:00. Retention/PII pruning (below).
 
    The scheduler module (`workflows-scheduler`) registers three more jobs in the same
    group: `mageos_workflows_scheduler` (every minute; evaluates schedule-type
    workflows), `mageos_workflows_abandoned_carts` (every 10 minutes), and
-   `mageos_workflows_stock_threshold` (every 10 minutes) — the publisher for the
-   `inventory.stock_threshold_crossed` trigger. The stock detector fires when a managed
-   product's qty drops to or below `mageos_workflows/scheduler/stock_threshold`
-   (default 5; `0` disables it), with hysteresis via the `mageos_workflow_stock_flag`
-   table so a product hovering at the boundary fires once, not every 10 minutes.
+   `mageos_workflows_stock_changes` (every minute, from `workflows-inventory`) — the
+   publisher of the `inventory.*` triggers. It compares the stock index with the last
+   run and only works while an enabled workflow uses one of them.
+
+   `mageos_workflows_unpaid_invoices` (hourly, from `workflows-sales`) publishes
+   "Invoice Unpaid" once per invoice.
+
+   `mageos_workflows_sales` (hourly, from `workflows-catalog`) publishes "Product Goes on
+   Sale" for special prices that begin today. It does nothing until a new day has begun in
+   a website.
+
+   `mageos_workflows_scrub_emails` (daily at 02:30, from `workflows-customer`) removes the
+   emails of customers who were deleted since the last time from all runs. See
+   [Security §PII containment](10-security.md#pii-containment).
 
    If Magento cron is not scheduled at all (no crontab entry, or `cron:run` never
    invoked), none of these jobs ever execute, independent of queue backend.
@@ -114,12 +125,24 @@ On this path:
 
 | Code | Meaning | Remediation |
 |---|---|---|
-| `queue_backend` | Whether `queue/amqp/host` is set in deployment config. | WARN (not FAIL) when unset — db-queue is a supported path, not an error. Confirm you've wired consumers into `cron_consumers_runner` or a process manager per "DB queue" above. |
+| `queue_backend` | Whether something delivers events. | WARN (not FAIL) without RabbitMQ: db-queue is a supported path, not an error. Confirm you've wired consumers into `cron_consumers_runner` or a process manager per "DB queue" above. FAIL when events have been waiting for more than 15 minutes: `event.trigger.consumer` isn't running, so no workflow starts. RabbitMQ doesn't say how old a message is, so `mageos_workflows_watch_events` (every minute) remembers since when events wait there without a consumer and without getting fewer. |
+| `queue_unreachable` | In place of `queue_backend` when RabbitMQ doesn't answer or has no queue `event.trigger`. | FAIL. Check `queue/amqp` in `app/etc/env.php`, whether RabbitMQ runs, and run `setup:upgrade` for the queue. The error is in `var/log`, once per outage. |
 | `cron_alive` | Whether any `cron_schedule` row has `scheduled_at` in the last 15 minutes. | FAIL means Magento cron itself isn't running. Check your OS crontab has the Magento-generated entry, and that `bin/magento cron:run` isn't erroring (`var/log/cron.log`, `var/log/system.log`). |
 | `sweeper_scheduled` | Whether `mageos_workflows_resume_sweeper` has a `cron_schedule` row in the last 30 minutes. | WARN. Either the `default` cron group isn't running, or `setup:upgrade` / `cache:flush` hasn't run since this module was installed so the job isn't registered in the schedule generator yet. Run `bin/magento setup:upgrade` and wait one cron cycle. |
-| `stuck_executions` | Count of `mageos_workflow_execution` rows `status = pending` with `triggered_at` older than 10 minutes. | FAIL. The `mageos.workflow.execute` consumer is not running (or has been down long enough to accumulate a backlog). Start/restart it; see "Required infrastructure" above. |
+| `stuck_executions` | Count of `mageos_workflow_execution` rows `status = pending` that went to the queue between 15 minutes and 24 hours ago (`queued_at`). | FAIL. The `mageos.workflow.execute` or `mageos.workflow.resume` consumer is not running (or has been down long enough to accumulate a backlog). Start/restart it; see "Required infrastructure" above. |
+| `lost_runs` | Runs that are `pending`, or stopped at or between steps, for more than 24 hours. Their queue message got lost and isn't sent again. | WARN. The notice above the workflow grid lists them. A merchant starts or ends each one there. |
+| `former_owners` | Workflows that are on, although the admin user who turned them on was deleted, is inactive or lost the permission `MageOS_Workflows::enable`. Not known for workflows turned on before this was recorded. | WARN. They keep running. "Keep them" in the notice above the workflow grid puts the person who clicks in charge. |
 | `overdue_resumes` | Count of `mageos_workflow_execution_step` rows `status = waiting` with `resume_at` older than 10 minutes. | FAIL. Neither the `mageos.workflow.resume` consumer nor the `mageos_workflows_resume_sweeper` cron job is draining delay steps. Check both: consumer process status, and `sweeper_scheduled` above. |
 | `async_events_module` | Whether `MageOS_AsyncEvents` is enabled (`Magento\Framework\Module\Manager::isEnabled`). | FAIL if disabled. Event-triggered workflows (the majority of workflows in practice) will never fire — this module is a hard dependency (`etc/module.xml` sequence), so a disabled dependency here means someone ran `module:disable` on it directly. Re-enable it: `bin/magento module:enable MageOS_AsyncEvents`. |
+
+**Lost queue messages.** When a broker breaks, a queue is purged or a consumer is killed, its
+runs would stay `pending` or `running` forever: Magento drops a message that comes back from a
+killed consumer. The resume sweeper sends their message again (`Model/Queue/LostRuns`)
+once they have waited for 10 minutes, then after 20, 40 and so on, for up to 24 hours. A
+message that wasn't lost after all does no harm: a lock per run (`Model/Queue/RunLock`)
+and its status make sure that no step runs twice. A step that was running when its consumer was
+killed runs again after 30 minutes. Runs that stopped more than a day ago never go on by
+themselves.
 
 All checks that touch the database catch their own exceptions and degrade to WARN rather
 than throwing — e.g. running `workflow:health` before `setup:upgrade` has created the
@@ -138,7 +161,7 @@ workflow), so unbounded retention is a PII liability, not just disk usage. The
 - Default: 90 days. Can be set as low as a few hours if your compliance posture requires
   it; the job batches deletes (1000 executions/pass) so a large backlog doesn't hold long
   locks.
-- Only `completed_at IS NOT NULL` rows are eligible — executions still in flight
+- Only rows with a `completed_at` are eligible — executions still in flight
   (`pending`/`running`/`waiting`) are never pruned regardless of age.
 - This is retention pruning, not full GDPR erasure; see
   [Security §PII containment](10-security.md#pii-containment) for the erasure-hook and
@@ -168,6 +191,27 @@ the same PII class as execution `context` snapshots, so they are not pruned inde
 `execution_id` is `onDelete CASCADE`, so a task row disappears the moment
 `mageos_workflows_prune_executions` deletes its parent execution on the general retention
 clock above. There is no separate approvals retention setting.
+
+## How much it can hold
+
+Measured in a shop with 200,000 orders, 100,000 customers, 50,000 products, a million runs and three million steps, on
+MariaDB 11.8 with only 128 MB of buffer pool. A run takes up 13 to 20 KB, nearly all of it the data of the order it ran for.
+
+| What | Time |
+|---|---|
+| Upgrade from the first release, once, with 500,000 runs | 6 minutes |
+| List of runs, also filtered by status, workflow, record type, store view, event or time | 0.15 to 0.5 seconds, 1.5 when none of the newest 50,000 runs match |
+| List of runs, search by order number or email | 0.5 to 2 seconds |
+| List of workflows with their numbers, also with 40,000 runs in the queue | 0.2 seconds |
+| Placing an order, with 50 workflows that start with it | 3 queries more |
+| Start a run and put it into the queue | 4 milliseconds in the consumer |
+| Cron job of every minute | a few milliseconds, 1 second with 40,000 runs in the queue |
+| Nightly clean-up of 53,000 old runs | 74 seconds, 0.05 seconds when nothing is old enough |
+| Nightly search for the emails of deleted customers, only after somebody was deleted | 2.5 minutes |
+
+One `mageos.workflow.execute` consumer carries out about 70 runs per second when they only log something, 30 that load and
+change records and 3 that send an email. Magento's own order email takes as long. After a flood of orders, more than one
+consumer helps. Each uses 80 to 140 MB.
 
 ## Reconciliation sweep
 
@@ -245,7 +289,12 @@ no hard ImportExport dependency): `mageos_workflows/general/suppress_bulk_import
 — enabled by default when the package is installed — wraps the whole import run
 in `WorkflowSuppression::scope()` so a 100k-row `catalog_product_import` doesn't
 fire one dispatch per row; disable it only if a store deliberately wants per-row
-workflow reactions during import.
+workflow reactions during import. Then `catalog.product.created`, `updated`, `price_changed`,
+`sale_started` and `status_changed` fire once per product of each imported bunch. Magento's import writes to the
+database without saving models, so the package reads prices and status (default scope) before and
+after each bunch. Without the package, imported products start nothing. Events are delivered later by a consumer, so the
+queue message says that it was raised during such an import (`_workflow_suppressed`).
+Our own events aren't queued at all then, unless a digest wants them.
 
 **Remediation:**
 
@@ -255,7 +304,7 @@ workflow reactions during import.
 | A batch stuck in `flushing` | sweeper crashed between claim and publish | the next sweep re-claims it after the 5-minute grace and re-publishes the recorded execution; no manual action |
 | Digest fired but `items[]` is short with `overflow: true` | the match count exceeded `item_cap` (default 500) | expected — `count` is always accurate; raise `item_cap` in the workflow's aggregation config if the full list is needed |
 | Aggregated workflow never accumulates | events dropped by suppression, or membership never matches | check `aggregate_suppressed_events`; confirm the root conditions are in-snapshot (save-time validation enforces this) |
-| Batch execution shows `entity_id = 0` in the grid | expected — a batch has no single entity | the grid renders "batch (N items)"; the collection is in `context.trigger.items` |
+| Batch execution shows `entity_id = 0` in the grid | expected — a batch has no single entity | the grid shows how many were collected, such as "Order, 12 collected"; the collection is in `context.trigger.items` |
 
 ## Configuration quick reference
 
@@ -265,16 +314,16 @@ and circuit-breaker keys documented in their own sections:
 - `mageos_workflows/guards/max_delay_days` (default 365) — ceiling for delay durations
   *and* wait-step timeouts, clamped at runtime with a logged warning, so a mistyped
   `P1Y` cannot park an execution silently.
-- `mageos_workflows/scheduler/stock_threshold` (default 5) — quantity boundary for the
-  `mageos_workflows_stock_threshold` detector job; `0` disables the detector entirely.
-- `mageos_workflows/guards/fan_out_cap` (default 100) — global ceiling on how many
+- `mageos_workflows/scheduler/abandoned_hours` (default 4), `invoice_unpaid_days` (default 14),
+  `stock_threshold` (default 5) and `birthday_days_ahead` (default 7) — for workflows without a
+  number of their own in the start. With `0`, they never start; for `abandoned_hours`, `0` means 4.
+- `mageos_workflows/guards/fan_out_cap` (default 5000) — global ceiling on how many
   executions one triggering event may fan out to (see **Fan-out** below). Per-workflow
-  fan-out caps clamp to this value; excess targets are dropped with a logged,
-  admin-visible marker.
+  fan-out caps clamp to this value. When records are left out, the page of every run of
+  this event says how many there were, and the log has a `fan_out_truncated` warning.
 - `mageos_workflows/guards/relation_cap` (default 100) — maximum related-entity ids a
-  single relation lookup may return (the cross-referencing condition and the fan-out
-  expander share this path); excess is dropped with a logged warning, and an `ALL` match
-  over a truncated set fails toward `false`.
+  condition about related records looks at; excess is dropped with a logged warning, and
+  an `ALL` match over a truncated set fails toward `false`. It doesn't apply to fan-out.
 
 ## REST API
 
@@ -285,8 +334,25 @@ Workflow CRUD and execution reads are exposed over the standard Magento REST lay
 under `::view`. This is the CI/CD deployment path for workflow definitions when SSH
 (`bin/magento workflow:import`) isn't available.
 
+`module-tags` has routes of its own (`src/module-tags/etc/webapi.xml`). None is open to
+guests or customers, and each needs the permission for the record too, such as
+`Magento_Sales::actions_view`:
+
+| Route | Body or parameters | Permission |
+|---|---|---|
+| `GET /V1/tags` | | `MageOS_Tags::tags` |
+| `GET /V1/orders/:id/tags`, `/V1/customers/:id/tags`, `/V1/products/:sku/tags` | | `MageOS_Tags::tags` |
+| `POST` to the same routes: add | `{"tags": ["VIP"]}` | `MageOS_Tags::order_tags`, `customer_tags`, `product_tags` |
+| `POST …/tags/replace` | `{"tags": ["VIP"]}` | the same |
+| `DELETE …/tags`: remove | `?tags[]=VIP`, Magento doesn't read a body here | the same |
+| `GET`, `PUT /V1/orders/:id/custom-fields` | `{"name": "Invoice number", "value": "4711"}` | `MageOS_Tags::tags`, `MageOS_Tags::order_fields` |
+| `DELETE /V1/orders/:id/custom-fields/:name` | name or code | `MageOS_Tags::order_fields` |
+| `GET`, `PUT /V1/customers/:id/note` | `{"note": "Call before delivery"}` | `MageOS_Tags::customer_note` |
+
 **Dry-run** is exposed as `POST /V1/workflows/dry-run` (a posted definition + entity ref
-or a synthetic `triggerPayload` for CI, snapshot-only fidelity) and
+or a `triggerPayload` for CI: the values of an event as a JSON text, such as
+`"triggerPayload": "{\"entity_id\": 12, \"grand_total\": 500}"`. All steps use these values. With an
+`entity_id`, what the payload doesn't name comes from the stored record) and
 `POST /V1/workflows/:workflowId/dry-run` (saved workflow), both under the dedicated
 `MageOS_Workflows::dry_run` resource (which does **not** imply `::manual_run`). The
 response carries the validation findings and, on a sound graph, the flat step trace. The
@@ -305,8 +371,9 @@ indexed `origin_uuid`.
 
 Operational notes:
 
-- **Cap the blast radius.** `mageos_workflows/guards/fan_out_cap` (default 100) is the
-  global ceiling; a per-workflow cap clamps to it. Storm math is
+- **Cap the blast radius.** `mageos_workflows/guards/fan_out_cap` (default 5000) is the
+  global ceiling; a per-workflow cap clamps to it. The records are loaded in portions of
+  100, so memory stays flat. 5,000 customers take well under a minute. Storm math is
   `events/sec × relation size`, so review the cap before enabling a fan-out workflow on a
   high-frequency trigger.
 - **Debounce window ≥ worst-case redelivery delay (load-bearing).** Fan-out expansion
@@ -326,9 +393,10 @@ Operational notes:
 ## Circuit-breaker recovery
 
 `MageOS\Workflows\Model\Engine\CircuitBreaker` auto-suspends a workflow
-(`status = suspended`) after N consecutive step failures (default 10, config
-`mageos_workflows/guards/circuit_breaker_threshold`), logs a `critical` log entry, and
-raises an admin notification. This is deliberate: a misconfigured webhook or a downstream
+(`status = suspended`) after N failed runs in a row (default 10, config
+`mageos_workflows/guards/circuit_breaker_threshold`), logs a `critical` log entry, raises an
+admin notification and sends an email to the addresses for errors. Attempts of the same run
+count once, and a run that ends with "Fail this run" doesn't count. This is deliberate: a misconfigured webhook or a downstream
 outage must not silently burn the retry queue for days. **A suspended workflow does not
 self-heal** — a human has to look at it.
 
@@ -344,7 +412,7 @@ To recover:
    ACL resource `MageOS_Workflows::enable`). Either path sets
    `status = WorkflowInterface::STATUS_ENABLED` via `WorkflowRepositoryInterface::save()`.
 3. The breaker's consecutive-failure counter is cache-backed and keyed per workflow; it
-   is cleared automatically the moment a step for that workflow succeeds again, and also
+   is cleared automatically the moment a run of that workflow succeeds again, and also
    cleared as part of the trip itself, so re-enabling starts the counter fresh at 0 — you
    are not still "9 failures in" after re-enabling.
 
@@ -371,6 +439,26 @@ To recover:
 6. Open the workflow grid in the admin UI — if anything above was missed, the health
    notice block will say so directly on that page from now on; on a fully healthy
    install it renders nothing.
+
+## Updating
+
+Follow [the upgrade guide](../UPGRADE.md). Plan to clear cached configuration and regenerate dependency
+injection files when changing packages. If stale configuration blocks Magento commands, clear the application’s
+configuration cache using the deployment tooling for that shop. Check any event digests after the update.
+Earlier implementations could run a workflow once per record instead of collecting the records in a window.
+
+## Removing packages
+
+- **One package:** remove it with Composer, then run `setup:upgrade`. The packages of
+  `mage-os/workflows-suite` belong together: turn a single one off with `module:disable`,
+  or require the ones you need instead of the suite.
+- Workflows that use a removed step or start stay as they are. The editor marks it, and a
+  run that reaches such a step fails and names what is missing. A run that waits for a
+  removed event or approval goes on when its waiting time is over. Turn such workflows off
+  first if you don't want that.
+- **All packages:** the shop goes on without them. As with other Magento modules, their
+  tables (`mageos_workflow*`, `mageos_tag*`), settings and the customer attribute
+  `staff_note` stay in the database, so everything is back after a new installation.
 
 ## Declarative schema and JSON columns
 

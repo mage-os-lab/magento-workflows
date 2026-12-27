@@ -20,7 +20,15 @@ interface ActionMetadataInterface   // drives UI form generation
 }
 ```
 
+Two optional interfaces complete what the editor shows: `DescribesActionInterface::getDescription()` says in one sentence what the action does (`AbstractAction` returns an empty text, override it), and `DescribesOutputInterface::getOutputFields()` names the values later steps can use. A third one, `SummarizesResultInterface::summarizeResult()`, says in a few words what a finished step did ("Put on hold", "Email to anna@example.com: Your order"). Lists of runs and the result of a test show it instead of the name of the step. An action that works with a service, such as Slack or an AI provider, says with `NeedsSetupInterface::getMissingSetup()` what isn't set up yet, so templates can tell before somebody picks them.
+
+Settings that can never work keep a workflow from going live. In the form, `'format' => 'emails'` marks a list of email addresses, and `'record' => 'catalog_product'` a field that is only needed when the workflow has no such record (`without_record` is the message then). Everything else is up to `ChecksConfigInterface::findConfigProblems()`, which gets the settings as they are stored and must not contact anyone.
+
+A step is called what it does. When a field of the form, or one of its options, has a `step_title`, lists and the canvas show that instead of the label of the action: "Disable Product", or "Set Stock to 7" for `'step_title' => __('Set Stock to %1')`. The first field with a value counts. A value that is only known when the workflow runs keeps the label.
+
 Registered via `di.xml` type-array into `ActionPool`. A third-party module = one class + one `di.xml` entry + optional `workflow_triggers.xml`. **That *is* the connector SDK** — no new plumbing concept required.
+
+**Accounts of other services.** A package that needs one registers a `ConnectionTypeInterface` in `Model\Connection\ConnectionTypePool`: label, how to get the access, and `check()`, which asks the service. The page **Connections** does the rest. The action marks the setting that names the account with `'connection' => '<type>'`; its value is `<name>` or `<name>/<whatever the step needs>`. With that, the page knows which workflows use the account, and a workflow can't be switched on without it. Read the access with `ConnectionStore::getValue()`. Examples: `workflows-slack`, `workflows-google-sheets`.
 
 **Relation packs (same shape).** Cross-entity *relations* extend the same way: implement
 `RelationInterface` (`getCode`/`getLabel`/`getSourceEntityType`/`getTargetEntityType`/`getCardinality`/`resolveIds`)
@@ -38,26 +46,137 @@ An optional `simulate()` interface is added to the contract in v1 (as an optiona
 
 | Group | Actions |
 |---|---|
-| Sales | add order comment · change order status² · hold/unhold · create invoice (capture online/offline) · create shipment³ · create credit memo (offline full refund)³ · cancel order |
-| Customer | assign group · set custom attribute · subscribe/unsubscribe newsletter · anonymize⁴ · add to segment (Commerce) |
-| Catalog | set attribute value (scoped) · enable/disable product · set stock status/qty (MSI source-aware⁵) · set categories (add/remove/replace) · set special price (from/to dates; `clear: true` removes it) |
-| Marketing | generate coupon from cart price rule · apply customer tag attribute |
-| Notify | send email (transactional template + context vars, or ad-hoc `subject` + `body`⁶) · **call webhook** · admin notification (inbox) |
-| Flow | delay · stop · set context variable |
+| Sales | add order comment · set and clear an order field · change order status² · hold/unhold · flag as suspected fraud and clear it · create invoice (capture online/offline) · create shipment³ · create shipping label · create credit memo (offline, full or partial)³ · add tracking number · cancel order · send order email · send payment reminder |
+| Customer | change group · set and clear an attribute · change the internal note · subscribe/unsubscribe newsletter · anonymize⁴ · delete⁴ · add to segment (Commerce) |
+| Catalog | set and clear a product attribute · enable/disable product · set categories · set special price · assign websites · set related products · set stock⁵ · delete product⁹ · set or clear a category attribute · create attribute⁹ |
+| Shop | set and clear a custom variable · create and delete a URL redirect · call the Mage-OS API ([below](#calling-the-mage-os-api)) |
+| Marketing | create coupon code from a cart price rule (it must be active and not over). `once_per`, usually the email address, gives everybody only one code per workflow: the step is skipped for the second one, and `coupon_code` stays empty. Only a hash of the address is stored (`CouponRecipients`) |
+| Tags (`workflows-tags`) | add and remove order, customer and product tags · set and clear a custom order field |
+| Notify | send email⁶ · send Slack message ([`workflows-slack`](#slack)) · add row to Google Sheet ([`workflows-google-sheets`](#google-sheets)) · **send HTTP request** ([below](#http-requests)) · add admin notification |
+| Get data | orders · customers · products · carts · invoices · shipments · stock · inventory sources · categories · cart price rules · CMS pages · CMS blocks · websites · store views · sales figures ([below](#get-data)) |
+| AI ([`workflows-ai`](#ai)) | generate text · ask AI |
+| Flow | delay · stop · save a value for later steps · calculate⁷ · count · sum · write to run log · fail this run⁸ |
 
 ² Status transitions are validated against the state machine — reuse `Magento\Sales\Model\Order` guards; an invalid transition = step failure, not silent corruption.
 
-³ Same guard philosophy: `order.create_shipment` (`ShipOrderInterface`) is gated by `canShip()`, `order.create_creditmemo` (`RefundOrderInterface`) by `canCreditmemo()` — but the two outcomes differ. An *illegal transition* (invalid target state) is a step failure; a *not-applicable* order (nothing left to ship, already fully refunded/invoiced) returns `skipped` with an explanatory message. Skipped-not-failed is what makes the actions safe under at-least-once delivery: a redelivered creditmemo step must not fail the execution because the refund already happened on the first delivery. Pinned by `CreateShipmentBehaviorTest`, `CreateCreditmemoBehaviorTest`, and `CreateInvoiceTest`.
+³ Same guard philosophy: `order.create_shipment` (`ShipOrderInterface`) is gated by `canShip()`, `order.create_creditmemo` (`RefundOrderInterface`) by `canCreditmemo()` — but the two outcomes differ. What is already so (everything shipped, invoiced or refunded, the order already on hold or canceled) returns `skipped` with the reason, and the run goes on. That also makes the actions safe under at-least-once delivery. What can't be done (the order is on hold, canceled or under payment review) is a step failure, and the steps after it don't run: nobody gets an email about a cancellation that didn't happen. `order.cancel` releases an order on hold first. A step whose email couldn't be sent fails, too, although its invoice, credit memo or comment exists. Pinned by `CreateShipmentBehaviorTest`, `CreateCreditmemoTest`, and `CreateInvoiceTest`. With several inventory sources, `source_code` picks the one to ship from; empty lets the shop choose, and orders for in-store pickup leave from the customer's pickup location. The output names the source either way.
 
-⁴ `customer.anonymize` is a GDPR assist: scrambles PII fields to an RFC 2606 marker email and unsubscribes newsletter. It requires an explicit `confirm: true` in the step config (refuses to run otherwise) and is idempotent — re-running an already-anonymized customer is a no-op.
+Steps that must not happen twice use `MageOS\Workflows\Model\Action\OnceGuard`, a table that also survives a killed consumer and an emptied cache. Comments and refunds are stored in the same transaction as their entry, so a redelivery adds them exactly once. Emails, Slack messages, rows in a Google Sheet, labels and online payments are entered before they start: after a crash nobody knows whether they went out, so they aren't repeated. Several runs that invoice, ship, refund or order a label for the same order take turns (`MageOS\WorkflowsSales\Model\OrderLock`), and each of them looks at the order again when it is its turn.
 
-⁵ `product.set_stock` takes an optional `source_code` routing through MSI `SourceItemsSave` (requires `qty`; a `source_code` on an install without MSI is a terminal step failure, not a retry). Without `source_code` the legacy default-source path is unchanged. Full MSI-aware configuration remains an open question ([Risks](14-risks.md)).
+`order.create_invoice` with `capture: online` asks the payment provider once. Without a clear answer (a timeout) the step fails for good and says that the order may already be paid, because a retry could charge twice. When the money was collected but the invoice couldn't be saved, the error says so. A payment that can't be collected anymore (the authorization is used up or canceled) fails before an invoice exists. Payments without a provider, such as bank transfer, are marked as paid.
 
-⁶ Ad-hoc mode (`subject` + `body`, rendered through a bundled pass-through template) is mutually exclusive with `template_id`; variables work in both, and interpolated values in the ad-hoc body are HTML-escaped.
+`order.create_creditmemo` never sends money back, it only records the refund. `percent` and `fixed` refund an amount in the order's currency without items or shipping, and never more than what is left. `full` refunds the rest, also after an amount was refunded before.
+
+`order.send_email` sends the confirmation, the latest visible comment, or the email of an invoice, shipment or credit memo: the one that started the workflow, otherwise the latest. Emails go out right away, even if the shop collects order emails for cron. A switched-off email is a final failure, an order without the document a skip.
+
+`order.cancel`, `order.hold` and `order.unhold` leave a comment for the team: the `reason` from the step, or the name of the workflow.
+
+`order.create_label` uses Magento's own label generator with the store's general contact as the sender. Weight and size are `package_weight`, `package_length`, `package_width` and `package_height`. A label costs money, so the step is never retried.
+
+`order.flag_fraud` puts the order on hold with Magento's status "Suspected Fraud". Payment review, which Magento uses for its own fraud checks, can only be ended by the payment method. An order on hold can be released on the order page or with `order.clear_fraud`. Customers see the status in their account; give it another name per store view under Stores > Order Status.
+
+`order.send_payment_reminder` skips paid, canceled, closed and stopped orders, and orders whose payment is authorized but not captured. A shop can use its own copy of the email template "Payment Reminder".
+
+`order.set_field` and `order.clear_field` only change texts listed in `MageOS\WorkflowsSales\Model\OrderFields` (`di.xml`). A module that adds a column to `sales_order`, such as a delivery date, can add it to that list. Never add amounts or addresses: totals, taxes, invoices and labels depend on them.
+
+`order.add_tags`, `customer.add_tags`, `product.add_tags` and `*.remove_tags` take `tags`, a comma-separated list that may contain variables. A tag that doesn't exist yet is created. Nothing to change is a skip, so a redelivery is harmless. The customer steps also work in an order workflow, on the customer of the order; an order by a guest is a skip. In a loop they change the record of the current item. Every step returns `tags`, all tags the record has afterwards.
+
+`order.set_custom_field` stores a value under any `name`, shown as "Custom Fields" on the order page, and `order.clear_custom_field` removes it. The name becomes a code, so "Invoice number" is `{{ trigger.fields.invoice_number }}`. An order has up to 50 fields. They have nothing to do with the columns `order.set_field` changes.
+
+`customer.newsletter` skips customers who already have the wanted status or have been asked to confirm. Unsubscribing somebody who hasn't confirmed yet ends the request quietly; Magento itself would ask them to confirm once more.
+
+`review.set_status` works in workflows that start with a review. It also updates the stars and the number of reviews of the product.
+
+`customer.set_note` changes the "Internal Note" (`staff_note`), which the package adds to the customer page in the admin. It's a system attribute, so customers can't read or write it over REST or GraphQL. Workflows can use it as `{{ trigger.staff_note }}` and in conditions.
+
+⁴ `customer.anonymize` removes name, email, addresses, date of birth, gender, tax number, the internal note and open carts. The email becomes an RFC 2606 placeholder that marks the account as done, so a second run skips. Orders and the shop's own customer attributes stay, but Magento writes the placeholder into the orders too, so the customer gets no more emails about them. With the newsletter package installed, all newsletter subscriptions of the customer end first, without an email. `customer.delete` also deletes open carts, otherwise "Cart Abandoned" would still email the customer. It keeps customers with orders unless `keep_with_orders` is off, and has its own permission (`MageOS_Workflows::action_customer_delete`). Both need `confirm: true` and remove the customer's data from stored runs, including the one that is executing, so later steps can't use it. Runs for other records with the same email, such as orders, follow in the next night. In a loop over customers only the data of that customer goes.
+
+⁵ `product.set_stock` changes `qty`, `is_in_stock` or both. `is_in_stock` is empty (the status that fits the quantity), `1` or `0`. `source_code` picks one inventory source; empty means the default source. A quantity of 0 that should still be in stock is refused, because Magento would save the product as out of stock. The step returns `previous_qty`.
+
+⁶ `notify.email` sends a separate email to each of up to 100 addresses. Recipients can't see the others. `content` is `text` (`subject`, `body`), `html` (`subject`, `body_html`) or `template` (`template_id`). `with_layout` adds the header and footer of the shop. The engine formats line breaks, links and tables in `body` and escapes other text. In `body_html`, only the filters `table` and `button` turn variables into HTML.
+
+⁷ See [calculation examples](calculations.md). `flow.calculate` takes `expression` and optional `decimals`, and returns `value`. It has its own small parser, nothing is executed as code: `+ - * / %`, brackets, comparisons, `and`/`or`, texts in quotes, and `round(x, n)`, `floor`, `ceil`, `abs`, `min`, `max`, `mod`, `if(condition, then, else)`, `days_between(a, b)`, `add_days(date, n)`, `today()` (in the time zone of the store view), `now()` (UTC). Percentages work as on a calculator: `100 - 10%` is 90. The math is decimal, so `0.1 + 0.2` is `0.3`. A placeholder needs no quotes, but may have them. A calculation that can't be read is refused when saving (`CALCULATION_INVALID`), unless it contains `{% if %}`. An empty value or a text where a number is needed fails the step and names the value; use `| default: 0` when it may be empty.
+
+⁸ `flow.fail` ends the run as failed with the merchant's message, also from inside a loop. It doesn't count for the circuit breaker, because the workflow did what it should. An action does the same by implementing `EndsRunInterface`.
+
+⁹ `product.delete` needs `confirm: true` and the permission `MageOS_Workflows::action_catalog_delete`. Deleting a configurable product keeps its variants unless `delete_variants` is on. `product.create_attribute` needs `MageOS_Workflows::action_catalog_create_attribute` and skips when an attribute with the same settings exists.
+
+`product.*` actions work on the product of the workflow, inside a loop on the product of the current item, or on the one from the optional `sku`. So an order workflow can change its products, too. An own action that takes a record like this uses `LoopItems::findRecordId()` and marks the setting as `OPTIONAL` ([below](#settings-that-are-more-than-text)). `store_id` says where a value is saved: `event` (the store view of the workflow), `0` (all store views) or the ID of a store view. `MageOS\Workflows\Model\Action\StoreScope` has the field and reads it. Magento repositories save more than the changed value when they run in the queue; `AdminScope::run()` prevents that.
+
+## Marketing email
+
+For marketing mail, install `mage-os/workflows-newsletter` and select **Only send to newsletter subscribers**
+(`subscribers_only`). The step checks each address on the store’s website at send time, even on a retry.
+Guests can subscribe too. The step skips recipients without an active subscription or a usable unsubscribe
+link. Removing the newsletter package stops steps that require it with an error. Other email steps keep
+their previous behavior.
+
+With this setting, text and HTML emails include an individual unsubscribe link. In a Magento email template,
+add `<a href="{{var unsubscribe_url}}">Unsubscribe</a>` yourself. The link is inactive in the preview and test email.
+Check the [upgrade notes](../UPGRADE.md#check-marketing-emails-before-resuming) for workflows you already use.
+
+## Get data
+
+`data.find_orders`, `data.find_customers`, `data.find_products`, `data.find_carts`, `data.find_invoices`, `data.find_shipments`, `data.find_stock`, `data.find_inventory_sources`, `data.find_categories`, `data.find_cart_price_rules`, `data.find_cms_pages`, `data.find_cms_blocks`, `data.find_websites` and `data.find_stores` look up records in the middle of a workflow.
+
+| Setting | |
+|---|---|
+| `conditions` | a serialized condition tree, empty for all |
+| `sort`, `direction` | code of a text, number or date field, and `desc` (default) or `asc`; without `sort` the newest come first |
+| `limit` | 1 to 1000, 10 by default |
+
+The result is `{"items": [...], "count": n}`. `count` also counts the matches above `limit`. Each item has `record_type`, `entity_id` and a fixed set of fields. A [loop](08-execution-model.md#loops) can go through the items, and actions inside it work on the item's record: Get Orders → For each → Hold Order. Attributes that the merchant created for products, categories and customers are part of the items, with the value for all store views.
+
+**Conditions** use their own two node types, because they are never evaluated on a loaded record:
+
+```json
+{"type": "search.group", "aggregator": "all", "value": "1", "conditions": [
+  {"type": "search.field", "attribute": "customer_email", "operator": "==", "value": "{{ trigger.customer_email }}"},
+  {"type": "search.field", "attribute": "created_at", "operator": ">=", "value": "-24 hours"}
+]}
+```
+
+- Everything runs in the database (`Model/Search/ConditionSql.php`): nested groups, `== != > >= < <= {} !{} () !() empty !empty`, the sort order and the maximum. A field or a kind of condition that can't run there is refused when saving (`SEARCH_INVALID`), never filtered afterwards.
+- `{{ steps.<key>.first.email }}` is a field of the first record it found, without a loop. A step for one record, such as the customer of an order, needs nothing else.
+- Values can contain variables. A variable that turns out empty finds nothing: the orders of "no customer" are not the orders of all guests.
+- `2026-12-24`, `today` and `yesterday` are whole days in the shop's time zone, or in the one of its first website if the workflow is limited to websites, like its schedule. `-24 hours` and `-7 days` count from now.
+- A workflow that is limited to websites only finds records of these websites.
+- `data.find_stock` leaves out products without a stock of their own, such as configurable products and bundles.
+- Whoever may not see a kind of record in the admin can't use its step, not even in a test run: the permission is the one of the admin page (`Magento_Customer::manage` for customers), not `MageOS_Workflows::action_*`.
+- The editor gets fields and operators from `data/conditionMeta?entity_type=data.find_orders`, and the number of matches from `data/matchCount?entity=data.find_orders&conditions=…`.
+
+`data.sales_figures` sums up the orders of a period (`today`, `yesterday`, `last_7_days`, `previous_7_days`, `last_30_days`, `this_month`, `last_month`, `this_year`, or `custom` with `from` and `to`), optionally only those that match `conditions`. It returns `orders`, `revenue`, `average`, `items`, `tax`, `shipping`, `discounts`, `refunded`, `currency`, `from` and `to`. Canceled orders don't count, amounts are in the main currency of the shop.
+
+**Another kind of record:** extend `MageOS\Workflows\Model\Search\RecordSource` (table, fields, permission) and register an action of the type `MageOS\Workflows\Model\Action\FindRecords` with it:
+
+```xml
+<virtualType name="Acme\Blog\Action\FindPosts" type="MageOS\Workflows\Model\Action\FindRecords">
+    <arguments>
+        <argument name="source" xsi:type="object">Acme\Blog\Model\PostSource</argument>
+        <argument name="code" xsi:type="string">data.find_blog_posts</argument>
+    </arguments>
+</virtualType>
+```
+
+A value that is only for the next steps, such as the name behind a code, is marked with `Field::onlyResult()`, one that is only for conditions with `Field::onlySearch()`.
+
+## Optional modules
+
+These packages belong to modules that not every shop has. Each needs its module and is installed separately.
+
+**Returns** (`workflows-rma`, `MageOS_RMA`): `data.find_returns` looks up returns with their items. `return.change_status` takes the `status` by its code, so it works for the shop's own statuses, too, and an optional `comment`, which the customer sees with `comment_visible`. It changes the return that started the workflow or, in a loop over `data.find_returns`, the current one. A test uses the newest return of the chosen order. A return that has the status already is skipped. The module sends its own email about a new status. Permission: `MageOS_Workflows::action_return`.
+
+**Companies** (`workflows-b2b`, `MageOS_B2BCompany`): see [B2B](12-b2b.md).
+
+**Gift cards** (`workflows-gift-card`, `MageOS_GiftCard`): the triggers `gift_card.created` and `gift_card.redeemed` run on the card; the second one adds `redemption.amount`, `redemption.order_number` and `redemption.order_id`, and waits until the order is saved. `data.find_gift_cards` looks cards up. `gift_card.issue` takes `amount` (base currency), `recipient_email` and optionally `recipient_name`, `sender_name`, `message` and `valid_days`; the module's cron job sends the email. Two limits are in *Stores > Configuration > Sales > Gift Cards*: the highest amount of one card (`mageos_giftcard/workflows/max_amount`, 100 by default, 0 turns issuing off) and what all workflows together may issue on one day (`mageos_giftcard/workflows/daily_amount`, 1000 by default, empty for no limit). A step that would go over a limit fails and issues nothing. Permission: `MageOS_Workflows::action_gift_card`. Whoever knows a code can spend the card, so workflows only see its last four characters (`code_end`), and orders and carts come without the codes used on them.
+
+**Blog posts** (`workflows-blog`, `MageOS_Blog`): the trigger `blog.post_published` runs when a post goes online, in the admin, over the API or by the module's cron job on the planned date, and only once until the post is taken offline. A post comes with `url`, `image_url`, `author`, `categories` and `tags`. `data.find_blog_posts` looks posts up.
+
+**Loyalty points** (`workflows-loyalty`, `MageOS_Loyalty`): the trigger `loyalty.points_added` runs on the customer and adds `points_added`, `points_before` and `points_after`, so "reached 500 points" is `points_before` below and `points_after` at least 500. Points that come back after a cancellation or refund don't start it. `loyalty.change_points` takes `mode` (`add` or `remove`), `points` and a `comment`, which the customer sees. In a workflow for orders it is the customer of the order; guests are skipped. It never removes more than the customer has, it fails instead. Permission: `MageOS_Workflows::action_loyalty`.
 
 ## Template packs (SDK)
 
-The same one-class-one-registration extension shape the `ActionPool` uses applies to the [template gallery](11-admin-ui.md#template-gallery-marketing--workflow-templates). A template pack is a **data-only** module: `*.json` files in a `templates/` directory, registered by adding the module name to `BundledTemplateSource::packDirectories` via `di.xml`:
+The same one-class-one-registration extension shape the `ActionPool` uses applies to the [template gallery](11-admin-ui.md#template-gallery). A template pack is a **data-only** module: `*.json` files in a `templates/` directory, registered by adding the module name to `BundledTemplateSource::packDirectories` via `di.xml`:
 
 ```xml
 <type name="MageOS\Workflows\Model\Template\BundledTemplateSource">
@@ -71,32 +190,112 @@ The same one-class-one-registration extension shape the `ActionPool` uses applie
 
 Each file is a `mageos-workflow-template/1` envelope ([`spec/workflow-template.schema.json`](../spec/workflow-template.schema.json)): `template{code, title, description, category, version, requires, parameters}` plus a `workflow{…}` node carrying the export envelope's fields. The pack ships **no PHP** — the catalog is data. The first-party pack is `mage-os/workflows-templates`; third-party packs are peers (see its `templates/README.md` for the authoring rules and the CI fixture-test pattern that keeps a pack honest as the action/trigger pools evolve). A future signed remote feed implements `TemplateSourceInterface` behind a default-off toggle without any gallery/installer change.
 
-## Webhook action with response capture
+## HTTP requests
 
-Sync HTTP POST (Guzzle), JSON body rendered from context, HMAC-SHA256 signature header (same convention as the async-events HTTP notifier so receivers verify identically), configurable timeout (default 5s, cap 30s), `capture_as` key storing the parsed JSON response into `context.steps.<key>`.
+**Tell Another System (Webhook)** (`notify.webhook`) makes an outbound request. Enter the HTTPS address,
+then choose POST (the default), GET, PUT, PATCH, DELETE or HEAD. Use a JSON object for custom headers.
+In a JSON body, each substituted value stays a value even if it includes quotation marks.
 
-First-class auth: `auth_type` (`bearer` | `basic`) plus `auth_secret` naming a stored secret — the value is resolved at send time and never appears in the definition or logs. An explicit `Authorization` header in the step's headers wins over `auth_type`.
+- For bearer or basic authentication, choose the authentication type and give the **name** of a
+  [stored secret](10-security.md#secrets). Leave the Authorization header empty when using that setting.
+- Set required response keys to a JSON list of paths such as `["score"]` to check the answer.
+  A subsequent condition can use `{{ steps.check.response.score }}` for a step named `check`.
+- Check the receiver’s handling of repeated delivery. A connection error or 5xx response can lead to
+  another attempt. A 4xx response fails the step. The status is available as `status_code`.
 
-Subsequent branch conditions can reference the response: `{{ steps.fraud.response.score }} > 80`.
+## Calling the Mage-OS API
 
-Failure honors `retryable` — 5xx/timeout retries via queue redelivery; 4xx fails the step terminally.
+`api.call` (package `mage-os/workflows-webapi`) runs a REST route of the shop itself: `route` (`POST /V1/orders/:id/comments`), `params` (one `name = value` per line for the path and the query), `body` (JSON) and `store_id`. The answer is in `{{ steps.<key>.response }}`.
 
-**This action is an SSRF vector and must ship hardened, not hardenable** — the full hardening posture (private-range denial, DNS pinning, redirect re-validation, response caps, trust boundary for captured responses) is specified in [Security §SSRF hardening](10-security.md#ssrf-hardening-the-webhook-action). An optional response JSON Schema per step turns schema mismatch into step failure, keeping garbage out of downstream branches.
+- Whoever saves the workflow needs permission for the route. Choose a dedicated integration in
+  `integration_id`. An integration with access to everything is refused unless `allow_full_access` is on.
+- Each live call checks the integration **and** the current permissions of the admin or integration that enabled
+  the workflow. This also applies to checks inside the service. An inactive or missing owner cannot make a call.
+  See [updating the shop](../UPGRADE.md#review-calls-to-the-shop-api).
+- The call runs inside PHP, like Magento's bulk API, so it needs no token and no network. Plugins that a module only registers for the REST area don't run.
+- Routes of a signed-in customer (`self`), integrations, tokens and the workflows themselves can't be called.
+- A call that changes something is not repeated when the queue delivers the step again.
+- A list needs `searchCriteria[pageSize] = 20` or similar: answers over 256 KB are refused.
+
+## Slack
+
+`notify.slack` (package `mage-os/workflows-slack`) writes to a channel with the bot token of a Slack app. The merchant creates the app with a link that fills in its name and permissions (`chat:write`, `chat:write.public`, `channels:read`, `groups:read`), and pastes the token on the page **Connections**.
+
+- `channel` is `<connection>/<channel ID>`, so a renamed channel keeps working and a shop can have several workspaces.
+- `message` is Slack's own markup. `open_button` adds a button to the order or product in the admin.
+- When Slack asks for a break of up to 30 seconds, the step waits for it, so a loop over many items works. Longer breaks and outages of Slack are tried again after 5, 30 and 120 minutes.
+
+## Google Sheets
+
+`sheet.add_row` (package `mage-os/workflows-google-sheets`) adds a row below the last one. The merchant connects the key file of a Google service account on the page **Connections** and shares the file with the address of that account.
+
+- `sheet` is `<connection>/<file ID>/<sheet ID>`. The merchant pastes the link of the file and picks a sheet, so names can change later.
+- `values` has one line per column: `Total = {{ trigger.grand_total }}`. The names are those in the first row of the sheet, in any order and case. An empty sheet gets the names as its first row. JSON works, too: `{"Total": "{{ trigger.grand_total }}"}`.
+- Numbers arrive as numbers. Everything else arrives as text and never as a formula, because a customer could call themselves `=IMPORTXML(...)`. Order numbers with leading zeros stay complete.
+- Without a clear answer (a timeout) the step fails for good and asks the merchant to look, because a retry could add the row twice.
+- The key is only ever sent to `oauth2.googleapis.com`, whatever address the key file names. The access Google returns stays in memory.
+
+## AI
+
+`ai.generate_text` and `ai.ask` (package `mage-os/workflows-ai`) use the provider that is set up in `MageOS_AiBase`. Without one the steps say so and the workflow can't be switched on (`AI_NOT_SET_UP`).
+
+- `ai.generate_text` takes `prompt` and `length` (`short`, `medium`, `long`) and returns `text`.
+- `ai.ask` takes `question` and `answers` (comma-separated, 2 to 20) and returns `answer`, always one of the list in the merchant's own spelling. A reply that isn't on the list is asked for once more, then the step fails.
+- Values in the text go to the provider between `<data>` and `</data>`, with the instruction to treat them as information only. A value can't close its own mark. That makes it hard for a customer to steer the AI, not impossible: don't let an AI answer alone decide about money.
+- A text can have 20,000 characters. `mageos_workflows/ai/requests_per_day` (500) stops a mistake from getting expensive. Descriptions and tests in the editor have the same limit but count on their own, so trying things out never stops running workflows.
+- These steps change nothing in the shop, so a test asks the AI and shows its real answer. In a loop it does that for the first 3 items. People without `MageOS_Workflows::action_ai` can test such a workflow, but nothing is asked.
+
+## Settings that are more than text
+
+An action can implement `ConfigFieldTypesInterface` when a variable must not change the structure of a setting:
+
+| Type | A variable |
+|---|---|
+| `JSON` | stays one JSON value. Without quotes around it, numbers, lists and `null` keep their type |
+| `PROMPT` | is marked as data in a text for an AI, so a customer can't give it orders |
+| `LINES` | can't start a new line. The setting can also be JSON |
+| `HTML` | is shown as text |
+| `MESSAGE` | appears as people know it, `$708.00` instead of `708.0000`. `HTML`, `MARKUP`, `PROMPT` and `EMAIL_TEXT` do the same |
+| `EMAIL_TEXT` | is escaped like the text around it: the action gets finished HTML with line breaks, links and tables |
+| `MARKUP` | is shown as text where `<...>` means something, as in Slack: a customer called `<!channel>` alerts nobody |
+| `CONDITIONS` | is filled in per condition |
+| `EXPRESSION` | becomes one number or one quoted text |
+| `OPTIONAL` | must have a value. For settings where empty means something, like "the workflow's own product": a typo in `{{ item.sku }}` fails the step instead of changing that product |
 
 ## Variable resolution
 
 A **restricted mustache-style resolver** over the context bag: `trigger.*`, `steps.*`, `workflow.*`, `secrets.*`.
 
-- **Not** `Magento\Framework\Filter\Template` — no directive execution, no method calls, dot-path array access only.
-- **Whitelisted formatters**: `{{ path|filter }}` / `{{ path|filter:'arg' }}`, chainable (`{{ trigger.email|lower|trim }}`), from a fixed list — `upper`, `lower`, `trim`, `number[:decimals]`, `date[:'format']`, `default:'fallback'` (e.g. `{{ trigger.grand_total|number:2 }}`). Aggregated (batch) workflows add collection formatters over `trigger.items` — `count`, `pluck:'field'`, `join:', '`, `table:'f1,f2'`, `json` ([Definition Format §Variables](04-definition-format.md)). Unknown filters are ignored; the no-code-execution stance is unchanged.
-- Secrets are config-encrypted values referenced by key, never stored in definitions, redacted in logs ([Security §Secrets](10-security.md#secrets)).
-- Interpolation supplies *values*, never *structure*: captured webhook responses are usable in conditions and interpolation but never as action identifiers or attribute codes ([Security §Trust boundary](10-security.md#ssrf-hardening-the-webhook-action)).
+- **Not** `Magento\Framework\Filter\Template`: no directive execution, no method calls, no access to anything but the run's data. Magento's own directives (`{{var x}}`) and any other unknown `{% ... %}` stay in the text as they are. Saving warns about tags and placeholders that can't be read, such as `{% unless %}` or `{{ x | round(2) }}` (`TEXT_NOT_READABLE`).
+- **Filters** change a value: `{{ path | filter }}`, `{{ path | filter: 'arg' }}`, chainable. Names follow Liquid.
+  - Text: `upper`/`upcase`, `lower`/`downcase`, `trim`/`strip`, `capitalize`, `replace: 'a', 'b'`, `remove`, `append`, `prepend`, `truncate: 50`, `split: ','`, `strip_html`, `newline_to_br`, `escape`, `url_encode`, `default: 'x'`
+  - Numbers: `number: 2` (thousands separators), `round: 2`, `floor`, `ceil`, `abs`, `plus`, `minus`, `times`, `divided_by`, `modulo`, `at_least`, `at_most`. Exact decimals, no integer division.
+  - Prices: `money` writes a price the way the shop does (`$1,234.50`, `1.234,50 €`), in the currency of the order or cart it belongs to. `money: "CHF"` names another one.
+  - Dates: `date: 'medium'`, `'long'`, `'date and time'` or `'time'` in the language of the store view, or a format such as `date: 'd.m.Y'` (or `'%d.%m.%Y'`). `plus_days: 3`, `minus_days: 3`, `date_plus: '2 weeks'`, `date_minus: '1 month'`. `"now"` is the current time: `{{ "now" | date: 'Y' }}`. `date` shows the time zone of the store view, in a setting for programs a value without `date` stays in UTC as in the database.
+  - Lists: `size`/`count`, `first`, `last`, `map`/`pluck: 'sku'`, `where: 'sku', 'A'`, `sort: 'price'`, `reverse`, `uniq`, `sum: 'qty'`, `join: ', '`, `json`, and the two layouts below. In conditions use `trigger.items.size`, and `trigger.items.first.sku` works everywhere.
+  - Layouts of a list: `lines: "[qty] × [name] ([sku])"` writes one line per entry, `table: "name: Product, sku: SKU, qty: Stock"` a table with your headings. In an email the table is HTML with spacing and lines, in every other text its columns stand below each other. Without an argument both show what is usual for such entries. `qty` finds the quantity whatever the table calls it, and a field without a value leaves no empty brackets behind (`Model/Text/ListLayout.php`).
+  - A field called `image_url` is a picture in an email: 240 pixels wide on its own, 80 in a `table`. In other texts, in a link and in a tag of your own HTML it stays the address, and a text table leaves the column out. Products, the products of orders and carts and "Get Products" have it: the size the shop shows in its own lists, of the chosen variant if it has a picture.
+  - `{{ trigger.totals | table }}` writes the totals of an order below each other: subtotal, discount, shipping, tax, total. The lines always add up, with or without tax like in the order emails of the store view, and those the order doesn't have are left out (`Model/OrderTotals.php` of `workflows-sales`).
+  - `button: "Back to your cart"` makes a button of a link in an email, and `Back to your cart: https://…` in other texts. `link: "Unsubscribe"` makes a plain link the same way.
+  - Magento stores a configurable product or a bundle of an order as several rows. Filters, `{% for %}`, `.size`, Count, Sum and loops only take what the customer bought. Only `{{ trigger.items | json }}` has every row, for other programs.
+  - A filter that doesn't fit the value (`plus` on a name) changes nothing. An unknown filter changes nothing either, and saving warns about it (`TEXT_FILTER_UNKNOWN`).
+- **Values as people know them**: in texts that people read, a value without a filter, or with one that only changes how it is written (`default`, `escape`, `upcase`, `downcase`, `capitalize`, `strip`, `truncate`), appears as `$708.00`, `Dec 24, 2026, 10:30 AM`, `Germany`, `Yes` or `Check / Money order`, not as `708.0000`, `DE`, `1` or `checkmo` (`Model/Variable/ReadableValue.php`). What choices are called comes from the fields of the "Get …" steps. Prices use the currency of the record. Such texts are the fields an action marks as `MESSAGE`, `EMAIL_TEXT`, `HTML`, `MARKUP` or `PROMPT` in `getConfigFieldTypes()`, and the question of an approval. Everything for programs keeps the plain value: conditions, `{% if %}`, calculations, JSON, API calls, addresses such as `https://shop.test/{{ trigger.sku }}`, and all other settings.
+- **Empty values** leave no gap in such texts: `Hello {{ trigger.customer_firstname }},` is `Hello,` for a guest, `{{ first }} {{ last }}, {{ email }}` has no lonely comma, `({{ carrier }})` disappears. HTML from an editor of the admin, such as a description, appears as plain text.
+- **Conditions**: `{% if trigger.grand_total > 100 and trigger.coupon_code %} … {% elsif … %} … {% else %} … {% endif %}`. Operators `== != > < >= <= contains`, linked with `and`/`or` (`and` first). An empty value, an empty list and `0` count as "no", because the database returns `"0"` for a switch that is off.
+- **Repeats**: `{% for item in trigger.items limit: 10 %} {{ forloop.index }}. {{ item.name }} {% else %} nothing {% endfor %}`, also `offset:`, `reversed`, `forloop.first/last/length`. A line with nothing but a tag leaves no empty line.
+- **Limits**: a text stops after 10,000 repeats or 2 million characters, and tags nest 10 deep. A text that is broken (`{% if %}` without `{% endif %}`) can't be saved (`TEXT_INVALID`); if it goes wrong in a run, the step fails.
+- `workflow.*` has `id`, `name`, `version`, `run_id`, `run_url` (link to the run in the admin), `record_url` (link to the order, product or customer in the admin) and `started_at` (UTC). In a shop with secret keys in its admin addresses, `record_url` only exists for orders, products and reviews, because Magento opens no others from a link.
+- An action whose setting is not plain text says so with `ConfigFieldTypesInterface`: in a calculation every value is inserted as one number or one quoted text, in a condition tree values are filled in per condition. A customer's name can never change the calculation or the condition.
+- Reference [stored secrets](10-security.md#secrets) by name in a field that accepts them. Never put credentials into the definition.
+- Interpolation supplies *values*, never *structure*: captured webhook responses are usable in conditions and interpolation but never as action identifiers or attribute codes ([Security](10-security.md#ssrf-hardening-the-webhook-action)).
 
 ## Loop prevention, storms, and circuit breaking
 
 Actions mutate entities; mutations fire events; events trigger workflows. Guards:
 
-- **Chain depth:** executions carry `chain_depth`, propagated when an action's mutation causes a dispatch within the same request via a registry flag on the publisher — exceeding `loop_guard_depth` (default 1) skips dispatch and logs `loop_suppressed`.
-- **Debounce, done atomically:** the same `(workflow_id, entity_id)` within N seconds collapses to one execution. A SELECT-then-INSERT check is racy under concurrent consumers — enforce with a unique key on `(workflow_id, entity_id, time_bucket)` and treat duplicate-key as debounced. No lock-service dependency.
-- **Circuit breaker:** N consecutive step failures (default 10) or failure rate > X% over a window auto-pauses the workflow (`status = suspended`), fires an admin notification + email digest, and requires explicit re-enable. A misconfigured webhook must not silently burn the retry queue for days.
-- **Bulk-operation suppression:** imports and mass-actions firing 100k `product.saved` events will detonate any per-entity engine. Ship a suppression API (`WorkflowSuppression::scope(callable)` + honored `bin/magento` flag + config toggle for known bulk paths like `catalog_product_import`; packaged as the optional `workflows-import-suppression` module). *Aggregate triggers* — "fire once per batch with the matched collection" — have since been implemented (pending live-install verification), turning the storm problem into a feature (e.g., "email me a summary of all products that went out of stock today"): see [Execution Model §Aggregated (batch) workflows](08-execution-model.md) and [discovery/batch-aggregation.md](discovery/batch-aggregation.md).
+- **Workflow chain:** every event carries the IDs of the workflows whose actions led to it (`WorkflowChain`, stored with the run as `context.workflow.chain`; `chain_depth` is its length). A workflow that already ran `loop_guard_depth` times (default 1) in the chain isn't started again; that's logged as `loop_suppressed`. A chain of different workflows is fine. The first event of a chain has a name (`context.workflow.root`), and per chain and record each workflow gets one place in `mageos_workflow_debounce`.
+- **Debounce, done atomically:** an event that is delivered twice starts one execution. Our own events are recognised by their `event_id` for seven days, because a database queue delivers a message whose consumer was killed again after a day. Upstream events have no ID: the same data (`workflow_id`, `entity_id` and a hash) within N seconds counts as a repeat. A unique key on `(workflow_id, entity_id, time_bucket)` makes it safe with several consumers, and the key is saved in one transaction with the execution.
+- **Circuit breaker:** N failed runs in a row (default 10) pause the workflow (`status = suspended`). The shop gets an admin notification with a link to its runs, and an email with the last error and a link, and someone has to turn the workflow on again. A step that is tried four times is still one failed run. A misconfigured webhook must not silently burn the retry queue for days.
+- **Imports.** The optional `workflows-import-suppression` module wraps the importer. Extensions can
+  call `WorkflowSuppression::scope()` around their own bulk updates. If you want one message for a
+  group of records, see [event digests](15-operations.md#batch-aggregation-event-window-digests).
