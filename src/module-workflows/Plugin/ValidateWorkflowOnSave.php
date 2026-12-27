@@ -12,10 +12,12 @@ use Magento\Framework\Exception\AuthorizationException;
 use Magento\Framework\Exception\ValidatorException;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Lifecycle\IncompleteWorkflowException;
 use MageOS\Workflows\Model\ResourceModel\Workflow as WorkflowResource;
 use MageOS\Workflows\Model\ResourceModel\WorkflowDraft;
 use MageOS\Workflows\Model\Secrets\SecretReferences;
 use MageOS\Workflows\Model\Validation\Check\ActionAuthorizationCheck;
+use MageOS\Workflows\Model\Validation\Check\ReportQueryCheck;
 use MageOS\Workflows\Model\Validation\ValidationContext;
 use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationContextResolver;
@@ -114,6 +116,10 @@ class ValidateWorkflowOnSave
                     implode(' ', $this->errorTexts($result->getErrors()))
                 ));
             }
+            if ($result->hasErrorWithCode(ReportQueryCheck::CODE)) {
+                // A failed trial leaves the saved draft in place. Point the editor to the report.
+                throw new IncompleteWorkflowException($result->getMessages());
+            }
             throw new ValidatorException(__(
                 'The workflow can\'t be saved. %1',
                 implode(' ', $this->errorTexts($result->getErrors()))
@@ -137,7 +143,8 @@ class ValidateWorkflowOnSave
             $base->getAuthMode(),
             $kind,
             $base->isDryRun(),
-            $workflow->getEntityType()
+            $workflow->getEntityType(),
+            publishing: $workflow->getStatus() === WorkflowInterface::STATUS_ENABLED
         );
     }
 
@@ -167,7 +174,7 @@ class ValidateWorkflowOnSave
     }
 
     /**
-     * Everything that a check looks at. The name or the websites make no difference.
+     * A name change alone requires no validation. A change to the websites affects report results.
      */
     private function validationRelevantFieldsChanged(WorkflowInterface $prior, WorkflowInterface $workflow): bool
     {

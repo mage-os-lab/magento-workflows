@@ -7,14 +7,14 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Lifecycle;
 
-use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Exception\ValidatorException;
 use MageOS\Workflows\Api\Data\ValidationMessageInterface;
 use MageOS\Workflows\Model\Validation\ValidationMessage;
 
 /**
  * The workflow can't go live yet. The messages say what is missing.
  */
-class IncompleteWorkflowException extends LocalizedException
+class IncompleteWorkflowException extends ValidatorException
 {
     /**
      * @param ValidationMessageInterface[] $messages

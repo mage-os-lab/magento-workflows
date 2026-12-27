@@ -98,6 +98,18 @@ It uses [recorded product views](07-actions.md#report-on-recorded-product-visits
 a new visit after 30 minutes without a product view. Visits that never reach a product page
 are outside this dataset. The step requires product view reporting and never enables it.
 
+## Check the report before going live
+
+Saving a draft checks the query text. When you turn the workflow on or apply changes
+to a live workflow, the shop also runs each distinct query with the proposed website
+selection. If an order has no usable exchange rate or a period has too many product
+views, the editor points to the query. Your draft stays saved and the live version
+stays as it was.
+
+A filter that uses a value from the trigger or a previous step needs a real record.
+Use **Test** to check those reports. Publication checks their structure and leaves
+the filter in place for the run. Preview totals can change as new records arrive.
+
 ## Supported clauses
 
 Each clause sets an option on the selected Mage-OS report. Only fields exposed by the installed

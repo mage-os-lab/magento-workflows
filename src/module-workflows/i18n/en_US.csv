@@ -567,6 +567,7 @@
 "The related records ""%1"" are not available in this shop. Choose others, or install the extension they belong to.","The related records ""%1"" are not available in this shop. Choose others, or install the extension they belong to."
 "The related records don't fit the trigger: it is about ""%1"", but ""%2"" needs ""%3"". Choose other related records or another trigger.","The related records don't fit the trigger: it is about ""%1"", but ""%2"" needs ""%3"". Choose other related records or another trigger."
 "The related records don't fit the workflow: ""%1"" gives ""%2"", but the workflow is about ""%3"". Choose other related records or another record type.","The related records don't fit the workflow: ""%1"" gives ""%2"", but the workflow is about ""%3"". Choose other related records or another record type."
+"The report could not run. Preview the query and try again.","The report could not run. Preview the query and try again."
 "The report ranks every group and returns up to %1 rows.","The report ranks every group and returns up to %1 rows."
 "The rest is done: %1","The rest is done: %1"
 "The run was stopped after %1 steps, because it never came to an end.","The run was stopped after %1 steps, because it never came to an end."
