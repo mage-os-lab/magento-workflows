@@ -44,17 +44,22 @@ class WorkflowsToolTest extends TestCase
         $request = $om->get(RequestInterface::class);
         $original = $request->getModuleName();
         $controller = $request->getControllerName();
+        $action = $request->getActionName();
         try {
             $request->setModuleName('mageos_workflows');
             $request->setControllerName('help');
             self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());
             $request->setControllerName('workflow');
+            $request->setActionName('index');
+            self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());
+            $request->setActionName('history');
             self::assertSame(RepositoryInterface::DISPLAY_MODE_BOTH, $config->getDisplayMode());
             $request->setModuleName('mageos_workflows_canvas');
             self::assertSame(RepositoryInterface::DISPLAY_MODE_BUTTON, $config->getDisplayMode());
         } finally {
             $request->setModuleName($original);
             $request->setControllerName($controller);
+            $request->setActionName($action);
         }
     }
 

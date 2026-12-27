@@ -5,44 +5,6 @@
 define([], function () {
     'use strict';
 
-    /** Give the guide the full width of a phone while keeping the native admin menu available. */
-    function mobileMenu(root) {
-        var menu = document.querySelector('.menu-wrapper'),
-            header = document.querySelector('.page-header-hgroup'),
-            button = root.querySelector('.wf-guide-menu'),
-            narrow = window.matchMedia('(max-width: 760px)');
-
-        if (!menu || !header) {
-            return;
-        }
-
-        function toggle(open) {
-            button.setAttribute('aria-expanded', String(open));
-            document.body.classList.toggle('wf-menu-visible', open);
-        }
-
-        header.prepend(button);
-        button.hidden = false;
-        document.body.classList.add('wf-menu-ready');
-        button.addEventListener('click', function () {
-            toggle(true);
-            menu.querySelector('a')?.focus();
-        });
-        document.addEventListener('click', function (event) {
-            if (narrow.matches && !menu.contains(event.target) && !button.contains(event.target)) {
-                toggle(false);
-            }
-        });
-        document.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape' && button.getAttribute('aria-expanded') === 'true') {
-                toggle(false);
-                button.focus();
-            }
-        });
-        narrow.addEventListener('change', function () {
-            toggle(false);
-        });
-    }
 
     /** This example runs entirely on the page. It never loads an order or starts a workflow. */
     function example(root) {
@@ -186,6 +148,5 @@ define([], function () {
         });
         filter();
         example(root);
-        mobileMenu(root);
     };
 });

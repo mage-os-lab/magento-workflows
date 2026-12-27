@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <css src="MageOS_WorkflowsAdminUi::css/compact-admin.css"/>
+    </head>
+    <body>
+        <attribute name="class" value="wf-compact-admin"/>
+        <referenceContainer name="content">
+            <block name="mageos_workflows_mobile_menu" template="MageOS_WorkflowsAdminUi::mobile-menu.phtml"/>
+        </referenceContainer>
+    </body>
+</page>
