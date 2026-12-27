@@ -153,6 +153,16 @@ class PruneExecutionsTest extends TestCase
         $this->assertSame([2], array_keys($this->connection->debounce));
     }
 
+    public function testARepeatMarkerClaimedDuringCleanupSurvives(): void
+    {
+        $this->connection->debounce[3] = ['debounce_id' => 3, 'created_at' => $this->daysAgo(8)];
+        $this->connection->renewBeforeDelete = 3;
+
+        $this->cron()->execute();
+
+        $this->assertArrayHasKey(3, $this->connection->debounce);
+    }
+
     public function testFlushedBatchesOlderThanRetentionArePrunedAndOpenOnesKept(): void
     {
         $this->connection->batches[100] = [
@@ -222,6 +232,7 @@ class PruneFakeConnection
 
     /** @var array<int, array<string, mixed>> debounce_id => row */
     public array $debounce = [];
+    public ?int $renewBeforeDelete = null;
 
     /** @var array<int, array<string, mixed>> execution_id => row */
     public array $executions = [];
@@ -267,6 +278,15 @@ class PruneFakeConnection
         $ids = $this->idsFromWhere(is_array($where) ? $where : []);
 
         if ((string) $table === self::DEBOUNCE_TABLE) {
+            if ($this->renewBeforeDelete !== null) {
+                $this->debounce[$this->renewBeforeDelete]['created_at'] = gmdate('Y-m-d H:i:s');
+            }
+            if (isset($where['created_at < ?'])) {
+                $ids = array_filter(
+                    $ids,
+                    fn (int $id): bool => $this->debounce[$id]['created_at'] < $where['created_at < ?']
+                );
+            }
             $this->debounce = array_diff_key($this->debounce, array_flip($ids));
             return count($ids);
         }
