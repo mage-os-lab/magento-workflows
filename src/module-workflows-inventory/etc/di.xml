@@ -13,6 +13,7 @@
                 <!-- Catalog -->
                 <item name="product.set_stock" xsi:type="object">MageOS\WorkflowsInventory\Action\Product\SetStock</item>
                 <!-- Get data -->
+                <item name="data.inventory_report" xsi:type="object">MageOS\WorkflowsInventory\Action\Data\InventoryReport</item>
                 <item name="data.find_stock" xsi:type="object">MageOS\WorkflowsInventory\Action\Data\FindStock</item>
                 <item name="data.find_inventory_sources" xsi:type="object">MageOS\WorkflowsInventory\Action\Data\FindInventorySources</item>
             </argument>
@@ -82,6 +83,7 @@
             </argument>
             <argument name="actions" xsi:type="array">
                 <item name="product.set_stock" xsi:type="string" translate="true">inventory, quantity, restock, sold out, available</item>
+                <item name="data.inventory_report" xsi:type="string" translate="true">inventory report, warehouse, stock by source, stock levels, low stock, on hand, rank products</item>
                 <item name="data.find_stock" xsi:type="string" translate="true">low stock, list of products, inventory, quantity, report, running out, sold out, reorder</item>
                 <item name="data.find_inventory_sources" xsi:type="string" translate="true">warehouses, locations, stock per warehouse</item>
             </argument>

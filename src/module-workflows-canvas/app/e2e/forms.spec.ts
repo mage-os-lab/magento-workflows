@@ -173,6 +173,38 @@ test('a grouped report shows the ranked rows, respects the draft scope and drops
   expect(editor.posted.map((p) => p.kind)).not.toContain('matchCount');
 });
 
+test('inventory has a separate preview without order access or a date range', async ({ page }) => {
+  const report = { ...config.actionsMeta[1], code: 'data.inventory_report', label: 'Group Inventory', configForm: [
+    { name: 'group_by', label: 'One row per', type: 'select', default: 'sku', options: [{ value: 'sku', label: 'SKU' }] },
+    { name: 'sort', label: 'Rank by', type: 'select', default: 'quantity', options: [{ value: 'quantity', label: 'Quantity on hand' }, { value: 'orders', label: 'Orders' }] },
+    { name: 'direction', label: 'Start with', type: 'select', default: 'desc', options: [{ value: 'desc', label: 'Highest' }] },
+    { name: 'limit', label: 'Maximum rows', type: 'integer', default: '10' },
+    { name: 'conditions', label: 'Only stock that matches', type: 'conditions', entity: 'data.find_stock' },
+  ] };
+  const editor = await new EditorPage(page).open({
+    actionsMeta: [...config.actionsMeta, report],
+    actions: { ...config.actions, 'data.inventory_report': { label: 'Group Inventory', group: 'Sales' } },
+    workflow: { ...config.workflow, websiteIds: [2] },
+    endpoints: { ...config.endpoints, matchCount: '/__matchCount', inventoryPreview: '/__inventoryPreview' },
+  });
+  await page.route('**/__inventoryPreview', (route) => {
+    const report = JSON.parse(new URLSearchParams(route.request().postData() ?? '').get('report')!);
+    expect(report).toMatchObject({ grouped: 'inventory', websites: [2], settings: { limit: '10', group_by: 'sku' } });
+    expect(report.settings).not.toHaveProperty('period');
+    return route.fulfill({ json: {
+      rows: [{ label: 'SKU-A', value: '3.25', number: 3.25 }],
+      total: 1, from: '', to: '', currency: '', metric: 'quantity',
+    } });
+  });
+  await editor.startWith('Order Created');
+  await editor.add('group inventory');
+  await page.getByRole('button', { name: 'Preview report' }).click();
+  await expect(page.getByRole('table', { name: 'Current inventory' })).toContainText('SKU-A');
+  await page.getByRole('button', { name: 'Larger view' }).click();
+  await expect(page.getByRole('dialog', { name: 'Inventory preview' })).toContainText('3.25');
+  expect(editor.posted.map((p) => p.kind)).not.toContain('matchCount');
+});
+
 test('a sales preview uses the draft websites, refreshes on request and clears an outdated result', async ({ page }) => {
   const editor = await salesEditor(page);
   const posted: URLSearchParams[] = [];

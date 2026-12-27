@@ -251,6 +251,7 @@
    "schedulePreview": "/mageos_workflows/data/schedulePreview/",
    "secretSave": "/mageos_workflows/secret/save/",
    "matchCount": "/mageos_workflows/data/matchCount/",
+   "inventoryPreview": "/mageos_workflows/data/inventoryPreview/",
    "salesPreview": "/mageos_workflows/data/salesPreview/",
    "segments": "/mageos_workflows/data/segments/",
    "list": "/mageos_workflows/workflow/index/",
@@ -544,6 +545,9 @@
     },
     "description": "Sends an email to a customer, your team or an…",
     "itemFields": {
+     "stock_rows": "Stock records",
+     "out_of_stock": "Records marked out of stock",
+     "depleted": "Records at zero or below",
      "label": "Group name",
      "key": "Group value",
      "revenue": "Revenue",
@@ -943,6 +947,14 @@
   "countries": [{ "value": "DE", "label": "Germany" }],
   "canPreview": true,
   "maxRules": 20
+ },
+ "inventoryPreview": {
+  "rows": [{ "label": "SKU-1", "value": "3", "number": 3 }],
+  "metric": "quantity",
+  "from": "",
+  "to": "",
+  "total": 1,
+  "currency": ""
  },
  "salesPreview": {
   "rows": [{ "label": "SKU-1", "value": "3", "number": 3 }],

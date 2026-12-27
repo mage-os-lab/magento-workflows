@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Action;
 
+use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Api\BatchCapableActionInterface;
 use MageOS\Workflows\Api\ChecksConfigInterface;
@@ -98,6 +99,8 @@ abstract class GroupedReport extends AbstractAction implements
         }
         try {
             return ActionResult::success($this->report($ctx, $config));
+        } catch (NoSuchEntityException) {
+            return ActionResult::failure((string) __('A record needed by the report no longer exists. Check the websites.'));
         } catch (SearchException $e) {
             return ActionResult::failure($e->getMessage());
         }

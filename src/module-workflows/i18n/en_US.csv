@@ -97,6 +97,7 @@
 "A password or key can only be tested by the step that uses it.","A password or key can only be tested by the step that uses it."
 "A real run would have stopped before this step.","A real run would have stopped before this step."
 "A real run would stop here.","A real run would stop here."
+"A record needed by the report no longer exists. Check the websites.","A record needed by the report no longer exists. Check the websites."
 "A rejection needs a note","A rejection needs a note"
 "A run failed. Its runs say why, and you can try them again there. As long as this lasts, you are told once a week.","A run failed. Its runs say why, and you can try them again there. As long as this lasts, you are told once a week."
 "A step can wait for %1 days at most. Choose a shorter time.","A step can wait for %1 days at most. Choose a shorter time."
