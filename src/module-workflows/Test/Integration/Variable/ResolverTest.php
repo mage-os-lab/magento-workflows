@@ -10,6 +10,7 @@ namespace MageOS\Workflows\Test\Integration\Variable;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Secrets\ConfigSecretsProvider;
+use MageOS\Workflows\Model\Secrets\SecretMask;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 use MageOS\Workflows\Model\Variable\VariableResolver;
 use MageOS\Workflows\Model\WorkflowExecution;
@@ -69,6 +70,26 @@ class ResolverTest extends TestCase
         $preview = Bootstrap::getObjectManager()->get(self::DRY_RUN_RESOLVER);
         $this->assertSame('B, C', $preview->resolve($message, $ctx));
         $this->assertSame('B, C', $this->resolver->resolve($message, $ctx));
+    }
+
+    public function testOnlyLiveDeliverySignsAndTheEchoedSignatureIsMasked(): void
+    {
+        $om = Bootstrap::getObjectManager();
+        $secret = bin2hex(random_bytes(24));
+        $om->get(ConfigSecretsProvider::class)->set('delivery.test', $secret);
+        $mask = $om->get(SecretMask::class);
+        $mask->startStep();
+        $ctx = $this->context(trigger: ['message' => 'ship order 17']);
+        $template = '{{ trigger.message | hmac_sha256: secrets.delivery.test }}';
+        $signed = $this->resolver->resolve($template, $ctx);
+        $this->assertSame(hash_hmac('sha256', 'ship order 17', $secret), $signed);
+        $this->assertSame('X: ***signature***', $mask->hide('X: ' . $signed));
+        $preview = $om->get(self::DRY_RUN_RESOLVER);
+        $this->assertSame('***signature***', $preview->resolve($template, $ctx));
+        $simulated = new ExecutionContext($ctx->getExecution(), $ctx->getTrigger(), simulation: true);
+        $this->assertSame('***signature***', $this->resolver->resolve($template, $simulated));
+        $mask->startStep();
+        $this->assertSame($signed, $mask->hide($signed));
     }
 
     public function testNumberFilterFormatsUnquotedDecimalsArgument(): void

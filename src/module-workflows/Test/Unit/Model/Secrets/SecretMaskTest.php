@@ -24,6 +24,25 @@ class SecretMaskTest extends TestCase
         $this->mask->remember('KEY', self::KEY);
     }
 
+    public function testSignaturesExpireAfterTheStepAndCannotAccumulateWithoutLimit(): void
+    {
+        $signature = hash('sha256', '1');
+        for ($i = 1; $i <= 32; ++$i) {
+            $this->mask->rememberSignature(hash('sha256', (string) $i));
+        }
+        $this->mask->rememberSignature($signature);
+        $this->assertSame('***signature***', $this->mask->hide($signature));
+        try {
+            $this->mask->rememberSignature(hash('sha256', '33'));
+            $this->fail('Too many signatures in one step');
+        } catch (\MageOS\Workflows\Model\Text\TextException $e) {
+            $this->assertTrue(str_contains($e->getMessage(), '32'));
+        }
+        $this->mask->startStep();
+        $this->assertSame($signature, $this->mask->hide($signature));
+        $this->assertSame('***KEY***', $this->mask->hide(self::KEY));
+    }
+
     public function testFindsAKeyInEveryNotation(): void
     {
         $forms = [

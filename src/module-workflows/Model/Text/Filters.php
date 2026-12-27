@@ -33,6 +33,8 @@ class Filters
         'truncate', 'escape', 'url_encode', 'strip_html', 'newline_to_br', 'split', 'default', 'date', 'number',
         'money', 'button', 'link', 'escape_once', 'lstrip', 'rstrip', 'strip_newlines', 'truncatewords', 'url_decode',
         'remove_first', 'remove_last', 'replace_first', 'replace_last',
+        'sha256', 'sha1', 'md5', 'blake3', 'hmac_sha256', 'hmac_sha1',
+        'base64_encode', 'base64_decode', 'base64_url_safe_encode', 'base64_url_safe_decode',
     ];
     /** These change how a text is written, not what it says */
     private const STYLE_FILTERS = [
@@ -238,6 +240,25 @@ class Filters
                 return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
             case 'escape':
                 return $this->escape($value);
+            case 'sha256':
+            case 'sha1':
+            case 'md5':
+            case 'blake3':
+                if (!in_array($name, hash_algos(), true)) {
+                    throw new TextException((string) __('This server cannot calculate %1.', $name));
+                }
+                return hash($name, $value);
+            case 'base64_encode':
+            case 'base64_url_safe_encode':
+                $encoded = base64_encode($value);
+                return $name === 'base64_encode' ? $encoded : strtr($encoded, '+/', '-_');
+            case 'base64_decode':
+            case 'base64_url_safe_decode':
+                $decoded = base64_decode($name === 'base64_decode' ? $value : strtr($value, '-_', '+/'), true);
+                if ($decoded === false || !mb_check_encoding($decoded, 'UTF-8')) {
+                    throw new TextException((string) __('This value must be Base64 encoded text.'));
+                }
+                return $decoded;
             case 'url_decode':
                 $decoded = urldecode($value);
                 return mb_check_encoding($decoded, 'UTF-8') ? $decoded : $value;

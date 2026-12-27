@@ -44,6 +44,12 @@ The webhook action ships **hardened, not hardenable**:
 - Redacted in execution logs and ES documents by key prefix.
 - Definitions reference secrets **by name only** — exports never contain values.
 
+### Signed requests
+
+Set up a key in **Connections**. If an endpoint expects a lowercase hexadecimal HMAC of the order number, a header can use `X-Signature: {{ trigger.increment_id | hmac_sha256: secrets.delivery }}`. Use the exact text the receiver expects. For existing integrations that require it, `hmac_sha1` follows the same syntax. A list needs the `json` filter first.
+
+Signing accepts a stored key reference only in fields that allow secrets. The sending step still needs a fixed server. An unavailable key prevents delivery. The preview shows `***signature***`. In live runs the step masks echoed signatures in results and logs. A step can make at most 32 distinct signatures.
+
 ## Import is untrusted input
 
 - Validate against the published JSON Schema.

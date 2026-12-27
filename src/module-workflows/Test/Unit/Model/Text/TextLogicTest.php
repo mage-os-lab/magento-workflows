@@ -235,6 +235,37 @@ class TextLogicTest extends TestCase
         }
     }
 
+    public function testEncodingAndDigestsWorkOnTheExactText(): void
+    {
+        $this->assertTexts([
+            '{{ "a b" | base64_encode }}' => 'YSBi',
+            '{{ "ä ö" | base64_encode | base64_decode }}' => 'ä ö',
+            '{{ "???" | base64_url_safe_encode }}' => 'Pz8_',
+            '{{ "Pz8_" | base64_url_safe_decode }}' => '???',
+            '{{ "ABC" | sha256 }}' => hash('sha256', 'ABC'),
+            '{{ "ABC" | sha1 }}' => hash('sha1', 'ABC'),
+            '{{ "ABC" | md5 }}' => hash('md5', 'ABC'),
+        ]);
+        if (in_array('blake3', hash_algos(), true)) {
+            $this->assertSame(hash('blake3', 'ABC'), $this->resolve('{{ "ABC" | blake3 }}'));
+        }
+        foreach ([
+            '{{ "invalid!" | base64_decode }}',
+            '{{ "/w==" | base64_decode }}',
+            '{{ trigger.items | sha256 }}',
+            '{{ "ABC" | hmac_sha256: secrets.missing }}',
+            '{{ "ABC" | hmac_sha256: "never-echo" }}',
+            ...(!in_array('blake3', hash_algos(), true) ? ['{{ "ABC" | blake3 }}'] : []),
+        ] as $template) {
+            try {
+                $this->resolve($template);
+                $this->fail('Invalid input must fail before delivery.');
+            } catch (TextException $e) {
+                $this->assertFalse(str_contains($e->getMessage(), 'never-echo'));
+            }
+        }
+    }
+
     public function testADayStaysTheSameDayInEveryTimeZone(): void
     {
         $filters = new Filters(new ShopFormat(new \DateTimeZone('America/Los_Angeles')));

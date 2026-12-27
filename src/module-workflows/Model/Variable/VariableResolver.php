@@ -14,6 +14,8 @@ use MageOS\Workflows\Model\Lookup\RecordUrls;
 use MageOS\Workflows\Model\Math\Expression;
 use MageOS\Workflows\Model\Rule\ValueComparator;
 use MageOS\Workflows\Model\Secrets\KeyAddress;
+use MageOS\Workflows\Model\Secrets\RedactingSecretsProvider;
+use MageOS\Workflows\Model\Secrets\SecretMask;
 use MageOS\Workflows\Model\Text\Filters;
 use MageOS\Workflows\Model\Text\Parser;
 use MageOS\Workflows\Model\Text\Renderer;
@@ -50,7 +52,8 @@ class VariableResolver
         private readonly SecretsProviderInterface $secretsProvider,
         private readonly ShopFormats $shopFormats,
         private readonly ReadableValue $readableValue,
-        private readonly RecordUrls $recordUrls
+        private readonly RecordUrls $recordUrls,
+        private readonly ?SecretMask $secretMask = null
     ) {
         $this->parser = new Parser();
         $this->json = new JsonText();
@@ -101,7 +104,9 @@ class VariableResolver
             $useHtml,
             $isForPeople ? $reader : null,
             $writeText,
-            $reader->getCurrencyOf(...)
+            $reader->getCurrencyOf(...),
+            fn (string $algorithm, string $key, string $value): string
+                => $this->sign($algorithm, $key, $value, $ctx->isSimulation())
         );
         return $renderer->render($this->parser->parse($template));
     }
@@ -252,6 +257,24 @@ class VariableResolver
             }
         }
         return $config;
+    }
+
+    /** Sign only with a named connection. Traces and simulations never create a live signature. */
+    private function sign(string $algorithm, string $key, string $value, bool $simulated): string
+    {
+        $secret = $this->secretsProvider->get($key);
+        if ($secret === null || $secret === '') {
+            throw new TextException((string) __('The signing key is missing. Check the workflow connections.'));
+        }
+        if ($simulated || $this->secretsProvider instanceof RedactingSecretsProvider) {
+            return '***signature***';
+        }
+        if ($this->secretMask === null) {
+            throw new TextException((string) __('Signing is unavailable until workflow configuration is refreshed.'));
+        }
+        $digest = hash_hmac($algorithm, $value, $secret);
+        $this->secretMask->rememberSignature($digest);
+        return $digest;
     }
 
     /**

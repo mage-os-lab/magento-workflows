@@ -41,6 +41,7 @@ class Renderer
      * @param bool $useHtml whether tables and pictures are HTML, or lines and addresses
      * @param ValueReader|null $reader for a text that people read, others get the values as they are
      * @param (\Closure(string): string)|null $writeText what the text around the values becomes, by default itself
+     * @param (\Closure(string, string, string): string)|null $sign named algorithm, stored key name, payload
      * @param (\Closure(string, mixed): ?string)|null $currencyOf the currency of an amount, null for that of the shop
      */
     public function __construct(
@@ -51,7 +52,8 @@ class Renderer
         private readonly bool $useHtml = false,
         private readonly ?ValueReader $reader = null,
         private readonly ?\Closure $writeText = null,
-        private readonly ?\Closure $currencyOf = null
+        private readonly ?\Closure $currencyOf = null,
+        private readonly ?\Closure $sign = null
     ) {
     }
 
@@ -148,6 +150,11 @@ class Renderer
         $isLiteral = preg_match('/^["\'\-\d]/', $value) === 1;
         $path = $value;
         $value = $isLiteral ? $this->getValue($value) : $this->getVariable($value);
+        if (is_array($value) && in_array($filters[0][0] ?? '', [
+            'hmac_sha256', 'hmac_sha1', 'sha256', 'sha1', 'md5', 'blake3',
+        ], true)) {
+            throw new TextException((string) __('Choose text to sign. Use the json filter for a list.'));
+        }
         // A list is only of use to a filter for lists. Without one it prints nothing.
         if (is_array($value) && ($filters === [] || !$this->filters->takesList($filters[0][0]))) {
             $value = '';
@@ -167,6 +174,19 @@ class Renderer
                 // An order in francs stays one in a shop that counts in euros
                 $currency = ($this->currencyOf)($this->normalizePath($path), $this->getLocalRecord($path));
                 $arguments = $currency === null ? [] : ['"' . $currency . '"'];
+            }
+            if ($name === 'hmac_sha256' || $name === 'hmac_sha1') {
+                // A loop variable named "secrets" must never supply a signing key.
+                if ($this->sign === null || is_array($value)) {
+                    throw new TextException((string) __('Choose text to sign. Use the json filter for a list.'));
+                }
+                $value = ($this->sign)(
+                    $name === 'hmac_sha256' ? 'sha256' : 'sha1',
+                    substr($arguments[0], strlen('secrets.')),
+                    $this->filters->toText($value)
+                );
+                $isHtml = false;
+                continue;
             }
             $before = $value;
             $value = $this->filters->apply(

@@ -44,6 +44,27 @@ class SecretMask
     /** @var array<string, true> names of the keys that were read since the step began */
     private array $read = [];
 
+    /** @var array<string, true> signatures are unique to a request and expire with its step */
+    private array $signatures = [];
+
+    /** Bound masking work and memory even when a template signs values inside a loop. */
+    public function rememberSignature(string $digest): void
+    {
+        if (isset($this->known[$digest])) {
+            $this->read[$this->known[$digest]] = true;
+            return;
+        }
+        if (count($this->signatures) >= 32) {
+            throw new \MageOS\Workflows\Model\Text\TextException(
+                (string) __('Use at most 32 different signatures in a step.')
+            );
+        }
+        $this->read['signature'] = true;
+        $this->signatures[$digest] = true;
+        $this->known[$digest] = 'signature';
+        $this->patterns[$digest] = $this->toPattern($digest);
+    }
+
     public function remember(string $name, string $value): void
     {
         $value = trim($value);
@@ -72,6 +93,10 @@ class SecretMask
      */
     public function startStep(): void
     {
+        foreach ($this->signatures as $digest => $_) {
+            unset($this->known[$digest], $this->patterns[$digest]);
+        }
+        $this->signatures = [];
         $this->read = [];
     }
 
