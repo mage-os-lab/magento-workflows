@@ -14,6 +14,7 @@ use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Model\Action\GroupedReport;
 use MageOS\Workflows\Model\Math\Decimal;
 use MageOS\Workflows\Model\Report\Ranking;
+use MageOS\Workflows\Model\Report\ReportQuery;
 use MageOS\Workflows\Model\Search\RecordSearch;
 use MageOS\Workflows\Model\Search\SearchException;
 use MageOS\WorkflowsInventory\Model\Search\StockSource;
@@ -68,6 +69,24 @@ class InventoryReport extends GroupedReport
         ];
     }
 
+    protected function queryLanguage(): ReportQuery
+    {
+        $groups = $this->groups();
+        return new ReportQuery(
+            ['inventory'],
+            $groups,
+            $this->metrics(),
+            ['quantity_on_hand' => 'quantity'],
+            [...array_keys($groups), 'quantity'],
+            false
+        );
+    }
+
+    protected function queryFilterProblem(string $conditions): ?string
+    {
+        return $this->search->getProblem($this->stock, $conditions);
+    }
+
     protected function groups(): array
     {
         $groups = [
@@ -95,6 +114,20 @@ class InventoryReport extends GroupedReport
     protected function report(ExecutionContextInterface $ctx, array $config): array
     {
         $websites = $this->search->websitesFor($ctx);
+        return $this->selectColumns(
+            $config,
+            new \DateTimeZone('UTC'),
+            fn (array $settings): array => $this->read($settings, $websites)
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param int[] $websites
+     * @return array<string, mixed>
+     */
+    private function read(array $config, array $websites): array
+    {
         $fields = $this->stock->getFields();
         $group = (string) ($config['group_by'] ?? 'sku');
         $quantity = $fields['quantity']->column;
@@ -103,13 +136,18 @@ class InventoryReport extends GroupedReport
             $this->stock,
             (string) ($config['conditions'] ?? ''),
             $websites,
-            [$fields[$group], $fields['quantity'], $fields['is_in_stock'], $fields['product_id']]
+            [
+                ...($group === 'all' ? [] : [$fields[$group]]),
+                $fields['quantity'],
+                $fields['is_in_stock'],
+                $fields['product_id'],
+            ]
         );
         if ($websites !== [] && $this->stock->hasSources()) {
             $this->restrictSources($select, $websites);
         }
         $select->columns([
-            'group_key' => $fields[$group]->column,
+            'group_key' => $group === 'all' ? new \Zend_Db_Expr("'all'") : $fields[$group]->column,
             'quantity' => new \Zend_Db_Expr("SUM(COALESCE($quantity, 0))"),
             'products' => new \Zend_Db_Expr('COUNT(DISTINCT product.entity_id)'),
             'stock_rows' => new \Zend_Db_Expr('COUNT(*)'),

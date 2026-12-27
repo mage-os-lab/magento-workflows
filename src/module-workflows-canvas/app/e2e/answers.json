@@ -968,7 +968,8 @@
   "maxRules": 20
  },
  "productVisitsPreview": {
-  "rows": [{ "label": "Guests", "value": "3", "number": 3 }],
+  "columns": ["Report rows"],
+  "rows": [{ "label": "Guests", "value": "3", "number": 3, "cells": ["3"] }],
   "metric": "visits",
   "from": "Jun 7, 2024",
   "to": "Jun 12, 2024",
@@ -976,7 +977,8 @@
   "currency": ""
  },
  "inventoryPreview": {
-  "rows": [{ "label": "SKU-1", "value": "3", "number": 3 }],
+  "columns": ["Report rows"],
+  "rows": [{ "label": "SKU-1", "value": "3", "number": 3, "cells": ["3"] }],
   "metric": "quantity",
   "from": "",
   "to": "",

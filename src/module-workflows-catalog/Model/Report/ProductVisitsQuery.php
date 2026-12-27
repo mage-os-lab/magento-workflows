@@ -55,6 +55,7 @@ class ProductVisitsQuery
         ]);
         $day = Period::localDate('v.logged_at', $from, $to, $zone);
         $key = match ($group) {
+            'all' => "'all'",
             'day' => $day,
             'month' => "LEFT($day, 7)",
             'store' => 'v.store_id',

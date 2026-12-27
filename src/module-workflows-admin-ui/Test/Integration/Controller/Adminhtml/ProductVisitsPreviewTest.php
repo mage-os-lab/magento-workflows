@@ -53,6 +53,20 @@ class ProductVisitsPreviewTest extends AbstractBackendController
         self::assertStringContainsString('no-store', $this->getResponse()->getHeader('Cache-Control')->getFieldValue());
     }
 
+    /**
+     * @magentoConfigFixture default/reports/options/enabled 1
+     * @magentoConfigFixture default/reports/options/product_view_enabled 1
+     */
+    public function testTheQueryReturnsOnlyAggregatesEvenOnQuietDays(): void
+    {
+        $answer = $this->ask([
+            'report_mode' => 'query', 'query' => 'FROM product_visits SHOW visits, views SINCE 2024-06-06 UNTIL 2024-06-08',
+        ], [], 'visits');
+        self::assertSame(200, $this->getResponse()->getHttpResponseCode());
+        self::assertSame(['Product visits started', 'Product views'], $answer['columns']);
+        self::assertSame([['cells' => ['0', '0']]], $answer['rows']);
+    }
+
     public function testTheCatalogPermissionDoesNotGrantAccessToVisits(): void
     {
         $this->_objectManager->get(Builder::class)->getAcl()

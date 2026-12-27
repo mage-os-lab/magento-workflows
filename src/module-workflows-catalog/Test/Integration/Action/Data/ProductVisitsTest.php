@@ -92,6 +92,35 @@ class ProductVisitsTest extends TestCase
      * @magentoConfigFixture default/reports/options/enabled 1
      * @magentoConfigFixture default/reports/options/product_view_enabled 1
      */
+    public function testQueryKeepsTheAudienceFilterAndFillsDaysWithoutViews(): void
+    {
+        $this->view('07 00:01');
+        $this->view('07 00:08');
+        $this->view('08 09:00', ['subtype' => 0]);
+        $query = [
+            'report_mode' => 'query', 'audience' => 'guest',
+            'query' => 'FROM product_visits SHOW visits, views TIMESERIES day SINCE 2024-06-07 UNTIL 2024-06-08',
+        ];
+        $result = $this->report->simulate($this->context, $query);
+        self::assertFalse($result->isFailure(), (string) $result->getError());
+        self::assertSame([
+            ['day' => '2024-06-07', 'label' => '2024-06-07', 'visits' => 1, 'views' => 2],
+            ['day' => '2024-06-08', 'label' => '2024-06-08', 'visits' => 0, 'views' => 0],
+        ], $result->getOutput()['items']);
+        $query['query'] = 'FROM product_visits SHOW visits, views SINCE 2024-06-07 UNTIL 2024-06-08';
+        self::assertSame([['visits' => 1, 'views' => 2]], $this->report->execute($this->context, $query)
+            ->getOutput()['items']);
+        foreach (['FROM sessions SHOW visits', 'FROM product_visits SHOW subject_id',
+                  'FROM product_visits SHOW visits GROUP BY visitor_id'] as $invalid) {
+            $query['query'] = $invalid . ' SINCE today';
+            self::assertTrue($this->report->execute($this->context, $query)->isFailure());
+        }
+    }
+
+    /**
+     * @magentoConfigFixture default/reports/options/enabled 1
+     * @magentoConfigFixture default/reports/options/product_view_enabled 1
+     */
     public function testEmptyPeriodsInvalidFiltersAndCostLimit(): void
     {
         $empty = $this->report->execute($this->context, self::RANGE);
@@ -110,6 +139,11 @@ class ProductVisitsTest extends TestCase
         $overflow = $bounded->execute($this->context, self::RANGE);
         self::assertTrue($overflow->isFailure());
         self::assertStringContainsString('shorter period', (string) $overflow->getError());
+        $tooMany = $bounded->simulate($this->context, [
+            'report_mode' => 'query', 'query' => 'FROM product_visits SHOW views SINCE 2024-06-07 UNTIL 2024-06-08',
+        ]);
+        self::assertTrue($tooMany->isFailure());
+        self::assertArrayNotHasKey('items', $tooMany->getOutput());
         self::assertArrayNotHasKey('items', $overflow->getOutput());
     }
 

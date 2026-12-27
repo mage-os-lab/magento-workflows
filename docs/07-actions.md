@@ -308,7 +308,8 @@ the variants of a configurable product. Quantities are on hand before reservatio
 counts once per SKU. Limiting the workflow to websites restricts both the products and the
 sources that supply those websites. If the shop uses sources but cannot check their website
 assignments, a scoped report stops. With all websites selected implicitly, stock from unassigned
-sources also counts.
+sources also counts. Use an [inventory query](25-analytics-queries.md#find-skus-running-low)
+to choose the columns and rank a list of SKUs.
 
 ### Report on recorded product visits
 
@@ -316,6 +317,8 @@ Choose **Group Product Visits** (`data.product_visits`) to see how many visits s
 many product views were recorded and how many distinct visitors and products were involved.
 Group by day, month, store view or visitor type. Filter to guests or signed-in customers, or
 include both. Use **Preview report** before adding the rows to an email or loop.
+A [daily query](25-analytics-queries.md#compare-product-views-with-visits) can include days
+with no recorded views.
 
 A visit starts when a shopper views a product for the first time in a store view or at least
 30 minutes after their previous recorded product view there. A view at 23:58 followed by

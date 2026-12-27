@@ -15,6 +15,7 @@ use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\NeedsSetupInterface;
 use MageOS\Workflows\Model\Action\GroupedReport;
 use MageOS\Workflows\Model\Report\Period;
+use MageOS\Workflows\Model\Report\ReportQuery;
 use MageOS\Workflows\Model\Search\RecordSearch;
 use MageOS\Workflows\Model\Search\SearchException;
 use MageOS\WorkflowsCatalog\Model\Report\ProductVisitsQuery;
@@ -62,16 +63,20 @@ class ProductVisits extends GroupedReport implements NeedsSetupInterface
         return !$this->roles->getAclRoleId() || $this->authorization->isAllowed(self::PERMISSION);
     }
 
+    protected function queryLanguage(): ReportQuery
+    {
+        return new ReportQuery(['product_visits'], $this->groups(), $this->metrics());
+    }
+
     public function getConfigFieldTypes(): array
     {
-        return [];
+        return ['query' => self::LITERAL];
     }
 
     public function getConfigForm(): array
     {
         return [
-            ...parent::getConfigForm(),
-            ...Period::fields(),
+            ...$this->reportFields(Period::fields()),
             ['name' => 'audience', 'label' => (string) __('Include'), 'type' => 'select', 'default' => 'all',
                 'options' => [
                     ['value' => 'all', 'label' => (string) __('All recorded visitors')],
@@ -115,7 +120,7 @@ class ProductVisits extends GroupedReport implements NeedsSetupInterface
 
     public function findConfigProblems(array $config): array
     {
-        $errors = parent::findConfigProblems($config) + Period::problems($config);
+        $errors = parent::findConfigProblems($config) + ($this->usesQuery($config) ? [] : Period::problems($config));
         if (!in_array($config['audience'] ?? 'all', ['all', 'guest', 'customer'], true)) {
             $errors['audience'] = (string) __('Choose which visitors to include.');
         }
@@ -146,11 +151,14 @@ class ProductVisits extends GroupedReport implements NeedsSetupInterface
 
     protected function report(ExecutionContextInterface $ctx, array $config): array
     {
-        $problems = Period::problems($config, false);
-        if ($problems !== []) {
-            throw new SearchException(reset($problems));
-        }
         $websites = $this->search->websitesFor($ctx);
-        return $this->query->read($config, $this->metrics(), $websites, $this->search->getTimezone($websites));
+        $zone = $this->search->getTimezone($websites);
+        return $this->selectColumns($config, $zone, function (array $settings) use ($websites, $zone): array {
+            $problems = Period::problems($settings, false);
+            if ($problems !== []) {
+                throw new SearchException(reset($problems));
+            }
+            return $this->query->read($settings, $this->metrics(), $websites, $zone);
+        });
     }
 }

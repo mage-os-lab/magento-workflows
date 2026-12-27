@@ -1,6 +1,6 @@
 # Choose the columns in a workflow report
 
-In **Group Sales and Payments** or **Group Ordered Products**, choose **Analytics query**
+In any of the four **Group** reports, choose **Analytics query**
 under **Build the report with**. **Use this example** inserts an editable starting point.
 **Available fields and examples** lists the names this shop knows. Use **Preview report**
 to see five rows and **Larger view** for the full selection.
@@ -69,6 +69,35 @@ LIMIT 10
 The report uses the visible order lines. A bundle and its children do not count twice.
 The results describe groups. They cannot act as the target product for a change.
 
+## Find SKUs running low
+
+~~~text
+FROM inventory
+SHOW quantity_on_hand, depleted
+GROUP BY sku
+ORDER BY quantity_on_hand ASC
+LIMIT 10
+~~~
+
+This shows [current stock](07-actions.md#find-low-stock-by-warehouse-or-sku) before
+reservations. Skip date clauses. For a breakdown by warehouse use `GROUP BY source_code`
+on a shop with inventory sources. A `WHERE quantity < 5` filter checks each stock row
+before the report adds up quantities across the selected sources.
+
+## Compare product views with visits
+
+~~~text
+FROM product_visits
+SHOW visits, views
+TIMESERIES day
+DURING last_7_days
+~~~
+
+Use **Include** to choose guests or signed-in customers. This report has no `WHERE` fields.
+It uses [recorded product views](07-actions.md#report-on-recorded-product-visits) and counts
+a new visit after 30 minutes without a product view. Visits that never reach a product page
+are outside this dataset. The step requires product view reporting and never enables it.
+
 ## Supported clauses
 
 Each clause sets an option on the selected Mage-OS report. Only fields exposed by the installed
@@ -77,7 +106,7 @@ A query cannot execute SQL or select an external data source.
 
 | Clause | How it works |
 |---|---|
-| `FROM` | Use `sales` or `payments` in **Group Sales and Payments** and `products` in **Group Ordered Products**. |
+| `FROM` | Use `sales` or `payments` in **Group Sales and Payments**, `products` in **Group Ordered Products**, `inventory` in **Group Inventory** and `product_visits` in **Group Product Visits**. |
 | `SHOW` | Choose one or more measures, separated by commas. Use the names in the editor. |
 | `WHERE` | Optional. Compare up to five listed fields with a number or single-quoted text using `=`, `!=`, `<`, `>`, `<=` or `>=`. Join filters with `AND`. The usual conditions below the query still apply. |
 | `GROUP BY` | Pick one dimension. Only matching groups appear. The row contains the dimension value, `label` and the selected measures. |

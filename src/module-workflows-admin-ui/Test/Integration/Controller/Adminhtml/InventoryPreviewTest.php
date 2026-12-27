@@ -48,6 +48,21 @@ class InventoryPreviewTest extends AbstractBackendController
         self::assertStringContainsString('no-store', $this->getResponse()->getHeader('Cache-Control')->getFieldValue());
     }
 
+    /**
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     */
+    public function testTheQueryPreviewShowsOnlyTheSelectedMeasures(): void
+    {
+        $answer = $this->ask([
+            'report_mode' => 'query', 'query' => "FROM inventory SHOW products, quantity WHERE sku = 'simple'",
+        ], [], 'inventory');
+        self::assertSame(200, $this->getResponse()->getHttpResponseCode());
+        self::assertSame(['Distinct products', 'Quantity on hand'], $answer['columns']);
+        self::assertCount(1, $answer['rows']);
+        self::assertSame('1', $answer['rows'][0]['cells'][0]);
+        self::assertCount(2, $answer['rows'][0]['cells']);
+    }
+
     public function testTheButtonAndRequestRequireProductAccess(): void
     {
         $this->_objectManager->get(Builder::class)->getAcl()
