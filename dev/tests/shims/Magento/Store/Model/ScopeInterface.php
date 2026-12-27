@@ -10,6 +10,6 @@ namespace Magento\Store\Model;
 class ScopeInterface
 {
     public const SCOPE_STORE = 'stores';
-    public const SCOPE_WEBSITE = 'websites';
+    public const SCOPE_WEBSITE = 'website';
     public const SCOPE_GLOBAL = 'default';
 }
