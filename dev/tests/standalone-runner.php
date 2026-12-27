@@ -278,7 +278,12 @@ namespace {
             && !str_starts_with($class, 'GuzzleHttp\\')
             && !str_starts_with($class, 'MageOS\\AsyncEvents\\')
             && !str_starts_with($class, 'MageOS\\CommonAsyncEvents\\')
+            && !str_starts_with($class, 'MageOS\\RMA\\')
             && !str_starts_with($class, 'MageOS\\AiBase\\')
+            && !str_starts_with($class, 'MageOS\\B2BCompany\\')
+            && !str_starts_with($class, 'MageOS\\Blog\\')
+            && !str_starts_with($class, 'MageOS\\GiftCard\\')
+            && !str_starts_with($class, 'MageOS\\Loyalty\\')
             && !str_starts_with($class, 'CloudEvents\\')
         ) {
             return;

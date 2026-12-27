@@ -1,0 +1,117 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="MageOS\Workflows\Model\Action\ActionPool">
+        <arguments>
+            <argument name="actions" xsi:type="array">
+                <item name="return.change_status" xsi:type="object">MageOS\WorkflowsRma\Action\ChangeStatus</item>
+                <item name="data.find_returns" xsi:type="object">MageOS\WorkflowsRma\Action\FindReturns</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsRma\Action\FindReturns" type="MageOS\Workflows\Model\Action\FindRecords">
+        <arguments>
+            <argument name="source" xsi:type="object">MageOS\WorkflowsRma\Model\Search\ReturnSource</argument>
+            <argument name="code" xsi:type="string">data.find_returns</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="sales_return" xsi:type="string">MageOS_RMA::rma_manage</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\TriggerRecordsPool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="sales.return.requested" xsi:type="object">MageOS\WorkflowsRma\Model\ReturnRecords</item>
+                <item name="sales.return.reopened" xsi:type="object">MageOS\WorkflowsRma\Model\ReturnRecords</item>
+                <item name="sales.return.approved" xsi:type="object">MageOS\WorkflowsRma\Model\ApprovedReturns</item>
+                <item name="sales.return.declined" xsi:type="object">MageOS\WorkflowsRma\Model\DeclinedReturns</item>
+                <item name="sales.return.canceled" xsi:type="object">MageOS\WorkflowsRma\Model\CanceledReturns</item>
+                <item name="sales.return.processed" xsi:type="object">MageOS\WorkflowsRma\Model\ProcessedReturns</item>
+                <item name="sales.return.closed" xsi:type="object">MageOS\WorkflowsRma\Model\ClosedReturns</item>
+            </argument>
+            <argument name="resources" xsi:type="array">
+                <item name="sales.return.requested" xsi:type="string">MageOS_RMA::rma_manage</item>
+                <item name="sales.return.reopened" xsi:type="string">MageOS_RMA::rma_manage</item>
+                <item name="sales.return.approved" xsi:type="string">MageOS_RMA::rma_manage</item>
+                <item name="sales.return.declined" xsi:type="string">MageOS_RMA::rma_manage</item>
+                <item name="sales.return.canceled" xsi:type="string">MageOS_RMA::rma_manage</item>
+                <item name="sales.return.processed" xsi:type="string">MageOS_RMA::rma_manage</item>
+                <item name="sales.return.closed" xsi:type="string">MageOS_RMA::rma_manage</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsRma\Model\ApprovedReturns" type="MageOS\WorkflowsRma\Model\ReturnRecords">
+        <arguments>
+            <argument name="status" xsi:type="const">MageOS\RMA\Model\RMA\StatusCodes::APPROVED</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsRma\Model\DeclinedReturns" type="MageOS\WorkflowsRma\Model\ReturnRecords">
+        <arguments>
+            <argument name="status" xsi:type="const">MageOS\RMA\Model\RMA\StatusCodes::REJECTED</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsRma\Model\CanceledReturns" type="MageOS\WorkflowsRma\Model\ReturnRecords">
+        <arguments>
+            <argument name="status" xsi:type="const">MageOS\RMA\Model\RMA\StatusCodes::CANCELED_BY_CUSTOMER</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsRma\Model\ProcessedReturns" type="MageOS\WorkflowsRma\Model\ReturnRecords">
+        <arguments>
+            <argument name="status" xsi:type="const">MageOS\RMA\Model\RMA\StatusCodes::RECEIVED_BY_ADMIN</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsRma\Model\ClosedReturns" type="MageOS\WorkflowsRma\Model\ReturnRecords">
+        <arguments>
+            <argument name="status" xsi:type="const">MageOS\RMA\Model\RMA\StatusCodes::RESOLVED</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageOS\Workflows\Model\Variable\VariableCatalog">
+        <plugin name="mageos_workflows_real_return" type="MageOS\WorkflowsRma\Plugin\RealReturnPlugin"/>
+    </type>
+    <type name="MageOS\Workflows\Model\Option\OptionSourcePool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="return_reasons" xsi:type="object">MageOS\WorkflowsRma\Model\Option\ReturnReasonSource</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Option\EntityOptionSourceRegistry">
+        <arguments>
+            <argument name="map" xsi:type="array">
+                <item name="return_reason" xsi:type="array">
+                    <item name="source" xsi:type="string">return_reasons</item>
+                    <item name="bounded" xsi:type="boolean">true</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="sales.return.requested" xsi:type="string" translate="true">wants to send back, RMA, exchange, new return, wants the money back</item>
+                <item name="sales.return.approved" xsi:type="string" translate="true">return accepted, RMA</item>
+                <item name="sales.return.declined" xsi:type="string" translate="true">return rejected, RMA</item>
+                <item name="sales.return.processed" xsi:type="string" translate="true">parcel came back, received, RMA</item>
+                <item name="sales.return.closed" xsi:type="string" translate="true">return finished, done, RMA</item>
+                <item name="sales.return.reopened" xsi:type="string" translate="true">return open again, RMA</item>
+                <item name="sales.return.canceled" xsi:type="string" translate="true">return called off, RMA</item>
+            </argument>
+            <argument name="actions" xsi:type="array">
+                <item name="return.change_status" xsi:type="string" translate="true">RMA, accept, reject, send back</item>
+                <item name="data.find_returns" xsi:type="string" translate="true">RMA, list of returns, open returns, sent back</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

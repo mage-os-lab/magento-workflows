@@ -2,7 +2,7 @@
 #
 # The upstream reusable workflow tests a SINGLE extension: it registers one
 # Composer path repository (`inputs.path`) and requires one package. This repo
-# is a monorepo of ten interdependent, unpublished `mage-os/workflows*`
+# is a monorepo of interdependent, unpublished `mage-os/workflows*`
 # packages (every module requires the core `mage-os/workflows`; several require
 # sibling modules). A single path repo can't resolve those siblings, so instead
 # of calling the upstream reusable workflow we reuse its composite actions
@@ -31,6 +31,7 @@ on:
       - 'phpstan-baseline.neon'
       - '.github/workflows/check-extension.yml'
       - '.github/prepare-test-shop.sh'
+      - 'dev/tools/ci-packages.php'
   pull_request:
     paths:
       - 'src/**'
@@ -39,6 +40,7 @@ on:
       - 'phpstan-baseline.neon'
       - '.github/workflows/check-extension.yml'
       - '.github/prepare-test-shop.sh'
+      - 'dev/tools/ci-packages.php'
   workflow_dispatch:
 
 concurrency:
@@ -110,14 +112,13 @@ jobs:
           bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
           composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
 
-      - name: Require all workflow modules
+      - name: Require compatible workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
         run: |
-          pkgs=$(for f in ${{ github.workspace }}/src/module-*/composer.json; do
-            printf '%s:@dev ' "$(jq -r .name "$f")"
-          done)
-          echo "Requiring: $pkgs"
-          composer require $pkgs --no-install
+          packages=$(php "$GITHUB_WORKSPACE/dev/tools/ci-packages.php" "${{ matrix.magento }}")
+          mapfile -t pkgs <<< "$packages"
+          printf 'Requiring %s\n' "${pkgs[@]}"
+          composer require "${pkgs[@]}" --no-install
 
       - run: composer update --no-install
         working-directory: ${{ steps.setup-magento.outputs.path }}
@@ -195,14 +196,13 @@ jobs:
           bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
           composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
 
-      - name: Require all workflow modules
+      - name: Require compatible workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
         run: |
-          pkgs=$(for f in ${{ github.workspace }}/src/module-*/composer.json; do
-            printf '%s:@dev ' "$(jq -r .name "$f")"
-          done)
-          echo "Requiring: $pkgs"
-          composer require $pkgs --no-install
+          packages=$(php "$GITHUB_WORKSPACE/dev/tools/ci-packages.php" "${{ matrix.magento }}")
+          mapfile -t pkgs <<< "$packages"
+          printf 'Requiring %s\n' "${pkgs[@]}"
+          composer require "${pkgs[@]}" --no-install
 
       - run: composer update --no-install
         working-directory: ${{ steps.setup-magento.outputs.path }}
@@ -304,14 +304,13 @@ jobs:
           bash "$GITHUB_WORKSPACE/.github/prepare-test-shop.sh"
           composer config repositories.mageos-workflows path '${{ github.workspace }}/src/module-*'
 
-      - name: Require all workflow modules
+      - name: Require compatible workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
         run: |
-          pkgs=$(for f in ${{ github.workspace }}/src/module-*/composer.json; do
-            printf '%s:@dev ' "$(jq -r .name "$f")"
-          done)
-          echo "Requiring: $pkgs"
-          composer require $pkgs --no-install
+          packages=$(php "$GITHUB_WORKSPACE/dev/tools/ci-packages.php" "${{ matrix.magento }}")
+          mapfile -t pkgs <<< "$packages"
+          printf 'Requiring %s\n' "${pkgs[@]}"
+          composer require "${pkgs[@]}" --no-install
 
       - run: composer update --no-install
         working-directory: ${{ steps.setup-magento.outputs.path }}
@@ -346,6 +345,14 @@ jobs:
               bootstrapFiles:
                   - ${{ steps.setup-magento.outputs.path }}/vendor/autoload.php
           EOF
+          excluded=$(php dev/tools/ci-packages.php "${{ matrix.magento }}" --excluded)
+          if [[ -n "$excluded" ]]; then
+            {
+              echo '    excludePaths:'
+              echo '        analyse:'
+              sed 's/^/            - /' <<< "$excluded"
+            } >> phpstan-ci.neon
+          fi
           cat phpstan-ci.neon
 
       - name: Run PHPStan (level 6)
@@ -438,14 +445,13 @@ jobs:
       # Same require set as the unit/compile jobs. mage-os/mageos-async-events
       # arrives transitively (workflows-triggers-core requires >=4.0), so the
       # async-events fidelity suites run against the REAL package here.
-      - name: Require all workflow modules
+      - name: Require compatible workflow modules
         working-directory: ${{ steps.setup-magento.outputs.path }}
         run: |
-          pkgs=$(for f in ${{ github.workspace }}/src/module-*/composer.json; do
-            printf '%s:@dev ' "$(jq -r .name "$f")"
-          done)
-          echo "Requiring: $pkgs"
-          composer require $pkgs --no-install
+          packages=$(php "$GITHUB_WORKSPACE/dev/tools/ci-packages.php" "${{ matrix.magento }}")
+          mapfile -t pkgs <<< "$packages"
+          printf 'Requiring %s\n' "${pkgs[@]}"
+          composer require "${pkgs[@]}" --no-install
 
       - run: composer update --no-install
         working-directory: ${{ steps.setup-magento.outputs.path }}

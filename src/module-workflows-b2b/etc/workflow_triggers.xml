@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <entity type="company" label="Company" translate="label">
+        <field name="name" label="Company name" sample="Miller Ltd." translate="label"/>
+        <field name="email" label="Company email" sample="office@example.com" translate="label"/>
+        <field name="status" label="Status" sample="approved" translate="label"/>
+        <field name="payment_terms" label="Payment terms" sample="net_30" translate="label"/>
+        <field name="customer_group" label="Customer group" sample="Wholesale" translate="label"/>
+        <field name="website" label="Website" sample="Main Website" translate="label"/>
+        <field name="created_at" label="Created on" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="updated_at" label="Last changed" common="false" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="entity_id" label="Company ID" common="false" sample="7" translate="label"/>
+    </entity>
+    <trigger event="company.created" entity="company" label="Company Created" group="Companies"
+             description="A new company is saved for the first time." translate="label group description"/>
+    <trigger event="company.status_changed" entity="company" label="Company Status Changed" group="Companies"
+             description="A company is approved, rejected, blocked or set back to pending."
+             translate="label group description">
+        <field name="from_status" label="Previous status" sample="pending" translate="label"/>
+    </trigger>
+    <trigger event="company.member_added" entity="company" label="Company Member Added" group="Companies"
+             document="member" id_field="company_id"
+             description="Somebody is invited to a company or added by staff." translate="label group description">
+        <field name="member.email" label="Email of the member" sample="jane@example.com" translate="label"/>
+        <field name="member.firstname" label="First name of the member" sample="Jane" translate="label"/>
+        <field name="member.lastname" label="Last name of the member" sample="Doe" translate="label"/>
+        <field name="member.role" label="Role" sample="buyer" translate="label"/>
+        <field name="member.status" label="Status of the member" sample="invited" translate="label"/>
+        <field name="member.job_title" label="Job title" sample="Purchasing" translate="label"/>
+        <field name="member.customer_id" label="Customer ID of the member" sample="42" translate="label"/>
+        <field name="member.entity_id" label="Member ID" sample="12" translate="label"/>
+    </trigger>
+    <trigger event="company.member_role_changed" entity="company" label="Company Member Role Changed"
+             group="Companies" document="member" id_field="company_id"
+             description="A member of a company gets another role." translate="label group description">
+        <field name="member.role" label="New role" sample="admin" translate="label"/>
+        <field name="member.previous_role" label="Previous role" sample="buyer" translate="label"/>
+        <field name="member.email" label="Email of the member" sample="jane@example.com" translate="label"/>
+        <field name="member.firstname" label="First name of the member" sample="Jane" translate="label"/>
+        <field name="member.lastname" label="Last name of the member" sample="Doe" translate="label"/>
+        <field name="member.status" label="Status of the member" sample="active" translate="label"/>
+        <field name="member.job_title" label="Job title" sample="Purchasing" translate="label"/>
+        <field name="member.customer_id" label="Customer ID of the member" sample="42" translate="label"/>
+        <field name="member.entity_id" label="Member ID" sample="12" translate="label"/>
+    </trigger>
+    <trigger event="company.address_added" entity="company" label="Company Address Added" group="Companies"
+             document="address" id_field="company_id"
+             description="A company gets a new legal, billing or shipping address."
+             translate="label group description">
+        <field name="address.type" label="Kind of address" sample="shipping" translate="label"/>
+        <field name="address.street" label="Street" sample="1 Main Street" translate="label"/>
+        <field name="address.postcode" label="Postcode" sample="90001" translate="label"/>
+        <field name="address.city" label="City" sample="Los Angeles" translate="label"/>
+        <field name="address.region" label="State or province" sample="California" translate="label"/>
+        <field name="address.country_id" label="Country" sample="US" translate="label"/>
+        <field name="address.telephone" label="Phone" sample="555 1234" translate="label"/>
+        <field name="address.entity_id" label="Address ID" sample="3" translate="label"/>
+    </trigger>
+</triggers>
