@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Assert that CI and PHPStan agree on the installed and excluded package sets.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+selector=dev/tools/ci-packages.php
+lock="$work/composer.lock"
+
+check_shop() {
+    printf '{"packages":[%s,{"name":"%s/inventory-metapackage"}]}\n' "$1" "$4" > "$lock"
+    for flag in '' '--excluded'; do
+        php "$selector" "$lock" "$flag" > "$work/actual"
+        php "$selector" "$2" "$flag" > "$work/expected"
+        if [[ $(< "$work/expected") != "$(< "$work/actual")" ]]; then
+            echo "Package selection differs from $2 $flag" >&2
+            exit 1
+        fi
+    done
+    php "$selector" "$lock" > "$work/installed"
+    grep -Fxq 'mage-os/workflows:@dev' "$work/installed"
+    if [[ $3 == yes ]] && php -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'; then
+        grep -Fxq 'mage-os/workflows-mago:@dev' "$work/installed"
+        if grep -Fq 'src/module-workflows-mago' "$work/actual"; then exit 1; fi
+    else
+        if grep -Fq 'mage-os/workflows-mago:' "$work/installed"; then exit 1; fi
+        grep -Fxq 'src/module-workflows-mago' "$work/actual"
+    fi
+}
+
+check_shop '{"name":"magento/framework","version":"103.0.7-p1"}' 2.4.7-p1 no magento
+check_shop '{"name":"magento/framework","version":"103.0.8"}' magento/project-community-edition:2.4.8 yes magento
+framework='{"name":"mage-os/framework","version":"4.2.0","replace":{"magento/framework":"103.0.9"}}'
+check_shop "$framework" 2.4.9 yes mage-os
+grep -Fxq 'mage-os/workflows-msi:@dev' "$work/installed"
+
+# Minimal has neither the inventory services nor the pickup tables, even if an API package is present.
+printf '{"packages":[%s,{"name":"mage-os/module-inventory-api"}]}\n' "$framework" > "$lock"
+php "$selector" "$lock" > "$work/installed"
+php "$selector" "$lock" --excluded > "$work/actual"
+grep -Fxq 'mage-os/workflows-inventory:@dev' "$work/installed"
+if grep -Fq 'mage-os/workflows-msi:' "$work/installed"; then exit 1; fi
+grep -Fxq 'src/module-workflows-msi' "$work/actual"
+
+for invalid in '{}' '{"packages":[{"name":"mage-os/framework","version":"4.2.0"}]}' \
+    '{"packages":[{"name":"magento/framework","version":"unknown"}]}' 'invalid json'; do
+    printf '%s\n' "$invalid" > "$lock"
+    if php "$selector" "$lock" >/dev/null 2>&1; then
+        echo "Package selection accepted an invalid lock" >&2
+        exit 1
+    fi
+done
+echo "Shop package selection passed."

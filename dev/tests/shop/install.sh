@@ -64,20 +64,7 @@ for module in Magento_AdminAdobeImsTwoFactorAuth MageOS_PasskeyAuth Magento_TwoF
 done
 
 say "Install the workflow packages"
-# Use the same packages as the extension checks. Mage-OS declares the Magento version it replaces.
-version=$(php -r '
-    $lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR);
-    foreach ($lock["packages"] as $package) {
-        if ($package["name"] === "magento/product-community-edition") {
-            echo $package["version"];
-            break;
-        }
-        if (isset($package["replace"]["magento/product-community-edition"])) {
-            echo $package["replace"]["magento/product-community-edition"];
-            break;
-        }
-    }')
-selected=$(php "$repository/dev/tools/ci-packages.php" "$version")
+selected=$(php "$repository/dev/tools/ci-packages.php" composer.lock)
 mapfile -t packages <<< "$selected"
 packages+=("mage-os/workflows-suite:@dev")
 composer config repositories.workflows path "$repository/src/*"
