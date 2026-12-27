@@ -122,7 +122,10 @@ class TriggerRecordsPool
             : null;
     }
 
-    private function mayReadEvent(string $event): bool
+    /**
+     * A saved test may include event values that require an additional permission.
+     */
+    public function mayReadEvent(string $event): bool
     {
         return !isset($this->resources[$event]) || $this->access->hasPermission($this->resources[$event]);
     }

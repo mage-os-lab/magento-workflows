@@ -2,6 +2,18 @@
 
 This engine executes stored merchant intent later, with system privileges, and can call out to the network. That makes security posture a design input, not a hardening pass. GA blockers are marked as such.
 
+## Saved test cases
+
+Each administrator can keep up to 12 tests per workflow. The admin module adds
+`mageos_workflow_test_case` during `setup:upgrade`. It encrypts names, record references
+and explicit inputs using the shop key. Avoid putting personal information or credentials
+in names and test values. Workflow exports, live executions and chat omit saved tests.
+
+The editor checks permissions for editing, previewing, the record type and the event when
+listing or changing a test. It resolves current record labels in one batch. If a record is
+gone or the workflow has a different start, only a removable entry remains. Deleting a
+workflow or an admin account also deletes its tests.
+
 ## Deferred privilege escalation (the core threat model)
 
 **Workflows are stored intent executed later with system privileges** — the same class of problem as cron-injected code. Mitigations beyond authoring ACL:
