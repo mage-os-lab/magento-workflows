@@ -70,7 +70,8 @@ class UpgradeTest extends TestCase
         self::assertSame(
             [1 => 'time', 2 => 'time', 3 => 'event', 4 => 'approval', 5 => null],
             $this->db()->fetchPairs(
-                "SELECT $columns FROM {$this->table('mageos_workflow_execution')} WHERE execution_id > 910000"
+                "SELECT $columns FROM {$this->table('mageos_workflow_execution')}"
+                . ' WHERE execution_id > 910000 ORDER BY execution_id'
             )
         );
         self::assertSame(['sales_order'], $this->db()->fetchCol(
