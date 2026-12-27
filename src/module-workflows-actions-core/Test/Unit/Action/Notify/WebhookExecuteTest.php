@@ -91,6 +91,8 @@ class WebhookExecuteTest extends TestCase
             ['POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
             array_column($fields['method']['options'], 'value')
         );
+        self::assertSame('standard', $fields['retry_window']['default']);
+        self::assertSame(['standard', 'day'], array_column($fields['retry_window']['options'], 'value'));
         foreach (['on_client_error', 'on_server_error'] as $name) {
             self::assertSame(['auto', 'retry', 'fail', 'continue'], array_column($fields[$name]['options'], 'value'));
         }
@@ -144,7 +146,11 @@ class WebhookExecuteTest extends TestCase
     {
         $client = new FakeHttpClient();
         $step = $this->webhook($client);
-        foreach (['unexpected', [], true] as $invalid) {
+        foreach (['unexpected', [], true, '{{ trigger.retry }}'] as $invalid) {
+            $config = ['url' => 'https://93.184.216.34/hook', 'retry_window' => $invalid];
+            self::assertArrayHasKey('retry_window', $step->findConfigProblems($config));
+            self::assertTrue($step->simulate($this->ctx(), $config)->isFailure());
+            self::assertTrue($step->execute($this->ctx(), $config)->isFailure());
             $config = ['url' => 'https://93.184.216.34/hook', 'on_client_error' => $invalid];
             self::assertArrayHasKey('on_client_error', $step->findConfigProblems($config));
             self::assertTrue($step->simulate($this->ctx(), $config)->isFailure());

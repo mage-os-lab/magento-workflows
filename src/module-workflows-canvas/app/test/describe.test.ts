@@ -57,6 +57,8 @@ describe('what a step is called', () => {
       on_client_error: 'continue',
       on_server_error: 'retry',
     })).toBe('OPTIONS supplier.example\n4xx → Continue · 5xx/429 → Retry');
+    expect(card({ on_server_error: 'retry', retry_window: 'day' })).toBe('POST\n5xx/429 → Retry · Up to 24 hours');
+    expect(card({ on_client_error: 'fail', on_server_error: 'continue', retry_window: 'day' })).toBe('POST\n4xx → Stop · 5xx/429 → Continue');
     expect(card({ url: 'https://{{ steps.a.host }}/stock', on_server_error: 'fail' })).toBe('POST\n5xx/429 → Stop');
     expect(card({ url: 'https://supplier.example/stock', on_server_error: 'auto' })).toBe('POST supplier.example');
   });

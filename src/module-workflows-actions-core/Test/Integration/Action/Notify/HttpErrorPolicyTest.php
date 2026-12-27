@@ -72,7 +72,48 @@ class HttpErrorPolicyTest extends TestCase
         self::assertSame(['send' => 'failed'], $this->stepStatuses($id));
     }
 
-    private function start(string $client, string $server, int $status): int
+    public function testAnOutageCanLastLongerThanThreeRetriesAndStillRecover(): void
+    {
+        $id = $this->start('fail', 'retry', 429, 'day');
+        $started = gmdate('Y-m-d H:i:s', time() - 8 * 3600);
+        $this->db()->update(
+            $this->table('mageos_workflow_execution_step'),
+            ['started_at' => $started],
+            ['execution_id = ?' => $id]
+        );
+        foreach ([5, 30, 120] as $minutes) {
+            $this->resumeAfter($id, $minutes, 503);
+            self::assertSame($started, $this->stepRows($id)[0]['started_at']);
+        }
+        $this->resumeAfter($id, 120, 200);
+        self::assertSame('complete', $this->reloadExecution($id)->getStatus());
+        self::assertSame(['send' => 'complete', 'note' => 'complete'], $this->stepStatuses($id));
+    }
+
+    public function testAJobThatArrivesAfterTheDeadlineDoesNotSendAnotherRequest(): void
+    {
+        $id = $this->start('retry', 'fail', 409, 'day');
+        $this->db()->update(
+            $this->table('mageos_workflow_execution_step'),
+            ['started_at' => gmdate('Y-m-d H:i:s', time() - 86401)],
+            ['execution_id = ?' => $id]
+        );
+        $this->resumeAfter($id, 5, 200, false);
+        self::assertSame('failed', $this->reloadExecution($id)->getStatus());
+        self::assertSame(['send' => 'failed'], $this->stepStatuses($id));
+        self::assertStringContainsString('24', $this->stepRows($id)[0]['error']);
+    }
+
+    public function testARejectionAfterAnOutageUsesTheRejectionPolicy(): void
+    {
+        $id = $this->start('continue', 'retry', 503, 'day');
+        $this->resumeAfter($id, 5, 404);
+        self::assertSame('complete', $this->reloadExecution($id)->getStatus());
+        $context = json_decode((string) $this->reloadExecution($id)->getContext(), true);
+        self::assertSame('Supplier status 404', $context['steps']['note']['message']);
+    }
+
+    private function start(string $client, string $server, int $status, string $window = ''): int
     {
         $this->service = new MockHandler([new Response($status, [], '{}')]);
         $webhook = $this->om()->create(Webhook::class, [
@@ -93,6 +134,7 @@ class HttpErrorPolicyTest extends TestCase
                         'method' => 'OPTIONS',
                         'on_client_error' => $client,
                         'on_server_error' => $server,
+                        ...($window !== '' ? ['retry_window' => $window] : []),
                     ],
                     'next' => 'note',
                 ],
@@ -116,7 +158,7 @@ class HttpErrorPolicyTest extends TestCase
         return $id;
     }
 
-    private function resumeAfter(int $id, int $minutes, int $nextStatus): void
+    private function resumeAfter(int $id, int $minutes, int $nextStatus, bool $sent = true): void
     {
         self::assertSame('waiting', $this->reloadExecution($id)->getStatus());
         self::assertSame(['send' => 'waiting'], $this->stepStatuses($id));
@@ -132,7 +174,7 @@ class HttpErrorPolicyTest extends TestCase
         $this->om()->create(ResumeSweeper::class, ['publisher' => $publisher])->execute();
         $this->service->append(new Response($nextStatus, [], '{}'));
         $this->consumer(ResumeConsumer::class)->process((string) $id);
-        self::assertCount(0, $this->service);
+        self::assertCount($sent ? 0 : 1, $this->service);
     }
 
     /**

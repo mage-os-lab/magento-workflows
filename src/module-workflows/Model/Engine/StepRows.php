@@ -102,6 +102,24 @@ class StepRows
         ], $iteration);
     }
 
+    /**
+     * Keep the original start across automatic retries. Continuing a stopped run by hand resets attempts to zero.
+     */
+    public function retryStart(WorkflowExecutionInterface $execution, string $stepKey): string
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $started = $connection->fetchOne(
+            $connection->select()
+                ->from($this->getTable(), ['started_at'])
+                ->where('execution_id = ?', (int) $execution->getExecutionId())
+                ->where('step_key = ?', $stepKey)
+                ->where('iteration IS NULL')
+                ->where('attempts > 0')
+                ->limit(1)
+        );
+        return $started ?: self::now();
+    }
+
     public function exist(int $executionId): bool
     {
         $connection = $this->resourceConnection->getConnection();

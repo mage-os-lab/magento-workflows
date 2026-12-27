@@ -326,6 +326,15 @@ In a JSON body, each substituted value stays a value even if it includes quotati
 | Stop this run immediately | Mark the step failed and skip the remaining path. |
 | Continue to the next step | Supply the response and `status_code` to later steps. A connection failure has status 0 and no response data. The run records that it continued after an error. |
 
+**How long to keep trying** applies only to errors that trigger a retry. The standard setting stays
+the same for existing workflows. **Up to 24 hours** keeps the three delays, then checks every two hours
+with a final attempt due five minutes before the deadline. The clock starts on the first request.
+A late worker stops without sending again. Choosing to continue a failed run by hand starts a fresh window.
+Inside a loop use the standard setting. An item can retry once immediately and cannot wait.
+
+Before extending retries for a request that creates something, make sure the receiver can recognize
+the same request twice. For example, use the same order number on every attempt to register a shipment.
+
 For example, when checking whether a supplier has a SKU, **Continue** on a missing record and **Retry**
 on a rate limit. Branch on `{{ steps.check.status_code }}` before using any response fields. A workflow that
 creates an order at the supplier should retry only if sending the same request twice is safe.

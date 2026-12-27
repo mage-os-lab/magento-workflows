@@ -18,6 +18,7 @@ use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\ApprovalTaskManagerInterface;
 use MageOS\Workflows\Api\EndsRunInterface;
+use MageOS\Workflows\Api\ExtendedRetryInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
@@ -29,6 +30,7 @@ use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Email\SentEmails;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Execution\RunDetails;
+use MageOS\Workflows\Model\Queue\RetryForDay;
 use MageOS\Workflows\Model\Rule\ConditionEvaluator;
 use MageOS\Workflows\Model\Secrets\SecretMask;
 use MageOS\Workflows\Model\Text\TextException;
@@ -359,16 +361,17 @@ class Executor
                 continue;
             }
 
+            $startedAt = $this->extendedRetryStart($execution, $currentKey, $step);
             $this->stepRows->save($execution, $currentKey, [
                 'status' => WorkflowExecutionStepInterface::STATUS_RUNNING,
                 'error' => null,
                 'claimed_at' => StepRows::now(),
-                'started_at' => StepRows::now(),
+                'started_at' => $startedAt ?? StepRows::now(),
             ]);
 
             switch ($step['type']) {
                 case Definition::STEP_ACTION:
-                    $currentKey = $this->runActionStep($execution, $ctx, $definition, $currentKey, $step);
+                    $currentKey = $this->runActionStep($execution, $ctx, $definition, $currentKey, $step, $startedAt);
                     if ($currentKey === false) {
                         return; // execution failed terminally
                     }
@@ -421,6 +424,24 @@ class Executor
     }
 
     /**
+     * No additional database read for the standard retry policy.
+     *
+     * @param array<string, mixed> $step
+     */
+    private function extendedRetryStart(WorkflowExecutionInterface $execution, string $key, array $step): ?string
+    {
+        if ($step['type'] !== Definition::STEP_ACTION
+            || ($step['config'][ExtendedRetryInterface::RETRY_WINDOW] ?? null) !== ExtendedRetryInterface::RETRY_DAY
+        ) {
+            return null;
+        }
+        $code = (string) $step['action'];
+        return $this->actionPool->has($code) && $this->actionPool->get($code) instanceof ExtendedRetryInterface
+            ? $this->stepRows->retryStart($execution, $key)
+            : null;
+    }
+
+    /**
      * @return string|false|null next step key, null for graph end, false when the execution failed terminally
      * @throws \Throwable a failure that may go away, for Queue\RetryLater
      */
@@ -429,9 +450,17 @@ class Executor
         ExecutionContext $ctx,
         Definition $definition,
         string $stepKey,
-        array $step
+        array $step,
+        ?string $startedAt
     ): string|false|null {
         $code = (string) $step['action'];
+        $deadline = $startedAt === null ? null : strtotime($startedAt . ' UTC') + RetryForDay::SECONDS;
+        if ($deadline !== null && time() >= $deadline) {
+            $error = (string) __('The 24-hour retry period has ended. No further request was sent.');
+            $this->stepRows->fail($execution, $stepKey, $error);
+            $this->runState->fail($execution, $stepKey, $error, $ctx, false);
+            return false;
+        }
 
         if (!$this->actionPool->has($code)) {
             $error = ActionPool::describeMissing($code);
@@ -470,13 +499,13 @@ class Executor
                     'error' => $error,
                 ]);
                 $this->runState->save($execution, $ctx);
-                throw new \RuntimeException(
-                    sprintf('Retryable failure in step "%s" of execution %d: %s',
-                        $stepKey,
-                        (int) $execution->getExecutionId(),
-                        $error
-                    )
+                $message = sprintf(
+                    'Retryable failure in step "%s" of execution %d: %s',
+                    $stepKey,
+                    (int) $execution->getExecutionId(),
+                    $error
                 );
+                throw $deadline === null ? new \RuntimeException($message) : new RetryForDay($message, $deadline);
             }
 
             $this->stepRows->fail($execution, $stepKey, $error, $result->getOutput());
