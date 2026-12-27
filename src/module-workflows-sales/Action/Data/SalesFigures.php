@@ -15,7 +15,7 @@ use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Api\BatchCapableActionInterface;
 use MageOS\Workflows\Api\ChecksConfigInterface;
 use MageOS\Workflows\Api\ConfigFieldTypesInterface;
-use MageOS\Workflows\Api\DescribesOutputInterface;
+use MageOS\Workflows\Api\ConfiguredOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Api\SummarizesResultInterface;
@@ -34,7 +34,7 @@ use MageOS\WorkflowsSales\Model\Search\OrderSource;
 class SalesFigures extends AbstractAction implements
     SimulateableActionInterface,
     BatchCapableActionInterface,
-    DescribesOutputInterface,
+    ConfiguredOutputInterface,
     ConfigFieldTypesInterface,
     ChecksConfigInterface,
     SummarizesResultInterface
@@ -122,6 +122,19 @@ class SalesFigures extends AbstractAction implements
 
     public function getOutputFields(): array
     {
+        return $this->fields(true);
+    }
+
+    public function getConfiguredOutputFields(array $config): array
+    {
+        return $this->fields(!in_array($config['comparison'] ?? 'none', ['', 'none'], true));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function fields(bool $compare): array
+    {
         $fields = [
             'orders' => (string) __('Number of orders'),
             'revenue' => (string) __('Revenue'),
@@ -136,6 +149,9 @@ class SalesFigures extends AbstractAction implements
             'to' => (string) __('Last day'),
         ];
         $result = $fields + ['currency' => (string) __('Currency')];
+        if (!$compare) {
+            return $result;
+        }
         foreach ($fields as $name => $label) {
             $result['comparison_' . $name] = (string) __('Comparison: %1', $label);
         }

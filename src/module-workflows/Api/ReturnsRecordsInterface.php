@@ -8,9 +8,9 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Api;
 
 /**
- * Implemented by actions that look up records: their output has "items" (the
- * records) and "count". A loop can go through the items, and actions inside
- * the loop work on them.
+ * Implemented by actions that can look up records. A loop can go through
+ * "items" and actions inside the loop work on them. A step that only counts
+ * matches declares just "count" through ConfiguredOutputInterface.
  *
  * @api
  */

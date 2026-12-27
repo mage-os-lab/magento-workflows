@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Model\Variable;
 
 use Magento\Framework\Phrase;
 use MageOS\Workflows\Api\ActionInterface;
+use MageOS\Workflows\Api\ConfiguredOutputInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\PreviewsEmailInterface;
@@ -310,7 +311,9 @@ class VariableCatalog
         if (!$action instanceof DescribesOutputInterface) {
             return;
         }
-        $fields = $action->getOutputFields();
+        $fields = $action instanceof ConfiguredOutputInterface
+            ? $action->getConfiguredOutputFields((array) ($step['config'] ?? []))
+            : $action->getOutputFields();
         $isEmail = $action instanceof PreviewsEmailInterface;
         foreach ($fields as $field => $label) {
             $path = $prefix . $field;
@@ -318,7 +321,7 @@ class VariableCatalog
                 ? $this->recordList($path, $label, $group, $action, $examples)
                 : $this->variable($path, $label, $group, !$isEmail, '', $fields);
         }
-        if (!$action instanceof ReturnsRecordsInterface) {
+        if (!$action instanceof ReturnsRecordsInterface || !isset($fields['items'])) {
             return;
         }
         $usual = array_keys(ListLayout::parseColumns($variables[$prefix . 'items']['usual_columns']));

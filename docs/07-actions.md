@@ -121,9 +121,16 @@ Check the [upgrade notes](../UPGRADE.md#check-marketing-emails-before-resuming) 
 
 | Setting | |
 |---|---|
+| `result` | `records` (default) or `count` |
 | `conditions` | a serialized condition tree, empty for all |
 | `sort`, `direction` | code of a text, number or date field, and `desc` (default) or `asc`; without `sort` the newest come first |
 | `limit` | 1 to 1000, 10 by default |
+
+Choose **Count only** when you need the total, for example to check whether a customer has ordered
+since a reminder. This returns only `{"count": n}` and skips loading or storing individual matches.
+The count uses all matching records in the workflow's websites, regardless of sorting or a previous
+maximum. The editor may show **10,000+** for a large search. The workflow uses the exact total.
+For a table, a loop or the first record, keep **Records and total count**.
 
 The result is `{"items": [...], "count": n}`. `count` also counts the matches above `limit`. Each item has `record_type`, `entity_id` and a fixed set of fields. A [loop](08-execution-model.md#loops) can go through the items, and actions inside it work on the item's record: Get Orders → For each → Hold Order. Attributes that the merchant created for products, categories and customers are part of the items, with the value for all store views.
 

@@ -44,6 +44,7 @@ describe('what a step is called', () => {
   it('says how many records a step gets at most, on a line of its own', () => {
     const find = action({ code: 'data.find_products', label: 'Get Products' });
     expect(describeStep(step('data.find_products', { limit: 1000 }), makeConfig({ actionsMeta: [find] })).text).toBe('All of them\nUp to 1,000 of them');
+    expect(describeStep(step('data.find_products', { result: 'count', limit: 1 }), makeConfig({ actionsMeta: [find] })).text).toBe('Count all matches');
   });
 
   it('distinguishes rejection and outage policies without placing the request contents on the card', () => {

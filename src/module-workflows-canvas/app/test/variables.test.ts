@@ -4,7 +4,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { EMPTY_CATALOG, eventValues, setVariableLabels, variableLabel, variablesFor, type Variable } from '../src/flow/variables';
+import { outputSettings } from '../src/steps';
+import { EMPTY_CATALOG, eventValues, setVariableLabels, variableLabel, variablesFor, withLikelyList, type Variable } from '../src/flow/variables';
 import type { Graph, MountConfig } from '../src/types';
 
 const value = (path: string, group: string, more: Partial<Variable> = {}): Variable => ({ path, label: path, group, common: true, type: 'text', sample: null, ...more });
@@ -12,6 +13,42 @@ const config = { secrets: ['crm_token'], actionsMeta: [] } as unknown as MountCo
 const graph = { nodes: [], edges: [] } as unknown as Graph;
 
 describe('values a step can use', () => {
+  it('only offers comparison figures when enabled and keeps user data out of the variable request', () => {
+    const action = 'data.sales_figures';
+    const outputFields = { items: 'Items sold', comparison_items: 'Previous', revenue_change: 'Revenue change' };
+    const shop = { ...config, secrets: [], actionsMeta: [{ code: action, outputFields }] } as unknown as MountConfig;
+    for (const comparison of ['previous_period', 'none']) {
+      const step = { type: 'action' as const, action, config: { comparison, conditions: 'omit this', from: '2026-01-01' } };
+      const flow = { nodes: [{ id: 'a', data: { step } }], edges: [{ source: 'a', target: 'b' }] } as unknown as Graph;
+      const values = variablesFor(EMPTY_CATALOG, flow, 'b', shop, () => 'Get Sales Figures');
+      expect(values.map((v) => v.path)).toEqual(comparison === 'none' ? ['steps.a.items'] : ['steps.a.items', 'steps.a.comparison_items', 'steps.a.revenue_change']);
+      expect(values[0].type).toBe('text');
+      expect(outputSettings(step)).toEqual(comparison === 'none' ? {} : { comparison });
+    }
+    expect(outputSettings({ type: 'action', action: 'notify.email', config: { result: 'count', to: 'omit this' } })).toEqual({});
+    expect(outputSettings({ type: 'action', action: 'data.find_orders', config: { result: 'count', conditions: 'omit this' } })).toEqual({ result: 'count' });
+  });
+
+  it('only offers the count and does not suggest looping over it', () => {
+    const action = 'data.find_orders';
+    const actionsMeta = [{ code: action, outputFields: { items: 'Orders', count: 'Number of results' }, itemFields: { entity_id: 'ID' } }];
+    const shop = { ...config, secrets: [], actionsMeta } as unknown as MountConfig;
+    for (const result of ['count', 'records']) {
+      const flow = {
+        nodes: [
+          { id: 'a', data: { step: { type: 'action', action, config: { result } } } },
+          { id: 'b', data: { step: { type: 'foreach' } } },
+        ],
+        entry: 'a',
+        edges: [{ source: 'a', sourceHandle: 'next', target: 'b' }],
+      } as unknown as Graph;
+      const found = variablesFor(EMPTY_CATALOG, flow, 'b', shop, () => 'Get Orders');
+      expect(found.map((v) => v.path)).toEqual(result === 'count' ? ['steps.a.count'] : ['steps.a.items', 'steps.a.count']);
+      const loop = withLikelyList(flow, 'b', shop, []);
+      expect(loop.nodes[1].data.step.list).toBe(result === 'count' ? undefined : 'steps.a.items');
+    }
+  });
+
   it('starts with what is closest', () => {
     const catalog = { ...EMPTY_CATALOG, variables: [value('trigger.coupon_code', 'Cart')] };
     const known = [value('steps.c.coupon_code', ''), value('item.sku', 'Current item')];

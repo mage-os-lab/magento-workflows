@@ -7,7 +7,7 @@ import { deciderOf } from '../approvalFields';
 import { t } from '../i18n';
 import { humanizeDuration, timeSpan } from '../duration';
 import { collectNodeTypes, fallbackOperators, parseConditionTree } from '../conditionTree';
-import { actionOf, isTurnedOn } from '../steps';
+import { actionOf, countsOnly, isTurnedOn } from '../steps';
 import { conditionComparison, conditionName, conditionValue, numberKind } from '../conditionLabels';
 import { numberInWords, shownNumber } from '../numbers';
 import { splitTags } from '../multiValue';
@@ -342,8 +342,12 @@ function summarizeSettings(action: PaletteAction, settings: Record<string, unkno
     return { text: [period('period'), other && t('vs. %1').replace('%1', other)].filter(Boolean).join('\n') };
   }
   if (action.code.startsWith('data.find_')) {
-    const limited = (text: string): string => `${text}\n${t('Up to %1 of them').replace('%1', shownNumber(String(settings.limit ?? 10), 'number'))}`;
-    return shortConditions(settings.conditions as string | undefined, action.code, limited) ?? { text: limited(t('All of them')) };
+    const count = countsOnly(action.code, settings);
+    const result = count
+      ? t('Count all matches')
+      : t('Up to %1 of them').replace('%1', shownNumber(String(settings.limit ?? 10), 'number'));
+    const summary = (text: string): string => `${text}\n${result}`;
+    return shortConditions(settings.conditions as string | undefined, action.code, summary) ?? { text: count ? result : summary(t('All of them')) };
   }
   const all = withDefaults(action.configForm, settings);
   // A choice that only decides which fields there are, such as "HTML", tells less than these fields
