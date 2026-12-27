@@ -26,15 +26,31 @@ const address = {
 };
 
 /** Orders a product as a guest, like a headless storefront does. */
-async function order(request: APIRequestContext, sku: string): Promise<number> {
+async function order(request: APIRequestContext, sku: 'candle' | 'table'): Promise<number> {
   const api = 'rest/default/V1/guest-carts';
   const post = async (path: string, data?: object): Promise<unknown> => {
     const response = await request.post(api + path, { data });
-    expect(response.ok(), 'Guest checkout step ' + (path.split('/').pop() || 'create cart') + ' returned HTTP ' + response.status()).toBe(true);
+    if (!response.ok()) {
+      // Both a missing cart and an unavailable rate can be a 404. Keep cart IDs and addresses out of CI.
+      const step = path.split('/').pop() || 'create cart';
+      const error = await response.json().catch(() => null);
+      let reason = '';
+      if (error?.parameters?.fieldName === 'cartId') reason = ' (cart unavailable)';
+      if (typeof error?.message === 'string' && error.message.startsWith('Carrier with such method not found')) {
+        reason = ' (shipping method unavailable)';
+      }
+      throw new Error(`Guest checkout for ${sku} failed at ${step} with HTTP ${response.status()}${reason}`);
+    }
     return response.json();
   };
   const cart = String(await post(''));
   await post(`/${cart}/items`, { cartItem: { quote_id: cart, sku, qty: 1 } });
+  // Ask for rates for this cart and destination, as the storefront does before it submits the selection.
+  const rates = await post(`/${cart}/estimate-shipping-methods`, { address });
+  const offered = Array.isArray(rates) && rates.some(rate =>
+    rate?.available === true && rate.carrier_code === 'flatrate' && rate.method_code === 'flatrate',
+  );
+  expect(offered, `The shop did not offer flat rate shipping for ${sku}`).toBe(true);
   await post(`/${cart}/shipping-information`, {
     addressInformation: { shipping_address: address, billing_address: address, shipping_method_code: 'flatrate', shipping_carrier_code: 'flatrate' },
   });
