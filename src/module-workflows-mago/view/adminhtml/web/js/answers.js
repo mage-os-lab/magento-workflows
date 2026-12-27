@@ -14,7 +14,29 @@ define(['mage/translate'], function ($t) {
     }
 
     return function (ui) {
-        var el = ui.el;
+        var el = ui.el,
+            messages = document.getElementById('mago-messages');
+
+        // MAGO restores the panel after navigation. Leave it alongside the workflow only
+        // when there is room for the editor and its controls outside the panel.
+        if (messages) {
+            messages.addEventListener('click', function (event) {
+                var link = event.target.closest('a[href]'),
+                    panel, close;
+
+                if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+                    event.shiftKey || event.altKey || link.hasAttribute('download') ||
+                    (link.target && link.target !== '_self') || !destination(link.href, false)) {
+                    return;
+                }
+                panel = document.getElementById('mago-chat');
+                close = document.getElementById('mago-close');
+                if (panel && close && panel.classList.contains('is-open') && !panel.classList.contains('is-embedded') &&
+                    document.documentElement.clientWidth - panel.offsetWidth < 480) {
+                    close.click();
+                }
+            });
+        }
 
         function destination(raw, isRequest) {
             var href = ui.safeHref(text(raw)),
