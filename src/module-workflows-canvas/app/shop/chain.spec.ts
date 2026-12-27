@@ -52,6 +52,14 @@ const waitForComment = async (page: Page, id: number, text: string): Promise<voi
   await expect(page.locator('#order_history_block .note-list-comment').filter({ hasText: text })).toHaveCount(1);
 };
 
+const expectPageToFit = async (page: Page) => {
+  // m137 reserves space for the scrollbar even when it is hidden. Measure the available page width.
+  await expect.poll(() => page.evaluate(() => {
+    const root = document.documentElement;
+    return root.scrollWidth - Math.min(root.clientWidth, root.offsetWidth);
+  })).toBeLessThanOrEqual(0);
+};
+
 const browserErrors = new WeakMap<Page, string[]>();
 
 const trackErrors = (page: Page, errors: string[]) => {
@@ -102,7 +110,7 @@ test('an order starts a workflow, one that doesn’t match its condition does no
   const card = page.locator('.wf-run-card').filter(match).first();
   await expect(card.locator('.mageos-run-status')).toHaveText('Done');
   await expect(card.locator('[data-column="note"]')).toContainText('Add Order Comment');
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expectPageToFit(page);
   const selector = card.getByRole('checkbox', { name: /Select run/ });
   await card.locator('.data-grid-checkbox-cell-inner').click();
   await expect(selector).toBeChecked();
@@ -129,7 +137,7 @@ test('an order starts a workflow, one that doesn’t match its condition does no
     await expect(page.locator('.menu-wrapper').first()).toBeHidden();
     await expect(run.locator('.wf-run-checks')).toContainText('Order Total');
     await expect(run.locator('.wf-run-checks tbody td:last-child')).toContainText('Yes');
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expectPageToFit(page);
     await expect.poll(() => run.locator('.wf-run-checks').evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
     await page.screenshot({ path: test.info().outputPath(`run-${width}.png`), fullPage: true });
   }
@@ -225,8 +233,6 @@ test('checking Slack setup preserves a saved draft and the last line of its mess
   await page.screenshot({ path: test.info().outputPath('step-setup-390.png') });
 });
 
-const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
-
 const selectWebsite = async (page: Page) => {
   await page.waitForLoadState('networkidle');
   const scope = page.locator('.store-switcher');
@@ -250,7 +256,7 @@ const checkAISettings = async (page: Page) => {
   await settings.setViewportSize({ width: 390, height: 844 });
   await expect(settings.locator('body')).toHaveClass(/wf-menu-ready/);
   await expect(settings.locator('#save')).toBeInViewport({ ratio: 0.99 });
-  await expect.poll(() => pageWidth(settings)).toBe(390);
+  await expectPageToFit(settings);
   const services = settings.locator('#mageos_ai_services');
   if (!await services.isVisible()) await settings.locator('#mageos_ai_services-head').click();
   const choice = services.locator('.add-ai-service:not(.ai-service-unavailable)').first();
@@ -261,7 +267,7 @@ const checkAISettings = async (page: Page) => {
     await expect(row).toBeVisible();
     await expect(row.locator('.ai-service-name-row')).toBeHidden();
     await expect(row.locator('input[type="password"]').first()).toBeInViewport({ ratio: 0.99 });
-    await expect.poll(() => pageWidth(settings)).toBe(390);
+    await expectPageToFit(settings);
     await settings.screenshot({ path: test.info().outputPath('add-provider-390.png') });
 
     // The provider stays unavailable while this website inherits its services.
@@ -281,7 +287,7 @@ const checkAISettings = async (page: Page) => {
     await expect(choice).toBeEnabled();
     await choice.press('Space');
     await expect(row).toBeVisible();
-    await expect.poll(() => pageWidth(settings)).toBe(390);
+    await expectPageToFit(settings);
   }
   await settings.close();
   await expect(link).toBeVisible();
@@ -300,9 +306,9 @@ const checkAssistantSettings = async (page: Page) => {
   await provider.click();
   await expect(page.locator('#mageos_ai_services')).toBeAttached();
   await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
-  await expect.poll(() => pageWidth(page)).toBe(320);
+  await expectPageToFit(page);
   await selectWebsite(page);
-  await expect.poll(() => pageWidth(page)).toBe(320);
+  await expectPageToFit(page);
 };
 
 test('workflow settings keep the scope, save button and provider fields within a phone screen', async ({ page }) => {
@@ -311,11 +317,11 @@ test('workflow settings keep the scope, save button and provider fields within a
   await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
   await expect(page.locator('#save')).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator('.store-switcher')).toBeInViewport({ ratio: 0.99 });
-  await expect.poll(() => pageWidth(page)).toBe(320);
+  await expectPageToFit(page);
   await page.locator('#save').click();
   await expect(page.locator('.message-success').first()).toBeVisible();
   await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
-  await expect.poll(() => pageWidth(page)).toBe(320);
+  await expectPageToFit(page);
   // System notices render asynchronously and may be empty when caching is disabled.
   await page.waitForLoadState('networkidle');
   const notice = page.locator('.message-system-short-wrapper .message').first();
@@ -364,7 +370,7 @@ test('a merchant can filter templates on a phone and preview one without saving'
   await page.goto('backend/mageos_workflows/template/index');
   const gallery = page.locator('.wf-library.is-ready');
   await expect(gallery).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  await expectPageToFit(page);
   const search = gallery.getByRole('searchbox', { name: 'Search templates' });
   await gallery.getByRole('combobox', { name: 'Topics' }).selectOption({ label: 'Stop risky orders' });
   await search.fill('no matching template xyz');
@@ -376,7 +382,7 @@ test('a merchant can filter templates on a phone and preview one without saving'
   await gallery.getByRole('link', { name: 'Hold large orders', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Use this template' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Main menu', exact: true })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  await expectPageToFit(page);
   await expect.poll(() => page.locator('.wfe-page').evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
   await expect.poll(() => page.locator('.wfe-card').first().evaluate((el) => {
     const box = el.getBoundingClientRect();
@@ -437,7 +443,7 @@ test('a merchant can find, replace and remove a saved connection on a phone', as
   await page.keyboard.press('Enter');
   await expect(row).toBeVisible({ timeout: 30_000 });
   await expect(note).toContainText(name);
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expectPageToFit(page);
   const search = root.getByRole('searchbox');
   await search.fill(name.toLowerCase());
   await root.getByLabel('Filter by workflow usage').selectOption('used');
