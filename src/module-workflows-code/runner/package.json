@@ -1,0 +1,18 @@
+{
+  "name": "@mage-os/workflows-code-runner",
+  "version": "0.0.0",
+  "private": true,
+  "description": "One isolated JavaScript transformation per Workflows step",
+  "license": "OSL-3.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "quickjs-emscripten-core": "0.32.0"
+  }
+}
