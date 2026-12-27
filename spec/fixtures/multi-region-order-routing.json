@@ -14,12 +14,12 @@
                 "cases": [
                     {
                         "key": "us",
-                        "conditions_serialized": "{\"type\":\"combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"order_attribute\",\"attribute\":\"shipping_country_id\",\"operator\":\"==\",\"value\":\"US\"}]}",
+                        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"shipping_country\",\"operator\":\"==\",\"value\":\"US\"}]}",
                         "next": "us_note"
                     },
                     {
                         "key": "eu",
-                        "conditions_serialized": "{\"type\":\"combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"order_attribute\",\"attribute\":\"shipping_country_id\",\"operator\":\"()\",\"value\":\"DE,FR,NL,BE,AT\"}]}",
+                        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"shipping_country\",\"operator\":\"()\",\"value\":\"DE,FR,NL,BE,AT\"}]}",
                         "next": "eu_note"
                     }
                 ],

@@ -15,6 +15,8 @@ use MageOS\Workflows\Console\Command\ExportCommand;
 use MageOS\Workflows\Console\Command\ImportCommand;
 use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\WorkflowFactory;
+use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute as OrderAttribute;
+use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine as OrderCombine;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -70,8 +72,19 @@ class ImportExportRoundTripTest extends TestCase
                 ],
             ],
         ];
-        $conditions = '{"type":"combine","aggregator":"all","value":"1","conditions":'
-            . '[{"type":"order_attribute","attribute":"grand_total","operator":">","value":"0"}]}';
+        $conditions = json_encode([
+            'type' => OrderCombine::class,
+            'aggregator' => 'all',
+            'value' => '1',
+            'conditions' => [
+                [
+                    'type' => OrderAttribute::class,
+                    'attribute' => 'grand_total',
+                    'operator' => '>',
+                    'value' => '0',
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR);
 
         $workflow = $this->workflowFactory->create();
         $workflow->setName('export round trip fixture');
@@ -174,8 +187,9 @@ class ImportExportRoundTripTest extends TestCase
             $imported = $this->workflowRepository->getById($workflowId);
             $this->assertSame($raw['name'], $imported->getName(), basename($file));
             $this->assertSame($raw['entity_type'], $imported->getEntityType(), basename($file));
+            // Older schema versions are saved as the current one.
             $this->assertEquals(
-                $raw['definition'],
+                ['schema' => Definition::SCHEMA_VERSION] + $raw['definition'],
                 json_decode($imported->getDefinition(), true),
                 basename($file) . ': imported definition must decoded-JSON equal the fixture'
             );

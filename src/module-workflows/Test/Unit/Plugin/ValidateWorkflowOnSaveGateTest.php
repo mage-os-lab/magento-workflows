@@ -62,9 +62,9 @@ namespace MageOS\Workflows\Test\Unit\Plugin {
      * Both directions matter. Re-pointing a trigger (type, ref or entity type)
      * without touching the definition is exactly how a workflow acquires an
      * unparseable cron expression or an event nobody dispatches, so it must
-     * validate. A status-only save must still skip: mass enable/disable has to
-     * keep working on a workflow whose stored definition no longer validates
-     * (its action module was uninstalled), or it cannot be turned off.
+     * validate, and so does switching a workflow on. Switching off must still
+     * skip: it has to keep working on a workflow whose stored definition no
+     * longer validates (its action module was uninstalled).
      */
     class ValidateWorkflowOnSaveGateTest extends TestCase
     {
@@ -129,7 +129,16 @@ namespace MageOS\Workflows\Test\Unit\Plugin {
         {
             $validator = $this->ranFor($this->incoming(['status' => WorkflowInterface::STATUS_DISABLED]));
 
-            $this->assertFalse($validator->called, 'Mass enable/disable must never re-judge a stored definition');
+            $this->assertFalse($validator->called, 'Switching off must never re-judge a stored definition');
+        }
+
+        public function testSwitchingOnValidatesTheStoredDefinition(): void
+        {
+            $validator = new GateSpyValidator(new ValidationResult([]));
+            $stored = ['status' => WorkflowInterface::STATUS_DISABLED] + $this->storedRow();
+            $this->plugin($validator, $stored)->beforeSave(new NullWorkflowRepository(), $this->incoming([]));
+
+            $this->assertTrue($validator->called, 'A workflow stored while off may be unable to run');
         }
 
         public function testNameOnlyChangeStillSkipsValidation(): void

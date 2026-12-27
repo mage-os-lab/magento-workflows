@@ -18,8 +18,16 @@
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
     <!-- Catalog -->
-    <trigger event="catalog.product.review_submitted" entity="catalog_product"
-             label="Product Review Submitted" group="Catalog"/>
-    <trigger event="review.status_changed" entity="catalog_product"
-             label="Review Status Changed" group="Catalog"/>
+    <trigger event="catalog.product.review_submitted" entity="catalog_product" label="Product Review Submitted" group="Catalog"
+             description="A customer submits a product review." translate="label group description">
+        <field name="review_title" label="Review title" sample="Great bag" translate="label"/>
+        <field name="review_nickname" label="Reviewer" sample="Jane" translate="label"/>
+    </trigger>
+    <trigger event="review.status_changed" entity="catalog_product" label="Review Status Changed" group="Catalog"
+             description="A product review is approved or rejected." translate="label group description">
+        <field name="from_status_label" label="Previous status" sample="Pending" translate="label"/>
+        <field name="to_status_label" label="New status" sample="Approved" translate="label"/>
+        <field name="review_title" label="Review title" sample="Great bag" translate="label"/>
+        <field name="review_nickname" label="Reviewer" sample="Jane" translate="label"/>
+    </trigger>
 </triggers>

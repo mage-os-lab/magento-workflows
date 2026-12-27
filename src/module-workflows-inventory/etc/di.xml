@@ -36,4 +36,13 @@
             </argument>
         </arguments>
     </type>
+
+    <!-- Queue consumers start every run with fresh entities -->
+    <type name="MageOS\Workflows\Model\Queue\EntityCacheCleaner">
+        <arguments>
+            <argument name="caches" xsi:type="array">
+                <item name="stock" xsi:type="object">Magento\CatalogInventory\Model\StockRegistryStorage</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

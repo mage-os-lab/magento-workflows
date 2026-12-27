@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsTriggersCore\Test\Unit\Model;
 
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
+use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
 use CloudEvents\V1\CloudEventImmutable;
 use MageOS\AsyncEvents\Helper\NotifierResult;
 use MageOS\Workflows\Model\Engine\FanOutResult;
@@ -50,6 +53,9 @@ class WorkflowNotifierTest extends TestCase
             $this->dispatcher,
             new FakeNotifierResultFactory(),
             $this->fanOutExpander,
+            new TriggerPayload(new StubTriggerRegistry([
+                'sales.invoice.created' => ['document' => 'invoice', 'id_field' => 'order_id'],
+            ]), new StubHydrationProvider([])),
             $this->logger
         );
     }
@@ -263,5 +269,38 @@ class WorkflowNotifierTest extends TestCase
         $this->assertSame(42, $this->fanOutExpander->calls[0]['workflowId']);
         $this->assertSame('sales.order.created', $this->fanOutExpander->calls[0]['eventName']);
         $this->assertSame('trace-uuid-1', $this->fanOutExpander->calls[0]['traceUuid']);
+    }
+
+    public function testDocumentEventRunsOnTheOrderItBelongsTo(): void
+    {
+        foreach (['workflow:5', 'workflow:5:wait:sales.invoice.created'] as $recipient) {
+            $subscription = $this->subscription($recipient);
+            $subscription->setEventName('sales.invoice.created');
+            $this->notifier()->notify(
+                $subscription,
+                $this->event(['entity_id' => 3, 'order_id' => 9, 'store_id' => 1, 'grand_total' => 39])
+            );
+        }
+
+        $expected = [
+            'entity_id' => 9,
+            'store_id' => 1,
+            'invoice' => ['entity_id' => 3, 'order_id' => 9, 'store_id' => 1, 'grand_total' => 39],
+        ];
+        $this->assertSame($expected, $this->dispatcher->dispatchCalls[0]['payload']);
+        $this->assertSame($expected, $this->dispatcher->resumeCalls[0]['payload']);
+    }
+
+    public function testEveryResultCarriesTheDataAsyncEventsLogs(): void
+    {
+        $failing = new FakeDispatcher();
+        $failing->dispatchThrows = new \RuntimeException('boom');
+        foreach ([$this->dispatcher, $failing] as $this->dispatcher) {
+            foreach (['workflow:5', 'workflow:5:wait:sales.order.created', 'not a workflow'] as $recipient) {
+                $result = $this->notifier()->notify($this->subscription($recipient), $this->event());
+
+                $this->assertSame(['event_name' => 'sales.order.created'], $result->getAsyncEventData());
+            }
+        }
     }
 }

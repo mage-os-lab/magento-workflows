@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Queue;
 
+use MageOS\Workflows\Model\Queue\EntityCacheCleaner;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
@@ -121,7 +122,8 @@ class ResumeConsumerDelayTest extends TestCase
             $this->repository,
             $this->executor,
             new DelayFakeResourceConnection($this->connection),
-            new NullLogger()
+            new NullLogger(),
+            new EntityCacheCleaner()
         );
     }
 

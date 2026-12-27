@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\Console\Cli;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Serialize\SerializerInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
@@ -76,7 +77,7 @@ class ExportCommand extends Command
             $workflow = $this->workflowRepository->getById($workflowId);
         } catch (NoSuchEntityException $e) {
             $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         try {
@@ -87,7 +88,7 @@ class ExportCommand extends Command
                 $workflowId,
                 $e->getMessage()
             ));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $envelope = [
@@ -107,13 +108,13 @@ class ExportCommand extends Command
         if ($file !== null) {
             if (@file_put_contents($file, $json . PHP_EOL) === false) { // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
                 $output->writeln(sprintf('<error>Could not write export to "%s"</error>', $file));
-                return Command::FAILURE;
+                return Cli::RETURN_FAILURE;
             }
             $output->writeln(sprintf('<info>Workflow %d exported to %s</info>', $workflowId, $file));
-            return Command::SUCCESS;
+            return Cli::RETURN_SUCCESS;
         }
 
         $output->writeln($json);
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 }

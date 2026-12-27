@@ -16,7 +16,7 @@ Merchants build automations like:
 
 ## Requirements
 
-- **Magento Open Source / Mage-OS** ≥ 2.4.4 (or Adobe Commerce)
+- **Magento Open Source / Mage-OS** ≥ 2.4.5 (or Adobe Commerce). In 2.4.4 a module can't leave the choice between RabbitMQ and MySQL to `env.php`
 - **PHP** 8.1, 8.2, 8.3, 8.4, or 8.5
 - [`mage-os/mageos-async-events`](https://github.com/mage-os/mageos-async-events) ^4.0
 

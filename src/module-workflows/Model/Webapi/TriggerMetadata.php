@@ -18,7 +18,9 @@ class TriggerMetadata implements TriggerMetadataInterface
         private readonly string $event,
         private readonly string $entity,
         private readonly string $label,
-        private readonly ?string $group
+        private readonly ?string $group,
+        private readonly bool $available = true,
+        private readonly ?string $description = null
     ) {
     }
 
@@ -40,5 +42,15 @@ class TriggerMetadata implements TriggerMetadataInterface
     public function getGroup(): ?string
     {
         return $this->group;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function isAvailable(): bool
+    {
+        return $this->available;
     }
 }

@@ -10,9 +10,12 @@ namespace MageOS\Workflows\Model\Health;
 
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\MessageQueue\Consumer\ConfigInterface as ConsumerConfig;
 use Magento\Framework\Module\Manager as ModuleManager;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
+use MageOS\Workflows\Api\Data\WorkflowInterface;
+use MageOS\Workflows\Model\Trigger\TriggerAvailability;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -41,8 +44,11 @@ class HealthCheck
     public const CODE_STUCK_EXECUTIONS = 'stuck_executions';
     public const CODE_OVERDUE_RESUMES = 'overdue_resumes';
     public const CODE_ASYNC_EVENTS_MODULE = 'async_events_module';
+    public const CODE_TRIGGERS = 'triggers';
 
     private const CRON_SCHEDULE_TABLE = 'cron_schedule';
+    private const WORKFLOW_TABLE = 'mageos_workflow';
+    private const EVENT_CONSUMER = 'event.trigger.consumer';
     private const EXECUTION_TABLE = 'mageos_workflow_execution';
     private const EXECUTION_STEP_TABLE = 'mageos_workflow_execution_step';
 
@@ -57,7 +63,9 @@ class HealthCheck
         private readonly DeploymentConfig $deploymentConfig,
         private readonly ResourceConnection $resourceConnection,
         private readonly ModuleManager $moduleManager,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly TriggerAvailability $triggerAvailability,
+        private readonly ConsumerConfig $consumerConfig
     ) {
     }
 
@@ -73,6 +81,7 @@ class HealthCheck
             $this->checkStuckExecutions(),
             $this->checkOverdueResumes(),
             $this->checkAsyncEventsModule(),
+            $this->checkTriggers(),
         ];
     }
 
@@ -93,6 +102,15 @@ class HealthCheck
 
         if ($host !== null && $host !== '') {
             return $this->result(self::CODE_QUEUE_BACKEND, self::STATUS_OK, 'RabbitMQ configured');
+        }
+
+        if ($this->isEventConsumerPinnedToRabbitMq()) {
+            return $this->result(
+                self::CODE_QUEUE_BACKEND,
+                self::STATUS_FAIL,
+                'No RabbitMQ, but the installed mage-os/mageos-async-events needs it: event triggers will not fire. '
+                . 'Configure RabbitMQ or update that package'
+            );
         }
 
         return $this->result(
@@ -312,6 +330,57 @@ class HealthCheck
             self::STATUS_FAIL,
             'MageOS_AsyncEvents module is disabled: event triggers will not fire'
         );
+    }
+
+    /**
+     * Enabled workflows that look active but can never start.
+     *
+     * @return array{code: string, status: string, message: string}
+     */
+    private function checkTriggers(): array
+    {
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            $select = $connection->select()
+                ->from($this->resourceConnection->getTableName(self::WORKFLOW_TABLE), ['name', 'trigger_ref'])
+                ->where('status = ?', WorkflowInterface::STATUS_ENABLED)
+                ->where('trigger_type = ?', WorkflowInterface::TRIGGER_TYPE_EVENT);
+            $dead = array_filter(
+                $connection->fetchAll($select),
+                fn (array $row): bool => !$this->triggerAvailability->isAvailable((string) $row['trigger_ref'])
+            );
+        } catch (Throwable $e) {
+            $this->logger->warning(
+                sprintf('Workflow health check triggers could not query workflows: %s', $e->getMessage()),
+                ['exception' => $e]
+            );
+            return $this->result(self::CODE_TRIGGERS, self::STATUS_WARN, 'Could not check the triggers of workflows');
+        }
+
+        if ($dead === []) {
+            return $this->result(self::CODE_TRIGGERS, self::STATUS_OK, 'All enabled workflows can be triggered');
+        }
+
+        return $this->result(
+            self::CODE_TRIGGERS,
+            self::STATUS_FAIL,
+            'No installed module sends the event for: ' . implode(', ', array_map(
+                static fn (array $row): string => sprintf('"%s" (%s)', $row['name'], $row['trigger_ref']),
+                $dead
+            ))
+        );
+    }
+
+    /**
+     * mageos-async-events up to 4.x tied its consumer to RabbitMQ.
+     */
+    private function isEventConsumerPinnedToRabbitMq(): bool
+    {
+        try {
+            return $this->consumerConfig->getConsumer(self::EVENT_CONSUMER)->getConnection() === 'amqp';
+        } catch (Throwable) {
+            return false; // consumer not installed: reported by the async_events_module check
+        }
     }
 
     /**

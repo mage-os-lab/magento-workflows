@@ -31,9 +31,9 @@ use Psr\Log\LoggerInterface;
  * Required guard: validation runs ONLY when a validation-relevant field
  * changed (the repository's isDefinitionChanged idiom) — the definition, the
  * conditions, the fan-out clause, or the trigger fields (trigger type/ref,
- * entity type) the trigger and fan-out checks judge. Status-only saves (mass
- * enable/disable) must still skip, or disabling a workflow whose action
- * module was uninstalled becomes impossible.
+ * entity type) the trigger and fan-out checks judge — or when a workflow is
+ * switched on. Switching off must still skip, or disabling a workflow whose
+ * action module was uninstalled becomes impossible.
  *
  * REST tightening (deliberate, documented): POST/PUT /V1/workflows
  * previously performed no validation and no per-action ACL. With this
@@ -74,7 +74,8 @@ class ValidateWorkflowOnSave
                 $workflow->getTriggerType(),
                 $workflow->getTriggerRef(),
                 $workflow->getEntityType(),
-                $workflow->getFanOut()
+                $workflow->getFanOut(),
+                (int) $workflow->getStatus() === WorkflowInterface::STATUS_ENABLED
             ),
             $this->resolveContext($workflow)
         );
@@ -130,9 +131,9 @@ class ValidateWorkflowOnSave
     /**
      * The isDefinitionChanged idiom: new workflows always validate; existing
      * ones only when a field some check actually judges differs from the
-     * stored row. Everything else — status, name, sort order, store scope —
-     * skips the pipeline, which is what keeps mass enable/disable working on
-     * a workflow whose definition no longer validates.
+     * stored row, or when the workflow is switched on. Everything else (name,
+     * sort order, store scope, switching off) skips the pipeline, so a
+     * workflow whose definition no longer validates can still be disabled.
      */
     private function validationRelevantFieldsChanged(WorkflowInterface $workflow): bool
     {
@@ -156,7 +157,10 @@ class ValidateWorkflowOnSave
             // trigger, fan-out and relation checks all read these fields.
             || $prior->getTriggerType() !== $workflow->getTriggerType()
             || $prior->getTriggerRef() !== $workflow->getTriggerRef()
-            || $prior->getEntityType() !== $workflow->getEntityType();
+            || $prior->getEntityType() !== $workflow->getEntityType()
+            // A workflow stored while disabled may be unable to run
+            || ((int) $workflow->getStatus() === WorkflowInterface::STATUS_ENABLED
+                && (int) $prior->getStatus() !== WorkflowInterface::STATUS_ENABLED);
     }
 
     /**

@@ -43,13 +43,16 @@ class ConditionEvaluator
         private readonly WorkflowRuleFactory $workflowRuleFactory,
         private readonly HydrationProviderInterface $hydrationProvider,
         private readonly DataObjectFactory $dataObjectFactory,
-        private readonly RelationContext $relationContext
+        private readonly RelationContext $relationContext,
+        private readonly ConditionTypeResolver $typeResolver
     ) {
     }
 
     /**
      * Evaluate the workflow's root condition tree against the execution.
      * Empty/null conditions mean "always run" => true.
+     *
+     * @throws \InvalidArgumentException when a condition is malformed or can't be loaded
      */
     public function evaluate(WorkflowInterface $workflow, ExecutionContext $ctx): bool
     {
@@ -80,6 +83,17 @@ class ConditionEvaluator
         $tree = $this->decode($serialized);
         if ($tree === []) {
             return true;
+        }
+
+        // Magento skips conditions it can't load, and a tree without
+        // conditions matches everything. Refuse to guess.
+        $tree = $this->typeResolver->normalizeTree($tree);
+        $unknown = $this->typeResolver->findUnknownTypes($tree);
+        if ($unknown !== []) {
+            throw new \InvalidArgumentException(sprintf(
+                'Workflow conditions can\'t be checked, these are not available: %s',
+                implode(', ', $unknown)
+            ));
         }
 
         // Fresh per-tree relation resolution: clears any memo carried over from

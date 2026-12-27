@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Model\DryRun;
 
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
+use MageOS\Workflows\Model\Variable\VariableCatalog;
 use Magento\Framework\DataObject;
 use Magento\Framework\DataObjectFactory;
 use MageOS\Workflows\Model\Action\ActionPool;
@@ -83,6 +86,10 @@ class DryRunServiceTest extends TestCase
                 new StubHydrationProvider($entities),
                 new DataObjectFactory(),
                 new StubScopeConfig([])
+            ),
+            new VariableCatalog(
+                new StubTriggerRegistry(),
+                new TriggerPayload(new StubTriggerRegistry(), new StubHydrationProvider($entities))
             )
         );
     }

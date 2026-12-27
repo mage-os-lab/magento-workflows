@@ -66,7 +66,10 @@ class WorkflowDryRun implements WorkflowDryRunInterface
                 $entityId,
                 $triggerPayload,
                 (int) $workflow->getWorkflowId(),
-                $workflow->getName()
+                $workflow->getName(),
+                $workflow->getFanOut(),
+                $workflow->getTriggerType(),
+                $workflow->getTriggerRef()
             ))
         );
     }

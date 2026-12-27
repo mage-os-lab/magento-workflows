@@ -7,6 +7,10 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Engine;
 
+use Magento\Framework\DataObject;
+use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
@@ -56,12 +60,16 @@ class ExecutorWalkTest extends TestCase
     /** @var array<string, RecordingAction> */
     private array $actions = [];
 
+    /** @var array<string, DataObject> */
+    private array $entities = [];
+
     public function setUp(): void
     {
         $this->recorder = new WalkRecorder();
         $this->connection = new RecordingConnection($this->recorder);
         $this->events = new RecordingEventManager();
         $this->actions = [];
+        $this->entities = [];
     }
 
     // ------------------------------------------------------------------
@@ -84,6 +92,52 @@ class ExecutorWalkTest extends TestCase
         $this->assertSame(0, $this->actions['act.second']->runs);
         // The execution still reached a terminal state: completed_at stamped.
         $this->assertNotNull($this->connection->lastExecutionTableUpdate());
+    }
+
+    public function testFirstRunAddsTheEntitysDataAndKeepsWhatTheEventSaid(): void
+    {
+        $seen = null;
+        $this->entities = ['sales_order:7' => new DataObject([
+            'increment_id' => '000000007',
+            'status' => 'complete',
+            'protect_code' => 'secret',
+            'customer_email' => 'jane@example.com',
+        ])];
+        $this->execution = $this->newExecution($this->chainDefinition(
+            static function (ExecutionContextInterface $ctx) use (&$seen): ActionResultInterface {
+                $seen = $ctx->getTrigger();
+                return ActionResult::success();
+            }
+        ));
+        $this->execution->setEntityId(7);
+        $this->execution->setContext('{"trigger":{"entity_id":7,"status":"processing"}}');
+
+        $this->buildExecutor(new FakeWalkConditionEvaluator(true))->execute(101);
+
+        $this->assertSame([
+            'entity_id' => 7,
+            'status' => 'processing',
+            'increment_id' => '000000007',
+            'customer_email' => 'jane@example.com',
+        ], $seen);
+    }
+
+    public function testConditionsThatCannotBeCheckedFailTheRunWithoutARetry(): void
+    {
+        foreach (['chain' => $this->chainDefinition(), 'branch' => $this->branchDefinition()] as $where => $json) {
+            $this->execution = $this->newExecution($json);
+            $broken = $where === 'chain'
+                ? new FakeWalkConditionEvaluator(rootError: 'unknown condition')
+                : new FakeWalkConditionEvaluator(serializedError: 'unknown condition');
+
+            // No exception: rethrowing would put the message back in the queue
+            $this->buildExecutor($broken)->execute(101);
+
+            $this->assertSame(WorkflowExecutionInterface::STATUS_FAILED, $this->execution->getStatus());
+        }
+        foreach ($this->actions as $action) {
+            $this->assertSame(0, $action->runs);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -597,6 +651,7 @@ class ExecutorWalkTest extends TestCase
             new NullLogger(),
             new DelayCalculator(),
             new StubScopeConfig(['general/locale/timezone' => 'UTC']),
+            new TriggerPayload(new StubTriggerRegistry(), new StubHydrationProvider($this->entities)),
             null,
             null
         );
@@ -739,13 +794,18 @@ class FakeWalkConditionEvaluator extends ConditionEvaluator
      */
     public function __construct(
         private readonly bool $rootResult = true,
-        private readonly array $serializedResults = []
+        private readonly array $serializedResults = [],
+        private readonly ?string $rootError = null,
+        private readonly ?string $serializedError = null
     ) {
     }
 
     public function evaluate(WorkflowInterface $workflow, ExecutionContext $ctx): bool
     {
         $this->rootCalls[] = (int) $workflow->getWorkflowId();
+        if ($this->rootError !== null) {
+            throw new \InvalidArgumentException($this->rootError);
+        }
         return $this->rootResult;
     }
 
@@ -760,6 +820,9 @@ class FakeWalkConditionEvaluator extends ConditionEvaluator
             'entity_type' => $entityType,
             'revalidate' => $revalidateEntity,
         ];
+        if ($this->serializedError !== null) {
+            throw new \InvalidArgumentException($this->serializedError);
+        }
         return $this->serializedResults[$conditionsSerialized] ?? true;
     }
 }

@@ -50,6 +50,11 @@ interface ActionMetadataItemInterface
     public function getConfigForm(): string;
 
     /**
+     * What later steps can use of this action's result, JSON-encoded: {"field": "Label"}
+     */
+    public function getOutputFields(): string;
+
+    /**
      * ACL resource gating authoring of this action, or null for the base ACL.
      */
     public function getAclResource(): ?string;

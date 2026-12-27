@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\Console\Cli;
 use MageOS\Workflows\Model\Secrets\SecretKeyValidator;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 use Symfony\Component\Console\Command\Command;
@@ -55,7 +56,7 @@ class SecretDeleteCommand extends Command
                 $key,
                 SecretKeyValidator::DESCRIPTION
             ));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         // ConfigSecretsProvider::delete() is unconditional and reports no
@@ -70,6 +71,6 @@ class SecretDeleteCommand extends Command
             $output->writeln(sprintf('<comment>Secret "%s" did not exist; nothing to delete.</comment>', $key));
         }
 
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 }

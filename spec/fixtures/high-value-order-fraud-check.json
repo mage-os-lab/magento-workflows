@@ -4,7 +4,7 @@
     "entity_type": "sales_order",
     "trigger_type": "event",
     "trigger_ref": "sales.order.created",
-    "conditions_serialized": "{\"type\":\"combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"order_attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"500\"}]}",
+    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"500\"}]}",
     "definition": {
         "schema": 4,
         "entry": "s1",
@@ -18,7 +18,7 @@
             "s2": {"type": "delay", "config": {"duration": "PT1H"}, "next": "s3"},
             "s3": {
                 "type": "branch",
-                "conditions_serialized": "{\"type\":\"combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"order_attribute\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"pending\"}]}",
+                "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"pending\"}]}",
                 "revalidate_entity": true,
                 "on_true": "s4",
                 "on_false": null

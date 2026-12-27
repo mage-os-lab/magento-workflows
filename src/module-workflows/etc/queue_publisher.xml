@@ -7,13 +7,11 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework-message-queue:etc/publisher.xsd">
-    <!-- Default connection db (no-broker installs work out of the box; the first dispatch on a
-         RabbitMQ-less install previously threw "Unknown connection name amqp"); deployments
-         with RabbitMQ remap via env.php queue config. -->
+    <!-- No connection name: env.php decides between RabbitMQ and MySQL (needs Magento 2.4.5) -->
     <publisher topic="mageos.workflow.execute">
-        <connection name="db" exchange="magento"/>
+        <connection exchange="magento"/>
     </publisher>
     <publisher topic="mageos.workflow.resume">
-        <connection name="db" exchange="magento"/>
+        <connection exchange="magento"/>
     </publisher>
 </config>

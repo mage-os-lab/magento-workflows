@@ -7,7 +7,7 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework-message-queue:etc/consumer.xsd">
-    <!-- connection deliberately omitted: deployment (env.php queue config) decides amqp vs db -->
+    <!-- No connection: env.php decides between RabbitMQ and MySQL -->
     <consumer name="mageos.workflow.execute"
               queue="mageos.workflow.execute"
               handler="MageOS\Workflows\Model\Queue\ExecuteConsumer::process"/>

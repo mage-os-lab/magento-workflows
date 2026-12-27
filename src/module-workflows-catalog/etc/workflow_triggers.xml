@@ -15,14 +15,35 @@
 -->
 <triggers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_Workflows:etc/workflow_triggers.xsd">
+    <entity type="catalog_product" label="Product" translate="label">
+        <field name="name" label="Product name" sample="Joust Duffle Bag" translate="label"/>
+        <field name="sku" label="SKU" sample="24-MB01" translate="label"/>
+        <field name="price" label="Price" sample="34.00" translate="label"/>
+        <field name="special_price" label="Special price" sample="29.00" translate="label"/>
+        <field name="qty" label="Quantity" sample="12" translate="label"/>
+        <field name="is_in_stock" label="In stock (1 = yes)" sample="1" translate="label"/>
+        <field name="salable_qty" label="Salable quantity" sample="10" translate="label"/>
+        <field name="type_id" label="Product type" sample="simple" translate="label"/>
+        <field name="url_key" label="URL key" sample="joust-duffle-bag" translate="label"/>
+        <field name="created_at" label="Created" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="updated_at" label="Last change" sample="2026-01-15 10:30:00" translate="label"/>
+        <field name="entity_id" label="Product ID" sample="123" translate="label"/>
+    </entity>
+
     <!-- Catalog. created/updated are upstream events (mageos-common-async-events);
          note upstream fires BOTH created and updated for a brand-new product. -->
-    <trigger event="catalog.product.created" entity="catalog_product"
-             label="Product Created" group="Catalog"/>
-    <trigger event="catalog.product.updated" entity="catalog_product"
-             label="Product Updated" group="Catalog"/>
-    <trigger event="catalog.product.price_changed" entity="catalog_product"
-             label="Product Price Changed" group="Catalog"/>
-    <trigger event="catalog.product.status_changed" entity="catalog_product"
-             label="Product Enabled/Disabled" group="Catalog"/>
+    <trigger event="catalog.product.created" entity="catalog_product" label="Product Created" group="Catalog"
+             description="A new product is saved for the first time." translate="label group description"/>
+    <trigger event="catalog.product.updated" entity="catalog_product" label="Product Updated" group="Catalog"
+             description="A product is saved." translate="label group description"/>
+    <trigger event="catalog.product.price_changed" entity="catalog_product" label="Product Price Changed" group="Catalog"
+             description="The price of a product changes." translate="label group description">
+        <field name="from_price" label="Previous price" sample="39.00" translate="label"/>
+        <field name="to_price" label="New price" sample="34.00" translate="label"/>
+    </trigger>
+    <trigger event="catalog.product.status_changed" entity="catalog_product" label="Product Enabled/Disabled" group="Catalog"
+             description="A product is enabled or disabled." translate="label group description">
+        <field name="from_status" label="Previous status" sample="disabled" translate="label"/>
+        <field name="to_status" label="New status" sample="enabled" translate="label"/>
+    </trigger>
 </triggers>

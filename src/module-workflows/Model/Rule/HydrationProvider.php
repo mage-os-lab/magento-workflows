@@ -43,6 +43,15 @@ class HydrationProvider implements HydrationProviderInterface
     ) {
     }
 
+    /**
+     * Forget loaded entities (Magento's ResetAfterRequestInterface contract;
+     * the interface itself doesn't exist before 2.4.7)
+     */
+    public function _resetState(): void // phpcs:ignore PSR2.Methods.MethodDeclaration.Underscore
+    {
+        $this->entities = [];
+    }
+
     public function getEntity(string $entityType, int $entityId, bool $fresh = false): ?DataObject
     {
         if ($entityId <= 0) {

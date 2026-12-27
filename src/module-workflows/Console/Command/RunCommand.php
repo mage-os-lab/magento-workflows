@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Console\Command;
 
+use Magento\Framework\Console\Cli;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Serialize\SerializerInterface;
 use MageOS\Workflows\Api\Data\ValidationMessageInterface;
@@ -86,7 +87,7 @@ class RunCommand extends Command
         $entityIdOption = $input->getOption(self::OPT_ENTITY_ID);
         if ($entityIdOption === null || $entityIdOption === '' || !is_numeric($entityIdOption)) {
             $output->writeln('<error>--entity-id is required and must be numeric</error>');
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
         $entityId = (int) $entityIdOption;
 
@@ -99,11 +100,11 @@ class RunCommand extends Command
             $payload = $this->serializer->unserialize($payloadJson);
         } catch (\InvalidArgumentException $e) {
             $output->writeln(sprintf('<error>--payload is not valid JSON: %s</error>', $e->getMessage()));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
         if (!is_array($payload)) {
             $output->writeln('<error>--payload must be a JSON object</error>');
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $payload['entity_id'] = $entityId;
@@ -116,11 +117,11 @@ class RunCommand extends Command
 
         if ($execution === null) {
             $output->writeln('suppressed/skipped');
-            return Command::SUCCESS;
+            return Cli::RETURN_SUCCESS;
         }
 
         $output->writeln($execution->getUuid());
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 
     /**
@@ -132,7 +133,7 @@ class RunCommand extends Command
             $workflow = $this->workflowRepository->getById($workflowId);
         } catch (NoSuchEntityException $e) {
             $output->writeln(sprintf('<error>Workflow %d does not exist</error>', $workflowId));
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         $trace = $this->dryRunService->run(new DryRunRequest(
@@ -142,7 +143,10 @@ class RunCommand extends Command
             $entityId,
             null,
             (int) $workflow->getWorkflowId(),
-            $workflow->getName()
+            $workflow->getName(),
+            $workflow->getFanOut(),
+            $workflow->getTriggerType(),
+            $workflow->getTriggerRef()
         ));
 
         return $this->renderTrace($trace, $output);
@@ -156,17 +160,17 @@ class RunCommand extends Command
         }
 
         if ($trace->hasErrors()) {
-            return Command::FAILURE;
+            return Cli::RETURN_FAILURE;
         }
 
         if ($trace->isSkipped()) {
             $output->writeln('<comment>Workflow would be skipped: root conditions did not match this entity.</comment>');
-            return Command::SUCCESS;
+            return Cli::RETURN_SUCCESS;
         }
 
         if ($trace->getSteps() === []) {
             $output->writeln('<comment>The workflow has no steps to run.</comment>');
-            return Command::SUCCESS;
+            return Cli::RETURN_SUCCESS;
         }
 
         $table = new Table($output);
@@ -186,6 +190,6 @@ class RunCommand extends Command
             $output->writeln('<comment>Trace truncated at the step-visit cap; some paths were not explored.</comment>');
         }
 
-        return Command::SUCCESS;
+        return Cli::RETURN_SUCCESS;
     }
 }

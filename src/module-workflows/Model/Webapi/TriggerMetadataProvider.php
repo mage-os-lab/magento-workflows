@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Webapi;
 
+use Magento\Framework\Phrase;
 use MageOS\Workflows\Api\TriggerMetadataProviderInterface;
+use MageOS\Workflows\Model\Trigger\TriggerAvailability;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 
 /**
@@ -17,7 +19,8 @@ use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 class TriggerMetadataProvider implements TriggerMetadataProviderInterface
 {
     public function __construct(
-        private readonly TriggerRegistry $triggerRegistry
+        private readonly TriggerRegistry $triggerRegistry,
+        private readonly TriggerAvailability $triggerAvailability
     ) {
     }
 
@@ -28,14 +31,24 @@ class TriggerMetadataProvider implements TriggerMetadataProviderInterface
     {
         $triggers = [];
         foreach ($this->triggerRegistry->getAll() as $event => $trigger) {
-            $group = $trigger['group'] ?? null;
+            $event = (string) ($trigger['event'] ?? $event);
             $triggers[] = new TriggerMetadata(
-                (string) ($trigger['event'] ?? $event),
+                $event,
                 (string) ($trigger['entity'] ?? ''),
-                (string) ($trigger['label'] ?? $event),
-                $group !== null ? (string) $group : null
+                (string) $this->translate($trigger['label'] ?? $event),
+                $this->translate($trigger['group'] ?? null),
+                $this->triggerAvailability->isAvailable($event),
+                $this->translate($trigger['description'] ?? null)
             );
         }
         return $triggers;
+    }
+
+    /**
+     * Labels come from workflow_triggers.xml and are collected for translation there
+     */
+    private function translate(?string $text): ?string
+    {
+        return $text === null ? null : (string) new Phrase($text);
     }
 }

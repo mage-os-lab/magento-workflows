@@ -46,6 +46,7 @@ class ResumeConsumer
         private readonly Executor $executor,
         private readonly ResourceConnection $resourceConnection,
         private readonly LoggerInterface $logger,
+        private readonly EntityCacheCleaner $entityCacheCleaner,
         private readonly ?ApprovalTaskManagerInterface $approvalTaskManager = null
     ) {
     }
@@ -55,6 +56,7 @@ class ResumeConsumer
      */
     public function process(string $executionId): void
     {
+        $this->entityCacheCleaner->clean();
         $id = (int) $executionId;
         try {
             $execution = $this->executionRepository->getById($id);

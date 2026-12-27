@@ -172,4 +172,24 @@
             </argument>
         </arguments>
     </type>
+
+    <!-- Condition classes that lived in the engine before the domain packs. -->
+    <type name="MageOS\Workflows\Model\Rule\ConditionTypeResolver">
+        <arguments>
+            <argument name="renamedTypes" xsi:type="array">
+                <item name="MageOS\Workflows\Model\Rule\Condition\Customer\Attribute" xsi:type="string">MageOS\WorkflowsCustomer\Model\Rule\Condition\Customer\Attribute</item>
+                <item name="MageOS\Workflows\Model\Rule\Condition\Customer\Combine" xsi:type="string">MageOS\WorkflowsCustomer\Model\Rule\Condition\Customer\Combine</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Queue consumers start every run with fresh entities -->
+    <type name="MageOS\Workflows\Model\Queue\EntityCacheCleaner">
+        <arguments>
+            <argument name="caches" xsi:type="array">
+                <item name="customers" xsi:type="object">Magento\Customer\Model\CustomerRegistry</item>
+                <item name="customer_groups" xsi:type="object">Magento\Customer\Model\GroupRegistry</item>
+            </argument>
+        </arguments>
+    </type>
 </config>
