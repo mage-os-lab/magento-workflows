@@ -14,7 +14,7 @@ import {
   type Node,
 } from '@xyflow/react';
 import type { Graph, MountConfig } from '../types';
-import { isReadOnly, toGraph } from '../mapping';
+import { isReadOnly, needsViewer, toGraph } from '../mapping';
 import { autoLayout, needsLayout } from '../layout';
 import { nodeTypes, type NodeData } from './WorkflowNode';
 import {
@@ -56,7 +56,7 @@ export function CanvasApp({ config }: Props): JSX.Element {
   const editable =
     config.grants.manage &&
     definition !== null &&
-    !isReadOnly(definition.schema, config.knownSchemaVersion);
+    !needsViewer(definition, config.knownSchemaVersion);
 
   if (editable && definition) {
     return <Editor config={config} initialGraph={toGraph(definition, config)} />;
@@ -270,8 +270,11 @@ function Viewer({ config }: Props): JSX.Element {
     <div className="wf-canvas">
       {baseGraph.readOnly && (
         <div className="wf-canvas__banner" role="alert">
-          {t('This workflow declares schema')} {baseGraph.schema} ({t('this canvas understands schema')}{' '}
-          {config.knownSchemaVersion}). {t('Shown read-only — edit it in the JSON editor.')}
+          {isReadOnly(definition.schema, config.knownSchemaVersion) ? (
+            <>{t('This workflow declares schema')} {baseGraph.schema} ({t('this canvas understands schema')}{' '}
+            {config.knownSchemaVersion}).</>
+          ) : t('This canvas can display loops but cannot edit them.')}
+          {' '}{t('Shown read-only — edit it in the JSON editor.')}
         </div>
       )}
 

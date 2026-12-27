@@ -9,25 +9,14 @@ namespace MageOS\Workflows\Model\Rule\Condition;
 
 use Magento\Framework\DataObject;
 use Magento\Rule\Model\Condition\Context;
+use MageOS\Workflows\Model\Rule\Operators;
 
 /**
- * "Trigger Data (advanced)" leaf: matches a free-text dot-path into the raw
- * trigger payload snapshot against a value, with the full string operator
- * set. Path segments traverse nested arrays, e.g.:
+ * A value of the event, by its path: "from_status", "payment.method" or "items.0.sku".
  *
- *  - 'from_status' / 'to_status'      sales.order.status_changed payload
- *  - 'from_group_id' / 'to_group_id'  customer.group_changed payload
- *  - 'payment.method'                 nested order payment structure
- *  - 'items.0.sku'                    first order item's SKU
- *
- * Snapshot-only BY DESIGN — no phase-2 hydration: trigger metadata (from/to
- * values and other transition context) exists only in the payload, so
- * re-loading the entity through a repository could never produce it. A
- * missing path resolves to null, which (per AbstractWorkflowCondition) only
- * the negative operators (!=, !{}, !()) can match — fail-toward-false. This
- * also means post-delay revalidation (revalidate_entity: true), which
- * validates the freshly hydrated entity instead of the snapshot, only sees
- * keys the entity itself carries.
+ * Never loads anything: the old status is only in the event, not in the order. If there is no such
+ * value, only "is not" and the like match. After a delay with revalidate_entity there is only the
+ * record, so values of the event are missing then.
  */
 class TriggerData extends AbstractWorkflowCondition
 {
@@ -51,13 +40,13 @@ class TriggerData extends AbstractWorkflowCondition
     }
 
     /**
-     * The raw dot-path doubles as its own display name
+     * The raw dot-path, unless somebody knows its name
      *
      * @return string
      */
     public function getAttributeName()
     {
-        return (string)$this->getAttribute();
+        return (string)($this->getData(self::KEY_FIELD_NAME) ?? $this->getAttribute());
     }
 
     /**
@@ -82,8 +71,16 @@ class TriggerData extends AbstractWorkflowCondition
     }
 
     /**
-     * Full string operator set (==, !=, >=, >, <=, <, {}, !{}, (), !())
+     * What kind of value it is only shows in a run, so every comparison is offered
      *
+     * @return array<string, string[]>
+     */
+    public function getDefaultOperatorInputByType()
+    {
+        return ['string' => array_keys(Operators::getLabels())] + parent::getDefaultOperatorInputByType();
+    }
+
+    /**
      * @return string
      */
     public function getInputType()

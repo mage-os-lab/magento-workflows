@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Webapi;
 use MageOS\Workflows\Api\Data\ExecutionStepStateInterface;
 
 /**
- * Immutable webapi DTO for one GET /V1/workflow-executions/:id/steps row (07).
+ * Immutable webapi DTO for one GET /V1/workflow-executions/:id/steps row.
  * A safe, narrow projection — see the interface for the security rationale.
  */
 class ExecutionStepState implements ExecutionStepStateInterface
@@ -21,7 +21,8 @@ class ExecutionStepState implements ExecutionStepStateInterface
         private readonly ?string $startedAt,
         private readonly ?string $finishedAt,
         private readonly ?string $edgeTaken,
-        private readonly ?string $errorSummary
+        private readonly ?string $errorSummary,
+        private readonly ?int $iteration = null
     ) {
     }
 
@@ -53,5 +54,10 @@ class ExecutionStepState implements ExecutionStepStateInterface
     public function getErrorSummary(): ?string
     {
         return $this->errorSummary;
+    }
+
+    public function getIteration(): ?int
+    {
+        return $this->iteration;
     }
 }

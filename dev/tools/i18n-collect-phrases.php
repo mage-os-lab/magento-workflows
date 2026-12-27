@@ -22,7 +22,10 @@ declare(strict_types=1);
  *     comments and inside other string literals are not seen. A first argument
  *     that is a variable, a concatenation, or a constant is skipped — Magento
  *     cannot extract those either, and guessing would put phantom rows in the
- *     catalog.
+ *     catalog. `new Phrase('literal')` counts as well.
+ *   - PHP lists of labels, which are translated later on by `__($label)`: the
+ *     value of an array key 'label' or 'help', and the values of constant maps
+ *     (code => text) in a file that contains such a call.
  *   - JS (and inline JS in .phtml): `$t('...')` and `$.mage.__('...')` with a
  *     literal argument.
  *   - TS / TSX under src/module-workflows-canvas/app/src/: `t('...')` with a
@@ -30,6 +33,10 @@ declare(strict_types=1);
  *   - XML: any element carrying a `translate` attribute. `translate="true"`
  *     translates the element's own text; `translate="label comment"` translates
  *     the named attributes, or — as system.xml does — the named child elements.
+ *   - HTML: `{{trans "..."}}` in emails, and `i18n: '...'` and
+ *     `translate="'...'"` in the templates of the admin's JavaScript.
+ *   - Workflow templates (JSON): title, description, category, the label and note
+ *     of the settings, and the names and texts in the workflow (see TemplateTexts).
  *   - menu.xml / acl.xml: the `title` attribute of `<add>` and `<resource>`.
  *     Magento translates those at render time without a `translate` marker.
  *
@@ -40,13 +47,10 @@ declare(strict_types=1);
  *     app's dependencies, build output, unit tests and e2e specs are not
  *     shipped UI copy. English still hardcoded in TSX outside a `t()` call is
  *     invisible to the scan by design: only call sites become catalog rows.
- *   - src/module-workflows-templates/templates/*.json — template titles,
- *     descriptions and parameter labels are data, not `__()` call sites; same
- *     open decision.
  *
- * Existing catalog rows are always preserved: the output is the union of what
- * the scan finds and what the file already had, so a hand-added phrase (or one
- * coming from a source this scanner does not understand) is never dropped.
+ * A row the scan doesn't find stays as long as its text still occurs somewhere in
+ * the package, so a phrase from a source this scanner does not understand can be
+ * added by hand. Rows whose text is gone from the code are dropped.
  *
  * Usage:
  *   php dev/tools/i18n-collect-phrases.php            # rewrite catalogs
@@ -93,13 +97,14 @@ function parsePhp(string $code): array
 
     for ($i = 0; $i < $count; $i++) {
         $token = $tokens[$i];
-        if (!is_array($token) || $token[0] !== T_STRING || $token[1] !== '__') {
+        if (!is_array($token)) {
             continue;
         }
-
-        // `function __(...)` is a declaration, not a call.
         $before = previousMeaningful($tokens, $i);
-        if ($before !== null && is_array($before) && $before[0] === T_FUNCTION) {
+        $isAfter = static fn (int $type): bool => is_array($before) && $before[0] === $type;
+        // `function __(...)` is a declaration, not a call.
+        $isCall = $token[0] === T_STRING && $token[1] === '__' && !$isAfter(T_FUNCTION);
+        if (!$isCall && !($isAfter(T_NEW) && preg_match('/(^|\\\\)Phrase$/', $token[1]))) {
             continue;
         }
 
@@ -114,7 +119,85 @@ function parsePhp(string $code): array
         }
     }
 
-    return $phrases;
+    return array_merge($phrases, parseLabelLists($code, $tokens));
+}
+
+/**
+ * Texts in arrays that are translated somewhere else with `__($label)` or `new Phrase(self::LABELS[$code])`
+ *
+ * @param array<int, array{0:int,1:string,2:int}|string> $tokens
+ * @return string[]
+ */
+function parseLabelLists(string $code, array $tokens): array
+{
+    $phrases = [];
+    $translatesVariables = preg_match('/\b(?:__|new Phrase)\(\s*(?:\$|self::)/', $code) === 1;
+    $isConstant = false;
+    foreach ($tokens as $i => $token) {
+        if (is_array($token) && $token[0] === T_CONST) {
+            $isConstant = true;
+        } elseif ($token === ';') {
+            $isConstant = false;
+        }
+        if (!is_array($token) || $token[0] !== T_DOUBLE_ARROW) {
+            continue;
+        }
+        $key = previousMeaningful($tokens, $i);
+        $isLabel = is_array($key) && in_array($key[1], ["'label'", '"label"', "'help'"], true);
+        $value = nextMeaningfulIndex($tokens, $i);
+        if (($isLabel || ($isConstant && $translatesVariables))
+            && $value !== null && is_array($tokens[$value]) && $tokens[$value][0] === T_CONSTANT_ENCAPSED_STRING
+        ) {
+            $phrases[] = (string) decodePhpLiteral($tokens[$value][1]);
+        }
+    }
+
+    // Constants also map codes to codes
+    return array_filter($phrases, static fn (string $phrase): bool => preg_match('/^\p{Lu}/u', $phrase) === 1);
+}
+
+/**
+ * Emails and Knockout templates
+ *
+ * @return string[]
+ */
+function parseHtml(string $code): array
+{
+    $literal = '(\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*")';
+
+    return matchCallLiterals($code, [
+        '/\{\{trans\s+' . $literal . '/',
+        '/\bi18n:\s*' . $literal . '/',
+        '/\b(?:translate|args)="(\'(?:[^\'\\\\]|\\\\.)*\')"/',
+    ]);
+}
+
+/**
+ * What the template gallery shows of a workflow template, and the texts in its workflow
+ *
+ * @return string[]
+ */
+function parseTemplateJson(string $code): array
+{
+    $file = json_decode($code, true);
+    $template = $file['template'] ?? null;
+    if (!is_array($template)) {
+        return [];
+    }
+    $texts = [$template['title'] ?? '', $template['description'] ?? '', $template['category'] ?? ''];
+    foreach ($template['parameters'] ?? [] as $parameter) {
+        array_push($texts, $parameter['label'] ?? '', $parameter['note'] ?? '');
+        array_push($texts, ...array_column($parameter['options'] ?? [], 'label'));
+    }
+    foreach (['Definition/Definition', 'Template/TemplateTexts'] as $class) {
+        require_once SRC_DIR . '/module-workflows/Model/' . $class . '.php';
+    }
+    array_push($texts, ...\MageOS\Workflows\Model\Template\TemplateTexts::collect((array) ($file['workflow'] ?? [])));
+
+    // Either one text, or one for each language
+    $texts = array_map(static fn (mixed $text): mixed => is_array($text) ? $text['en_US'] ?? '' : $text, $texts);
+
+    return array_filter($texts, static fn (mixed $text): bool => is_string($text) && $text !== '');
 }
 
 /**
@@ -463,10 +546,7 @@ function collectPackagePhrases(string $packageDir): array
 
     foreach (collectFiles($packageDir) as $file) {
         $extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
-        if (!in_array($extension, ['php', 'phtml', 'js', 'xml'], true)) {
-            continue;
-        }
-        if (str_ends_with($file, '/i18n/en_US.csv')) {
+        if (!in_array($extension, ['php', 'phtml', 'js', 'xml', 'html', 'json'], true)) {
             continue;
         }
 
@@ -476,6 +556,13 @@ function collectPackagePhrases(string $packageDir): array
         }
 
         $code = (string) file_get_contents($file);
+
+        if ($extension === 'html') {
+            $phrases = array_merge($phrases, parseHtml($code));
+        }
+        if ($extension === 'json' && basename(dirname($file)) === 'templates') {
+            $phrases = array_merge($phrases, parseTemplateJson($code));
+        }
 
         if ($extension === 'php' || $extension === 'phtml') {
             $phrases = array_merge($phrases, parsePhp($code));
@@ -499,6 +586,35 @@ function collectPackagePhrases(string $packageDir): array
     }
 
     return $phrases;
+}
+
+/**
+ * Whether a text is still written somewhere in the code, as a whole
+ */
+function occurs(string $phrase, string $code): bool
+{
+    foreach (["'%s'", '"%s"', '>%s<'] as $format) {
+        if (str_contains($code, sprintf($format, $phrase))) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Everything written in the package
+ */
+function readPackage(string $packageDir): string
+{
+    $code = '';
+    foreach ([...collectFiles($packageDir), ...glob($packageDir . '/' . APP_SRC_DIR . '/*.ts*') ?: []] as $file) {
+        if (preg_match('/\.(php|phtml|js|xml|html|json|tsx?)$/', $file)) {
+            $code .= file_get_contents($file);
+        }
+    }
+
+    return strtr($code, ["\\'" => "'", '\\"' => '"', '&quot;' => '"', '&amp;' => '&']);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -586,7 +702,10 @@ foreach ($packages as $packageDir) {
 
     $found = collectPackagePhrases($packageDir);
     $existing = readCatalog($catalogPath);
-    $phrases = sortPhrases(array_merge($existing, $found));
+    $onlyInCatalog = array_values(array_diff($existing, $found));
+    $code = $onlyInCatalog === [] ? '' : readPackage($packageDir);
+    $kept = array_filter($onlyInCatalog, static fn (string $phrase): bool => occurs($phrase, $code));
+    $phrases = sortPhrases(array_merge($kept, $found));
 
     if ($phrases === []) {
         $totals[$name] = 0;
@@ -594,21 +713,26 @@ foreach ($packages as $packageDir) {
     }
 
     $totals[$name] = count($phrases);
-    $onlyInCatalog = array_values(array_diff($existing, $found));
     $newRows = array_values(array_diff($phrases, $existing));
 
     $contents = renderCatalog($phrases);
     $current = is_file($catalogPath) ? (string) file_get_contents($catalogPath) : null;
 
     printf(
-        "%-40s %4d phrases (%d new, %d catalog-only)\n",
+        "%-40s %4d phrases (%d missing, %d no longer used)\n",
         $name,
         count($phrases),
         count($newRows),
-        count($onlyInCatalog)
+        count($onlyInCatalog) - count($kept)
     );
-    foreach ($onlyInCatalog as $orphan) {
-        printf("    kept (not found by scan): %s\n", $orphan);
+    foreach ($newRows as $phrase) {
+        printf("    missing: %s\n", $phrase);
+    }
+    foreach (array_diff($onlyInCatalog, $kept) as $phrase) {
+        printf("    no longer used: %s\n", $phrase);
+    }
+    foreach ($kept as $phrase) {
+        printf("    kept (not found by scan): %s\n", $phrase);
     }
 
     if ($printOnly) {

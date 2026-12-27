@@ -14,6 +14,9 @@ use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Model\Engine\Executor;
 use MageOS\Workflows\Model\Queue\ResumeConsumer;
+use MageOS\Workflows\Model\Queue\RunLock;
+use MageOS\Workflows\Test\Unit\Stub\RecordingRetryLater;
+use MageOS\Workflows\Test\Unit\Stub\StubLockManager;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use Psr\Log\NullLogger;
 use PHPUnit\Framework\TestCase;
@@ -40,8 +43,11 @@ class ResumeConsumerDelayTest extends TestCase
     /** @var object repository fake exposing $saved */
     private object $repository;
 
+    private RecordingRetryLater $retryLater;
+
     public function setUp(): void
     {
+        $this->retryLater = new RecordingRetryLater();
         $this->connection = new DelayFakeConnection();
         $this->executor = new DelayRecordingExecutor();
     }
@@ -72,7 +78,7 @@ class ResumeConsumerDelayTest extends TestCase
             $execution = new WorkflowExecutionStub('delay-uuid', 7, 1);
             $execution->setExecutionId(self::EXECUTION_ID);
             $execution->setDefinitionSnapshot($this->definition());
-            $execution->setStatus(WorkflowExecutionInterface::STATUS_WAITING);
+            $execution->setStatus(WorkflowExecutionInterface::STATUS_PENDING);
             $execution->setCurrentStep('finish'); // set past the delay at park time
             $execution->setContext((string) json_encode(['trigger' => [], 'steps' => [], 'workflow' => []]));
         }
@@ -123,7 +129,9 @@ class ResumeConsumerDelayTest extends TestCase
             $this->executor,
             new DelayFakeResourceConnection($this->connection),
             new NullLogger(),
-            new EntityCacheCleaner()
+            new EntityCacheCleaner(),
+            $this->retryLater,
+            new RunLock(new StubLockManager(), new NullLogger())
         );
     }
 
@@ -183,6 +191,22 @@ class ResumeConsumerDelayTest extends TestCase
         $this->assertCount(0, $this->connection->updates);
     }
 
+    /**
+     * Whoever ends a waiting step makes the run pending first
+     */
+    public function testASecondCopyOfTheMessageDoesNotEndTheNextWait(): void
+    {
+        $execution = new WorkflowExecutionStub('delay-uuid', 7, 1);
+        $execution->setExecutionId(self::EXECUTION_ID);
+        $execution->setDefinitionSnapshot($this->definition());
+        $execution->setStatus(WorkflowExecutionInterface::STATUS_WAITING);
+
+        $this->consumer($execution)->process((string) self::EXECUTION_ID);
+
+        $this->assertCount(0, $this->executor->executed);
+        $this->assertCount(0, $this->connection->updates);
+    }
+
     public function testMissingExecutionDropsTheMessageInsteadOfRetrying(): void
     {
         $consumer = $this->consumer();
@@ -195,14 +219,14 @@ class ResumeConsumerDelayTest extends TestCase
         $this->assertCount(0, $this->executor->executed);
     }
 
-    public function testRetryableExecutorFailureRethrowsForRedelivery(): void
+    public function testAFailureThatMayGoAwayIsTriedAgainLater(): void
     {
+        // Magento drops the message of a consumer that throws
         $this->executor->throwOnExecute = new \RuntimeException('SMTP connection refused');
-        $consumer = $this->consumer();
 
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('SMTP connection refused');
-        $consumer->process((string) self::EXECUTION_ID);
+        $this->consumer()->process((string) self::EXECUTION_ID);
+
+        $this->assertSame([self::EXECUTION_ID => 'SMTP connection refused'], $this->retryLater->errors);
     }
 }
 
@@ -265,6 +289,14 @@ class DelayFakeConnection
     public function fetchRow($select)
     {
         return $this->parkedRow;
+    }
+
+    public function beginTransaction(): void
+    {
+    }
+
+    public function commit(): void
+    {
     }
 
     public function update($table, array $bind, $where = ''): int

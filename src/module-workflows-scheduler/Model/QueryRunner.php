@@ -8,43 +8,45 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsScheduler\Model;
 
 use Magento\Framework\Api\FilterBuilder;
+use Magento\Framework\Api\Search\FilterGroup;
 use Magento\Framework\Api\Search\FilterGroupBuilder;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Api\SortOrder;
 use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Sql\Expression;
+use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DispatcherInterface;
 use MageOS\Workflows\Model\Aggregation\AggregationConfig;
 use MageOS\Workflows\Model\Aggregation\BatchContextBuilder;
 use MageOS\Workflows\Model\Aggregation\ItemProjector;
 use MageOS\Workflows\Model\Aggregation\MembershipEvaluatorInterface;
+use MageOS\Workflows\Model\DryRun\SimulationContextFactory;
+use MageOS\Workflows\Model\Queue\EntityCacheCleaner;
+use MageOS\Workflows\Model\Rule\ConditionEvaluator;
 use MageOS\Workflows\Model\Rule\Hydrator\EntityDataConverter;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
 use Psr\Log\LoggerInterface;
 
 /**
- * Turns a schedule-type workflow's root condition tree into matched entities
- * and dispatches one execution per match (docs/05-triggers.md#scheduled-triggers-workflows-scheduler).
+ * Starts the runs of a scheduled workflow: one without a record, one per
+ * matching record, or one digest of all matching records.
  *
- * - Mapped path: ConditionToSearchCriteria produces a SearchCriteria, which
- *   is queried against the entity's repository, page size 500.
- * - Fallback path: the condition tree could not be index-mapped (nested or
- *   unsupported), so we page through the repository unfiltered by the root
- *   conditions (the watermark filter still applies) within the match cap.
+ * Per record: every record that matches gets one run, ever. Records that had
+ * theirs are remembered (mageos_workflow_schedule_match) and skipped in the
+ * query, so a record that only starts to match later is still found. The
+ * conditions narrow the query as far as the database can check them, and are
+ * then checked in full before a run starts.
  *
- * Collected mode (05 B1): when the workflow carries a `collected` aggregation
+ * Collected mode: when the workflow carries a `collected` aggregation
  * config, matches are NOT dispatched one-per-row; their projections are
- * accumulated and one batch execution is dispatched. Because a batch has a
- * single execution and no per-execution re-filter, membership is enforced
- * per item HERE — on the mapped AND fallback paths alike — before a row joins
- * items[] (the same snapshot-only membership evaluator B2 uses). Projections
- * are routed through EntityDataConverter so the item shape (lifted EAV
- * attributes included) matches B2's event-snapshot items exactly.
+ * accumulated and one batch execution is dispatched. A watermark keeps rows of
+ * the last digest out of the next one.
  *
- * Guard rails: per-run match cap (config mageos_workflows/scheduler/match_cap,
- * default 5000) and a watermark so re-runs don't reprocess the same rows.
- * Cross-execution dedupe on (workflow_id, entity_id) is the dispatcher/
- * engine's debounce, not this class's job.
+ * Guard rail: a cap on runs per schedule (config mageos_workflows/scheduler/match_cap,
+ * default 5000). The rest follows with the next scheduled run.
  */
 class QueryRunner
 {
@@ -52,12 +54,16 @@ class QueryRunner
     private const DEFAULT_MATCH_CAP = 5000;
     private const PAGE_SIZE = 500;
 
+    /** Records looked at per run when the database can't check the conditions, as a multiple of the cap */
+    private const SCAN_FACTOR = 10;
+
+    private const MATCH_TABLE = 'mageos_workflow_schedule_match';
+
     /**
      * @param array<string, object> $repositories entity_type => repository exposing
      *        getList(SearchCriteriaInterface): SearchResultsInterface
      * @param array<string, string> $dtoInterfaces entity_type => DTO interface FQN
-     *        used by EntityDataConverter for the converter path (models/DTOs
-     *        with getData()/__toArray() ignore it)
+     *        for records that EntityDataConverter can't read without it
      */
     public function __construct(
         private readonly DispatcherInterface $dispatcher,
@@ -68,22 +74,43 @@ class QueryRunner
         private readonly SortOrderBuilder $sortOrderBuilder,
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly LoggerInterface $logger,
+        private readonly ResourceConnection $resourceConnection,
+        private readonly ConditionEvaluator $conditionEvaluator,
+        private readonly SimulationContextFactory $contextFactory,
+        private readonly StoreManagerInterface $storeManager,
+        private readonly EntityCacheCleaner $entityCacheCleaner,
+        private readonly EntityDataConverter $entityDataConverter,
+        private readonly MembershipEvaluatorInterface $membershipEvaluator,
+        private readonly ItemProjector $itemProjector,
+        private readonly BatchContextBuilder $batchContextBuilder,
         private readonly array $repositories = [],
-        private readonly ?EntityDataConverter $entityDataConverter = null,
-        private readonly ?MembershipEvaluatorInterface $membershipEvaluator = null,
-        private readonly ?ItemProjector $itemProjector = null,
-        private readonly ?BatchContextBuilder $batchContextBuilder = null,
         private readonly array $dtoInterfaces = []
     ) {
     }
 
     /**
+     * What a schedule can go through
+     *
+     * @return string[]
+     */
+    public function getEntityTypes(): array
+    {
+        return array_keys($this->repositories);
+    }
+
+    /**
+     * @param array<string, mixed> $schedule what the run knows about the schedule, added to every trigger payload
      * @return string|null the watermark to persist for this workflow (unchanged when nothing matched)
      */
-    public function run(WorkflowInterface $workflow, ?string $previousWatermark): ?string
+    public function run(WorkflowInterface $workflow, ?string $previousWatermark, array $schedule = []): ?string
     {
         $workflowId = (int) $workflow->getWorkflowId();
         $entityType = $workflow->getEntityType();
+
+        if ($entityType === WorkflowInterface::ENTITY_TYPE_NONE) {
+            $this->dispatcher->dispatch($workflowId, $schedule, WorkflowInterface::TRIGGER_TYPE_SCHEDULE);
+            return $previousWatermark;
+        }
 
         $repository = $this->repositories[$entityType] ?? null;
         if ($repository === null || !method_exists($repository, 'getList')) {
@@ -103,33 +130,20 @@ class QueryRunner
             $matchCap = self::DEFAULT_MATCH_CAP;
         }
 
-        $mappedCriteria = $this->conditionToSearchCriteria->convert(
+        $filterGroups = $this->conditionToSearchCriteria->getFilterGroups(
             $workflow->getConditionsSerialized(),
             $entityType
         );
-        $isMapped = $mappedCriteria !== null;
-        if (!$isMapped) {
-            $this->logger->warning(sprintf(
-                'QueryRunner: workflow #%d (%s) root conditions could not be index-mapped; '
-                . 'falling back to unfiltered paging within the match cap. '
-                . 'The engine will re-evaluate root conditions per-execution.',
-                $workflowId,
-                $workflow->getName()
-            ));
-        }
-        $baseFilterGroups = $isMapped ? $mappedCriteria->getFilterGroups() : [];
-
-        $sortOrder = $this->sortOrderBuilder
-            ->setField($watermarkField)
-            ->setDirection(SortOrder::SORT_ASC)
-            ->create();
-
         $aggregation = $this->collectedConfig($workflow);
         if ($aggregation !== null) {
+            $sortOrder = $this->sortOrderBuilder
+                ->setField($watermarkField)
+                ->setDirection(SortOrder::SORT_ASC)
+                ->create();
             return $this->runCollected(
                 $workflow,
                 $repository,
-                $baseFilterGroups,
+                $filterGroups,
                 $sortOrder,
                 $watermarkField,
                 $previousWatermark,
@@ -138,54 +152,162 @@ class QueryRunner
             );
         }
 
-        $newWatermark = $previousWatermark;
-        $matched = 0;
-        $currentPage = 1;
-        $items = [];
+        // Workflows from before the match table keep their starting point
+        $filterGroups = $this->pageFilterGroups($filterGroups, $watermarkField, $previousWatermark);
+        $this->runPerRecord($workflow, $repository, $filterGroups, $matchCap, $schedule);
 
+        return $previousWatermark;
+    }
+
+    /**
+     * @param FilterGroup[] $filterGroups
+     * @param array<string, mixed> $schedule
+     */
+    private function runPerRecord(
+        WorkflowInterface $workflow,
+        object $repository,
+        array $filterGroups,
+        int $matchCap,
+        array $schedule
+    ): void {
+        $workflowId = (int) $workflow->getWorkflowId();
+        $filterGroups[] = $this->filterGroup('entity_id', $this->alreadyRun($workflowId), 'nin');
+        $storeIds = $this->storeIds($workflow);
+        if ($storeIds !== [] && $this->conditionToSearchCriteria->hasColumn($workflow->getEntityType(), 'store_id')) {
+            $filterGroups[] = $this->filterGroup('store_id', $storeIds, 'in');
+        }
+        $newestFirst = $this->sortOrderBuilder->setField('entity_id')->setDirection(SortOrder::SORT_DESC)->create();
+
+        $dispatched = 0;
+        $scanned = 0;
+        $below = null;
         do {
-            $filterGroups = $this->pageFilterGroups($baseFilterGroups, $watermarkField, $previousWatermark);
-
             $criteria = $this->searchCriteriaBuilder
-                ->setFilterGroups($filterGroups)
-                ->setSortOrders([$sortOrder])
+                ->setFilterGroups($below === null
+                    ? $filterGroups
+                    : [...$filterGroups, $this->filterGroup('entity_id', $below, 'lt')])
+                ->setSortOrders([$newestFirst])
                 ->setPageSize(self::PAGE_SIZE)
-                ->setCurrentPage($currentPage)
+                ->setCurrentPage(1)
                 ->create();
-
             $items = $repository->getList($criteria)->getItems();
 
             foreach ($items as $entity) {
-                if ($matched >= $matchCap) {
-                    break 2;
-                }
-
-                $flat = $this->toFlatArray($entity);
+                // What belongs to a record, like the items of an order, is loaded when the run starts
+                $flat = array_filter($this->toFlatArray($entity, $workflow->getEntityType()), 'is_scalar');
                 $entityId = $this->resolveEntityId($entity, $flat);
                 if ($entityId === null) {
                     continue;
                 }
-
-                $payload = ['entity_id' => $entityId] + $flat;
-
-                $this->dispatcher->dispatch($workflowId, $payload, WorkflowInterface::TRIGGER_TYPE_SCHEDULE);
-                $matched++;
-
-                $newWatermark = $this->advanceWatermark($newWatermark, $flat[$watermarkField] ?? null);
+                $below = $below === null ? $entityId : min($below, $entityId);
+                $scanned++;
+                if (!$this->matches($workflow, $entityId, $flat)) {
+                    continue;
+                }
+                $execution = $this->dispatcher->dispatch(
+                    $workflowId,
+                    ['entity_id' => $entityId] + TriggerPayload::withoutSensitiveData($flat) + $schedule,
+                    WorkflowInterface::TRIGGER_TYPE_SCHEDULE
+                );
+                if ($execution !== null) {
+                    $this->rememberRun($workflowId, $entityId);
+                    $dispatched++;
+                }
+                if ($dispatched >= $matchCap) {
+                    return;
+                }
             }
+            // Repositories keep every record they loaded, that's gigabytes in a big shop
+            $this->entityCacheCleaner->clean();
+        } while (count($items) === self::PAGE_SIZE && $scanned < $matchCap * self::SCAN_FACTOR);
 
-            $currentPage++;
-        } while (count($items) === self::PAGE_SIZE && $matched < $matchCap);
-
-        return $newWatermark;
+        if ($scanned >= $matchCap * self::SCAN_FACTOR) {
+            $this->logger->warning(sprintf(
+                'Workflow #%d (%s): checked the newest %d records only. Narrow the conditions, for example by date.',
+                $workflowId,
+                $workflow->getName(),
+                $scanned
+            ));
+        }
     }
 
     /**
-     * B1 collected mode: accumulate per-item projections of members and
+     * @param array<string, mixed> $flat
+     */
+    private function matches(WorkflowInterface $workflow, int $entityId, array $flat): bool
+    {
+        $conditions = (string) $workflow->getConditionsSerialized();
+        if (trim($conditions) === '') {
+            return true;
+        }
+
+        return $this->conditionEvaluator->evaluateSerialized(
+            $conditions,
+            $workflow->getEntityType(),
+            $this->contextFactory->create(
+                (int) $workflow->getWorkflowId(),
+                $workflow->getEntityType(),
+                $entityId,
+                (int) ($flat['store_id'] ?? 0),
+                $flat,
+                $workflow->getName()
+            ),
+            false
+        );
+    }
+
+    /**
+     * An expression, not a list of IDs: it can get long
+     */
+    private function alreadyRun(int $workflowId): Expression
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        return new Expression($connection->select()
+            ->from($this->resourceConnection->getTableName(self::MATCH_TABLE), ['entity_id'])
+            ->where('workflow_id = ?', $workflowId)
+            ->assemble());
+    }
+
+    private function rememberRun(int $workflowId, int $entityId): void
+    {
+        $this->resourceConnection->getConnection()->insertOnDuplicate(
+            $this->resourceConnection->getTableName(self::MATCH_TABLE),
+            ['workflow_id' => $workflowId, 'entity_id' => $entityId],
+            ['entity_id']
+        );
+    }
+
+    /**
+     * @return int[] stores of the workflow's websites, empty when it runs for all
+     */
+    private function storeIds(WorkflowInterface $workflow): array
+    {
+        $websiteIds = array_map('intval', $workflow->getWebsiteIds());
+        $storeIds = [];
+        foreach ($websiteIds === [] ? [] : $this->storeManager->getStores() as $store) {
+            if (in_array((int) $store->getWebsiteId(), $websiteIds, true)) {
+                $storeIds[] = (int) $store->getId();
+            }
+        }
+        return $storeIds;
+    }
+
+    private function filterGroup(string $field, mixed $value, string $condition): FilterGroup
+    {
+        /** @var FilterGroup $group */
+        $group = $this->filterGroupBuilder->setFilters([
+            $this->filterBuilder->setField($field)->setValue($value)->setConditionType($condition)->create(),
+        ])->create();
+        return $group;
+    }
+
+    /**
+     * Collected mode: accumulate per-item projections of members and
      * dispatch exactly one batch execution.
      *
      * @param object $repository
-     * @param \Magento\Framework\Api\Search\FilterGroup[] $baseFilterGroups
+     * @param FilterGroup[] $baseFilterGroups
      */
     private function runCollected(
         WorkflowInterface $workflow,
@@ -228,7 +350,7 @@ class QueryRunner
                     break 2;
                 }
 
-                $flat = $this->toFlatArrayForBatch($entity, $workflow->getEntityType());
+                $flat = $this->toFlatArray($entity, $workflow->getEntityType());
                 $entityId = $this->resolveEntityId($entity, $flat);
                 if ($entityId === null) {
                     continue;
@@ -249,6 +371,7 @@ class QueryRunner
                     $items[] = $this->itemProjector->project($flat, $fields);
                 }
             }
+            $this->entityCacheCleaner->clean();
 
             $currentPage++;
         } while (count($pageItems) === self::PAGE_SIZE && $scanned < $matchCap);
@@ -281,10 +404,7 @@ class QueryRunner
         $workflowId = (int) $workflow->getWorkflowId();
 
         if ($memberCount < $aggregation->getMinItems()) {
-            // Schedule-shaped mode: a window closing under the minimum drops
-            // with a debug log (05 §Compatibility, min_items provisional
-            // default). The watermark still advances so those rows are not
-            // re-digested.
+            // The next digest starts after these records, they are not counted again
             $this->logger->debug('Workflow collected digest below min_items; dropped', [
                 'workflow_id' => $workflowId,
                 'members' => $memberCount,
@@ -304,19 +424,10 @@ class QueryRunner
     }
 
     /**
-     * @return AggregationConfig|null the config when this is a collected-mode
-     *         aggregated workflow AND the collected-mode collaborators are
-     *         wired; null keeps the per-entity path
+     * @return AggregationConfig|null null for a workflow that runs once per record
      */
     private function collectedConfig(WorkflowInterface $workflow): ?AggregationConfig
     {
-        if ($this->membershipEvaluator === null
-            || $this->itemProjector === null
-            || $this->batchContextBuilder === null
-            || $this->entityDataConverter === null
-        ) {
-            return null;
-        }
         try {
             $config = AggregationConfig::fromJson($workflow->getAggregation());
         } catch (\InvalidArgumentException $e) {
@@ -331,19 +442,14 @@ class QueryRunner
     }
 
     /**
-     * @param \Magento\Framework\Api\Search\FilterGroup[] $baseFilterGroups
-     * @return \Magento\Framework\Api\Search\FilterGroup[]
+     * @param FilterGroup[] $baseFilterGroups
+     * @return FilterGroup[]
      */
     private function pageFilterGroups(array $baseFilterGroups, string $watermarkField, ?string $previousWatermark): array
     {
         $filterGroups = $baseFilterGroups;
         if ($previousWatermark !== null && $previousWatermark !== '') {
-            $watermarkFilter = $this->filterBuilder
-                ->setField($watermarkField)
-                ->setValue($previousWatermark)
-                ->setConditionType('gt')
-                ->create();
-            $filterGroups[] = $this->filterGroupBuilder->setFilters([$watermarkFilter])->create();
+            $filterGroups[] = $this->filterGroup($watermarkField, $previousWatermark, 'gt');
         }
         return $filterGroups;
     }
@@ -361,27 +467,12 @@ class QueryRunner
      * payload, via getData() (extensible/EAV models) or __toArray() as a
      * fallback for plain data objects.
      */
-    private function toFlatArray(object $entity): array
-    {
-        if (method_exists($entity, 'getData')) {
-            $data = $entity->getData();
-            if (is_array($data)) {
-                return $data;
-            }
-        }
-        if (method_exists($entity, '__toArray')) {
-            return $entity->__toArray();
-        }
-        return [];
-    }
-
     /**
-     * Collected-mode flattening: route through EntityDataConverter so custom
-     * (EAV) / extension attributes are lifted to top-level keys, matching the
-     * B2 event-snapshot item shape exactly (a `|pluck:'my_eav_attr'` resolves
-     * identically under both modes).
+     * The same shape as the data of an event, with custom attributes among the other fields
+     *
+     * @return array<string, mixed>
      */
-    private function toFlatArrayForBatch(object $entity, string $entityType): array
+    private function toFlatArray(object $entity, string $entityType): array
     {
         return $this->entityDataConverter->toFlatArray($entity, $this->dtoInterfaces[$entityType] ?? '');
     }

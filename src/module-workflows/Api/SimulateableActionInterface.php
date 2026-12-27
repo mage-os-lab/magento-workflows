@@ -17,5 +17,8 @@ namespace MageOS\Workflows\Api;
  */
 interface SimulateableActionInterface
 {
+    /**
+     * @param array<string, mixed> $config
+     */
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface;
 }

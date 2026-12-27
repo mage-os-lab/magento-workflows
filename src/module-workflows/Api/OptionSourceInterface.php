@@ -8,8 +8,8 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Api;
 
 /**
- * A named source of `{value, label}` options for a config-panel select (F6
- * option-source union). Register implementations into
+ * A named source of `{value, label}` options for a config-panel select.
+ * Register implementations into
  * {@see \MageOS\Workflows\Model\Option\OptionSourcePool} via di.xml, keyed by
  * code. A `getConfigForm()` select field points at a source two ways:
  *

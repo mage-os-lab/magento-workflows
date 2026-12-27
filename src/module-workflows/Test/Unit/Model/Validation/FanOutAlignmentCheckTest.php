@@ -77,6 +77,11 @@ class FanOutAlignmentCheckTest extends TestCase
                     : null;
             }
 
+            public function getEntity(string $entityType): ?array
+            {
+                return ['customer' => ['label' => 'Customer'], 'sales_order' => ['label' => 'Order']][$entityType] ?? null;
+            }
+
             public function getAll(): array
             {
                 return [$this->event => ['event' => $this->event, 'entity' => $this->entity, 'label' => 'X']];
@@ -155,6 +160,7 @@ class FanOutAlignmentCheckTest extends TestCase
 
         $this->assertCount(1, $messages);
         $this->assertSame(FanOutAlignmentCheck::CODE_SOURCE_MISMATCH, $messages[0]->getCode());
+        $this->assertStringContainsString('it is about "Customer"', $messages[0]->getMessage());
     }
 
     public function testTargetMismatchRejected(): void
@@ -165,6 +171,7 @@ class FanOutAlignmentCheckTest extends TestCase
 
         $this->assertCount(1, $messages);
         $this->assertSame(FanOutAlignmentCheck::CODE_TARGET_MISMATCH, $messages[0]->getCode());
+        $this->assertStringContainsString('the workflow is about "Order"', $messages[0]->getMessage());
     }
 
     public function testBothMismatchesRejected(): void

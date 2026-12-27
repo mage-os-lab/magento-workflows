@@ -184,7 +184,7 @@ class SetStatusTest extends TestCase
 
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('status', (string) $result->getError());
+        $this->assertStringContainsString('Review Status', (string) $result->getError());
     }
 
     public function testInvalidStatusConfigIsTerminal(): void

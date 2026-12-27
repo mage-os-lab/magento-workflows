@@ -17,10 +17,10 @@ use MageOS\Workflows\Model\WorkflowExecution;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #15 (docs/20-integration-test-plan.md §5) — catalog_product condition
- * evaluation against a real product with EAV auto-discovery
- * (docs/06-conditions.md). Empty trigger forces phase-2 hydration via the
- * ProductHydrator, so sku/price comparisons hit the real EAV-complete product.
+ * catalog_product condition evaluation against a real product with EAV
+ * auto-discovery (docs/06-conditions.md). Empty trigger forces phase-2
+ * hydration via the ProductHydrator, so sku/price comparisons hit the real
+ * EAV-complete product.
  *
  * @magentoDbIsolation enabled
  */

@@ -13,7 +13,7 @@ use MageOS\Workflows\Model\Trigger\TriggerAvailability;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 
 /**
- * GET /V1/workflows/meta/triggers (F6, canvas stage 1): projects the merged
+ * GET /V1/workflows/meta/triggers: projects the merged
  * workflow_triggers.xml metadata (TriggerRegistry) to DTOs. Read-only.
  */
 class TriggerMetadataProvider implements TriggerMetadataProviderInterface

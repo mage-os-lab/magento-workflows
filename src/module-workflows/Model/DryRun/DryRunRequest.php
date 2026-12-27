@@ -10,15 +10,15 @@ namespace MageOS\Workflows\Model\DryRun;
 /**
  * The immutable input to a dry-run: the definition being previewed (saved or
  * unsaved), its root conditions, and the subject — either a real entity
- * (type + id, hydrated) or a synthetic trigger payload (CI / snapshot-only
- * fidelity, no hydration). Workflow id/name are metadata for the trace header;
- * id is present only for saved-workflow runs.
+ * (type + id) or the values of an event. Workflow id/name are metadata for the
+ * trace header; id is present only for saved-workflow runs.
  */
 class DryRunRequest
 {
     /**
-     * @param array|null $triggerPayload synthetic payload; when set the run is
-     *        snapshot-only and $entityId is derived from it
+     * @param array|null $triggerPayload values of an event. They win over those of the record with its "entity_id"
+     * @param array<string, mixed> $overrides trigger values to use instead of the entity's own
+     * @param int[] $websiteIds websites the workflow runs for, none means every website
      */
     public function __construct(
         private readonly string $definitionJson,
@@ -30,8 +30,33 @@ class DryRunRequest
         private readonly string $workflowName = '',
         private readonly ?string $fanOut = null,
         private readonly string $triggerType = '',
-        private readonly string $triggerRef = ''
+        private readonly string $triggerRef = '',
+        private readonly array $overrides = [],
+        private readonly array $websiteIds = []
     ) {
+    }
+
+    /**
+     * The same with another record
+     *
+     * @param array<string, mixed> $overrides
+     */
+    public function withEntity(int $entityId, array $overrides): self
+    {
+        return new self(
+            $this->definitionJson,
+            $this->conditionsSerialized,
+            $this->entityType,
+            $entityId,
+            null,
+            $this->workflowId,
+            $this->workflowName,
+            $this->fanOut,
+            $this->triggerType,
+            $this->triggerRef,
+            $overrides,
+            $this->websiteIds
+        );
     }
 
     public function getDefinitionJson(): string
@@ -89,8 +114,24 @@ class DryRunRequest
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function getOverrides(): array
+    {
+        return $this->overrides;
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getWebsiteIds(): array
+    {
+        return $this->websiteIds;
+    }
+
+    /**
      * Raw fan_out clause JSON ({relation, cap}) of the workflow being previewed,
-     * or null when it does not fan out. Drives the fan-out preview node (04).
+     * or null when it does not fan out. Drives the fan-out preview node.
      */
     public function getFanOut(): ?string
     {

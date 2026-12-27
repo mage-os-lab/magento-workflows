@@ -5,11 +5,13 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!-- Bundled template backing notify.email's ad-hoc (subject + body) mode.
-     The action pre-escapes the body in PHP before passing it as a var; the
-     template's |raw output is therefore already-safe HTML. -->
+<!-- For notify.email with a text or HTML of its own, without and with the
+     header and footer of the shop. The action makes the body safe before it
+     hands it over, the templates print it as it is. -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Email:etc/email_templates.xsd">
     <template id="mageos_workflows_adhoc" label="Workflow Ad-hoc Email" file="workflow_adhoc.html"
+              type="html" module="MageOS_WorkflowsActionsCore" area="frontend"/>
+    <template id="mageos_workflows_adhoc_shop" label="Workflow Email in Shop Design" file="workflow_adhoc_shop.html"
               type="html" module="MageOS_WorkflowsActionsCore" area="frontend"/>
 </config>

@@ -14,14 +14,13 @@ use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #6 (docs/20 §4): real mageos_workflow_debounce semantics (docs/08). A
- * first dispatch inserts and passes; a second within the window returns null
- * and creates no execution; keying is per (workflow, entity); advancing the
- * stored time_bucket past the window lets the next dispatch pass. The
- * two-connection race is pinned instead by asserting the unique key that makes
- * the insert atomic actually exists on (workflow_id, entity_id, time_bucket) —
- * the guard is a unique key, not a conditioned UPDATE, so its existence is the
- * contract (docs/20 §2.4).
+ * Real mageos_workflow_debounce semantics (docs/08). A first dispatch inserts
+ * and passes; a second within the window returns null and creates no execution;
+ * keying is per (workflow, entity); advancing the stored time_bucket past the
+ * window lets the next dispatch pass. The two-connection race is pinned instead
+ * by asserting the unique key that makes the insert atomic actually exists on
+ * (workflow_id, entity_id, time_bucket) — the guard is a unique key, not a
+ * conditioned UPDATE, so its existence is the contract.
  *
  * @magentoDbIsolation enabled
  * @magentoConfigFixture mageos_workflows/guards/debounce_window_seconds 60

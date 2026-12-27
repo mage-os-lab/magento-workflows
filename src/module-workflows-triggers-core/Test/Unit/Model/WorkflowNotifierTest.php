@@ -7,13 +7,21 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsTriggersCore\Test\Unit\Model;
 
-use MageOS\Workflows\Model\Trigger\TriggerPayload;
-use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
-use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
 use CloudEvents\V1\CloudEventImmutable;
+use Magento\Framework\Api\SearchCriteriaInterface;
+use Magento\Framework\Api\SearchResultsInterface;
 use MageOS\AsyncEvents\Helper\NotifierResult;
+use MageOS\Workflows\Api\Data\WorkflowInterface;
+use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Engine\FanOutResult;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
+use MageOS\Workflows\Model\Trigger\TriggerSettings;
+use MageOS\Workflows\Test\Unit\Stub\StubHydrationProvider;
+use MageOS\Workflows\Test\Unit\Stub\StubRecordAccess;
+use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
+use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
 use MageOS\WorkflowsTriggersCore\Model\WorkflowNotifier;
 use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\FakeAsyncEvent;
 use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\FakeDispatcher;
@@ -40,8 +48,39 @@ class WorkflowNotifierTest extends TestCase
 
     private RecordingLogger $logger;
 
+    private object $workflows;
+
     public function setUp(): void
     {
+        $this->workflows = new class implements WorkflowRepositoryInterface {
+            /** @var array<int, string> */
+            public array $definitions = [];
+
+            public function getById(int $workflowId): WorkflowInterface
+            {
+                return new WorkflowStub(['definition' => $this->definitions[$workflowId]]);
+            }
+
+            public function save(WorkflowInterface $workflow): WorkflowInterface
+            {
+                return $workflow;
+            }
+
+            public function getList(SearchCriteriaInterface $searchCriteria): SearchResultsInterface
+            {
+                throw new \LogicException('Not used');
+            }
+
+            public function delete(WorkflowInterface $workflow): bool
+            {
+                return true;
+            }
+
+            public function deleteById(int $workflowId): bool
+            {
+                return true;
+            }
+        };
         $this->dispatcher = new FakeDispatcher();
         $this->fanOutExpander = new FakeFanOutExpander();
         $this->logger = new RecordingLogger();
@@ -55,8 +94,12 @@ class WorkflowNotifierTest extends TestCase
             $this->fanOutExpander,
             new TriggerPayload(new StubTriggerRegistry([
                 'sales.invoice.created' => ['document' => 'invoice', 'id_field' => 'order_id'],
-            ]), new StubHydrationProvider([])),
-            $this->logger
+            ]), new StubHydrationProvider([]), new StubRecordAccess()),
+            $this->logger,
+            new TriggerSettings(new StubTriggerRegistry([
+                'quote.abandoned' => ['setting' => ['path' => 'shop/hours', 'field' => 'hours']],
+            ]), new StubScopeConfig(['shop/hours' => '4'])),
+            $this->workflows
         );
     }
 
@@ -95,6 +138,29 @@ class WorkflowNotifierTest extends TestCase
         $this->assertFalse($result->getIsRetryable());
         $this->assertStringContainsString('dispatched', $result->getResponseData());
         $this->assertStringContainsString('exec-uuid-9', $result->getResponseData());
+    }
+
+    public function testAnEventForAnotherNumberStartsNothing(): void
+    {
+        $this->workflows->definitions = [
+            1 => '{"trigger_config": {"hours": "3"}}', 2 => '{"trigger_config": {"hours": 24}}', 3 => '{}',
+        ];
+        $send = function (string $recipient, int $hours): string {
+            $subscription = $this->subscription($recipient);
+            $subscription->setEventName('quote.abandoned');
+            return $this->notifier()->notify($subscription, $this->event(['entity_id' => 7, 'hours' => $hours]))
+                ->getResponseData();
+        };
+        $send('workflow:1', 3);
+        $send('workflow:3', 4);
+        $this->assertSame([1, 3], array_column($this->dispatcher->dispatchCalls, 'workflowId'));
+
+        foreach (['workflow:2' => 3, 'workflow:3' => 3, 'workflow:9:wait:quote.abandoned' => 3] as $recipient => $hours) {
+            $this->assertStringContainsString('another number', $send($recipient, $hours));
+        }
+        $this->assertCount(2, $this->dispatcher->dispatchCalls);
+        $send('workflow:9:wait:quote.abandoned', 4);
+        $this->assertCount(1, $this->dispatcher->resumeCalls);
     }
 
     public function testIntentionalSkipIsSuccessfulAndNotRetryable(): void

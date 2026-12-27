@@ -1,9 +1,8 @@
 <?php
 /**
- * Test-only recording double for the scheduler's QueryRunner
- * (docs/20-integration-test-plan.md §6, suite #24a). Extends the production
- * QueryRunner but replaces its constructor and run() so it needs none of the
- * real repository/dispatcher collaborators: it simply counts how many times
+ * Test-only recording double for the scheduler's QueryRunner. Extends the production
+ * QueryRunner but replaces its constructor and run() so it needs none of the real
+ * repository/dispatcher collaborators: it simply counts how many times
  * RunScheduledWorkflows hands it a due workflow. Wired via an object-manager
  * preference under @magentoAppIsolation so the cron's double-fire guard can be
  * observed as "run() invoked exactly once per due minute".
@@ -35,7 +34,7 @@ class RecordingQueryRunner extends QueryRunner
     {
     }
 
-    public function run(WorkflowInterface $workflow, ?string $previousWatermark): ?string
+    public function run(WorkflowInterface $workflow, ?string $previousWatermark, array $schedule = []): ?string
     {
         $this->runWorkflowIds[] = (int) $workflow->getWorkflowId();
         // Return the previous watermark unchanged: no entities matched.

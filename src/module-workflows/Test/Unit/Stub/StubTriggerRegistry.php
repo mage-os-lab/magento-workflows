@@ -28,7 +28,7 @@ class StubTriggerRegistry extends TriggerRegistry
         foreach ($this->triggers as $event => $trigger) {
             $all[$event] = $trigger + [
                 'event' => $event, 'entity' => 'sales_order', 'label' => $event, 'description' => null, 'group' => null,
-                'resolver' => null, 'document' => null, 'id_field' => null, 'fields' => [],
+                'resolver' => null, 'document' => null, 'id_field' => null, 'setting' => null, 'fields' => [],
             ];
         }
         return $all;

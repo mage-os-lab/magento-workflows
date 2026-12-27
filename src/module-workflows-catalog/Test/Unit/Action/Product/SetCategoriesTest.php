@@ -28,7 +28,7 @@ class SetCategoriesTest extends TestCase
 
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('category_ids', $result->getError());
+        $this->assertStringContainsString('Category IDs', $result->getError());
     }
 
     public function testExecuteWithNonNumericCategoryIdFails(): void
@@ -100,7 +100,7 @@ class SetCategoriesTest extends TestCase
         $result = $action->simulate($ctx, []);
 
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('category_ids', $result->getError());
+        $this->assertStringContainsString('Category IDs', $result->getError());
     }
 
     public function testSimulateWithNonNumericCategoryIdFails(): void

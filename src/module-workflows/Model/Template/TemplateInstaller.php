@@ -9,30 +9,21 @@ namespace MageOS\Workflows\Model\Template;
 
 use Magento\Framework\Exception\LocalizedException;
 use MageOS\Workflows\Model\Import\WorkflowImporter;
+use MageOS\Workflows\Model\Secrets\SecretReferences;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Orchestrates a template install (06 §4, discovery §4). The pipeline is
- * ordered so that nothing is written until the shared import path has committed
- * the workflow, and secrets are the very last step:
+ * Turns a template into a workflow. Nothing is stored before everything is checked:
  *
- *   1. schema-validate the envelope (format tag, template + workflow nodes)
- *   2. compatibility check (requires + default-locale)  — abort before any write
- *   3. parameter substitution (leftover token = hard error) — abort before any write
- *   4. LIFT template.workflow into a synthetic mageos-workflow-export/1 envelope
- *      (re-inject the format tag the template deliberately omits)
- *   5. hand it to WorkflowImporter (F3): F2 pipeline + per-action ACL re-auth in
- *      ADMIN_CONTEXT, create disabled (default) or shadow — never enabled
- *   6. record provenance (after the save)
- *   7. DEFERRED secret creation (after save + provenance): a failed save reaches
- *      neither, so it leaves no orphaned secrets; a secret-creation failure
- *      leaves the workflow in place (a definition referencing a not-yet-created
- *      secret is valid — secrets resolve at run time) and is surfaced as a
- *      "create these secrets" follow-up.
- *
- * The install is exactly the untrusted-import trust boundary
- * (docs/10-security.md): substitution never bypasses schema/action/ACL checks.
+ *  1. the file and what it needs (CompatibilityChecker)
+ *  2. the values from the form (ParameterEngine)
+ *  3. the workflow itself. It goes through WorkflowImporter like any other import,
+ *     with the same checks and permissions, and is never switched on.
+ *  4. which template it came from
+ *  5. the secrets, last: a workflow without them only can't run yet, but secrets
+ *     without a workflow would be left over. If one can't be stored, the result says
+ *     so.
  */
 class TemplateInstaller
 {
@@ -46,7 +37,9 @@ class TemplateInstaller
         private readonly WorkflowImporter $workflowImporter,
         private readonly InstallProvenance $provenance,
         private readonly SecretsProviderInterface $secretsProvider,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly SecretReferences $secretReferences,
+        private readonly TemplateTexts $texts
     ) {
     }
 
@@ -68,8 +61,10 @@ class TemplateInstaller
             ));
         }
 
+        $this->assertMayCreate(array_map('strval', array_keys($request->getSecretsToCreate())));
+
         $substituted = $this->parameterEngine->apply(
-            $workflow,
+            $this->texts->translate($workflow),
             $summary->getParameters(),
             $request->getParameters()
         );
@@ -103,6 +98,30 @@ class TemplateInstaller
             $created,
             $failures
         );
+    }
+
+    /**
+     * Other workflows may use a key that is already there, so it is never replaced
+     *
+     * @param string[] $names
+     * @throws LocalizedException
+     */
+    private function assertMayCreate(array $names): void
+    {
+        if ($names === []) {
+            return;
+        }
+        $this->secretReferences->assertMayStore();
+        $existing = array_map('mb_strtolower', $this->secretsProvider->listKeys());
+        foreach ($names as $name) {
+            if (in_array(mb_strtolower($name), $existing, true)) {
+                throw new LocalizedException(__(
+                    'There is already a password or key called "%1". Leave its value empty to use it, or choose'
+                    . ' another name.',
+                    $name
+                ));
+            }
+        }
     }
 
     /**

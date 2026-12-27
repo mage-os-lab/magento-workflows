@@ -8,15 +8,10 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Api\Data;
 
 /**
- * One entry of GET /V1/workflows/meta/actions (F6): the canvas palette and
- * config-panel generator read this to place a node and build its form. Projects
- * an {@see \MageOS\Workflows\Api\ActionMetadataInterface} SPI implementation to
- * a flat, transport-safe DTO.
+ * An action in GET /V1/workflows/meta/actions. The form is a JSON string, because its fields can
+ * have any shape.
  *
- * getConfigForm() is arbitrarily shaped (declarative field defs, now optionally
- * carrying the F6 option-source union `options` / `options_search`), so it
- * travels as a JSON string — the same flat-contract posture as the dry-run
- * trace DTO. The client parses it back to the field-def array.
+ * Every method needs a @return annotation, otherwise the REST endpoint fails.
  *
  * @api
  */
@@ -24,16 +19,29 @@ interface ActionMetadataItemInterface
 {
     /**
      * Stable action code, e.g. "order.add_comment"
+     *
+     * @return string
      */
     public function getCode(): string;
 
     /**
      * Merchant-facing label
+     *
+     * @return string
      */
     public function getLabel(): string;
 
     /**
+     * What the action does in one sentence; '' when it has none
+     *
+     * @return string
+     */
+    public function getDescription(): string;
+
+    /**
      * Sales / Customer / Catalog / Marketing / Notify / Flow
+     *
+     * @return string
      */
     public function getGroup(): string;
 
@@ -46,16 +54,22 @@ interface ActionMetadataItemInterface
 
     /**
      * getConfigForm() field definitions, JSON-encoded.
+     *
+     * @return string
      */
     public function getConfigForm(): string;
 
     /**
      * What later steps can use of this action's result, JSON-encoded: {"field": "Label"}
+     *
+     * @return string
      */
     public function getOutputFields(): string;
 
     /**
      * ACL resource gating authoring of this action, or null for the base ACL.
+     *
+     * @return string|null
      */
     public function getAclResource(): ?string;
 }

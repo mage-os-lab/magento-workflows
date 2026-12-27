@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Aggregation;
 
 /**
- * Immutable view over the mageos_workflow.aggregation JSON column (F8, 05).
+ * Immutable view over the mageos_workflow.aggregation JSON column.
  *
  * A non-null column is what makes a workflow "aggregated" — there is no
  * separate kind enum. The column shape:
@@ -23,10 +23,9 @@ namespace MageOS\Workflows\Model\Aggregation;
  *     "aggregate_suppressed_events": false
  *   }
  *
- * `mode` distinguishes the two deliverables: `collected` is B1 (the scheduler
- * digest — accumulation happens in QueryRunner), `window` is B2 (the event
- * accumulator). The nested `window` policy (schedule/interval) governs when a
- * B2 batch flushes.
+ * `collected` is a digest of what a planned query finds (QueryRunner), `window`
+ * one of the events of a period (BatchAccumulator). `window` says when such a
+ * period ends.
  */
 class AggregationConfig
 {
@@ -39,9 +38,7 @@ class AggregationConfig
     public const DEFAULT_ITEM_CAP = 500;
 
     /**
-     * Provisional default (05 §Compatibility): a window closing under the
-     * minimum carries items to the next window (interval) or drops with a
-     * debug log (schedule).
+     * With fewer events, an interval goes on collecting and a schedule drops them
      */
     public const DEFAULT_MIN_ITEMS = 1;
 
@@ -178,11 +175,8 @@ class AggregationConfig
     }
 
     /**
-     * The dispatcher's suppression-guard decision (05 §6): an aggregated
-     * workflow keeps accumulating during a bulk-suppression storm only when it
-     * has explicitly opted in via aggregate_suppressed_events. Default off —
-     * suppression's contract is "nothing happens", and accumulating replaces a
-     * near-free flag check with per-event membership evaluation + an insert.
+     * Whether events are collected while workflows are suppressed, for example during an
+     * import. Off by default: "suppressed" should mean that nothing happens.
      */
     public function shouldAccumulateUnderSuppression(bool $isSuppressed): bool
     {

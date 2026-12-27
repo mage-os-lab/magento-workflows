@@ -4,7 +4,16 @@
         "customer.assign_group": "MageOS\\WorkflowsCustomer\\Action\\Customer\\AssignGroup",
         "customer.newsletter": "MageOS\\WorkflowsNewsletter\\Action\\Customer\\Newsletter",
         "customer.set_attribute": "MageOS\\WorkflowsCustomer\\Action\\Customer\\SetAttribute",
+        "data.find_cms_blocks": "MageOS\\WorkflowsActionsCore\\Action\\Data\\FindCmsBlocks",
+        "data.find_cms_pages": "MageOS\\WorkflowsActionsCore\\Action\\Data\\FindCmsPages",
+        "data.find_stores": "MageOS\\WorkflowsActionsCore\\Action\\Data\\FindStores",
+        "data.find_websites": "MageOS\\WorkflowsActionsCore\\Action\\Data\\FindWebsites",
+        "flow.calculate": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Calculate",
+        "flow.count": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Count",
+        "flow.fail": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Fail",
+        "flow.log": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Log",
         "flow.set_variable": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\SetVariable",
+        "flow.sum": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Sum",
         "marketing.generate_coupon": "MageOS\\WorkflowsSales\\Action\\Marketing\\GenerateCoupon",
         "notify.admin": "MageOS\\WorkflowsActionsCore\\Action\\Notify\\AdminNotification",
         "notify.email": "MageOS\\WorkflowsActionsCore\\Action\\Notify\\Email",
@@ -26,12 +35,15 @@
         "product.set_special_price": "MageOS\\WorkflowsCatalog\\Action\\Product\\SetSpecialPrice",
         "product.set_status": "MageOS\\WorkflowsCatalog\\Action\\Product\\SetStatus",
         "product.set_stock": "MageOS\\WorkflowsInventory\\Action\\Product\\SetStock",
-        "review.set_status": "MageOS\\WorkflowsReview\\Action\\Review\\SetStatus"
+        "review.set_status": "MageOS\\WorkflowsReview\\Action\\Review\\SetStatus",
+        "variable.clear": "MageOS\\WorkflowsActionsCore\\Action\\Variable\\ClearCustomVariable",
+        "variable.set": "MageOS\\WorkflowsActionsCore\\Action\\Variable\\SetCustomVariable"
     },
     "combines": {
         "catalog_product": "MageOS\\WorkflowsCatalog\\Model\\Rule\\Condition\\Product\\Combine",
         "customer": "MageOS\\WorkflowsCustomer\\Model\\Rule\\Condition\\Customer\\Combine",
         "newsletter_subscriber": "MageOS\\WorkflowsNewsletter\\Model\\Rule\\Condition\\Subscriber\\Combine",
+        "none": "MageOS\\Workflows\\Model\\Rule\\Condition\\NoRecord\\Combine",
         "quote": "MageOS\\WorkflowsSales\\Model\\Rule\\Condition\\Quote\\Combine",
         "sales_order": "MageOS\\WorkflowsSales\\Model\\Rule\\Condition\\Order\\Combine"
     },
@@ -63,6 +75,7 @@
     },
     "option_sources": {
         "cart_price_rules": "MageOS\\WorkflowsSales\\Model\\Option\\CartPriceRuleOptionSource",
+        "custom_variables": "MageOS\\WorkflowsActionsCore\\Model\\Option\\CustomVariableOptionSource",
         "customer_attributes": "MageOS\\WorkflowsCustomer\\Model\\Option\\CustomerAttributeOptionSource",
         "customer_groups": "MageOS\\WorkflowsCustomer\\Model\\Option\\CustomerGroupOptionSource",
         "email_templates": "MageOS\\Workflows\\Model\\Option\\EmailTemplateOptionSource",
@@ -100,7 +113,8 @@
         "sales.order.updated": "sales_order|Sales",
         "sales.shipment.created": "sales_order|Sales",
         "sales.shipment.tracking_added": "sales_order|Sales",
-        "wishlist.item_added": "catalog_product|Marketing"
+        "wishlist.item_added": "catalog_product|Marketing",
+        "workflow.failed": "none|Workflows"
     },
     "async_events": {
         "catalog.product.price_changed": "Magento\\Catalog\\Api\\ProductRepositoryInterface::getById",
@@ -117,14 +131,18 @@
         "sales.order.comment_added": "Magento\\Sales\\Api\\OrderRepositoryInterface::get",
         "sales.order.status_changed": "Magento\\Sales\\Api\\OrderRepositoryInterface::get",
         "sales.shipment.tracking_added": "Magento\\Sales\\Api\\OrderRepositoryInterface::get",
-        "wishlist.item_added": "Magento\\Catalog\\Api\\ProductRepositoryInterface::getById"
+        "wishlist.item_added": "Magento\\Catalog\\Api\\ProductRepositoryInterface::getById",
+        "workflow.failed": "MageOS\\Workflows\\Api\\WorkflowExecutionRepositoryInterface::getById"
     },
     "observers": {
         "catalog_product_save_after::mageos_workflows_catalog_product_save": "MageOS\\WorkflowsCatalog\\Observer\\ProductSaveObserver",
         "customer_address_delete_after::mageos_workflows_triggers_customer_address_changed": "MageOS\\WorkflowsCustomer\\Observer\\CustomerAddressChangeObserver",
         "customer_address_save_after::mageos_workflows_triggers_customer_address_changed": "MageOS\\WorkflowsCustomer\\Observer\\CustomerAddressChangeObserver",
         "customer_save_after::mageos_workflows_triggers_customer_group_changed": "MageOS\\WorkflowsCustomer\\Observer\\CustomerGroupChangeObserver",
+        "mageos_workflow_delete_after::mageos_workflows_scheduler_plan": "MageOS\\WorkflowsScheduler\\Observer\\PlanScheduleObserver",
         "mageos_workflow_delete_after::mageos_workflows_triggers_subscription_sync_delete": "MageOS\\WorkflowsTriggersCore\\Observer\\WorkflowSaveObserver",
+        "mageos_workflow_delete_before::mageos_workflows_keep_runs": "MageOS\\Workflows\\Observer\\KeepRunsOfDeletedWorkflow",
+        "mageos_workflow_save_after::mageos_workflows_scheduler_plan": "MageOS\\WorkflowsScheduler\\Observer\\PlanScheduleObserver",
         "mageos_workflow_save_after::mageos_workflows_triggers_subscription_sync_save": "MageOS\\WorkflowsTriggersCore\\Observer\\WorkflowSaveObserver",
         "newsletter_subscriber_save_after::mageos_workflows_newsletter_subscription_changed": "MageOS\\WorkflowsNewsletter\\Observer\\SubscriptionChangeObserver",
         "review_save_after::mageos_workflows_triggers_review_status_changed": "MageOS\\WorkflowsReview\\Observer\\ReviewStatusChangedObserver",
@@ -132,7 +150,13 @@
         "sales_order_save_after::mageos_workflows_triggers_order_status_changed": "MageOS\\WorkflowsSales\\Observer\\OrderStatusChangeObserver",
         "sales_order_shipment_track_save_after::mageos_workflows_triggers_shipment_tracking_added": "MageOS\\WorkflowsSales\\Observer\\ShipmentTrackingAddedObserver",
         "sales_order_status_history_save_after::mageos_workflows_triggers_order_comment_added": "MageOS\\WorkflowsSales\\Observer\\OrderCommentAddedObserver",
-        "wishlist_add_product::mageos_workflows_wishlist_item_added": "MageOS\\WorkflowsWishlist\\Observer\\WishlistItemAddedObserver"
+        "website_delete_before::mageos_workflows_turn_off_without_website": "MageOS\\Workflows\\Observer\\TurnOffWithoutWebsite",
+        "wishlist_add_product::mageos_workflows_wishlist_item_added": "MageOS\\WorkflowsWishlist\\Observer\\WishlistItemAddedObserver",
+        "workflow_execution_failed::mageos_workflows_tell_about_problem": "MageOS\\Workflows\\Observer\\TellAboutProblem",
+        "workflow_execution_failed::mageos_workflows_workflow_failed": "MageOS\\WorkflowsTriggersCore\\Observer\\WorkflowFailedObserver",
+        "workflow_execution_items_failed::mageos_workflows_tell_about_problem": "MageOS\\Workflows\\Observer\\TellAboutProblem",
+        "workflow_retry_started::mageos_workflows_tell_about_problem": "MageOS\\Workflows\\Observer\\TellAboutProblem",
+        "workflow_suspended::mageos_workflows_tell_about_problem": "MageOS\\Workflows\\Observer\\TellAboutProblem"
     },
     "leaf_conditions": {
         "catalog_product": "MageOS\\WorkflowsCatalog\\Model\\Rule\\Condition\\Product\\Attribute"

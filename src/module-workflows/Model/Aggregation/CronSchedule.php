@@ -8,16 +8,9 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Aggregation;
 
 /**
- * Minimal standard 5-field cron evaluator (minute hour day-of-month month
- * day-of-week) used by the `schedule` window policy to find window boundaries
- * in an explicit store timezone.
- *
- * Pure and timezone-aware: previous()/next() find the nearest matching minute
- * at-or-before / strictly-after a reference instant, evaluated in the given
- * zone (the docs/14 timezone lesson, applied on day one). Field syntax:
- * `*`, lists `a,b`, ranges `a-b`, and steps `* / n` or `a-b/n`. Day-of-month
- * and day-of-week are OR'd only when both are restricted (standard cron), else
- * AND'd — matching Magento's cron semantics closely enough for window keys.
+ * Finds when a cron expression matches next or matched last, in the time zone of the shop. Knows
+ * lists, ranges and steps. If both the day of the month and of the week are given, one of them
+ * has to match, like in cron.
  */
 class CronSchedule
 {

@@ -241,7 +241,7 @@ class AddTrackingTest extends TestCase
         $result = $action->execute($this->context(), ['track_number' => '1Z999']);
 
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('carrier_code', (string)$result->getError());
+        $this->assertStringContainsString('Carrier Code', (string)$result->getError());
     }
 
     public function testMissingTrackNumberIsRejected(): void
@@ -252,7 +252,7 @@ class AddTrackingTest extends TestCase
         $result = $action->execute($this->context(), ['carrier_code' => 'ups']);
 
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('track_number', (string)$result->getError());
+        $this->assertStringContainsString('Tracking Number', (string)$result->getError());
     }
 
     public function testTitleDefaultsToCarrierCode(): void

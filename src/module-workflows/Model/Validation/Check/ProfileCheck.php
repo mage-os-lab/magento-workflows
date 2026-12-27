@@ -10,6 +10,7 @@ namespace MageOS\Workflows\Model\Validation\Check;
 use MageOS\Workflows\Api\BatchCapableActionInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Definition\StepNames;
 use MageOS\Workflows\Model\Rule\AttributeClassifier;
 use MageOS\Workflows\Model\Trigger\SnapshotShapeProvider;
 use MageOS\Workflows\Model\Validation\ValidationContext;
@@ -17,26 +18,13 @@ use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 
 /**
- * Restricted definition-profile check per workflow kind (F2). Inert until a
- * profile is registered for a kind: the 'standard' kind carries no profile, so
- * every definition passes untouched.
+ * What a digest can't do. Its run has no single record, so
  *
- * Batch aggregation (05) registers the 'aggregated' profile via di.xml. Its
- * restricted profile — the single design move that keeps the executor
- * batch-agnostic — is enforced entirely here at save time, with
- * merchant-readable messages carrying stable codes:
+ * - there is no step that waits for an event
+ * - a step has to work without a record (BatchCapableActionInterface), except inside a loop
+ * - conditions can only use what comes with the event
  *
- *   - step-type allowlist: action / delay / branch / switch / stop (no wait —
- *     a wait step parks per entity and can never wake in a batch execution);
- *   - actions must be batch-capable (BatchCapableActionInterface marker —
- *     per-entity mutating actions belong in fan-out, not aggregation);
- *   - revalidate_entity is invalid (batch executions carry entity_id=0 and
- *     never re-hydrate — snapshot-only evaluation only);
- *   - root conditions (and branch/switch gates) must classify fully
- *     in_snapshot: no hydration-forcing node types (cross-entity/relation),
- *     and no attributes outside the declared trigger snapshot — the
- *     accumulation path runs per event during a storm and must be zero-query
- *     (F4 AttributeClassifier, its first production wiring).
+ * Other workflows have no such profile (di.xml).
  */
 class ProfileCheck implements CheckInterface
 {
@@ -44,22 +32,20 @@ class ProfileCheck implements CheckInterface
     public const CODE_ACTION_FORBIDDEN = 'PROFILE_ACTION_FORBIDDEN';
     public const CODE_ACTION_NOT_BATCH_CAPABLE = 'PROFILE_ACTION_NOT_BATCH_CAPABLE';
     public const CODE_CONDITION_NOT_IN_SNAPSHOT = 'PROFILE_CONDITION_NOT_IN_SNAPSHOT';
-    public const CODE_REVALIDATE_FORBIDDEN = 'PROFILE_REVALIDATE_FORBIDDEN';
 
     /**
      * @param array<string, array{
      *     step_types?: string[],
      *     actions?: string[],
      *     require_batch_capable_actions?: bool,
-     *     forbid_revalidate?: bool,
      *     require_in_snapshot_conditions?: bool
      * }> $profiles workflow kind => profile; a kind with no entry is unrestricted
      */
     public function __construct(
-        private readonly array $profiles = [],
-        private readonly ?ActionPool $actionPool = null,
-        private readonly ?AttributeClassifier $attributeClassifier = null,
-        private readonly ?SnapshotShapeProvider $snapshotShapeProvider = null
+        private readonly ActionPool $actionPool,
+        private readonly AttributeClassifier $attributeClassifier,
+        private readonly SnapshotShapeProvider $snapshotShapeProvider,
+        private readonly array $profiles = []
     ) {
     }
 
@@ -78,7 +64,7 @@ class ProfileCheck implements CheckInterface
         $allowedTypes = $profile['step_types'] ?? null;
         $allowedActions = $profile['actions'] ?? null;
         $requireBatchCapable = (bool) ($profile['require_batch_capable_actions'] ?? false);
-        $forbidRevalidate = (bool) ($profile['forbid_revalidate'] ?? false);
+        $loopSteps = $this->getLoopSteps($definition);
 
         foreach ($definition->getSteps() as $stepKey => $step) {
             $stepKey = (string) $stepKey;
@@ -87,12 +73,7 @@ class ProfileCheck implements CheckInterface
             if (is_array($allowedTypes) && !in_array($type, $allowedTypes, true)) {
                 $messages[] = ValidationMessage::error(
                     self::CODE_STEP_TYPE_FORBIDDEN,
-                    (string) __(
-                        'Step "%1": "%2" steps are not allowed in %3 workflows.',
-                        $stepKey,
-                        $type,
-                        $context->getWorkflowKind()
-                    ),
+                    (string) __('This kind of workflow can\'t have such a step. Delete it.'),
                     $stepKey
                 );
             }
@@ -102,40 +83,20 @@ class ProfileCheck implements CheckInterface
                 if (is_array($allowedActions) && !in_array($action, $allowedActions, true)) {
                     $messages[] = ValidationMessage::error(
                         self::CODE_ACTION_FORBIDDEN,
-                        (string) __(
-                            'Step "%1": action "%2" is not allowed for %3 workflows.',
-                            $stepKey,
-                            $action,
-                            $context->getWorkflowKind()
-                        ),
+                        (string) __('This kind of workflow can\'t have such a step. Delete it.'),
                         $stepKey
                     );
                 }
-                if ($requireBatchCapable && !$this->isBatchCapable($action)) {
+                if ($requireBatchCapable && !in_array($stepKey, $loopSteps, true) && !$this->isBatchCapable($action)) {
                     $messages[] = ValidationMessage::error(
                         self::CODE_ACTION_NOT_BATCH_CAPABLE,
                         (string) __(
-                            'Step "%1": action "%2" cannot run over a batch. Aggregated workflows can '
-                            . 'only use batch-safe actions (email, webhook, admin notification, set variable).',
-                            $stepKey,
-                            $action
+                            'This step works with one record, but this workflow runs once for many of them. '
+                            . 'Put it into a step "Repeat for each item".'
                         ),
                         $stepKey
                     );
                 }
-            }
-
-            if ($forbidRevalidate && $this->hasRevalidate($step)) {
-                $messages[] = ValidationMessage::error(
-                    self::CODE_REVALIDATE_FORBIDDEN,
-                    (string) __(
-                        'Step "%1": re-validating the entity is not available in aggregated workflows — '
-                        . 'batch executions have no single entity and evaluate the event snapshot only. '
-                        . 'Set "revalidate_entity": false explicitly (branch/switch steps default to true).',
-                        $stepKey
-                    ),
-                    $stepKey
-                );
             }
         }
 
@@ -148,37 +109,27 @@ class ProfileCheck implements CheckInterface
         return $messages;
     }
 
+    /**
+     * @return string[]
+     */
+    private function getLoopSteps(Definition $definition): array
+    {
+        $loopSteps = [];
+        foreach ($definition->getSteps() as $stepKey => $step) {
+            if (($step['type'] ?? null) === Definition::STEP_FOREACH) {
+                array_push($loopSteps, ...$definition->getLoopSteps((string) $stepKey));
+            }
+        }
+        return $loopSteps;
+    }
+
     private function isBatchCapable(string $actionCode): bool
     {
-        if ($actionCode === '' || $this->actionPool === null || !$this->actionPool->has($actionCode)) {
+        if ($actionCode === '' || !$this->actionPool->has($actionCode)) {
             // Unknown actions are ActionCodesCheck's job; don't double-report here.
             return true;
         }
-        $action = $this->actionPool->get($actionCode);
-        if ($action instanceof BatchCapableActionInterface) {
-            return true;
-        }
-        return method_exists($action, 'supportsBatch') && $action->supportsBatch() === true;
-    }
-
-    /**
-     * Whether the step would re-hydrate at run time. Branch/switch steps
-     * default to revalidate_entity = true when the key is ABSENT (the
-     * executor's `?? true` convention, docs/06 delay semantics) — so only an
-     * explicit false is safe in an aggregated workflow; an omitted key must
-     * be flagged too, or a REST/CLI-authored definition passes validation and
-     * then fail-closes every branch at run time against entity_id = 0.
-     * Other step types never consult the flag.
-     *
-     * @param array<string, mixed> $step
-     */
-    private function hasRevalidate(array $step): bool
-    {
-        $type = (string) ($step['type'] ?? '');
-        if (!in_array($type, [Definition::STEP_BRANCH, Definition::STEP_SWITCH], true)) {
-            return ($step['revalidate_entity'] ?? null) === true;
-        }
-        return (bool) ($step['revalidate_entity'] ?? true);
+        return $this->actionPool->get($actionCode) instanceof BatchCapableActionInterface;
     }
 
     /**
@@ -192,10 +143,7 @@ class ProfileCheck implements CheckInterface
         Definition $definition,
         ValidationContext $context
     ): array {
-        if ($this->attributeClassifier === null) {
-            return [];
-        }
-        $snapshotAttributes = $this->snapshotShapeProvider !== null && $context->getEntityType() !== null
+        $snapshotAttributes = $context->getEntityType() !== null
             ? $this->snapshotShapeProvider->getAttributes($context->getEntityType())
             : null;
 
@@ -205,8 +153,8 @@ class ProfileCheck implements CheckInterface
             $messages[] = ValidationMessage::error(
                 self::CODE_CONDITION_NOT_IN_SNAPSHOT,
                 (string) __(
-                    'The workflow filter uses %1, which is not part of the event. Aggregated workflows '
-                    . 'can only filter on data included in the event.',
+                    'The conditions of the start use %1. A workflow that runs once for many records can only '
+                    . 'check what came with each of them.',
                     $rootIssue
                 )
             );
@@ -221,8 +169,8 @@ class ProfileCheck implements CheckInterface
                     $messages[] = ValidationMessage::error(
                         self::CODE_CONDITION_NOT_IN_SNAPSHOT,
                         (string) __(
-                            'Step "%1": the branch condition uses %2, which is not part of the event.',
-                            $stepKey,
+                            'The conditions use %1. A workflow that runs once for many records can only check '
+                            . 'what came with each of them.',
                             $issue
                         ),
                         $stepKey
@@ -240,9 +188,9 @@ class ProfileCheck implements CheckInterface
                         $messages[] = ValidationMessage::error(
                             self::CODE_CONDITION_NOT_IN_SNAPSHOT,
                             (string) __(
-                                'Step "%1" case "%2": the condition uses %3, which is not part of the event.',
-                                $stepKey,
-                                $caseKey,
+                                'The path "%1" uses %2. A workflow that runs once for many records can only check '
+                                . 'what came with each of them.',
+                                StepNames::getPathName($step, $caseKey),
                                 $issue
                             ),
                             $stepKey,
@@ -276,10 +224,13 @@ class ProfileCheck implements CheckInterface
 
         $result = $this->attributeClassifier->classify($tree, $snapshotAttributes ?? []);
         if ($result['forcing_node_types'] !== []) {
-            return (string) __('a related-entity / cross-entity condition');
+            return (string) __('data of another record');
         }
         if ($snapshotAttributes !== null && $result['needs_hydration'] !== []) {
-            return implode(', ', $result['needs_hydration']);
+            return implode(', ', array_map(
+                static fn (string $code): string => '"' . ucfirst(str_replace('_', ' ', $code)) . '"',
+                $result['needs_hydration']
+            ));
         }
         return null;
     }

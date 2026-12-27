@@ -8,19 +8,13 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Aggregation;
 
 /**
- * Computes the flush-idempotency key (`window_key`) and `flush_due_at` for a
- * B2 batch, per the window policy. The key MUST be deterministic — it backs
- * UNIQUE(workflow_id, window_key) and is the flush idempotency anchor:
+ * Which digest an event belongs to, and when that one is due.
  *
- *   - schedule → the window-START instant in the declared timezone, ISO-8601
- *     with offset ("2026-07-04T09:00:00-04:00"); flush_due is the NEXT cron
- *     fire. Every event in the same window computes the same key, so the
- *     accumulator naturally converges on one batch row.
- *   - interval → the OPENING event's UTC timestamp truncated to seconds
- *     ("2026-07-04T13:22:07Z"); flush_due is opening + duration. Only the
- *     opening event mints the key; later events append to the open batch.
+ * - With a schedule: the last time the schedule matched. All events up to the next time get the same
+ *   key, and a unique index sees to it that there is one digest.
+ * - With a time span: the time of the first event. The others join the digest that is open.
  *
- * All DB timestamps (`flush_due_at`) are UTC 'Y-m-d H:i:s'.
+ * flush_due_at is in UTC.
  */
 class WindowKeyCalculator
 {

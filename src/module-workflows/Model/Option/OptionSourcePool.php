@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Option;
 use MageOS\Workflows\Api\OptionSourceInterface;
 
 /**
- * DI-registered pool of option sources, keyed by code (F6). Mirrors ActionPool
+ * DI-registered pool of option sources, keyed by code. Mirrors ActionPool
  * / RelationPool: one class + one di.xml array is the extension surface. Backs
  * GET /V1/workflows/meta/options.
  */

@@ -8,44 +8,50 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\DryRun;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Exception\AuthorizationException;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use Magento\Store\Model\ScopeInterface;
+use MageOS\Workflows\Api\ActionInterface;
+use MageOS\Workflows\Api\ActionMetadataInterface;
+use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
+use MageOS\Workflows\Api\EndsRunInterface;
+use MageOS\Workflows\Api\ReturnsRecordsInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
+use MageOS\Workflows\Model\Action\ActionResult;
+use MageOS\Workflows\Model\Action\MissingRecordException;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Definition\StepNames;
 use MageOS\Workflows\Model\Engine\DelayCalculator;
+use MageOS\Workflows\Model\Engine\Executor;
+use MageOS\Workflows\Model\Engine\LoopItems;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Model\Lookup\RecordAccess;
 use MageOS\Workflows\Model\Rule\ConditionEvaluator;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
+use MageOS\Workflows\Model\Secrets\SecretMask;
+use MageOS\Workflows\Model\Text\TextException;
+use MageOS\Workflows\Model\Trigger\TriggerRegistry;
+use MageOS\Workflows\Model\Variable\ReadableConfig;
 use MageOS\Workflows\Model\Variable\VariableResolver;
 
 /**
- * The semantic half of the dry-run walk (discovery §4). It mirrors — never
- * calls — the production {@see \MageOS\Workflows\Model\Engine\Executor} run*Step
- * methods, reusing every shared component (ConditionEvaluator, VariableResolver,
- * DelayCalculator, ActionPool.simulate) and routing exclusively over the F1 edge
- * helper {@see Definition::getStepEdges()}. Only three things are novel here and
- * are the sole divergence surface: walk order (delegated to {@see PathExplorer}),
- * time compression (delays/waits annotate instead of parking), and trace
- * assembly.
+ * Tests a definition step by step, like the {@see Executor}
+ * runs it: with the same conditions, texts, delays and edges, but simulate() instead of
+ * execute(). A change to a run*Step() method there usually needs one here.
  *
- * Deviations from production, all deliberate (discovery §4):
- *  - delays/waits never park — they annotate the resolved resume time and continue;
- *  - waits fan out to BOTH edges (no event can arrive in-process), and so do
- *    branch/switch steps whose condition tree cannot be evaluated;
- *  - a failed simulate() does not stop the walk — the step is flagged and, where
- *    an edge exists, the walk continues so every problem surfaces in one pass;
- *    everything reached only past that terminal failure is flagged
- *    production_stops_here.
- *
- * The resolver injected here is the redacting VariableResolverForDryRun
- * virtualType (F7) — the one sanctioned deviation from share-everything, because
- * config interpolation runs ahead of the simulation branch and traces render in
- * the browser.
+ * What is different on purpose:
+ *  - delays and waits only say how long they take
+ *  - where the way on isn't known, because it depends on an event, a decision or a
+ *    condition that can't be checked, the test takes all of them
+ *  - it goes on after a step that would fail, to find all problems at once
+ *  - loops only show their first items
+ *  - secrets are shown by name
  */
 class Walker
 {
-    private const CONFIG_MAX_DELAY_DAYS = 'mageos_workflows/guards/max_delay_days';
-    private const DEFAULT_MAX_DELAY_DAYS = 365;
+    private const LOOP_ITEMS_SHOWN = 10;
 
     public function __construct(
         private readonly ConditionEvaluator $conditionEvaluator,
@@ -53,7 +59,13 @@ class Walker
         private readonly VariableResolver $variableResolver,
         private readonly ActionPool $actionPool,
         private readonly DelayCalculator $delayCalculator,
-        private readonly ScopeConfigInterface $scopeConfig
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly LoopItems $loopItems,
+        private readonly TriggerRegistry $triggerRegistry,
+        private readonly SimulatedChanges $simulatedChanges,
+        private readonly TimezoneInterface $timezone,
+        private readonly RecordAccess $recordAccess,
+        private readonly SecretMask $secretMask
     ) {
     }
 
@@ -71,7 +83,63 @@ class Walker
     ): array {
         $explorer = new PathExplorer($maxDistinctSteps);
         $explorer->seed($entryKey);
+        return $this->explore($explorer, $definition, $ctx, $entityType);
+    }
 
+    /**
+     * Fill in what the steps before this one leave behind, in a loop for its first item.
+     * Conditions don't count here: a step can be looked at with any record.
+     */
+    public function walkTo(string $stepKey, Definition $definition, ExecutionContext $ctx, string $entityType): void
+    {
+        $loopKey = $definition->getLoopOf($stepKey);
+        foreach ($definition->getStepsBefore($stepKey) as $key) {
+            if ($key === $loopKey) {
+                $items = $this->loopItems->getItems($definition->getStep($key), $ctx, $entityType)['items'];
+                $ctx->enterItem(0, $items[0] ?? []);
+            } elseif (in_array($definition->getLoopOf($key), [null, $loopKey], true)) {
+                $this->evaluate(new Visit($key, '', false), $definition, $ctx, $entityType, $definition->getStep($key));
+            }
+        }
+        $code = (string) ($definition->getStep($stepKey)['action'] ?? '');
+        if ($this->actionPool->has($code)) {
+            $this->chooseRecord($this->actionPool->get($code), $ctx, $entityType);
+        }
+    }
+
+    /**
+     * The record of the current item, or else that of the workflow. A test shows it, so it takes the permission to
+     * see it, whatever kind of record the workflow is about.
+     *
+     * @throws AuthorizationException
+     * @throws MissingRecordException when the item has none
+     */
+    private function chooseRecord(
+        ActionInterface|SimulateableActionInterface $action,
+        ExecutionContext $ctx,
+        string $entityType
+    ): void {
+        $types = $action instanceof ActionMetadataInterface ? $action->getApplicableEntities() : [];
+        $item = $ctx->getIteration() === null ? null : $ctx->getItem();
+        $itemTypes = is_array($item) ? array_intersect($types, $this->loopItems->getRecordTypes($item)) : [];
+        $isOwn = $itemTypes === [] && in_array($entityType, $types, true);
+        foreach ($isOwn ? [$entityType] : ($itemTypes ?: $types) as $type) {
+            $this->recordAccess->assertAllowed($type);
+        }
+        if ($ctx->getIteration() !== null) {
+            $ctx->setItemEntityId($this->loopItems->getRecordId($types, $item, $entityType));
+        }
+    }
+
+    /**
+     * @return array{steps: TraceStep[], truncated: bool}
+     */
+    private function explore(
+        PathExplorer $explorer,
+        Definition $definition,
+        ExecutionContext $ctx,
+        string $entityType
+    ): array {
         while (($visit = $explorer->next()) !== null) {
             $step = $definition->getStep($visit->getStepKey());
             $evaluation = $this->evaluate($visit, $definition, $ctx, $entityType, $step);
@@ -81,6 +149,7 @@ class Walker
                 $evaluation['edges'],
                 $evaluation['production_stops']
             );
+            $explorer->append($evaluation['item_steps'] ?? []);
         }
 
         return ['steps' => $explorer->getSteps(), 'truncated' => $explorer->isTruncated()];
@@ -88,7 +157,7 @@ class Walker
 
     /**
      * @param array $step raw step node
-     * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
+     * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool, item_steps?: TraceStep[]}
      */
     private function evaluate(
         Visit $visit,
@@ -98,16 +167,26 @@ class Walker
         array $step
     ): array {
         $edges = $definition->getStepEdges($visit->getStepKey());
+        $this->simulatedChanges->enter(
+            $ctx,
+            $visit->getStepKey(),
+            $definition->getStepsBefore($visit->getStepKey())
+        );
 
         $evaluation = match ($step['type'] ?? null) {
-            Definition::STEP_ACTION => $this->evaluateAction($visit, $ctx, $step, $edges),
+            Definition::STEP_ACTION => $this->evaluateAction($visit, $definition, $ctx, $entityType, $step, $edges),
             Definition::STEP_DELAY => $this->evaluateDelay($visit, $ctx, $step, $edges),
             Definition::STEP_WAIT => $this->evaluateWait($visit, $ctx, $step, $edges),
             Definition::STEP_APPROVAL => $this->evaluateApproval($visit, $ctx, $step, $edges),
             Definition::STEP_BRANCH => $this->evaluateBranch($visit, $ctx, $entityType, $step, $edges),
             Definition::STEP_SWITCH => $this->evaluateSwitch($visit, $ctx, $entityType, $step, $edges),
+            Definition::STEP_FOREACH => $this->evaluateLoop($visit, $definition, $ctx, $entityType, $step, $edges),
             default => $this->evaluateStop($visit, $step),
         };
+
+        if ($this->isStale($step, $ctx, $entityType, $evaluation['step']->getStatus())) {
+            $evaluation['step']->markStale();
+        }
 
         // Steps reached only because the walk continued past a terminal failure
         // production would have stopped on: flag them, but keep a fresh failure
@@ -116,7 +195,7 @@ class Walker
             && in_array($evaluation['step']->getStatus(), [TraceStepStatus::WOULD_RUN, TraceStepStatus::SKIPPED], true)
         ) {
             $evaluation['step']->setStatus(TraceStepStatus::PRODUCTION_STOPS_HERE);
-            $evaluation['step']->addNote((string) __('Production would have stopped before reaching this step.'));
+            $evaluation['step']->addNote((string) __('A real run would have stopped before this step.'));
         }
 
         return $evaluation;
@@ -127,8 +206,14 @@ class Walker
      * @param array<string, ?string> $edges
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
      */
-    private function evaluateAction(Visit $visit, ExecutionContext $ctx, array $step, array $edges): array
-    {
+    private function evaluateAction(
+        Visit $visit,
+        Definition $definition,
+        ExecutionContext $ctx,
+        string $entityType,
+        array $step,
+        array $edges
+    ): array {
         $code = (string) ($step['action'] ?? '');
         $follow = [['label' => 'next', 'target' => $edges['next'] ?? null]];
 
@@ -138,36 +223,45 @@ class Walker
                     $visit->getStepKey(),
                     Definition::STEP_ACTION,
                     TraceStepStatus::WOULD_FAIL,
-                    (string) __('Unknown workflow action "%1"', $code),
+                    ActionPool::describeMissing($code),
                     is_array($step['config'] ?? null) ? $step['config'] : [],
                     null,
                     null,
                     'next',
-                    [(string) __('Production would stop here (unknown action).')]
+                    [(string) __('A real run would stop here.')]
                 ),
                 'edges' => $follow,
                 'production_stops' => true,
             ];
         }
 
-        $config = $this->variableResolver->resolveConfig(
-            is_array($step['config'] ?? null) ? $step['config'] : [],
-            $ctx
-        );
         $action = $this->actionPool->get($code);
+        // For the texts of later steps, also when this one can't be simulated yet
+        $ctx->setStepOutput($visit->getStepKey(), $this->withPlaceholders($action, []));
+        $label = $action instanceof ActionMetadataInterface ? $action->getLabel() : $code;
+        $config = is_array($step['config'] ?? null) ? $step['config'] : [];
+        try {
+            $config = $this->variableResolver->resolveActionConfig($action, $config, $ctx);
+        } catch (TextException $e) {
+            return $this->failed($visit, $ctx, $step, $config, $this->secretMask->hide($e->getMessage()), $follow);
+        }
 
         if (!$action instanceof SimulateableActionInterface) {
+            $output = $this->withPlaceholders($action, []);
+            $ctx->setStepOutput($visit->getStepKey(), $output);
+            $this->markChanged($action, $ctx);
             return [
                 'step' => new TraceStep(
                     $visit->getStepKey(),
                     Definition::STEP_ACTION,
                     TraceStepStatus::WOULD_RUN,
-                    (string) __('Would run %1', $code),
+                    (string) __('Would run "%1"', $label),
                     $config,
                     null,
                     null,
                     'next',
-                    [(string) __('This action does not support simulation; its effect cannot be previewed.')]
+                    [(string) __('The test can\'t show what this step does.')],
+                    $output
                 ),
                 'edges' => $follow,
                 'production_stops' => false,
@@ -175,48 +269,35 @@ class Walker
         }
 
         try {
-            $result = $action->simulate($ctx, $config);
+            $result = $this->simulate($action, $config, $ctx, $entityType);
         } catch (\Throwable $e) {
-            return [
-                'step' => new TraceStep(
-                    $visit->getStepKey(),
-                    Definition::STEP_ACTION,
-                    TraceStepStatus::WOULD_FAIL,
-                    (string) __('Would fail: %1', $e->getMessage()),
-                    $config,
-                    null,
-                    null,
-                    'next',
-                    [(string) __('Production would stop here.')]
-                ),
-                'edges' => $follow,
-                'production_stops' => true,
-            ];
+            return $this->failed($visit, $ctx, $step, $config, $this->secretMask->hide($e->getMessage()), $follow);
+        } finally {
+            $ctx->setItemEntityId(null);
         }
 
+        $config = ReadableConfig::from($action, $config);
         if ($result->isFailure()) {
-            return [
-                'step' => new TraceStep(
-                    $visit->getStepKey(),
-                    Definition::STEP_ACTION,
-                    TraceStepStatus::WOULD_FAIL,
-                    (string) __('Would fail: %1', (string) ($result->getError() ?? __('Action failed'))),
-                    $config,
-                    null,
-                    null,
-                    'next',
-                    [(string) __('Production would stop here.')]
-                ),
-                'edges' => $follow,
-                'production_stops' => true,
-            ];
+            $error = (string) ($result->getError() ?? __('This step didn\'t work, but gave no reason.'));
+            return $this->failed($visit, $ctx, $step, $config, $error, $follow);
         }
 
         $output = $result->getOutput();
+        $stepOutput = array_diff_key($output, ['simulated' => true, 'would' => true]);
+        if ($result->isSuccess()) {
+            $stepOutput = $this->withPlaceholders($action, $stepOutput);
+        }
+        // Later steps can use it, as in a real run
+        $ctx->setStepOutput($visit->getStepKey(), $stepOutput);
+        if ($result->isSuccess()) {
+            $this->markChanged($action, $ctx);
+        }
         $status = $result->isSuccess() ? TraceStepStatus::WOULD_RUN : TraceStepStatus::SKIPPED;
         $would = isset($output['would']) && is_string($output['would'])
             ? $output['would']
-            : (string) __('Would run %1', $code);
+            : (string) ($status === TraceStepStatus::SKIPPED && !empty($output['reason'])
+                ? __('Would do nothing: %1', $output['reason'])
+                : __('Would run "%1"', $label));
 
         return [
             'step' => new TraceStep(
@@ -227,11 +308,113 @@ class Walker
                 $config,
                 null,
                 null,
-                'next'
+                'next',
+                [],
+                $stepOutput
             ),
             'edges' => $follow,
             'production_stops' => false,
         ];
+    }
+
+    /**
+     * @param array $step
+     * @param array<string, mixed> $config
+     * @param array<int, array{label: string, target: ?string}> $follow
+     * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
+     */
+    private function failed(
+        Visit $visit,
+        ExecutionContext $ctx,
+        array $step,
+        array $config,
+        string $error,
+        array $follow
+    ): array {
+        $traceStep = new TraceStep(
+            $visit->getStepKey(),
+            Definition::STEP_ACTION,
+            TraceStepStatus::WOULD_FAIL,
+            (string) __('Would fail: %1', $error),
+            $config,
+            null,
+            null,
+            'next',
+            [$this->failureNote($ctx, $step)]
+        );
+        return ['step' => $traceStep->setError($error), 'edges' => $follow, 'production_stops' => true];
+    }
+
+    private function markChanged(ActionInterface $action, ExecutionContext $ctx): void
+    {
+        if ($action instanceof ActionMetadataInterface && !$action instanceof ReturnsRecordsInterface) {
+            $this->simulatedChanges->markChanged($ctx, $action->getApplicableEntities());
+        }
+    }
+
+    /**
+     * Whether the step looked at a record that an earlier step would have changed. Steps that know what the ones
+     * before would do have asked for it.
+     *
+     * @param array<string, mixed> $step
+     */
+    private function isStale(array $step, ExecutionContext $ctx, string $entityType, TraceStepStatus $status): bool
+    {
+        if (($step['type'] ?? null) === Definition::STEP_ACTION) {
+            $code = (string) ($step['action'] ?? '');
+            $action = $this->actionPool->has($code) ? $this->actionPool->get($code) : null;
+
+            return $status !== TraceStepStatus::WOULD_RUN && $action instanceof ActionMetadataInterface
+                && !$this->simulatedChanges->wasAsked($ctx)
+                && $this->simulatedChanges->isUnknown($ctx, $action->getApplicableEntities());
+        }
+        $trees = match ($step['type'] ?? null) {
+            Definition::STEP_BRANCH => [$step['conditions_serialized'] ?? null],
+            Definition::STEP_SWITCH => array_column((array) ($step['cases'] ?? []), 'conditions_serialized'),
+            default => [],
+        };
+        foreach (($step['revalidate_entity'] ?? true) ? $trees : [] as $serialized) {
+            $tree = is_string($serialized) ? json_decode($serialized, true) : null;
+            if (is_array($tree) && $tree !== [] && !$this->conditionEvaluator->comparesOnlyValues($tree)) {
+                return $this->simulatedChanges->isUnknown($ctx, [$entityType]);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @throws MissingRecordException outside a loop, where the run would fail
+     */
+    private function simulate(
+        SimulateableActionInterface $action,
+        array $config,
+        ExecutionContext $ctx,
+        string $entityType
+    ): ActionResultInterface {
+        try {
+            $this->chooseRecord($action, $ctx, $entityType);
+            return $this->secretMask->hideInResult($action->simulate($ctx, $config));
+        } catch (MissingRecordException $e) {
+            return $ctx->getIteration() === null ? throw $e : ActionResult::skipped($e->getMessage());
+        }
+    }
+
+    /**
+     * Values that only exist after a real run, such as the number of a new
+     * invoice, show as their name: "[Invoice number]".
+     *
+     * @param array<string, mixed> $output
+     * @return array<string, mixed>
+     */
+    private function withPlaceholders(ActionInterface $action, array $output): array
+    {
+        if ($action instanceof DescribesOutputInterface) {
+            foreach ($action->getOutputFields() as $name => $label) {
+                $output[$name] ??= '[' . $label . ']';
+            }
+        }
+        return $output;
     }
 
     /**
@@ -242,10 +425,11 @@ class Walker
     private function evaluateDelay(Visit $visit, ExecutionContext $ctx, array $step, array $edges): array
     {
         $config = is_array($step['config'] ?? null) ? $step['config'] : [];
-        $timing = $this->computeTiming($ctx, $config);
+        $timing = $this->computeTiming($visit, $ctx, $config);
+        $resumeAt = $this->localTime($timing);
         $would = $timing['clamped']
-            ? (string) __('Would wait until %1 (%2) — clamped to the maximum delay ceiling', $timing['resume_at'], $timing['timezone'])
-            : (string) __('Would wait until %1 (%2)', $timing['resume_at'], $timing['timezone']);
+            ? (string) __('Would wait until %1, the longest wait this shop allows', $resumeAt)
+            : (string) __('Would wait until %1', $resumeAt);
 
         return [
             'step' => new TraceStep(
@@ -272,21 +456,21 @@ class Walker
     {
         $config = is_array($step['config'] ?? null) ? $step['config'] : [];
         $event = (string) ($config['event'] ?? '');
-        $timing = $this->computeTiming($ctx, ['duration' => $config['timeout'] ?? 'PT0S']);
+        $label = (string) __($this->triggerRegistry->getByEvent($event)['label'] ?? $event);
+        $timing = $this->computeTiming($visit, $ctx, ['duration' => $config['timeout'] ?? 'PT0S']);
 
         return [
             'step' => new TraceStep(
                 $visit->getStepKey(),
                 Definition::STEP_WAIT,
                 TraceStepStatus::WOULD_RUN,
-                (string) __('Would wait for event "%1" (dry-run explores both outcomes)', $event),
+                (string) __('Would wait for "%1" until %2. The test shows both paths.', $label, $this->localTime($timing)),
                 $config,
                 null,
                 $timing,
                 null,
                 [
-                    (string) __('If "%1" fires by %2 → on_event path.', $event, $timing['resume_at']),
-                    (string) __('If it does not → on_timeout path.'),
+                    (string) __('One path runs if it happens in time, the other one if it doesn\'t.'),
                 ]
             ),
             'edges' => [
@@ -298,12 +482,7 @@ class Walker
     }
 
     /**
-     * Approval gate (schema v4): never parks in dry-run. Explores all THREE
-     * edges (on_approved / on_rejected / on_timeout) — no decision can arrive
-     * in-process, exactly as a wait explores both — with rejoin dedupe left to
-     * the walker. Annotates the resolved due time (the shared DelayCalculator,
-     * same clamp) and injects a placeholder output so downstream
-     * {{ steps.<key>.* }} interpolation renders in the preview (docs §Dry-run).
+     * Nobody decides during a test, so it takes all three ways on
      *
      * @param array $step
      * @param array<string, ?string> $edges
@@ -312,19 +491,22 @@ class Walker
     private function evaluateApproval(Visit $visit, ExecutionContext $ctx, array $step, array $edges): array
     {
         $config = is_array($step['config'] ?? null) ? $step['config'] : [];
-        $timing = $this->computeTiming($ctx, ['duration' => $config['timeout'] ?? 'PT0S']);
+        $timing = $this->computeTiming($visit, $ctx, ['duration' => $config['timeout'] ?? 'PT0S']);
         $role = trim((string) ($config['assignee_role'] ?? ''));
 
-        // Placeholder output: a simulated approval carrying a simulated value
-        // for each declared payload field, so a downstream action interpolating
-        // an approver-supplied value renders instead of collapsing to empty.
+        // Nobody has decided, so later steps show the names of these values: "[Approved amount]"
         $payload = [];
         foreach ((array) ($config['payload_fields'] ?? []) as $field) {
             if (is_array($field) && isset($field['key']) && is_string($field['key'])) {
-                $payload[$field['key']] = 'SIMULATED';
+                $payload[$field['key']] = '[' . (($field['label'] ?? '') ?: $field['key']) . ']';
             }
         }
-        $output = ['resolution' => 'approved', 'task_uuid' => 'SIMULATED'];
+        $output = [
+            'resolution' => 'approved',
+            'task_uuid' => '[' . __('Approval') . ']',
+            'decided_by' => '[' . __('Decided by') . ']',
+            'note' => '[' . __('Note about the decision') . ']',
+        ];
         if ($payload !== []) {
             $output['payload'] = $payload;
         }
@@ -336,16 +518,23 @@ class Walker
                 Definition::STEP_APPROVAL,
                 TraceStepStatus::WOULD_RUN,
                 $role !== ''
-                    ? (string) __('Would wait for a decision (role: %1) — dry-run explores all three outcomes', $role)
-                    : (string) __('Would wait for a decision — dry-run explores all three outcomes'),
+                    ? (string) __(
+                        'Would ask "%1" for a decision until %2. The test shows all paths.',
+                        $role,
+                        $this->localTime($timing)
+                    )
+                    : (string) __(
+                        'Would wait for a decision until %1. The test shows all paths.',
+                        $this->localTime($timing)
+                    ),
                 $config,
                 null,
                 $timing,
                 null,
                 [
-                    (string) __('If approved by %1 → on_approved path.', $timing['resume_at']),
-                    (string) __('If rejected → on_rejected path.'),
-                    (string) __('If no decision by %1 → on_timeout path.', $timing['resume_at']),
+                    (string) __('One path runs after an approval.'),
+                    (string) __('One path runs after a rejection.'),
+                    (string) __('One path runs if nobody decides in time.'),
                 ]
             ),
             'edges' => [
@@ -367,23 +556,21 @@ class Walker
         $serialized = is_string($step['conditions_serialized'] ?? null) ? (string) $step['conditions_serialized'] : '';
         $revalidate = (bool) ($step['revalidate_entity'] ?? true);
 
-        [$result, $failed] = $this->evaluateConditionTree($serialized, $entityType, $ctx, $revalidate);
+        [$result, $failed, $checks] = $this->evaluateConditionTree($serialized, $entityType, $ctx, $revalidate);
 
         if ($failed) {
-            // A tree that cannot be evaluated fails closed to the false edge in
-            // production (ConditionEvaluator), silently. Dry-run marks the step
-            // and explores both edges so it never fabricates one confident path.
+            // Show both edges instead of making one up
             return [
                 'step' => new TraceStep(
                     $visit->getStepKey(),
                     Definition::STEP_BRANCH,
                     TraceStepStatus::WOULD_FAIL,
-                    (string) __('Condition could not be evaluated — production would follow the on_false edge'),
+                    (string) __('This can\'t be checked with this record.'),
                     [],
                     ['serialized' => $serialized, 'result' => false, 'revalidated' => $revalidate],
                     null,
                     null,
-                    [(string) __('Dry-run explores both edges because the condition is unevaluable.')]
+                    [(string) __('The test shows both paths.')]
                 ),
                 'edges' => [
                     ['label' => 'on_true', 'target' => $edges['on_true'] ?? null],
@@ -398,10 +585,8 @@ class Walker
             ? null
             : ['serialized' => $serialized, 'result' => $result, 'revalidated' => $revalidate];
         $would = $serialized === ''
-            ? (string) __('No condition — would follow on_true')
-            : ($result
-                ? (string) __('Condition matched — would follow on_true')
-                : (string) __('Condition did not match — would follow on_false'));
+            ? (string) __('There is no condition, so it always goes on with "Yes".')
+            : (string) ($result ? __('Yes, it fits.') : __('No, it doesn\'t fit.'));
 
         return [
             'step' => new TraceStep(
@@ -413,7 +598,8 @@ class Walker
                 $condition,
                 null,
                 $edgeTaken,
-                $revalidate ? [(string) __('Evaluated against current entity state, not the state at trigger time.')] : []
+                [],
+                ['result' => $result, 'checks' => $checks]
             ),
             'edges' => [['label' => $edgeTaken, 'target' => $edges[$edgeTaken] ?? null]],
             'production_stops' => false,
@@ -430,14 +616,15 @@ class Walker
         $revalidate = (bool) ($step['revalidate_entity'] ?? true);
         $matched = null;
         $edgeTaken = null;
-        $notes = [];
+        $cases = [];
 
         foreach ((array) ($step['cases'] ?? []) as $case) {
             if (!is_array($case) || !isset($case['key'])) {
                 continue;
             }
             $serialized = is_string($case['conditions_serialized'] ?? null) ? (string) $case['conditions_serialized'] : '';
-            [$result, $failed] = $this->evaluateConditionTree($serialized, $entityType, $ctx, $revalidate);
+            [$result, $failed, $checks] = $this->evaluateConditionTree($serialized, $entityType, $ctx, $revalidate);
+            $cases[] = ['key' => (string) $case['key'], 'result' => $result, 'checks' => $checks];
             if ($failed) {
                 // Any unevaluable case: explore every edge, like a wait.
                 $follow = [];
@@ -452,12 +639,12 @@ class Walker
                         $visit->getStepKey(),
                         Definition::STEP_SWITCH,
                         TraceStepStatus::WOULD_FAIL,
-                        (string) __('A case condition could not be evaluated — production would fall through toward "default"'),
+                        (string) __('One of the paths can\'t be checked with this record.'),
                         [],
                         null,
                         null,
                         null,
-                        [(string) __('Dry-run explores every case edge because a case is unevaluable.')]
+                        [(string) __('The test shows all paths.')]
                     ),
                     'edges' => $follow,
                     'production_stops' => false,
@@ -472,10 +659,9 @@ class Walker
 
         if ($matched === null) {
             $edgeTaken = 'default';
-            $notes[] = (string) __('No case matched — would follow the default edge.');
-            $would = (string) __('No case matched — would follow "default"');
+            $would = (string) __('No path fits, so it goes on with "Everything else".');
         } else {
-            $would = (string) __('Case "%1" matched — would follow it', $matched);
+            $would = (string) __('Goes on with "%1".', StepNames::getPathName($step, $matched));
         }
 
         return [
@@ -488,11 +674,108 @@ class Walker
                 null,
                 null,
                 $edgeTaken,
-                $notes
+                [],
+                ['matched' => $matched, 'cases' => $cases]
             ),
             'edges' => [['label' => (string) $edgeTaken, 'target' => $edges[(string) $edgeTaken] ?? null]],
             'production_stops' => false,
         ];
+    }
+
+    /**
+     * The steps of a loop run for real items, as far as they are shown
+     *
+     * @param array $step
+     * @param array<string, ?string> $edges
+     * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool, item_steps: TraceStep[]}
+     */
+    private function evaluateLoop(
+        Visit $visit,
+        Definition $definition,
+        ExecutionContext $ctx,
+        string $entityType,
+        array $step,
+        array $edges
+    ): array {
+        $list = $this->loopItems->getItems($step, $ctx, $entityType);
+        $count = count($list['items']);
+        $body = $edges['body'] ?? null;
+        $notes = array_filter([$list['message']]);
+        if ($body !== null && $count > self::LOOP_ITEMS_SHOWN) {
+            $notes[] = (string) __('The first %1 items are shown here.', self::LOOP_ITEMS_SHOWN);
+        }
+
+        $itemSteps = $errors = [];
+        $runEnds = $runFails = false;
+        $loopSteps = $definition->getLoopSteps($visit->getStepKey());
+        foreach ($body === null ? [] : array_slice($list['items'], 0, self::LOOP_ITEMS_SHOWN) as $index => $item) {
+            $ctx->enterItem($index, $item);
+            $explorer = new PathExplorer(count($loopSteps));
+            $explorer->seed($body, $visit);
+            $steps = $this->explore($explorer, $definition, $ctx, $entityType)['steps'];
+            $ctx->leaveItem($loopSteps);
+
+            foreach ($steps as $itemStep) {
+                $itemStep->setIteration($index);
+                if ($itemStep->getStatus() === TraceStepStatus::WOULD_FAIL) {
+                    $errors[$index] ??= [
+                        'item' => $index + 1,
+                        'step' => $itemStep->getStepKey(),
+                        'error' => (string) $itemStep->getWould(),
+                    ];
+                }
+                $runFails = $runFails || ($itemStep->getStatus() === TraceStepStatus::WOULD_FAIL
+                    && $this->endsRun($definition->getStep($itemStep->getStepKey())));
+                $runEnds = $runEnds || ($itemStep->getType() === Definition::STEP_STOP
+                    && $itemStep->getStatus() === TraceStepStatus::WOULD_RUN);
+            }
+            array_push($itemSteps, ...$steps);
+            if ($runEnds || $runFails) {
+                break;
+            }
+        }
+        $output = [
+            'count' => $count,
+            'succeeded' => $count - count($errors),
+            'failed' => count($errors),
+            'total' => $list['total'],
+            'errors' => array_values($errors),
+            'message' => $list['message'],
+        ];
+        $ctx->setStepOutput($visit->getStepKey(), $output);
+
+        return [
+            'step' => new TraceStep(
+                $visit->getStepKey(),
+                Definition::STEP_FOREACH,
+                TraceStepStatus::WOULD_RUN,
+                (string) ($count === 1
+                    ? __('Would run the steps inside for %1 item', $count)
+                    : __('Would run the steps inside for %1 items', $count)),
+                ['list' => (string) ($step['list'] ?? '')],
+                null,
+                null,
+                $runEnds ? null : 'next',
+                $notes,
+                $output
+            ),
+            'edges' => $runEnds ? [] : [['label' => 'next', 'target' => $edges['next'] ?? null]],
+            'production_stops' => $runFails,
+            'item_steps' => $itemSteps,
+        ];
+    }
+
+    private function failureNote(ExecutionContext $ctx, array $step): string
+    {
+        return (string) ($ctx->getIteration() === null || $this->endsRun($step)
+            ? __('A real run would stop here.')
+            : __('Only this item would stop here.'));
+    }
+
+    private function endsRun(array $step): bool
+    {
+        $code = (string) ($step['action'] ?? '');
+        return $this->actionPool->has($code) && $this->actionPool->get($code) instanceof EndsRunInterface;
     }
 
     /**
@@ -506,7 +789,7 @@ class Walker
                 $visit->getStepKey(),
                 (string) ($step['type'] ?? Definition::STEP_STOP),
                 TraceStepStatus::WOULD_RUN,
-                (string) __('Workflow ends here'),
+                (string) __('The workflow ends here'),
                 [],
                 null,
                 null,
@@ -522,38 +805,53 @@ class Walker
      * whether it was unevaluable (malformed tree, or a revalidation that finds
      * no entity) rather than silently collapsing to false.
      *
-     * @return array{0: bool, 1: bool} [result, failed]
+     * @return array{0: bool, 1: bool, 2: array<int, array<string, mixed>>} [result, failed, what was found]
      */
     private function evaluateConditionTree(string $serialized, string $entityType, ExecutionContext $ctx, bool $revalidate): array
     {
         if (trim($serialized) === '') {
-            return [true, false];
+            return [true, false, []];
         }
         if ($revalidate && $ctx->getEntityId() > 0
             && $this->hydrationProvider->getEntity($entityType, $ctx->getEntityId(), false) === null
         ) {
-            return [false, true];
+            return [false, true, []];
         }
         try {
-            return [$this->conditionEvaluator->evaluateSerialized($serialized, $entityType, $ctx, $revalidate), false];
+            $result = $this->conditionEvaluator->evaluateSerialized($serialized, $entityType, $ctx, $revalidate);
+            return [$result, false, $this->conditionEvaluator->getChecks()];
         } catch (\InvalidArgumentException $e) {
-            return [false, true];
+            return [false, true, []];
         }
+    }
+
+    /**
+     * @param array{resume_at: string, timezone: string} $timing
+     */
+    private function localTime(array $timing): string
+    {
+        return $this->timezone->formatDateTime(
+            new \DateTime($timing['resume_at'], new \DateTimeZone('UTC')),
+            \IntlDateFormatter::MEDIUM,
+            \IntlDateFormatter::SHORT,
+            null,
+            $timing['timezone']
+        );
     }
 
     /**
      * Resolve a delay/wait resume time via the shared DelayCalculator — the
      * same store timezone and ceiling clamp production uses. Dry-run only
-     * annotates it; it never parks.
+     * annotates it; it never parks. Several waits on a path add up.
      *
      * @param array $config
      * @return array{resume_at: string, clamped: bool, timezone: string}
      */
-    private function computeTiming(ExecutionContext $ctx, array $config): array
+    private function computeTiming(Visit $visit, ExecutionContext $ctx, array $config): array
     {
-        $maxDays = (int) $this->scopeConfig->getValue(self::CONFIG_MAX_DELAY_DAYS);
+        $maxDays = (int) $this->scopeConfig->getValue(Executor::CONFIG_MAX_DELAY_DAYS);
         if ($maxDays <= 0) {
-            $maxDays = self::DEFAULT_MAX_DELAY_DAYS;
+            $maxDays = Executor::DEFAULT_MAX_DELAY_DAYS;
         }
         $timezone = (string) $this->scopeConfig->getValue(
             'general/locale/timezone',
@@ -564,7 +862,7 @@ class Walker
             $timezone = 'UTC';
         }
 
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $now = $visit->getTime();
         try {
             [$resume, $clamped] = $this->delayCalculator->computeResumeAt($now, $config, $timezone, $maxDays);
         } catch (\InvalidArgumentException $e) {

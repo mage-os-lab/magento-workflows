@@ -13,9 +13,9 @@ namespace MageOS\Workflows\Test\Unit\Composition;
  * wiring that DI would merge at runtime — WITHOUT a Magento install. Pure XML
  * parsing (DOMDocument), so it runs under the standalone runner.
  *
- * The golden composition test (domain-packs S0) snapshots this into a fixture
- * and asserts byte-equality. Its purpose: a pure-relocation refactor (S1–S5
- * moving classes/di blocks into new packs) is correct iff this merged surface
+ * The golden composition test snapshots this into a fixture
+ * and asserts byte-equality. Its purpose: a pure-relocation refactor
+ * (moving classes/di blocks into other packages) is correct iff this merged surface
  * is identical before and after — the codes are the contract, not the file
  * locations. Every section is normalized to a flat string=>string map so a
  * diff reads as plain added/removed/changed keys.

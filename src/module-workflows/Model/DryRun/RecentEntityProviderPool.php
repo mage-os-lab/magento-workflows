@@ -8,10 +8,11 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\DryRun;
 
 use MageOS\Workflows\Api\RecentEntityProviderInterface;
+use MageOS\Workflows\Model\Lookup\RecordAccess;
 
 /**
  * DI-registered pool of per-entity-type recent-entity providers, backing the
- * dry-run entity picker (03). Mirrors the ActionPool/RelationPool extension
+ * dry-run entity picker. Mirrors the ActionPool/RelationPool extension
  * surface: one class + one di.xml entry per new entity type. A type with no
  * registered provider simply yields an empty list — the picker falls back to
  * manual id entry.
@@ -26,10 +27,13 @@ class RecentEntityProviderPool
     private array $byType = [];
 
     /**
+     * @param RecordAccess $access
      * @param RecentEntityProviderInterface[] $providers
      */
-    public function __construct(array $providers = [])
-    {
+    public function __construct(
+        private readonly RecordAccess $access,
+        array $providers = []
+    ) {
         foreach ($providers as $provider) {
             if (!$provider instanceof RecentEntityProviderInterface) {
                 throw new \InvalidArgumentException(sprintf(
@@ -41,17 +45,12 @@ class RecentEntityProviderPool
         }
     }
 
-    public function hasProvider(string $entityType): bool
-    {
-        return isset($this->byType[$entityType]);
-    }
-
     /**
      * @return array<int, array{id: int, label: string}>
      */
     public function getRecent(string $entityType, int $limit = self::DEFAULT_LIMIT): array
     {
-        if (!isset($this->byType[$entityType])) {
+        if (!isset($this->byType[$entityType]) || !$this->access->isAllowed($entityType)) {
             return [];
         }
         return $this->byType[$entityType]->getRecent($limit > 0 ? $limit : self::DEFAULT_LIMIT);

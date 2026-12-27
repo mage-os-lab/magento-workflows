@@ -178,6 +178,16 @@ class WorkflowExecution extends AbstractModel implements WorkflowExecutionInterf
         return $this->setData(self::WAITING_EVENT, $event === '' ? null : $event);
     }
 
+    public function getWaitingFor(): ?string
+    {
+        return $this->getStatus() === self::STATUS_WAITING ? $this->getData(self::WAITING_FOR) : null;
+    }
+
+    public function setWaitingFor(?string $waitingFor): WorkflowExecutionInterface
+    {
+        return $this->setData(self::WAITING_FOR, $waitingFor);
+    }
+
     public function getOriginUuid(): ?string
     {
         $originUuid = $this->getData(self::ORIGIN_UUID);

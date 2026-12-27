@@ -22,23 +22,26 @@ namespace MageOS\Workflows\Model {
 
     use MageOS\Workflows\Api\Data\WorkflowInterface;
 
-    /**
-     * Standalone-runner stand-in for the generated WorkflowFactory. Hands back
-     * a caller-supplied blank model instead of asking an object manager.
-     */
-    class WorkflowFactory
-    {
-        /** @var callable(): WorkflowInterface */
-        private $creator;
-
-        public function __construct(callable $creator)
+    // Another test of the same process may have declared it already
+    if (!\class_exists(WorkflowFactory::class, false)) {
+        /**
+         * Standalone-runner stand-in for the generated WorkflowFactory. Hands back
+         * a caller-supplied blank model instead of asking an object manager.
+         */
+        class WorkflowFactory
         {
-            $this->creator = $creator;
-        }
+            /** @var callable(): WorkflowInterface */
+            private $creator;
 
-        public function create(array $data = []): WorkflowInterface
-        {
-            return ($this->creator)();
+            public function __construct(callable $creator)
+            {
+                $this->creator = $creator;
+            }
+
+            public function create(array $data = []): WorkflowInterface
+            {
+                return ($this->creator)();
+            }
         }
     }
 }
@@ -51,6 +54,9 @@ namespace MageOS\Workflows\Test\Unit\Plugin {
     use MageOS\Workflows\Model\Validation\ValidationResultRegistry;
     use MageOS\Workflows\Model\WorkflowFactory;
     use MageOS\Workflows\Plugin\ValidateWorkflowOnSave;
+    use MageOS\Workflows\Test\Unit\Stub\InMemoryWorkflows;
+    use MageOS\Workflows\Test\Unit\Stub\StubAuthorization;
+    use MageOS\Workflows\Test\Unit\Stub\StubSecretReferences;
     use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
     use PHPUnit\Framework\TestCase;
     use Psr\Log\NullLogger;
@@ -78,6 +84,9 @@ namespace MageOS\Workflows\Test\Unit\Plugin {
             $this->setProp($plugin, 'contextResolver', new GateContextResolver());
             $this->setProp($plugin, 'resultRegistry', new ValidationResultRegistry());
             $this->setProp($plugin, 'logger', new NullLogger());
+            $this->setProp($plugin, 'authorization', new StubAuthorization());
+            $this->setProp($plugin, 'secretReferences', new StubSecretReferences());
+            $this->setProp($plugin, 'draftResource', (new InMemoryWorkflows())->draftResource());
             $this->setProp($plugin, 'workflowFactory', new WorkflowFactory(
                 static fn (): WorkflowInterface => new WorkflowStub($stored)
             ));
@@ -171,6 +180,13 @@ namespace MageOS\Workflows\Test\Unit\Plugin {
             $validator = $this->ranFor($this->incoming(['entity_type' => 'customer']));
 
             $this->assertTrue($validator->called);
+        }
+
+        public function testBecomingADigestValidates(): void
+        {
+            $validator = $this->ranFor($this->incoming(['aggregation' => '{"mode":"window"}']));
+
+            $this->assertTrue($validator->called, 'A digest can do less than other workflows');
         }
 
         public function testDefinitionChangeStillValidates(): void

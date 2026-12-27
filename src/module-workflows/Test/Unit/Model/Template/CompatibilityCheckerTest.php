@@ -122,6 +122,17 @@ class CompatibilityCheckerTest extends TestCase
         $this->assertTrue($result->hasReasonWithCode(CompatibilityReason::MISSING_MODULE));
     }
 
+    public function testMissingModuleIsTheOnlyReason(): void
+    {
+        $result = $this->checker()->check($this->summary([
+            'modules' => ['Vendor_Connector', 'Vendor_Other'],
+            'actions' => ['vendor.step'],
+            'triggers' => ['vendor.event'],
+        ]));
+        $this->assertCount(1, $result->getMessages());
+        $this->assertTrue(str_contains($result->getMessages()[0], 'Vendor_Connector, Vendor_Other'));
+    }
+
     public function testSchemaTooNew(): void
     {
         $result = $this->checker()->check($this->summary(['schema' => Definition::SCHEMA_VERSION + 1]));

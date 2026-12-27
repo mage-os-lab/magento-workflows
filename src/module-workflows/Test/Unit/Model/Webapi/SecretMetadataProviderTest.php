@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Test\Unit\Model\Webapi;
 
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 use MageOS\Workflows\Model\Webapi\SecretMetadataProvider;
+use MageOS\Workflows\Test\Unit\Stub\StubAuthorization;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -45,12 +46,19 @@ class SecretMetadataProviderTest extends TestCase
 
     public function testReturnsSecretNames(): void
     {
-        $provider = new SecretMetadataProvider($this->secrets(['stripe_key', 'webhook_token']));
+        $provider = new SecretMetadataProvider($this->secrets(['stripe_key', 'webhook_token']), new StubAuthorization());
         $this->assertSame(['stripe_key', 'webhook_token'], $provider->getSecretNames());
+    }
+
+    public function testNamesNothingToPeopleWhoMayNotUseThem(): void
+    {
+        $authorization = new StubAuthorization(['MageOS_Workflows::secrets']);
+
+        $this->assertSame([], (new SecretMetadataProvider($this->secrets(['stripe_key']), $authorization))->getSecretNames());
     }
 
     public function testEmpty(): void
     {
-        $this->assertSame([], (new SecretMetadataProvider($this->secrets([])))->getSecretNames());
+        $this->assertSame([], (new SecretMetadataProvider($this->secrets([]), new StubAuthorization()))->getSecretNames());
     }
 }

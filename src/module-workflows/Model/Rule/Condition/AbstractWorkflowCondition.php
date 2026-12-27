@@ -10,36 +10,24 @@ namespace MageOS\Workflows\Model\Rule\Condition;
 use Magento\Framework\DataObject;
 use Magento\Rule\Model\Condition\AbstractCondition;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
+use MageOS\Workflows\Model\Rule\NameList;
+use MageOS\Workflows\Model\Rule\Operators;
+use MageOS\Workflows\Model\Rule\ValueComparator;
+use MageOS\Workflows\Model\Text\ShopFormat;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
+use MageOS\Workflows\Model\Variable\ReadableValue;
 
 /**
- * Base leaf condition with two-phase evaluation (docs/06-conditions.md).
+ * Base of the conditions on a field of a record.
  *
- * Phase 1 — snapshot pass: the validated model is a DataObject wrapping the
- * trigger payload. If it already carries the referenced attribute, validation
- * happens right there: zero queries.
+ * The data the workflow started with is checked first. Only for a field that
+ * isn't in there the record is loaded (docs/06-conditions.md).
  *
- * Phase 2 — hydration pass: on a snapshot miss, the hydration provider (see
- * HydrationProviderInterface convention keys placed on the model by the
- * ConditionEvaluator) loads the real entity through its repository —
- * memoized per validated model AND per (type, id) inside the provider — and
- * the attribute is validated against the hydrated, EAV-complete entity.
+ * Dates are compared by day, in the time zone of the shop. A value like "-30 days"
+ * is stored as it is and counts from the day the condition is checked:
  *
- * Comparator coercion: numeric strings compare numerically and date
- * attributes are normalized via strtotime() before delegating to the core
- * operator implementation in AbstractCondition::validateAttribute().
- *
- * Relative date values: a date-input VALUE matching e.g. '-30 days' or
- * '+2 weeks' is resolved against "now" UTC at EVALUATION time — never
- * pre-frozen to a concrete date at save time — then both sides are
- * normalized to Y-m-d as usual:
- *
- *  attribute  | operator | value      | matches when the order was
- *  -----------|----------|------------|---------------------------------
- *  created_at | <=       | '-30 days' | created at least 30 days ago
- *  created_at | >=       | '-30 days' | created within the last 30 days
- *
- * Absolute date values keep the exact core behavior (parsed once via
- * AbstractCondition::getValue()).
+ *  created_at <= "-30 days"  created at least 30 days ago
+ *  created_at >= "-30 days"  created within the last 30 days
  */
 abstract class AbstractWorkflowCondition extends AbstractCondition
 {
@@ -48,10 +36,41 @@ abstract class AbstractWorkflowCondition extends AbstractCondition
      */
     private const KEY_HYDRATED = '__hydrated_entity';
 
+    /** Names for the report: what is checked, and what it is compared with if that isn't a fixed value */
+    public const KEY_FIELD_NAME = 'name_of_field';
+    public const KEY_VALUE_NAME = 'name_of_value';
+
+    /** Input types whose comparisons have words of their own, see Operators::getLabels() */
+    private const OWN_WORDS = [NameList::INPUT_TYPE, 'date'];
+
     /**
      * Relative date VALUE expressions resolved at evaluation time
      */
     private const RELATIVE_DATE_PATTERN = '/^[+-]\s*\d+\s+(minute|hour|day|week|month|year)s?$/i';
+
+    /**
+     * What the record had, once per checked value (order items: once per item)
+     *
+     * @var array<int, mixed>
+     */
+    private array $foundValues = [];
+
+    private string $foundNote = '';
+
+    private bool $matched = false;
+
+    /**
+     * @param array<string, mixed> $arr
+     * @return $this
+     */
+    public function loadArray($arr)
+    {
+        foreach ([self::KEY_FIELD_NAME, self::KEY_VALUE_NAME] as $key) {
+            $this->setData($key, $arr[$key] ?? null);
+        }
+
+        return parent::loadArray($arr);
+    }
 
     /**
      * Two-phase validation: snapshot first, hydrate on miss.
@@ -65,6 +84,10 @@ abstract class AbstractWorkflowCondition extends AbstractCondition
         if ($attribute === '') {
             return false;
         }
+        // The value would show up in the run and in test results
+        if (in_array($attribute, TriggerPayload::SENSITIVE_KEYS, true)) {
+            return (bool)$this->validateAttribute(null);
+        }
         if ($model->hasData($attribute)) {
             return (bool)$this->validateAttribute($model->getData($attribute));
         }
@@ -76,37 +99,166 @@ abstract class AbstractWorkflowCondition extends AbstractCondition
     }
 
     /**
-     * Coerce before delegating to the core comparator:
-     *  - attribute entirely absent (null): only negative operators can match;
-     *  - date input: normalize the entity value via strtotime to Y-m-d so it
-     *    lines up with the parsed rule value (day granularity, like core);
-     *  - numeric strings: core validateAttribute()/_compareValues() already
-     *    compare is_numeric operands numerically — leaned on as-is.
-     *
      * @param mixed $validatedValue
      * @return bool
      */
     public function validateAttribute($validatedValue)
     {
+        return $this->setChecked($validatedValue, $this->compare($validatedValue));
+    }
+
+    /**
+     * Remember for the merchant what this condition found
+     */
+    protected function setChecked(mixed $found, bool $matched): bool
+    {
+        $this->foundValues[] = $found;
+
+        return $this->matched = $matched;
+    }
+
+    public function wasChecked(): bool
+    {
+        return $this->foundValues !== [];
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    public function getFoundValues(): array
+    {
+        return $this->foundValues;
+    }
+
+    /**
+     * What the merchant should know about the value that was found
+     */
+    public function getFoundNote(): string
+    {
+        return $this->foundNote;
+    }
+
+    protected function setFoundNote(string $note): void
+    {
+        $this->foundNote = $note;
+    }
+
+    /**
+     * What the record was compared with
+     */
+    public function getExpected(): mixed
+    {
+        return $this->getData('value');
+    }
+
+    public function isMatched(): bool
+    {
+        return $this->matched;
+    }
+
+    /**
+     * A sentence for a field whose name doesn't say it all
+     */
+    public function getFieldHelp(): string
+    {
+        return '';
+    }
+
+    public function isMoney(): bool
+    {
+        return $this->getInputType() === 'numeric' && ReadableValue::isMoneyName((string) $this->getAttribute());
+    }
+
+    /**
+     * @return array<string, string[]>
+     */
+    public function getDefaultOperatorInputByType()
+    {
+        return Operators::getByInputType() + parent::getDefaultOperatorInputByType();
+    }
+
+    /**
+     * @return array<string, \Magento\Framework\Phrase>
+     */
+    public function getDefaultOperatorOptions()
+    {
+        return Operators::getLabels() + parent::getDefaultOperatorOptions();
+    }
+
+    /**
+     * @return array<int, array{value: string, label: mixed}>
+     */
+    public function getOperatorSelectOptions()
+    {
+        $type = $this->getInputType();
+        if (!in_array($type, self::OWN_WORDS, true)) {
+            return parent::getOperatorSelectOptions();
+        }
+        $words = Operators::getWords($type, Operators::getByInputType()[$type]);
+        return array_map(static fn (string $operator, mixed $label): array => [
+            'value' => $operator,
+            'label' => $label,
+        ], array_keys($words), $words);
+    }
+
+    /**
+     * @return mixed
+     */
+    public function getOperatorName()
+    {
+        $labels = Operators::getLabels((string) $this->getInputType()) + $this->getDefaultOperatorOptions();
+        return $labels[$this->getOperator()] ?? '';
+    }
+
+    private function compare(mixed $validatedValue): bool
+    {
+        $operator = (string) $this->getOperator();
+        if (!Operators::needsValue($operator)) {
+            return (new ValueComparator())->isEmpty($validatedValue) === ($operator !== Operators::NOT_EMPTY);
+        }
+        // Comparing with nothing never matches, not even "is not"
+        if (Operators::isMissing($this->getData('value'))) {
+            return false;
+        }
+        if ($this->hasWrongValue()) {
+            $this->setFoundNote((string) __('but "%1" is no number', $this->getData('value')));
+            return false;
+        }
+        if ($this->getInputType() === NameList::INPUT_TYPE) {
+            return NameList::matches($validatedValue, $operator, $this->getData('value'));
+        }
         if ($validatedValue === null) {
             return in_array($this->getOperator(), ['!=', '!{}', '!()'], true);
         }
-        if ($this->getInputType() === 'date') {
-            $ruleValue = $this->getData('value');
-            if ($this->isRelativeDateValue($ruleValue)) {
-                // Resolve the relative expression against "now" UTC at
-                // evaluation time; setValueParsed() short-circuits the core
-                // getValueParsed()/getValue() date parsing for this compare
-                $this->setValueParsed($this->resolveRelativeDate((string)$ruleValue));
-            }
-            if (is_scalar($validatedValue) && !is_bool($validatedValue)) {
-                $timestamp = strtotime((string)$validatedValue);
-                if ($timestamp !== false) {
-                    $validatedValue = date('Y-m-d', $timestamp);
-                }
-            }
+        if (is_bool($validatedValue)) {
+            // Core compares texts, and false would be an empty one
+            $validatedValue = $validatedValue ? '1' : '0';
         }
+        if (in_array($operator, ['()', '!()'], true)) {
+            // Magento doesn't take a single 0 for a list, which is the group of guests
+            $value = $this->getData('value');
+            $this->setValueParsed(is_array($value)
+                ? $value
+                : preg_split('#\s*[,;]\s*#', trim((string) $value), -1, PREG_SPLIT_NO_EMPTY));
+        }
+        if ($this->getInputType() === 'date') {
+            $this->setValueParsed($this->toDay($this->getData('value')));
+            $validatedValue = $this->toDay($validatedValue);
+        }
+
         return (bool)parent::validateAttribute($validatedValue);
+    }
+
+    /**
+     * A text where a number belongs, such as "1.000,50". Such a condition never matches.
+     */
+    public function hasWrongValue(): bool
+    {
+        $value = $this->getData('value');
+
+        return $this->getInputType() === 'numeric' && is_string($value) && !is_numeric($value)
+            && in_array($this->getOperator(), ['==', '!=', '>', '<', '>=', '<='], true)
+            && !Operators::isMissing($value);
     }
 
     /**
@@ -136,19 +288,33 @@ abstract class AbstractWorkflowCondition extends AbstractCondition
     }
 
     /**
-     * '-30 days' => Y-m-d of now UTC minus 30 days (falls back to the raw
-     * expression if PHP's relative date parser rejects it — comparison then
-     * fails toward false)
+     * "-30 days" as the day it stands for now. Anything else stays as it is.
      */
-    private function resolveRelativeDate(string $expression): string
+    public function readRelativeDate(mixed $value): mixed
     {
-        $expression = trim($expression);
-        $normalized = preg_replace('/^([+-])\s+/', '$1', $expression) ?? $expression;
-        try {
-            return (new \DateTime($normalized, new \DateTimeZone('UTC')))->format('Y-m-d');
-        } catch (\Exception) {
-            return $expression;
+        return $this->isRelativeDateValue($value) ? $this->toDay($value) : $value;
+    }
+
+    /**
+     * The day in the time zone of the shop, without the time. "-30 days" counts from today.
+     */
+    private function toDay(mixed $date): mixed
+    {
+        if (!is_scalar($date)) {
+            return $date;
         }
+        try {
+            return $this->getShopFormat()
+                ->parseDate((string) preg_replace('/^([+-])\s+/', '$1', trim((string) $date)))
+                ->format('Y-m-d');
+        } catch (\Exception) {
+            return $date;
+        }
+    }
+
+    protected function getShopFormat(): ShopFormat
+    {
+        return new ShopFormat(new \DateTimeZone((string) $this->_localeDate->getConfigTimezone()));
     }
 
     /**
@@ -174,5 +340,16 @@ abstract class AbstractWorkflowCondition extends AbstractCondition
         );
         $model->setData(self::KEY_HYDRATED, $entity ?? false);
         return $entity;
+    }
+
+    /**
+     * The choices of a field that another package contributed
+     *
+     * @param array{options?: \Closure(): array} $metadata see AggregateProviderInterface
+     * @return array<int|string, mixed>
+     */
+    protected function getAggregateOptions(array $metadata): array
+    {
+        return isset($metadata['options']) ? ($metadata['options'])() : [];
     }
 }

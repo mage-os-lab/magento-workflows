@@ -10,10 +10,10 @@ namespace MageOS\Workflows\Model;
 use Magento\Framework\Api\SearchCriteria\CollectionProcessorInterface;
 use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\Api\SearchResultsInterface;
-use Magento\Framework\Api\SearchResultsInterfaceFactory;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
+use MageOS\Workflows\Api\Data\WorkflowExecutionSearchResultsInterfaceFactory;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Model\ResourceModel\WorkflowExecution as WorkflowExecutionResource;
 use MageOS\Workflows\Model\ResourceModel\WorkflowExecution\CollectionFactory;
@@ -25,7 +25,7 @@ class WorkflowExecutionRepository implements WorkflowExecutionRepositoryInterfac
         private readonly WorkflowExecutionResource $executionResource,
         private readonly CollectionFactory $collectionFactory,
         private readonly CollectionProcessorInterface $collectionProcessor,
-        private readonly SearchResultsInterfaceFactory $searchResultsFactory
+        private readonly WorkflowExecutionSearchResultsInterfaceFactory $searchResultsFactory
     ) {
     }
 
@@ -53,7 +53,7 @@ class WorkflowExecutionRepository implements WorkflowExecutionRepositoryInterfac
         $this->executionResource->load($execution, $executionId);
         if (!$execution->getExecutionId()) {
             throw new NoSuchEntityException(
-                __('Workflow execution with id "%1" does not exist.', $executionId)
+                __('There is no run with the ID %1.', $executionId)
             );
         }
 
@@ -69,7 +69,7 @@ class WorkflowExecutionRepository implements WorkflowExecutionRepositoryInterfac
         $this->executionResource->load($execution, $uuid, WorkflowExecutionInterface::UUID);
         if (!$execution->getExecutionId()) {
             throw new NoSuchEntityException(
-                __('Workflow execution with uuid "%1" does not exist.', $uuid)
+                __('There is no run with the UUID %1.', $uuid)
             );
         }
 
@@ -84,9 +84,11 @@ class WorkflowExecutionRepository implements WorkflowExecutionRepositoryInterfac
         $collection = $this->collectionFactory->create();
         $this->collectionProcessor->process($searchCriteria, $collection);
 
+        /** @var WorkflowExecutionInterface[] $items */
+        $items = $collection->getItems();
         $searchResults = $this->searchResultsFactory->create();
         $searchResults->setSearchCriteria($searchCriteria);
-        $searchResults->setItems($collection->getItems());
+        $searchResults->setItems($items);
         $searchResults->setTotalCount($collection->getSize());
 
         return $searchResults;

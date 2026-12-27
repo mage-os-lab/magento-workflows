@@ -11,17 +11,9 @@ use Magento\Framework\ObjectManagerInterface;
 use Magento\Rule\Model\Condition\AbstractCondition;
 
 /**
- * DI-registered map entity_type => leaf (attribute) condition class — the
- * leaf counterpart of ConditionCombinePool. Domain packs register their
- * entity's leaf class here so a condition in one pack can offer child
- * conditions against another pack's entity WITHOUT a compile-time reference
- * to that pack's classes: the consumer asks the pool by entity-type string
- * and degrades gracefully (offers no such children) when no pack has
- * registered the type — i.e. when that domain pack is not installed.
- *
- * First consumer: the sales pack's Order\ItemsFound, which offers
- * product-attribute child conditions when the catalog pack is present
- * (domain-packs S3 follow-up; docs/discovery/implementation/08-domain-packs.md).
+ * The condition for a single field of a record type, by the code of the type. With this,
+ * one module can offer conditions of another one that may not be installed: conditions
+ * for products in an order, for example, need the catalog module.
  */
 class ConditionLeafPool
 {

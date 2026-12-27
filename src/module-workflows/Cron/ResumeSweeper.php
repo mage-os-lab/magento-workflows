@@ -8,23 +8,19 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Cron;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Select;
 use Magento\Framework\MessageQueue\PublisherInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
+use MageOS\Workflows\Model\Queue\LostRuns;
 use Psr\Log\LoggerInterface;
 
 /**
- * DB-queue resumption sweeper (docs/08-execution-model.md): every minute,
- * wake delay steps whose resume_at has passed by publishing to the
- * mageos.workflow.resume topic. Uses the (status, resume_at) sweeper index.
+ * Every minute, continues the runs whose waiting time is over (docs/08-execution-model.md).
  *
- * The execution row is claimed atomically (waiting -> pending) so overlapping
- * sweeps or a slow consumer never double-publish the same resumption.
- *
- * Also recovers zombies: steps stuck 'running' with a claim older than 30
- * minutes (consumer died mid-step) are re-claimed and their executions
- * republished to the execute topic — redelivery is safe because execution
- * state is persisted before side effects.
+ * A run is claimed with an atomic update first, so two sweeps never continue it twice. Steps that
+ * have been running for more than 30 minutes belong to a consumer that died, their run is sent to
+ * the queue again. LostRuns looks after runs whose message got lost.
  */
 class ResumeSweeper
 {
@@ -35,12 +31,14 @@ class ResumeSweeper
     private const EXECUTION_TABLE = 'mageos_workflow_execution';
 
     private const ZOMBIE_CLAIM_MINUTES = 30;
-    private const BATCH_SIZE = 500;
+    /** A few seconds. After a flood of orders, everything that waits a day is due at the same time. */
+    private const BATCH_SIZE = 5000;
 
     public function __construct(
         private readonly ResourceConnection $resourceConnection,
         private readonly PublisherInterface $publisher,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly LostRuns $lostRuns
     ) {
     }
 
@@ -48,27 +46,25 @@ class ResumeSweeper
     {
         $this->resumeDueDelays();
         $this->recoverZombies();
+        $this->lostRuns->deliverAgain();
     }
 
     private function resumeDueDelays(): void
     {
         $connection = $this->resourceConnection->getConnection();
-        $stepTable = $this->resourceConnection->getTableName(self::STEP_TABLE);
         $executionTable = $this->resourceConnection->getTableName(self::EXECUTION_TABLE);
         $now = gmdate('Y-m-d H:i:s');
 
-        $select = $connection->select()
-            ->from($stepTable, ['execution_id'])
-            ->where('status = ?', WorkflowExecutionStepInterface::STATUS_WAITING)
-            ->where('resume_at IS NOT NULL')
-            ->where('resume_at <= ?', $now)
-            ->limit(self::BATCH_SIZE);
+        $select = $this->selectSteps(
+            WorkflowExecutionStepInterface::STATUS_WAITING,
+            WorkflowExecutionInterface::STATUS_WAITING
+        )->where('step.resume_at IS NOT NULL')->where('step.resume_at <= ?', $now);
 
         foreach (array_unique(array_map('intval', $connection->fetchCol($select))) as $executionId) {
             // Atomic claim: only one sweep transitions waiting -> pending
             $claimed = $connection->update(
                 $executionTable,
-                ['status' => WorkflowExecutionInterface::STATUS_PENDING],
+                ['status' => WorkflowExecutionInterface::STATUS_PENDING, 'queued_at' => $now],
                 [
                     'execution_id = ?' => $executionId,
                     'status = ?' => WorkflowExecutionInterface::STATUS_WAITING,
@@ -97,18 +93,39 @@ class ResumeSweeper
         }
     }
 
+    /**
+     * Steps of runs with this status. Those of other runs would fill the batch and
+     * hold up everyone else: runs that got lost long ago keep their waiting step.
+     */
+    private function selectSteps(string $status, string $runStatus): Select
+    {
+        return $this->resourceConnection->getConnection()->select()
+            ->from(
+                ['step' => $this->resourceConnection->getTableName(self::STEP_TABLE)],
+                ['execution_id', 'step_execution_id']
+            )
+            ->join(
+                ['run' => $this->resourceConnection->getTableName(self::EXECUTION_TABLE)],
+                'run.execution_id = step.execution_id',
+                []
+            )
+            ->where('step.status = ?', $status)
+            ->where('run.status = ?', $runStatus)
+            ->limit(self::BATCH_SIZE);
+    }
+
     private function recoverZombies(): void
     {
         $connection = $this->resourceConnection->getConnection();
         $stepTable = $this->resourceConnection->getTableName(self::STEP_TABLE);
         $cutoff = gmdate('Y-m-d H:i:s', time() - self::ZOMBIE_CLAIM_MINUTES * 60);
 
-        $select = $connection->select()
-            ->from($stepTable, ['step_execution_id', 'execution_id'])
-            ->where('status = ?', WorkflowExecutionStepInterface::STATUS_RUNNING)
-            ->where('claimed_at IS NOT NULL')
-            ->where('claimed_at < ?', $cutoff)
-            ->limit(self::BATCH_SIZE);
+        $select = $this->selectSteps(
+            WorkflowExecutionStepInterface::STATUS_RUNNING,
+            WorkflowExecutionInterface::STATUS_RUNNING
+        )->where('step.claimed_at < ?', $cutoff)
+            // The cron was off for so long that the merchant has to decide, see LostRuns
+            ->where('step.claimed_at >= ?', gmdate('Y-m-d H:i:s', time() - LostRuns::UP_TO_SECONDS));
 
         foreach ($connection->fetchAll($select) as $row) {
             $stepExecutionId = (int) $row['step_execution_id'];

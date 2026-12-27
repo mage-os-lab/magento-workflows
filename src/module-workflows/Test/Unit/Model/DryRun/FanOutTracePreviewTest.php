@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Test\Unit\Model\DryRun;
 
 use Magento\Framework\DataObject;
-use Magento\Framework\DataObjectFactory;
 use MageOS\Workflows\Api\RelationInterface;
 use MageOS\Workflows\Model\DryRun\FanOutTracePreview;
 use MageOS\Workflows\Model\Relation\RelationContext;
@@ -79,7 +78,6 @@ class FanOutTracePreviewTest extends TestCase
             $pool,
             new RelationContext($pool, new StubStoreManager(), new StubScopeConfig($config), new NullLogger()),
             new StubHydrationProvider($entities),
-            new DataObjectFactory(),
             new StubScopeConfig($config)
         );
     }

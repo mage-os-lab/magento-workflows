@@ -39,6 +39,18 @@ class DataObject
     }
 
     /**
+     * @param array $arr
+     * @return $this
+     */
+    public function addData(array $arr)
+    {
+        foreach ($arr as $key => $value) {
+            $this->setData($key, $value);
+        }
+        return $this;
+    }
+
+    /**
      * @param string $key '' returns the whole bag; 'a/b/c' walks nested data
      * @param string|int|null $index
      * @return mixed
@@ -153,5 +165,14 @@ class DataObject
     private static function underscore(string $name): string
     {
         return strtolower(trim((string)preg_replace('/([A-Z]|[0-9]+)/', '_$1', $name), '_'));
+    }
+
+    /**
+     * Calls the getter instead of reading the data, verbatim from core
+     */
+    public function getDataUsingMethod($key, $args = null)
+    {
+        $method = 'get' . str_replace('_', '', ucwords($key, '_'));
+        return $this->{$method}($args);
     }
 }

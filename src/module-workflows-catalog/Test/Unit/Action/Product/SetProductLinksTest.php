@@ -38,7 +38,7 @@ class SetProductLinksTest extends TestCase
         $action = $this->action([], ['A', 'B']);
         $result = $action->execute($this->ctx(), ['link_type' => 'related', 'mode' => 'add']);
         $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('skus', (string)$result->getError());
+        $this->assertStringContainsString('Target SKUs', (string)$result->getError());
     }
 
     public function testInvalidLinkTypeFails(): void

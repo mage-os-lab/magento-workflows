@@ -9,43 +9,43 @@ namespace MageOS\Workflows\Model;
 
 use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
+use MageOS\Workflows\Api\TriggerDescriberInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Definition\Duration;
 use MageOS\Workflows\Model\Engine\FanOutExpander;
 use MageOS\Workflows\Model\Relation\RelationPool;
 use MageOS\Workflows\Model\Rule\Condition\RelatedEntity\Combine as RelatedEntityCombine;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 
 /**
- * Walks a workflow's trigger + conditions + step graph and produces the merchant-readable
- * sentence described in docs/11-admin-ui.md#merchant-accessibility--openness, e.g.:
+ * Describes a workflow in one sentence:
  *
- *   "When Order Created, if 2 conditions, then: Add Order Comment, wait 1 hour, stop."
+ * "When Order Created, if 2 conditions, then: Add Order Comment, wait 1 hour, stop."
  *
- * Relocated from module-workflows-admin-ui (F6): the validate endpoint, dry-run traces,
- * and gallery previews live in core/webapi and must not depend on the admin-ui module;
- * admin-ui keeps its grid column as a thin consumer.
- *
- * Rendering coverage: action, delay, stop, branch (both edges — a non-null on_false
- * renders an inline "otherwise: …" chain; the legacy on_false = null shape renders
- * byte-identically to the pre-relocation output so existing grid rows do not change),
- * wait (event + timeout), switch (case keys listed, walk continues down the first
- * case), and approval (all three outcomes described inline — the timeout consequence
- * must be unmissable). Edge topology comes from Definition::getStepEdges (F1).
- *
- * Deliberately defensive: a malformed/partial definition or condition tree (mid-edit, bad
- * import) degrades to omitting that clause rather than throwing -- this class is called from
- * grid rendering, where a hard failure would break the whole listing.
+ * It is part of a list, so what it can't read is left out instead of failing.
  */
 class PlainLanguageRenderer
 {
     private const MAX_STEPS = 25;
 
+    /**
+     * @param array<string, TriggerDescriberInterface> $triggerDescribers trigger type => describer
+     */
     public function __construct(
         private readonly ActionPool $actionPool,
         private readonly TriggerRegistry $triggerRegistry,
-        private readonly RelationPool $relationPool
+        private readonly RelationPool $relationPool,
+        private readonly array $triggerDescribers = []
     ) {
+    }
+
+    /**
+     * @param int[] $websiteIds
+     */
+    public function getNextStart(string $triggerType, string $triggerRef, array $websiteIds): ?\DateTimeImmutable
+    {
+        return ($this->triggerDescribers[$triggerType] ?? null)?->getNextStart($triggerRef, $websiteIds);
     }
 
     public function render(WorkflowInterface $workflow): string
@@ -62,11 +62,23 @@ class PlainLanguageRenderer
     }
 
     /**
+     * What starts a workflow: "Order Created", "Every day at 9:00 AM"
+     */
+    public function describeStart(string $triggerType, string $triggerRef, string $entityType): string
+    {
+        $describer = $this->triggerDescribers[$triggerType] ?? null;
+
+        return $describer !== null && $triggerRef !== ''
+            ? $describer->describe($triggerRef)
+            : $this->resolveTriggerLabel($triggerType, $triggerRef, $entityType);
+    }
+
+    /**
      * Primitive-typed entry point so callers (e.g. a grid column reading raw row data) don't
      * need to hydrate a full WorkflowInterface just to render the summary.
      *
      * An aggregated workflow (non-null $aggregationJson, 05) renders in plain
-     * batch language — "Once a day, as one digest: …" — instead of the
+     * batch language — "Every day at 09:00, as one digest: …" — instead of the
      * per-entity "When … then …" framing.
      */
     public function renderFromFields(
@@ -83,7 +95,15 @@ class PlainLanguageRenderer
             return $this->renderBatchSentence($batchPrefix, $conditionsSerialized, $definitionJson);
         }
 
-        $sentence = (string) __('When %1', $this->resolveTriggerLabel($triggerType, $triggerRef, $entityType));
+        $describer = $this->triggerDescribers[$triggerType] ?? null;
+        if ($describer !== null && $triggerRef !== '') {
+            $sentence = $describer->describe($triggerRef);
+            if ($entityType !== WorkflowInterface::ENTITY_TYPE_NONE) {
+                $sentence .= (string) __(', for each %1', $this->entityLabel($entityType));
+            }
+        } else {
+            $sentence = (string) __('When %1', $this->resolveTriggerLabel($triggerType, $triggerRef, $entityType));
+        }
 
         // Fan-out leads with the per-target phrasing (the single most important
         // comprehension detail — a merchant who reads this as "runs once" is
@@ -166,10 +186,8 @@ class PlainLanguageRenderer
     }
 
     /**
-     * Coarse human cadence from the aggregation window policy. Deliberately
-     * approximate (exact cron humanization is out of scope); defensive against
-     * a malformed column (returns '' so the caller falls back to per-entity
-     * phrasing rather than throwing in a grid row).
+     * When a digest is made. '' for a malformed column, so the caller falls back
+     * to per-entity phrasing rather than throwing in a grid row.
      */
     private function batchCadence(?string $aggregationJson): string
     {
@@ -192,32 +210,17 @@ class PlainLanguageRenderer
         }
         if ($type === \MageOS\Workflows\Model\Aggregation\AggregationConfig::WINDOW_INTERVAL) {
             $duration = $config->getDuration();
-            return $duration !== null
-                ? (string) __('Every %1', $this->humanizeDuration($duration))
-                : (string) __('At an interval');
+            return (string) match ($duration) {
+                null => __('At an interval'),
+                'PT1H' => __('Every hour'),
+                'P1D' => __('Every day'),
+                'P1W' => __('Every week'),
+                default => __('Every %1', Duration::toText($duration)),
+            };
         }
-        // schedule
-        $cron = $config->getCron();
-        return $cron !== null ? $this->humanizeCron($cron) : (string) __('On a schedule');
-    }
+        $describer = $this->triggerDescribers[WorkflowInterface::TRIGGER_TYPE_SCHEDULE] ?? null;
 
-    private function humanizeCron(string $cron): string
-    {
-        $parts = preg_split('/\s+/', trim($cron)) ?: [];
-        if (count($parts) !== 5) {
-            return (string) __('On a schedule');
-        }
-        [$minute, $hour, $dom, $month, $dow] = $parts;
-        if ($dom === '*' && $month === '*' && $dow === '*' && $hour !== '*' && !str_contains($hour, '*')) {
-            return (string) __('Once a day');
-        }
-        if ($dom === '*' && $month === '*' && $dow !== '*') {
-            return (string) __('Once a week');
-        }
-        if ($hour === '*' && $minute !== '*') {
-            return (string) __('Every hour');
-        }
-        return (string) __('On a schedule');
+        return $describer?->describe((string) $config->getCron()) ?? (string) __('On a schedule');
     }
 
     private function resolveTriggerLabel(string $triggerType, string $triggerRef, string $entityType): string
@@ -225,7 +228,7 @@ class PlainLanguageRenderer
         if ($triggerType === WorkflowInterface::TRIGGER_TYPE_EVENT) {
             foreach ($this->triggerRegistry->getAll() as $trigger) {
                 if (($trigger['event'] ?? null) === $triggerRef) {
-                    return (string) $trigger['label'];
+                    return (string) __($trigger['label']);
                 }
             }
             return $triggerRef !== ''
@@ -238,12 +241,20 @@ class PlainLanguageRenderer
                 : (string) __('on schedule');
         }
         if ($triggerType === WorkflowInterface::TRIGGER_TYPE_MANUAL) {
-            return (string) __(
-                'manually run on %1',
-                $entityType !== '' ? $entityType : (string) __('an entity')
-            );
+            return $entityType === WorkflowInterface::ENTITY_TYPE_NONE
+                ? (string) __('manually run')
+                : (string) __('manually run on %1', $this->entityLabel($entityType));
         }
         return $triggerRef !== '' ? $triggerRef : (string) __('an event occurs');
+    }
+
+    private function entityLabel(string $entityType): string
+    {
+        $label = $this->triggerRegistry->getEntity($entityType)['label'] ?? null;
+        if ($label !== null) {
+            return (string) __($label);
+        }
+        return $entityType !== '' ? $entityType : (string) __('record');
     }
 
     /**
@@ -394,6 +405,10 @@ class PlainLanguageRenderer
                     $summaries[] = $this->renderApprovalStep($definition, $step, $edges, $visited);
                     $key = null;
                     break;
+                case Definition::STEP_FOREACH:
+                    $summaries[] = $this->renderLoopStep($definition, $edges, $visited);
+                    $key = $edges['next'];
+                    break;
                 case Definition::STEP_STOP:
                     $summaries[] = (string) __('stop');
                     $key = null;
@@ -423,7 +438,7 @@ class PlainLanguageRenderer
     private function renderDelayStep(array $step): string
     {
         $duration = (string) ($step['config']['duration'] ?? '');
-        return (string) __('wait %1', $this->humanizeDuration($duration));
+        return (string) __('wait %1', Duration::toText($duration));
     }
 
     /**
@@ -437,22 +452,22 @@ class PlainLanguageRenderer
     private function renderBranchStep(Definition $definition, array $step, array $edges, array &$visited): string
     {
         $serialized = $step['conditions_serialized'] ?? null;
-        $count = $this->countConditions(is_string($serialized) ? $serialized : null);
-
-        if ($edges['on_false'] === null) {
-            if ($count === 0) {
-                return (string) __('check a condition');
-            }
-            return (string) ($count === 1
-                ? __('if %1 more condition still holds', $count)
-                : __('if %1 more conditions still hold', $count));
-        }
+        $serialized = is_string($serialized) ? $serialized : null;
+        $count = $this->countConditions($serialized);
+        $relationClause = $this->renderRelationClause($serialized);
 
         $condition = match (true) {
-            $count === 0 => (string) __('always'),
+            $count === 0 && $relationClause !== '' => (string) __('if %1', $relationClause),
+            $count === 0 => (string) ($edges['on_false'] === null ? __('check a condition') : __('always')),
             $count === 1 => (string) __('if %1 more condition still holds', $count),
             default => (string) __('if %1 more conditions still hold', $count),
         };
+        if ($count > 0 && $relationClause !== '') {
+            $condition .= (string) __(' and %1', $relationClause);
+        }
+        if ($edges['on_false'] === null) {
+            return $condition;
+        }
         $otherwise = $this->renderChain($definition, $edges['on_false'], $visited);
         if ($otherwise === []) {
             return $condition;
@@ -470,15 +485,26 @@ class PlainLanguageRenderer
         if ($timeout === '') {
             return (string) __('wait for "%1"', $event);
         }
-        return (string) __('wait for "%1" up to %2', $event, $this->humanizeDuration($timeout));
+        return (string) __('wait for "%1" up to %2', $event, Duration::toText($timeout));
     }
 
     /**
-     * Approval gate (docs/discovery/approval-gate.md §6): "wait up to 3 days for
-     * a decision (role: sales_managers): if approved → …, if rejected → …, if no
-     * decision by then → …". All three outcomes are described inline (recursing
-     * over the shared $visited budget like a branch's "otherwise"); the timeout
-     * consequence must be unmissable — silence takes a branch.
+     * "for each item: Hold Order, Send Email"; the walk continues after the loop
+     *
+     * @param array<string, ?string> $edges
+     * @param array<string, true> $visited
+     */
+    private function renderLoopStep(Definition $definition, array $edges, array &$visited): string
+    {
+        $inside = $this->renderChain($definition, $edges['body'], $visited);
+        return $inside === []
+            ? (string) __('go through a list')
+            : (string) __('for each item in a list (%1)', implode(', ', $inside));
+    }
+
+    /**
+     * "wait up to 3 days for a decision (role: sales_managers): if approved → …, if
+     * rejected → …, if no decision by then → …"
      *
      * @param array<string, ?string> $edges
      * @param array<string, true> $visited
@@ -490,9 +516,12 @@ class PlainLanguageRenderer
 
         $lead = $timeout === ''
             ? (string) __('wait for a decision')
-            : (string) __('wait up to %1 for a decision', $this->humanizeDuration($timeout));
+            : (string) __('wait up to %1 for a decision', Duration::toText($timeout));
         if ($role !== '') {
             $lead .= (string) __(' (role: %1)', $role);
+        }
+        if (!empty($step['config']['assignee_user'])) {
+            $lead .= (string) __(' (by %1)', $step['config']['assignee_user']);
         }
 
         return (string) __(
@@ -550,35 +579,5 @@ class PlainLanguageRenderer
             }
         }
         return $edges['default'] ?? null;
-    }
-
-    private function humanizeDuration(string $iso8601): string
-    {
-        if ($iso8601 === '') {
-            return (string) __('a while');
-        }
-        try {
-            $interval = new \DateInterval($iso8601);
-        } catch (\Exception $e) {
-            return $iso8601;
-        }
-
-        $parts = [];
-        $units = [
-            'y' => ['%1 year', '%1 years'],
-            'm' => ['%1 month', '%1 months'],
-            'd' => ['%1 day', '%1 days'],
-            'h' => ['%1 hour', '%1 hours'],
-            'i' => ['%1 minute', '%1 minutes'],
-            's' => ['%1 second', '%1 seconds'],
-        ];
-        foreach ($units as $property => [$singular, $plural]) {
-            $value = $interval->$property;
-            if ($value) {
-                $parts[] = (string) __($value === 1 ? $singular : $plural, $value);
-            }
-        }
-
-        return $parts !== [] ? implode(' ', $parts) : (string) __('a moment');
     }
 }

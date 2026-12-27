@@ -1,10 +1,9 @@
 <?php
 /**
- * Test-only recording double for the gap-fill publisher seam
- * (docs/20-integration-test-plan.md §6, suite #22). Extends the production
- * EventPublisher but overrides its constructor so it needs no real
- * async-events EventDispatcher, and records every publish() call instead of
- * dispatching. Wired in via an object-manager preference under
+ * Test-only recording double for the gap-fill publisher seam. Extends the production
+ * EventPublisher but overrides its constructor so it needs no real async-events
+ * queue, and records every publish() call instead of dispatching. Wired in via an
+ * object-manager preference under
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.
@@ -28,7 +27,7 @@ class RecordingEventPublisher extends EventPublisher
 
     /**
      * Intentionally does NOT call parent::__construct(): the production
-     * constructor requires the real async-events EventDispatcher, which this
+     * constructor requires the real async-events queue, which this
      * double replaces entirely.
      *
      * @SuppressWarnings(PHPMD.MissingParentConstructorCall)
@@ -72,5 +71,10 @@ class RecordingEventPublisher extends EventPublisher
     public function reset(): void
     {
         $this->published = [];
+    }
+
+    public function isUsed(string $eventName): bool
+    {
+        return true;
     }
 }

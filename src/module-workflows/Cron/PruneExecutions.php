@@ -10,6 +10,7 @@ namespace MageOS\Workflows\Cron;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResourceConnection;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
+use MageOS\Workflows\Model\ResourceModel\DeletedWorkflows;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -34,13 +35,25 @@ class PruneExecutions
     private const EXECUTION_TABLE = 'mageos_workflow_execution';
     private const STEP_TABLE = 'mageos_workflow_execution_step';
     private const BATCH_TABLE = 'mageos_workflow_batch';
+    private const DEBOUNCE_TABLE = 'mageos_workflow_debounce';
+
+    /** Longer than a queue can hold an event back */
+    private const DEBOUNCE_DAYS = 7;
 
     private const BATCH_SIZE = 1000;
+
+    private const FINAL_STATUSES = [
+        WorkflowExecutionInterface::STATUS_COMPLETE,
+        WorkflowExecutionInterface::STATUS_FAILED,
+        WorkflowExecutionInterface::STATUS_SKIPPED,
+        WorkflowExecutionInterface::STATUS_CANCELLED,
+    ];
 
     public function __construct(
         private readonly ResourceConnection $resourceConnection,
         private readonly ScopeConfigInterface $scopeConfig,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly DeletedWorkflows $deletedWorkflows
     ) {
     }
 
@@ -50,10 +63,7 @@ class PruneExecutions
         if ($dryRunDays <= 0) {
             $dryRunDays = self::DEFAULT_DRY_RUN_RETENTION_DAYS;
         }
-        $dryRunDeleted = $this->prune(
-            gmdate('Y-m-d H:i:s', time() - $dryRunDays * 86400),
-            WorkflowExecutionInterface::MODE_DRY_RUN
-        );
+        $dryRunDeleted = $this->prune(gmdate('Y-m-d H:i:s', time() - $dryRunDays * 86400), true);
         if ($dryRunDeleted > 0) {
             $this->logger->info(sprintf(
                 'Workflow retention pruning removed %d dry-run executions (retention %d days)',
@@ -67,7 +77,7 @@ class PruneExecutions
             $days = self::DEFAULT_RETENTION_DAYS;
         }
         $cutoff = gmdate('Y-m-d H:i:s', time() - $days * 86400);
-        $totalDeleted = $this->prune($cutoff, null);
+        $totalDeleted = $this->prune($cutoff);
 
         if ($totalDeleted > 0) {
             $this->logger->info(sprintf(
@@ -78,7 +88,10 @@ class PruneExecutions
             ));
         }
 
-        // Batch aggregation (05): flushed batches + their items share the
+        $this->deletedWorkflows->prune();
+        $this->pruneDebounce(gmdate('Y-m-d H:i:s', time() - self::DEBOUNCE_DAYS * 86400));
+
+        // Batch aggregation: flushed batches + their items share the
         // execution-context retention clock (docs/10 PII posture). batch_item
         // rows CASCADE on the batch delete.
         $batchesDeleted = $this->pruneBatches($cutoff);
@@ -89,6 +102,26 @@ class PruneExecutions
                 $cutoff
             ));
         }
+    }
+
+    /**
+     * Every event leaves a row, to recognise it when it comes again
+     */
+    private function pruneDebounce(string $cutoff): void
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $table = $this->resourceConnection->getTableName(self::DEBOUNCE_TABLE);
+        do {
+            $ids = array_map('intval', $connection->fetchCol(
+                $connection->select()
+                    ->from($table, ['debounce_id'])
+                    ->where('created_at < ?', $cutoff)
+                    ->limit(self::BATCH_SIZE)
+            ));
+            if ($ids !== []) {
+                $connection->delete($table, ['debounce_id IN (?)' => $ids]);
+            }
+        } while (count($ids) === self::BATCH_SIZE);
     }
 
     /**
@@ -121,9 +154,9 @@ class PruneExecutions
 
     /**
      * Batch-delete completed executions (and their step rows) older than the
-     * cutoff, optionally restricted to one mode.
+     * cutoff, or only the dry runs among them.
      */
-    private function prune(string $cutoff, ?string $mode): int
+    private function prune(string $cutoff, bool $onlyDryRuns = false): int
     {
         $connection = $this->resourceConnection->getConnection();
         $executionTable = $this->resourceConnection->getTableName(self::EXECUTION_TABLE);
@@ -133,11 +166,12 @@ class PruneExecutions
         do {
             $select = $connection->select()
                 ->from($executionTable, ['execution_id'])
-                ->where('completed_at IS NOT NULL')
                 ->where('completed_at < ?', $cutoff)
                 ->limit(self::BATCH_SIZE);
-            if ($mode !== null) {
-                $select->where('mode = ?', $mode);
+            if ($onlyDryRuns) {
+                // Nearly all runs are older than the cutoff of dry runs, so this has to use the index with the mode
+                $select->where('status IN (?)', self::FINAL_STATUSES)
+                    ->where('mode = ?', WorkflowExecutionInterface::MODE_DRY_RUN);
             }
             $executionIds = array_map('intval', $connection->fetchCol($select));
 

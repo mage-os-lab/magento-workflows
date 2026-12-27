@@ -8,16 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Secrets;
 
 /**
- * Validates secret key names for the `workflow:secret:*` CLI (GitHub issue
- * #3: set()/delete() on ConfigSecretsProvider had no entry point).
- *
- * The allowed shape mirrors what Model\Variable\VariableResolver::PLACEHOLDER
- * actually accepts for a `{{ secrets.<key> }}` reference: one or more
- * dot-separated segments, each made of letters, digits, underscore, or
- * hyphen. Rejecting anything else up front means a key created via this CLI
- * can always be referenced from a definition, and vice versa. See
- * docs/10-security.md ("Secrets": write-only values, redacted logs) — this
- * class never sees or handles secret values, only key names.
+ * Whether {{ secrets.<name> }} can find a secret of this name
  */
 class SecretKeyValidator
 {

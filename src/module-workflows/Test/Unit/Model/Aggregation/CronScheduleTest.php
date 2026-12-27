@@ -44,7 +44,7 @@ class CronScheduleTest extends TestCase
 
     public function testTimezoneShiftsTheFireInstant(): void
     {
-        // Same cron, different zone => different UTC instant (the docs/14 lesson).
+        // Same cron, different zone => different UTC instant.
         $ny = new \DateTimeZone('America/New_York');
         $utc = new \DateTimeZone('UTC');
         $now = $this->ts('2026-07-04 15:00:00');

@@ -10,7 +10,7 @@ namespace MageOS\Workflows\Model\Validation;
 use MageOS\Workflows\Api\Data\ValidationMessageInterface;
 
 /**
- * Ordered list of validation findings (F2). Errors block the save; warnings
+ * Ordered list of validation findings. Errors block the save; warnings
  * travel with it.
  */
 class ValidationResult

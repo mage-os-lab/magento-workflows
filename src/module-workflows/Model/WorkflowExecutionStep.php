@@ -59,6 +59,17 @@ class WorkflowExecutionStep extends AbstractModel implements WorkflowExecutionSt
         return $this->setData(self::STEP_KEY, $stepKey);
     }
 
+    public function getIteration(): ?int
+    {
+        $iteration = $this->getData(self::ITERATION);
+        return $iteration === null ? null : (int)$iteration;
+    }
+
+    public function setIteration(?int $iteration): WorkflowExecutionStepInterface
+    {
+        return $this->setData(self::ITERATION, $iteration);
+    }
+
     public function getStatus(): string
     {
         return (string)$this->getData(self::STATUS);

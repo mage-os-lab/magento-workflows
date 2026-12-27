@@ -11,22 +11,18 @@ use MageOS\Workflows\Api\Data\WorkflowInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * B2 accumulation: the dispatcher's batch branch. For an aggregated
- * window-mode workflow, an event does NOT create an execution — it evaluates
- * membership against the event snapshot only (zero-query, guaranteed by the
- * save-time ProfileCheck) and, on a match, upserts one projected item into the
- * workflow's open batch. Storm-proof: no hydration, no execution row, one
- * small deduped insert per event.
+ * Adds the record of an event to the open batch of the workflow instead of
+ * starting a run. The conditions are checked with the data of the event only,
+ * which ProfileCheck makes sure of when the workflow is saved: this runs for
+ * every single event of an import.
  *
- * Window resolution:
- *   - schedule → window_key is deterministic from "now" in the declared
- *     timezone, so every event converges on one batch row (openBatch is
- *     idempotent on UNIQUE(workflow_id, window_key)).
- *   - interval → the workflow's currently-open batch is reused; only the
- *     opening event (no open batch) mints a new window from "now".
+ * With a schedule, the window follows from the time, so all events end up in the
+ * same batch. With an interval, the first event opens it.
  */
 class BatchAccumulator
 {
+    private const MAX_ATTEMPTS = 5;
+
     public function __construct(
         private readonly BatchStoreInterface $store,
         private readonly MembershipEvaluatorInterface $membershipEvaluator,
@@ -52,47 +48,49 @@ class BatchAccumulator
             return false;
         }
 
-        try {
-            $batchId = $this->resolveBatchId($workflow, $config);
-        } catch (\InvalidArgumentException $e) {
-            $this->logger->error(sprintf(
-                'Workflow batch accumulation skipped: bad window policy for workflow %d: %s',
-                $workflowId,
-                $e->getMessage()
-            ));
-            return false;
-        }
-
         $fields = $this->itemProjector->fieldsFor($config->getProjection(), $workflow->getConditionsSerialized());
         $item = $this->itemProjector->project($payload, $fields);
         $item['entity_id'] = $entityId;
+        $snapshot = (string) json_encode($item, JSON_UNESCAPED_SLASHES);
 
-        $inserted = $this->store->upsertItem(
-            $batchId,
-            $entityId,
-            (string) json_encode($item, JSON_UNESCAPED_SLASHES)
-        );
-        if ($inserted) {
-            $this->store->syncItemCount($batchId);
+        $time = time();
+        for ($attempt = 1; $attempt <= self::MAX_ATTEMPTS; $attempt++) {
+            try {
+                $batch = $this->resolveBatch($workflowId, $config, $time);
+            } catch (\InvalidArgumentException $e) {
+                $this->logger->error(sprintf(
+                    'Workflow batch accumulation skipped: bad window policy for workflow %d: %s',
+                    $workflowId,
+                    $e->getMessage()
+                ));
+                return false;
+            }
+            if ($this->store->upsertItem($batch['batch_id'], $entityId, $snapshot)) {
+                return true;
+            }
+            // It is being sent right now, so the event belongs to the next one
+            $time = max($time + 1, (int) strtotime($batch['flush_due_at'] . ' UTC'));
         }
-
-        return true;
+        throw new \RuntimeException(sprintf('Workflow %d has no open batch for record %d', $workflowId, $entityId));
     }
 
-    private function resolveBatchId(WorkflowInterface $workflow, AggregationConfig $config): int
+    /**
+     * @return array{batch_id: int, flush_due_at: string}
+     */
+    private function resolveBatch(int $workflowId, AggregationConfig $config, int $time): array
     {
-        $workflowId = (int) $workflow->getWorkflowId();
-        $storeId = 0;
-
         if ($config->getWindowType() === AggregationConfig::WINDOW_INTERVAL) {
             $open = $this->store->findOpenBatch($workflowId);
             if ($open !== null) {
-                return (int) $open['batch_id'];
+                return ['batch_id' => (int) $open['batch_id'], 'flush_due_at' => (string) $open['flush_due_at']];
             }
         }
+        $window = $this->windowKeyCalculator->resolve($config, $time);
 
-        $window = $this->windowKeyCalculator->resolve($config, time());
-        return $this->store->openBatch($workflowId, $window['window_key'], $window['flush_due_at'], $storeId);
+        return [
+            'batch_id' => $this->store->openBatch($workflowId, $window['window_key'], $window['flush_due_at'], 0),
+            'flush_due_at' => $window['flush_due_at'],
+        ];
     }
 
     private function extractEntityId(array $payload): int

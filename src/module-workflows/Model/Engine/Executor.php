@@ -8,22 +8,30 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Engine;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
-use Magento\Framework\App\ResourceConnection;
-use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Store\Model\ScopeInterface;
+use MageOS\Workflows\Api\ActionInterface;
+use MageOS\Workflows\Api\ActionMetadataInterface;
+use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\ApprovalTaskManagerInterface;
+use MageOS\Workflows\Api\EndsRunInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Cron\ResumeSweeper;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Action\ActionResult;
+use MageOS\Workflows\Model\Action\MissingRecordException;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Email\SentEmails;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Model\Execution\RunDetails;
 use MageOS\Workflows\Model\Rule\ConditionEvaluator;
+use MageOS\Workflows\Model\Secrets\SecretMask;
+use MageOS\Workflows\Model\Text\TextException;
 use MageOS\Workflows\Model\Trigger\TriggerPayload;
 use MageOS\Workflows\Model\Variable\VariableResolver;
 use Psr\Log\LoggerInterface;
@@ -34,17 +42,19 @@ use Psr\Log\LoggerInterface;
  * Crash safety: execution/step state is persisted BEFORE any side effect, so
  * consumer death mid-step means queue redelivery resumes from current_step.
  * Retryable step failures rethrow so the queue redelivers; terminal failures
- * fail the execution and trip the circuit breaker counter.
+ * fail the execution, which the circuit breaker counts.
+ *
+ * StepRows and RunState store what happened, LoopRunner walks through the items of a loop.
  */
 class Executor
 {
-    private const STEP_TABLE = 'mageos_workflow_execution_step';
-    private const EXECUTION_TABLE = 'mageos_workflow_execution';
-
     /**
      * Hard iteration cap: definitions validate edges but not acyclicity
      */
     private const MAX_STEPS_PER_RUN = 1000;
+
+    /** Characters of one value kept for the page of the run */
+    private const MAX_INPUT_LENGTH = 5000;
 
     public const CONFIG_MAX_DELAY_DAYS = 'mageos_workflows/guards/max_delay_days';
     public const DEFAULT_MAX_DELAY_DAYS = 365;
@@ -57,22 +67,29 @@ class Executor
         private readonly ConditionEvaluator $conditionEvaluator,
         private readonly ActionPool $actionPool,
         private readonly VariableResolver $variableResolver,
-        private readonly CircuitBreaker $circuitBreaker,
-        private readonly ResourceConnection $resourceConnection,
-        private readonly EventManagerInterface $eventManager,
         private readonly LoggerInterface $logger,
         private readonly DelayCalculator $delayCalculator,
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly TriggerPayload $triggerPayload,
-        private readonly ?VariableResolver $redactingVariableResolver = null,
-        private readonly ?ApprovalTaskManagerInterface $approvalTaskManager = null
+        private readonly WorkflowChain $workflowChain,
+        private readonly VariableResolver $redactingVariableResolver,
+        private readonly LoopItems $loopItems,
+        private readonly RunDetails $runDetails,
+        private readonly SecretMask $secretMask,
+        private readonly FreshData $freshData,
+        private readonly ChainGuard $chainGuard,
+        private readonly StepRows $stepRows,
+        private readonly RunState $runState,
+        private readonly LoopRunner $loopRunner,
+        private readonly ?ApprovalTaskManagerInterface $approvalTaskManager = null,
+        private readonly ?SentEmails $sentEmails = null
     ) {
     }
 
     /**
      * Queue consumer entry point.
      *
-     * @throws \Throwable retryable step failures escape so the queue redelivers
+     * @throws \Throwable a failure that may go away, for Queue\RetryLater
      */
     public function execute(int $executionId): void
     {
@@ -99,11 +116,9 @@ class Executor
         if ($status === WorkflowExecutionInterface::STATUS_WAITING) {
             return;
         }
-
-        try {
-            $definition = Definition::fromJson($execution->getDefinitionSnapshot());
-        } catch (\InvalidArgumentException $e) {
-            $this->failExecution($execution, null, 'Invalid definition snapshot: ' . $e->getMessage());
+        // The same after the delay: a pending run with steps waits for its resume message.
+        // Starting it from here would run everything a second time.
+        if ($status === WorkflowExecutionInterface::STATUS_PENDING && $this->stepRows->exist($executionId)) {
             return;
         }
 
@@ -111,56 +126,178 @@ class Executor
         $simulation = $workflow !== null && $workflow->getStatus() === WorkflowInterface::STATUS_SHADOW;
         $ctx = $this->buildContext($execution, $simulation);
 
-        $isFirstRun = $status === WorkflowExecutionInterface::STATUS_PENDING;
+        $this->workflowChain->follow(
+            [...(array) ($ctx->getWorkflow()['chain'] ?? []), $execution->getWorkflowId()],
+            fn () => $this->run($execution, $workflow, $ctx),
+            $ctx->getWorkflow()['root'] ?? null
+        );
+    }
+
+    /**
+     * @throws \Throwable retryable step failures escape so the queue redelivers
+     */
+    private function run(
+        WorkflowExecutionInterface $execution,
+        ?WorkflowInterface $workflow,
+        ExecutionContext $ctx
+    ): void {
+        try {
+            $definition = Definition::fromJson($execution->getDefinitionSnapshot());
+        } catch (\InvalidArgumentException $e) {
+            $this->runState->fail($execution, null, (string) __(
+                'The steps of this workflow can\'t be read: %1',
+                $e->getMessage()
+            ));
+            return;
+        }
+
+        $isFirstRun = $execution->getStatus() === WorkflowExecutionInterface::STATUS_PENDING;
+        $currentKey = $execution->getCurrentStep();
+        $entityType = $this->resolveEntityType($workflow, $ctx);
+        $isGone = $this->triggerPayload->isRecordGone(
+            $entityType,
+            $execution->getEntityId(),
+            $ctx->getTrigger(),
+            !$isFirstRun
+        );
+        if ($isGone) {
+            $this->endWithoutRecord(
+                $execution,
+                $ctx,
+                (string) ($isFirstRun ? $definition->getEntryKey() : $currentKey)
+            );
+            return;
+        }
 
         // Aggregated (batch) executions carry entity_id = 0: they have no single
         // entity to re-evaluate root conditions against, and membership was
-        // already enforced per item at accumulation time (05). This entity_id=0
+        // already enforced per item at accumulation time. This entity_id=0
         // tolerance is the executor's ONLY batch-awareness — everything else
         // concentrates in save-time validation and the dispatch layer.
-        if ($isFirstRun && $workflow !== null && $execution->getEntityId() > 0) {
+        if ($isFirstRun && $workflow !== null
+            && ($execution->getEntityId() > 0 || $workflow->getEntityType() === WorkflowInterface::ENTITY_TYPE_NONE)
+        ) {
+            $payload = $ctx->getTrigger();
             $ctx->setTrigger($this->triggerPayload->complete(
                 $workflow->getEntityType(),
                 $execution->getEntityId(),
-                $ctx->getTrigger()
+                $payload
+            ));
+            $ctx->setEventFields($this->triggerPayload->getEventFields(
+                $workflow->getEntityType(),
+                $execution->getEntityId(),
+                $payload
             ));
             try {
                 $matches = $this->conditionEvaluator->evaluate($workflow, $ctx);
+                $this->storeConditionChecks($execution);
             } catch (\InvalidArgumentException $e) {
                 // Broken conditions stay broken: retrying can't help
-                $this->circuitBreaker->recordFailure($execution->getWorkflowId());
-                $this->failExecution($execution, null, $e->getMessage(), $ctx);
+                $this->runState->fail($execution, null, $e->getMessage(), $ctx);
                 return;
             }
             if (!$matches) {
-                $execution->setStatus(WorkflowExecutionInterface::STATUS_SKIPPED);
-                $this->persistContext($execution, $ctx);
-                $this->executionRepository->save($execution);
-                $this->markCompletedAt($execution);
+                $this->runState->skip($execution, $ctx);
+                return;
+            }
+            $root = $ctx->getWorkflow()['root'] ?? null;
+            if ($root !== null && !$this->chainGuard->claim($execution, $root, $payload)) {
+                // Two events of one chain came at the same time. The other run does the work.
+                $this->runState->delete($execution);
                 return;
             }
         }
 
-        $currentKey = $execution->getCurrentStep();
+        $isDigest = !empty($ctx->getTrigger()['batch']);
+        if (!$isFirstRun || $isDigest) {
+            $this->loadFreshData($execution, $ctx, $definition, $entityType, $workflow?->getTriggerRef());
+            if ($isDigest && $ctx->getTrigger()['count'] === 0) {
+                $this->endWithoutRecord($execution, $ctx, (string) $currentKey);
+                return;
+            }
+        }
         if ($currentKey === null || $currentKey === '') {
             if (!$isFirstRun) {
                 // Resumed past a trailing delay with no next step: nothing left to do
-                $this->completeExecution($execution, $ctx);
+                $this->runState->complete($execution, $ctx);
                 return;
             }
             $currentKey = $definition->getEntryKey();
         }
 
         if ($currentKey === null) {
-            $this->completeExecution($execution, $ctx);
+            $this->runState->complete($execution, $ctx);
             return;
         }
 
         $execution->setStatus(WorkflowExecutionInterface::STATUS_RUNNING);
         $execution->setCurrentStep($currentKey);
-        $this->executionRepository->save($execution);
+        $this->runState->save($execution, $ctx);
 
         $this->walk($execution, $definition, $ctx, $workflow, $currentKey);
+        if ($execution->getStatus() === WorkflowExecutionInterface::STATUS_CANCELLED) {
+            $this->stepRows->closeOpen($execution);
+        }
+    }
+
+    private function loadFreshData(
+        WorkflowExecutionInterface $execution,
+        ExecutionContext $ctx,
+        Definition $definition,
+        string $entityType,
+        ?string $event
+    ): void {
+        $stepKey = (string) $execution->getCurrentStep();
+        $step = $definition->hasStep($stepKey) ? $definition->getStep($stepKey) : [];
+        $isLoop = ($step['type'] ?? null) === Definition::STEP_FOREACH;
+        $lastItem = $isLoop
+            ? $this->stepRows->findLastItem($execution, $definition->getLoopSteps($stepKey) ?: [''])
+            : null;
+        $this->freshData->load(
+            $ctx,
+            $definition,
+            $entityType,
+            $event,
+            $isLoop ? trim((string) ($step['list'] ?? '')) : '',
+            $lastItem === null ? 0 : $lastItem + 1
+        );
+    }
+
+    /**
+     * The customer who gets an email in three days may be deleted by then.
+     */
+    private function endWithoutRecord(
+        WorkflowExecutionInterface $execution,
+        ExecutionContext $ctx,
+        string $stepKey
+    ): void {
+        if ($stepKey !== '') {
+            $this->stepRows->save($execution, $stepKey, [
+                'status' => WorkflowExecutionStepInterface::STATUS_SKIPPED,
+                'error' => (string) __('The record was deleted in the meantime, so the run ended here.'),
+                'finished_at' => StepRows::now(),
+            ]);
+        }
+        $this->runState->skip($execution, $ctx);
+    }
+
+    /**
+     * End a run that nothing will finish any more
+     */
+    public function fail(int $executionId, string $error): void
+    {
+        $execution = $this->executionRepository->getById($executionId);
+        if (!in_array($execution->getStatus(), [
+            WorkflowExecutionInterface::STATUS_PENDING,
+            WorkflowExecutionInterface::STATUS_RUNNING,
+        ], true)) {
+            return; // over already: the error came from something that reacts to the end of a run
+        }
+        $stepKey = $execution->getCurrentStep();
+        if ($stepKey !== null && $stepKey !== '') {
+            $this->stepRows->fail($execution, $stepKey, $error);
+        }
+        $this->runState->fail($execution, $stepKey, $error, null, false);
     }
 
     /**
@@ -177,20 +314,20 @@ class Executor
 
         while ($currentKey !== null) {
             if (++$iterations > self::MAX_STEPS_PER_RUN) {
-                $this->failExecution(
+                $this->runState->fail(
                     $execution,
                     $currentKey,
-                    sprintf('Step iteration limit (%d) exceeded; definition likely cyclic', self::MAX_STEPS_PER_RUN),
+                    (string) __('The run was stopped after %1 steps, because it never came to an end.', self::MAX_STEPS_PER_RUN),
                     $ctx
                 );
                 return;
             }
 
             if (!$definition->hasStep($currentKey)) {
-                $this->failExecution(
+                $this->runState->fail(
                     $execution,
                     $currentKey,
-                    sprintf('Unknown step "%s" in definition snapshot', $currentKey),
+                    (string) __('The next step is missing in this version of the workflow.'),
                     $ctx
                 );
                 return;
@@ -200,12 +337,33 @@ class Executor
 
             // State in DB before the side effect: crash here = clean redelivery
             $execution->setCurrentStep($currentKey);
-            $this->persistContext($execution, $ctx);
-            $this->executionRepository->save($execution);
-            $this->upsertStepRow($execution, $currentKey, [
+            if (!$this->runState->save($execution, $ctx)) {
+                return;
+            }
+
+            if ($step['type'] === Definition::STEP_FOREACH) {
+                $currentKey = $this->loopRunner->run(
+                    $execution,
+                    $ctx,
+                    $definition,
+                    $currentKey,
+                    $step,
+                    $this->resolveEntityType($workflow, $ctx),
+                    fn (string $itemKey, array $itemStep): string|false|null
+                        => $this->runStepForItem($execution, $ctx, $workflow, $definition, $itemKey, $itemStep),
+                    $this->endsRun(...)
+                );
+                if ($currentKey === false) {
+                    return; // the run ended inside the loop, or carries on in a new message
+                }
+                continue;
+            }
+
+            $this->stepRows->save($execution, $currentKey, [
                 'status' => WorkflowExecutionStepInterface::STATUS_RUNNING,
-                'claimed_at' => $this->now(),
-                'started_at' => $this->now(),
+                'error' => null,
+                'claimed_at' => StepRows::now(),
+                'started_at' => StepRows::now(),
             ]);
 
             switch ($step['type']) {
@@ -232,9 +390,8 @@ class Executor
                     try {
                         $currentKey = $this->runBranchStep($execution, $ctx, $workflow, $definition, $currentKey, $step);
                     } catch (\InvalidArgumentException $e) {
-                        $this->circuitBreaker->recordFailure($execution->getWorkflowId());
-                        $this->failStep($execution, $currentKey, $e->getMessage());
-                        $this->failExecution($execution, $currentKey, $e->getMessage(), $ctx, false);
+                        $this->stepRows->fail($execution, $currentKey, $e->getMessage());
+                        $this->runState->fail($execution, $currentKey, $e->getMessage(), $ctx, false);
                         return;
                     }
                     break;
@@ -243,30 +400,29 @@ class Executor
                     try {
                         $currentKey = $this->runSwitchStep($execution, $ctx, $workflow, $definition, $currentKey, $step);
                     } catch (\InvalidArgumentException $e) {
-                        $this->circuitBreaker->recordFailure($execution->getWorkflowId());
-                        $this->failStep($execution, $currentKey, $e->getMessage());
-                        $this->failExecution($execution, $currentKey, $e->getMessage(), $ctx, false);
+                        $this->stepRows->fail($execution, $currentKey, $e->getMessage());
+                        $this->runState->fail($execution, $currentKey, $e->getMessage(), $ctx, false);
                         return;
                     }
                     break;
 
                 case Definition::STEP_STOP:
                 default:
-                    $this->upsertStepRow($execution, $currentKey, [
+                    $this->stepRows->save($execution, $currentKey, [
                         'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
-                        'finished_at' => $this->now(),
+                        'finished_at' => StepRows::now(),
                     ]);
-                    $this->completeExecution($execution, $ctx);
+                    $this->runState->complete($execution, $ctx);
                     return;
             }
         }
 
-        $this->completeExecution($execution, $ctx);
+        $this->runState->complete($execution, $ctx);
     }
 
     /**
      * @return string|false|null next step key, null for graph end, false when the execution failed terminally
-     * @throws \Throwable retryable failures rethrow for queue redelivery
+     * @throws \Throwable a failure that may go away, for Queue\RetryLater
      */
     private function runActionStep(
         WorkflowExecutionInterface $execution,
@@ -276,55 +432,44 @@ class Executor
         array $step
     ): string|false|null {
         $code = (string) $step['action'];
-        $workflowId = $execution->getWorkflowId();
 
         if (!$this->actionPool->has($code)) {
-            $this->circuitBreaker->recordFailure($workflowId);
-            $this->failStep($execution, $stepKey, sprintf('Unknown workflow action "%s"', $code));
-            $this->failExecution($execution, $stepKey, sprintf('Unknown workflow action "%s"', $code), $ctx, false);
+            $error = ActionPool::describeMissing($code);
+            $this->stepRows->fail($execution, $stepKey, $error);
+            $this->runState->fail($execution, $stepKey, $error, $ctx, false);
             return false;
         }
 
         $config = is_array($step['config'] ?? null) ? $step['config'] : [];
-        $config = $this->resolverFor($ctx)->resolveConfig($config, $ctx);
         $action = $this->actionPool->get($code);
+        $this->storeInput($execution, $stepKey, $action, $config, $ctx);
 
+        $this->secretMask->startStep();
         try {
-            if ($ctx->isSimulation()) {
-                if ($action instanceof SimulateableActionInterface) {
-                    $result = $action->simulate($ctx, $config);
-                } else {
-                    $result = ActionResult::success([
-                        'simulated' => true,
-                        'note' => sprintf('would run %s', $code),
-                    ]);
-                }
-            } else {
-                $result = $action->execute($ctx, $config);
-            }
+            $config = $this->resolverFor($ctx)->resolveActionConfig($action, $config, $ctx);
+            $result = $this->callAction($action, $code, $ctx, $config);
+        } catch (TextException | MissingRecordException $e) {
+            // Trying again can't repair a text or bring back a record
+            $result = ActionResult::failure($e->getMessage());
         } catch (\Throwable $e) {
             // Uncaught action exception = retryable: park the step, redeliver
-            $this->circuitBreaker->recordFailure($workflowId);
-            $this->upsertStepRow($execution, $stepKey, [
+            $this->stepRows->save($execution, $stepKey, [
                 'status' => WorkflowExecutionStepInterface::STATUS_PENDING,
                 'error' => $e->getMessage(),
             ]);
-            $this->persistContext($execution, $ctx);
-            $this->executionRepository->save($execution);
+            $this->runState->save($execution, $ctx);
             throw $e;
         }
 
         if ($result->isFailure()) {
-            $this->circuitBreaker->recordFailure($workflowId);
-            $error = $result->getError() ?? 'Action failed';
+            $error = $result->getError() ?? (string) __('This step didn\'t work, but gave no reason.');
 
             if ($result->isRetryable()) {
-                $this->upsertStepRow($execution, $stepKey, [
+                $this->stepRows->save($execution, $stepKey, [
                     'status' => WorkflowExecutionStepInterface::STATUS_PENDING,
                     'error' => $error,
                 ]);
-                $this->persistContext($execution, $ctx);
-                $this->executionRepository->save($execution);
+                $this->runState->save($execution, $ctx);
                 throw new \RuntimeException(
                     sprintf('Retryable failure in step "%s" of execution %d: %s',
                         $stepKey,
@@ -334,33 +479,168 @@ class Executor
                 );
             }
 
-            $this->failStep($execution, $stepKey, $error, $result->getOutput());
-            $this->failExecution($execution, $stepKey, $error, $ctx, false);
+            $this->stepRows->fail($execution, $stepKey, $error, $result->getOutput());
+            $this->runState->fail($execution, $stepKey, $error, $ctx, false, $action instanceof EndsRunInterface);
             return false;
         }
 
-        $this->circuitBreaker->recordSuccess($workflowId);
-        $ctx->setStepOutput($stepKey, $result->getOutput());
-        $this->upsertStepRow($execution, $stepKey, [
-            'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
-            'result' => $this->encodeJson([
-                'status' => $result->getStatus(),
-                'output' => $result->getOutput(),
-            ]),
-            'finished_at' => $this->now(),
-        ]);
-        $this->persistContext($execution, $ctx);
-        $this->executionRepository->save($execution);
+        $this->completeActionStep($execution, $ctx, $stepKey, $result);
 
         return $definition->getStepEdges($stepKey)['next'];
     }
 
+    private function completeActionStep(
+        WorkflowExecutionInterface $execution,
+        ExecutionContext $ctx,
+        string $stepKey,
+        ActionResultInterface $result
+    ): void {
+        $ctx->setStepOutput($stepKey, $result->getOutput());
+        $this->stepRows->save($execution, $stepKey, [
+            'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
+            'result' => StepRows::encode([
+                'status' => $result->getStatus(),
+                'output' => $result->getOutput(),
+            ]),
+            'finished_at' => StepRows::now(),
+        ], $ctx->getIteration());
+        $this->saveProgress($execution, $ctx);
+    }
+
     /**
-     * Delay: plain durations use absolute UTC arithmetic (docs/04, docs/14);
-     * the v2 extras (business_days, at) compute in the store timezone via
-     * DelayCalculator. Step goes waiting with resume_at; execution goes
-     * waiting with current_step = the step AFTER the delay so resumption
-     * walks straight into it.
+     * Inside a loop the step rows are the progress. Writing the whole context
+     * for every item as well would be slow with long lists.
+     */
+    private function saveProgress(WorkflowExecutionInterface $execution, ExecutionContext $ctx): void
+    {
+        if ($ctx->getIteration() === null) {
+            $this->runState->save($execution, $ctx);
+        }
+    }
+
+    private function callAction(
+        ActionInterface $action,
+        string $code,
+        ExecutionContext $ctx,
+        array $config
+    ): ActionResultInterface {
+        $execute = static fn (): ActionResultInterface => $action->execute($ctx, $config);
+        $result = match (true) {
+            !$ctx->isSimulation() => $this->sentEmails === null
+                ? $execute()
+                : $this->sentEmails->during($ctx, $execute),
+            $action instanceof SimulateableActionInterface => $action->simulate($ctx, $config),
+            default => ActionResult::success(['simulated' => true, 'note' => sprintf('would run %s', $code)]),
+        };
+        // Later steps and everyone who opens the run can read it
+        return $this->secretMask->hideInResult($result);
+    }
+
+    /**
+     * @return string|false|null next step, null when the item is done, false when it failed
+     */
+    private function runStepForItem(
+        WorkflowExecutionInterface $execution,
+        ExecutionContext $ctx,
+        ?WorkflowInterface $workflow,
+        Definition $definition,
+        string $stepKey,
+        array $step
+    ): string|false|null {
+        try {
+            switch ($step['type']) {
+                case Definition::STEP_BRANCH:
+                    return $this->runBranchStep($execution, $ctx, $workflow, $definition, $stepKey, $step);
+                case Definition::STEP_SWITCH:
+                    return $this->runSwitchStep($execution, $ctx, $workflow, $definition, $stepKey, $step);
+                case Definition::STEP_STOP:
+                    $this->stepRows->save($execution, $stepKey, [
+                        'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
+                        'finished_at' => StepRows::now(),
+                    ], $ctx->getIteration());
+                    return null;
+            }
+        } catch (\InvalidArgumentException $e) {
+            $this->stepRows->fail($execution, $stepKey, $e->getMessage(), [], $ctx->getIteration());
+            return false;
+        }
+
+        $code = (string) $step['action'];
+        $config = is_array($step['config'] ?? null) ? $step['config'] : [];
+        $result = $this->actionPool->has($code)
+            ? $this->callActionForItem($code, $ctx, $config, $this->resolveEntityType($workflow, $ctx))
+            : ActionResult::failure(ActionPool::describeMissing($code));
+        if ($this->actionPool->has($code)
+            && ($ctx->getIteration() < StepRows::LOOP_ITEMS_SHOWN || $result->isFailure())
+        ) {
+            $this->storeInput($execution, $stepKey, $this->actionPool->get($code), $config, $ctx);
+        }
+        if ($result->isFailure()) {
+            $this->stepRows->fail(
+                $execution,
+                $stepKey,
+                $result->getError() ?? (string) __('This step didn\'t work, but gave no reason.'),
+                $result->getOutput(),
+                $ctx->getIteration()
+            );
+            return false;
+        }
+        $this->completeActionStep($execution, $ctx, $stepKey, $result);
+        return $definition->getStepEdges($stepKey)['next'];
+    }
+
+    /**
+     * A failure that may go away is tried once more right here: sending the
+     * whole run back to the queue would hold up all the other items.
+     */
+    private function callActionForItem(
+        string $code,
+        ExecutionContext $ctx,
+        array $config,
+        string $entityType
+    ): ActionResultInterface {
+        $action = $this->actionPool->get($code);
+        $this->secretMask->startStep();
+        try {
+            $config = $this->resolverFor($ctx)->resolveActionConfig($action, $config, $ctx);
+            $ctx->setItemEntityId($this->loopItems->getRecordId(
+                $action instanceof ActionMetadataInterface ? $action->getApplicableEntities() : [],
+                $ctx->getItem(),
+                $entityType
+            ));
+        } catch (MissingRecordException $e) {
+            return ActionResult::skipped($e->getMessage());
+        } catch (\InvalidArgumentException $e) {
+            return ActionResult::failure($e->getMessage());
+        }
+
+        $triesLeft = 2;
+        do {
+            try {
+                $result = $this->callAction($action, $code, $ctx, $config);
+            } catch (MissingRecordException $e) {
+                $result = ActionResult::skipped($e->getMessage());
+            } catch (\Throwable $e) {
+                $result = ActionResult::failure($e->getMessage(), true);
+            }
+        } while (--$triesLeft > 0 && $result->isFailure() && $result->isRetryable());
+        $ctx->setItemEntityId(null);
+
+        return $result;
+    }
+
+    private function endsRun(array $step): bool
+    {
+        $code = (string) ($step['action'] ?? '');
+        return $this->actionPool->has($code) && $this->actionPool->get($code) instanceof EndsRunInterface;
+    }
+
+    /**
+     * Delay: plain durations use absolute UTC arithmetic; the extras
+     * (business_days, at) compute in the store timezone via DelayCalculator.
+     * Step goes waiting with resume_at; execution goes waiting with
+     * current_step = the step AFTER the delay so resumption walks straight into
+     * it.
      */
     private function runDelayStep(
         WorkflowExecutionInterface $execution,
@@ -375,15 +655,15 @@ class Executor
             is_array($step['config'] ?? null) ? $step['config'] : []
         );
 
-        $this->upsertStepRow($execution, $stepKey, [
+        $this->stepRows->save($execution, $stepKey, [
             'status' => WorkflowExecutionStepInterface::STATUS_WAITING,
             'resume_at' => $resumeAt,
         ]);
 
         $execution->setStatus(WorkflowExecutionInterface::STATUS_WAITING);
+        $execution->setWaitingFor(WorkflowExecutionInterface::WAITING_FOR_TIME);
         $execution->setCurrentStep($definition->getStepEdges($stepKey)['next']);
-        $this->persistContext($execution, $ctx);
-        $this->executionRepository->save($execution);
+        $this->runState->save($execution, $ctx);
     }
 
     /**
@@ -402,31 +682,22 @@ class Executor
         $config = is_array($step['config'] ?? null) ? $step['config'] : [];
         $timeoutAt = $this->computeResumeAt($execution, $stepKey, ['duration' => $config['timeout'] ?? 'PT0S']);
 
-        $this->upsertStepRow($execution, $stepKey, [
+        $this->stepRows->save($execution, $stepKey, [
             'status' => WorkflowExecutionStepInterface::STATUS_WAITING,
             'resume_at' => $timeoutAt,
         ]);
 
         $execution->setStatus(WorkflowExecutionInterface::STATUS_WAITING);
+        $execution->setWaitingFor(WorkflowExecutionInterface::WAITING_FOR_EVENT);
         $execution->setCurrentStep($stepKey);
         $execution->setWaitingEvent((string) ($config['event'] ?? ''));
-        $this->persistContext($execution, $ctx);
-        $this->executionRepository->save($execution);
+        $this->runState->save($execution, $ctx);
     }
 
     /**
-     * Approval (schema v4): a human-decision gate parked on the wait spine.
-     * Parks like runWaitStep — step row waiting with resume_at, execution
-     * waiting — with two differences: waiting_event stays null (no event to
-     * match; only a decision or the timeout sweeper wakes it) and current_step
-     * stays ON the gate so the resume consumer routes on_approved /
-     * on_rejected / on_timeout from the decision the addon wrote.
-     *
-     * Task lifecycle delegates to the ApprovalTaskManagerInterface seam, bound
-     * only when the approvals addon is installed. With no binding this is a
-     * terminal failure — the runtime backstop (docs/discovery/approval-gate.md
-     * §7), reachable only via a data patch that bypassed save-time validation,
-     * never a silent skip.
+     * Waits for a decision, like runWaitStep() for an event. The run stays on this step,
+     * so ResumeConsumer can choose the way on. The approval itself belongs to the module
+     * MageOS_WorkflowsApprovals.
      */
     private function runApprovalStep(
         WorkflowExecutionInterface $execution,
@@ -435,36 +706,36 @@ class Executor
         array $step
     ): void {
         if ($this->approvalTaskManager === null) {
-            $error = sprintf(
-                'Approval step "%s" reached with no approvals module bound; install MageOS_WorkflowsApprovals',
-                $stepKey
+            $error = (string) __(
+                'The extension for approvals is switched off or was removed (%1). Switch it on again.',
+                'MageOS_WorkflowsApprovals'
             );
-            $this->failStep($execution, $stepKey, $error);
-            $this->failExecution($execution, $stepKey, $error, $ctx, false);
+            $this->stepRows->fail($execution, $stepKey, $error);
+            $this->runState->fail($execution, $stepKey, $error, $ctx, false);
             return;
         }
 
         $config = is_array($step['config'] ?? null) ? $step['config'] : [];
 
-        // Park-time snapshot: title/instructions render in the task grid and
-        // emails, so interpolate them here (docs §3) — late interpolation would
-        // leak post-hoc entity changes into an already-issued request.
-        $resolved = $this->resolverFor($ctx)->resolveConfig([
-            'title' => (string) ($config['title'] ?? ''),
-            'instructions' => (string) ($config['instructions'] ?? ''),
-        ], $ctx);
-        $title = (string) ($resolved['title'] ?? '');
-        $instructions = (string) ($resolved['instructions'] ?? '');
-
+        // The question stays the same even if the record changes before somebody decides
+        try {
+            $title = $this->resolverFor($ctx)->resolveMessage((string) ($config['title'] ?? ''), $ctx);
+            $instructions = $this->resolverFor($ctx)->resolveMessage((string) ($config['instructions'] ?? ''), $ctx);
+        } catch (TextException $e) {
+            $this->stepRows->fail($execution, $stepKey, $e->getMessage());
+            $this->runState->fail($execution, $stepKey, $e->getMessage(), $ctx, false);
+            return;
+        }
         $resumeAt = $this->computeResumeAt($execution, $stepKey, ['duration' => $config['timeout'] ?? 'PT0S']);
         $assigneeRole = isset($config['assignee_role']) && $config['assignee_role'] !== ''
             ? (string) $config['assignee_role']
             : null;
 
-        // Create the task first — idempotent on (execution_id, step_key), so a
-        // crash before the execution persists re-parks cleanly on redelivery —
-        // then expose its uuid as this step's own output BEFORE persisting so
-        // downstream steps can interpolate {{ steps.<key>.task_uuid }} (§2 A3).
+        $title = $this->secretMask->hide($title);
+        $instructions = $this->secretMask->hide($instructions);
+
+        // Before the run is stored. If that fails and the run is delivered again, it
+        // finds this approval instead of a new one.
         $taskUuid = $this->approvalTaskManager->createTask(
             $execution,
             $stepKey,
@@ -475,16 +746,16 @@ class Executor
         );
         $ctx->setStepOutput($stepKey, ['task_uuid' => $taskUuid]);
 
-        $this->upsertStepRow($execution, $stepKey, [
+        $this->stepRows->save($execution, $stepKey, [
             'status' => WorkflowExecutionStepInterface::STATUS_WAITING,
             'resume_at' => $resumeAt,
         ]);
 
         $execution->setStatus(WorkflowExecutionInterface::STATUS_WAITING);
+        $execution->setWaitingFor(WorkflowExecutionInterface::WAITING_FOR_APPROVAL);
         $execution->setCurrentStep($stepKey);
         $execution->setWaitingEvent(null);
-        $this->persistContext($execution, $ctx);
-        $this->executionRepository->save($execution);
+        $this->runState->save($execution, $ctx);
     }
 
     /**
@@ -542,6 +813,7 @@ class Executor
         $revalidate = (bool) ($step['revalidate_entity'] ?? true);
         $entityType = $this->resolveEntityType($workflow, $ctx);
 
+        $checks = [];
         if (is_string($conditionsSerialized) && $conditionsSerialized !== '') {
             $result = $this->conditionEvaluator->evaluateSerialized(
                 $conditionsSerialized,
@@ -549,17 +821,17 @@ class Executor
                 $ctx,
                 $revalidate
             );
+            $checks = $this->getConditionChecks();
         } else {
             $result = true;
         }
 
-        $this->upsertStepRow($execution, $stepKey, [
+        $this->stepRows->save($execution, $stepKey, [
             'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
-            'result' => $this->encodeJson(['result' => $result]),
-            'finished_at' => $this->now(),
-        ]);
-        $this->persistContext($execution, $ctx);
-        $this->executionRepository->save($execution);
+            'result' => StepRows::encode(['result' => $result] + ($checks !== [] ? ['checks' => $checks] : [])),
+            'finished_at' => StepRows::now(),
+        ], $ctx->getIteration());
+        $this->saveProgress($execution, $ctx);
 
         $edges = $definition->getStepEdges($stepKey);
         return $result ? $edges['on_true'] : $edges['on_false'];
@@ -589,6 +861,7 @@ class Executor
 
         $matched = null;
         $target = null;
+        $checks = [];
         foreach ((array) ($step['cases'] ?? []) as $case) {
             if (!is_array($case)) {
                 continue;
@@ -601,6 +874,9 @@ class Executor
                     $ctx,
                     $revalidate
                 );
+            if (is_string($conditionsSerialized) && $conditionsSerialized !== '') {
+                $checks += array_filter([(string) $case['key'] => $this->getConditionChecks()]);
+            }
             if ($result) {
                 $matched = (string) $case['key'];
                 $target = isset($case['next']) ? (string) $case['next'] : null;
@@ -611,13 +887,12 @@ class Executor
             $target = $definition->getStepEdges($stepKey)['default'];
         }
 
-        $this->upsertStepRow($execution, $stepKey, [
+        $this->stepRows->save($execution, $stepKey, [
             'status' => WorkflowExecutionStepInterface::STATUS_COMPLETE,
-            'result' => $this->encodeJson(['matched' => $matched]),
-            'finished_at' => $this->now(),
-        ]);
-        $this->persistContext($execution, $ctx);
-        $this->executionRepository->save($execution);
+            'result' => StepRows::encode(['matched' => $matched] + ($checks !== [] ? ['checks' => $checks] : [])),
+            'finished_at' => StepRows::now(),
+        ], $ctx->getIteration());
+        $this->saveProgress($execution, $ctx);
 
         return $target;
     }
@@ -630,96 +905,73 @@ class Executor
     }
 
     /**
-     * Simulation substrate (F7): shadow-mode executions optionally resolve
-     * {{ secrets.* }} to ***name*** via the redacting resolver, behind
-     * mageos_workflows/simulation/redact_shadow_secrets (default off — a
-     * behavior change for existing shadow users; flip at the next minor).
-     * The production resolver is never swapped, only bypassed per call.
+     * Test runs see ***name*** instead of a secret, unless the shop has switched that off
      */
     private function resolverFor(ExecutionContext $ctx): VariableResolver
     {
-        if ($ctx->isSimulation()
-            && $this->redactingVariableResolver !== null
-            && $this->scopeConfig->isSetFlag(self::CONFIG_REDACT_SHADOW_SECRETS)
-        ) {
-            return $this->redactingVariableResolver;
-        }
-        return $this->variableResolver;
+        return $ctx->isSimulation() && $this->scopeConfig->isSetFlag(self::CONFIG_REDACT_SHADOW_SECRETS)
+            ? $this->redactingVariableResolver
+            : $this->variableResolver;
     }
 
-    private function completeExecution(WorkflowExecutionInterface $execution, ?ExecutionContext $ctx = null): void
+    /**
+     * What the conditions of the workflow found, for the page of the run
+     */
+    private function storeConditionChecks(WorkflowExecutionInterface $execution): void
     {
-        $execution->setStatus(WorkflowExecutionInterface::STATUS_COMPLETE);
-        $execution->setCurrentStep(null);
-        if ($ctx !== null) {
-            $this->persistContext($execution, $ctx);
-        }
-        $this->executionRepository->save($execution);
-        $this->markCompletedAt($execution);
-        $this->eventManager->dispatch('workflow_execution_complete', ['execution' => $execution]);
-    }
-
-    private function failExecution(
-        WorkflowExecutionInterface $execution,
-        ?string $stepKey,
-        string $error,
-        ?ExecutionContext $ctx = null,
-        bool $logError = true
-    ): void {
-        if ($logError) {
-            $this->logger->error(sprintf(
-                'Workflow execution %d failed%s: %s',
-                (int) $execution->getExecutionId(),
-                $stepKey !== null ? sprintf(' at step "%s"', $stepKey) : '',
-                $error
-            ));
-        }
-        $execution->setStatus(WorkflowExecutionInterface::STATUS_FAILED);
-        if ($ctx !== null) {
-            $this->persistContext($execution, $ctx);
-        }
-        $this->executionRepository->save($execution);
-        $this->markCompletedAt($execution);
-        $this->eventManager->dispatch('workflow_execution_failed', [
-            'execution' => $execution,
-            'error' => $error,
-            'step_key' => $stepKey,
-        ]);
-
-        // Orphan any approval tasks this execution left open (docs §4). Best
-        // effort: the orphan marking must never mask the original failure, so a
-        // seam error is logged and swallowed rather than rethrown.
-        if ($this->approvalTaskManager !== null) {
-            try {
-                $this->approvalTaskManager->orphanTasks((int) $execution->getExecutionId());
-            } catch (\Throwable $e) {
-                $this->logger->error(sprintf(
-                    'Orphaning approval tasks for failed execution %d itself failed: %s',
-                    (int) $execution->getExecutionId(),
-                    $e->getMessage()
-                ));
-            }
+        $checks = $this->getConditionChecks();
+        if ($checks !== []) {
+            $this->runState->saveChecks($execution, $checks);
         }
     }
 
-    private function failStep(
+    /**
+     * Without extra queries for what no longer mattered, and never a reason for the run to fail
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function getConditionChecks(): array
+    {
+        try {
+            return $this->secretMask->hideIn($this->conditionEvaluator->getChecks(false));
+        } catch (\Throwable $e) {
+            $this->logger->warning(sprintf('Could not describe what conditions found: %s', $e->getMessage()));
+            return [];
+        }
+    }
+
+    /**
+     * The final values of a step, for the page of the run. Secrets stay names.
+     *
+     * @param array<string, mixed> $config
+     */
+    private function storeInput(
         WorkflowExecutionInterface $execution,
         string $stepKey,
-        string $error,
-        array $output = []
+        ActionInterface $action,
+        array $config,
+        ExecutionContext $ctx
     ): void {
-        $this->logger->error(sprintf(
-            'Workflow execution %d step "%s" failed: %s',
-            (int) $execution->getExecutionId(),
-            $stepKey,
-            $error
-        ));
-        $this->upsertStepRow($execution, $stepKey, [
-            'status' => WorkflowExecutionStepInterface::STATUS_FAILED,
-            'error' => $error,
-            'result' => $output !== [] ? $this->encodeJson($output) : null,
-            'finished_at' => $this->now(),
-        ]);
+        if ($config === []) {
+            return;
+        }
+        try {
+            $input = $this->redactingVariableResolver->resolveActionConfig($action, $config, $ctx);
+            array_walk_recursive($input, static function (mixed &$value): void {
+                if (is_string($value) && mb_strlen($value) > self::MAX_INPUT_LENGTH) {
+                    $value = mb_substr($value, 0, self::MAX_INPUT_LENGTH) . '…';
+                }
+            });
+            $this->stepRows->save($execution, $stepKey, ['input' => StepRows::encode($input)], $ctx->getIteration());
+        } catch (\Throwable $e) {
+            // Only a note for the merchant, the step itself reports what is wrong
+            $this->logger->warning(sprintf(
+                'Could not store the input of step "%s" of execution %d: %s',
+                $stepKey,
+                (int) $execution->getExecutionId(),
+                $e->getMessage()
+            ));
+        }
     }
 
     private function buildContext(WorkflowExecutionInterface $execution, bool $simulation): ExecutionContext
@@ -743,21 +995,9 @@ class Executor
             $execution,
             is_array($data['trigger'] ?? null) ? $data['trigger'] : [],
             is_array($data['steps'] ?? null) ? $data['steps'] : [],
-            is_array($data['workflow'] ?? null) ? $data['workflow'] : [],
+            $this->runDetails->get($execution) + (is_array($data['workflow'] ?? null) ? $data['workflow'] : []),
             $simulation
         );
-    }
-
-    private function persistContext(WorkflowExecutionInterface $execution, ExecutionContext $ctx): void
-    {
-        $data = $ctx->toArray();
-        // Preserve {} (not []) for empty maps so the JSON shape stays stable
-        foreach (['trigger', 'steps', 'workflow'] as $key) {
-            if ($data[$key] === []) {
-                $data[$key] = new \stdClass();
-            }
-        }
-        $execution->setContext($this->encodeJson($data));
     }
 
     private function loadWorkflow(int $workflowId): ?WorkflowInterface
@@ -770,56 +1010,4 @@ class Executor
         }
     }
 
-    /**
-     * Insert-or-update the per-step runtime row keyed on (execution_id, step_key)
-     */
-    private function upsertStepRow(WorkflowExecutionInterface $execution, string $stepKey, array $data): void
-    {
-        $connection = $this->resourceConnection->getConnection();
-        $table = $this->resourceConnection->getTableName(self::STEP_TABLE);
-
-        $select = $connection->select()
-            ->from($table, [WorkflowExecutionStepInterface::STEP_EXECUTION_ID])
-            ->where('execution_id = ?', (int) $execution->getExecutionId())
-            ->where('step_key = ?', $stepKey)
-            ->limit(1);
-        $stepExecutionId = $connection->fetchOne($select);
-
-        if ($stepExecutionId) {
-            $connection->update(
-                $table,
-                $data,
-                [WorkflowExecutionStepInterface::STEP_EXECUTION_ID . ' = ?' => (int) $stepExecutionId]
-            );
-        } else {
-            $connection->insert($table, array_merge([
-                'execution_id' => (int) $execution->getExecutionId(),
-                'step_key' => $stepKey,
-                'status' => WorkflowExecutionStepInterface::STATUS_PENDING,
-            ], $data));
-        }
-    }
-
-    /**
-     * completed_at is not on the data interface; stamp it directly
-     */
-    private function markCompletedAt(WorkflowExecutionInterface $execution): void
-    {
-        $connection = $this->resourceConnection->getConnection();
-        $connection->update(
-            $this->resourceConnection->getTableName(self::EXECUTION_TABLE),
-            [WorkflowExecutionInterface::COMPLETED_AT => $this->now()],
-            [WorkflowExecutionInterface::EXECUTION_ID . ' = ?' => (int) $execution->getExecutionId()]
-        );
-    }
-
-    private function encodeJson(mixed $data): string
-    {
-        return json_encode($data, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-    }
-
-    private function now(): string
-    {
-        return gmdate('Y-m-d H:i:s');
-    }
 }

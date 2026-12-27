@@ -10,36 +10,26 @@ namespace MageOS\Workflows\Api;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 
 /**
- * The thin core seam an approval gate delegates its task lifecycle through
- * (docs/discovery/approval-gate.md §7). Core owns the step semantics — parser,
- * executor park, resume routing, dry-run, plain-language — and reaches the
- * approval-task record, admin surface, and decision service ONLY through this
- * interface. The addon module (MageOS_WorkflowsApprovals) binds an
- * implementation via di.xml; with no binding an approval step is unauthorable
- * (save-time APPROVAL_MODULE_MISSING) and a data-patched one fails terminally
- * at runtime — never a silent skip.
+ * What the engine needs from the module that shows approvals to people. Without one,
+ * a workflow with an approval step can't be saved, and a run that has one fails.
  *
- * Only the three lifecycle transitions core drives live here: create at park,
- * expire when the timeout wins, orphan when the execution dies otherwise. The
- * decision path (ApprovalService::decide) is the addon's alone and is not part
- * of this seam.
+ * The engine opens and closes approvals here. Decisions come from the other module,
+ * through ApprovalService::decide().
+ *
+ * @api
  */
 interface ApprovalTaskManagerInterface
 {
     /**
-     * Open one approval task for a parked gate. Idempotent on
-     * (execution_id, step_key): a redelivered park after a crash must re-attach
-     * to the existing open task, not create a second — so this returns the
-     * existing task's uuid when one is already open for the pair.
+     * Ask for a decision. A run that is delivered twice gets the open approval again.
      *
-     * @param WorkflowExecutionInterface $execution the parked execution
-     * @param string $stepKey the approval step's key
-     * @param string $title interpolated request label (park-time snapshot)
-     * @param string $instructions interpolated instructions ('' when none)
-     * @param string $dueAt the step's resume_at (UTC 'Y-m-d H:i:s') — the SLA clock
-     * @param string|null $assigneeRole nullable role code the decision requires
-     * @return string the task uuid (the API/deep-link handle, exposed as the
-     *                step's {{ steps.<key>.task_uuid }} output)
+     * @param WorkflowExecutionInterface $execution
+     * @param string $stepKey
+     * @param string $title the question, with the values of the record
+     * @param string $instructions '' when there are none
+     * @param string $dueAt until when, UTC 'Y-m-d H:i:s'
+     * @param string|null $assigneeRole name of the role that has to decide, null for everybody with the permission
+     * @return string the UUID of the approval
      */
     public function createTask(
         WorkflowExecutionInterface $execution,
@@ -51,16 +41,12 @@ interface ApprovalTaskManagerInterface
     ): string;
 
     /**
-     * Mark the open task for this gate expired: the timeout won the race. Called
-     * from the resume routing when a parked approval woke with no decision.
+     * The time is up, the run goes on without a decision
      */
     public function expireTask(int $executionId, string $stepKey): void;
 
     /**
-     * Mark every open task of this execution orphaned: the execution left the
-     * waiting state by a path other than a decision or a timeout (failure, a
-     * future cancel surface). An open task whose execution is terminal is a bug
-     * marker, not a valid state.
+     * The run ended another way, nobody has to decide any more
      */
     public function orphanTasks(int $executionId): void;
 }

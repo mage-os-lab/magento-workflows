@@ -10,12 +10,9 @@ namespace MageOS\Workflows\Test\Unit\Model\Rule\Condition;
 use Magento\Framework\DataObject;
 use Magento\Rule\Model\Condition\Context;
 use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCondition;
+use MageOS\Workflows\Test\Unit\Stub\StubTimezone;
 use PHPUnit\Framework\TestCase;
 
-/**
- * Tests the private helper methods of AbstractWorkflowCondition.
- * The class is abstract, so we test via a concrete subclass.
- */
 class AbstractWorkflowConditionTest extends TestCase
 {
     private AbstractWorkflowCondition $condition;
@@ -39,197 +36,19 @@ class AbstractWorkflowConditionTest extends TestCase
     }
 
     /**
-     * Test isRelativeDateValue matches '-30 days'
+     * What a condition found is shown with the run
      */
-    public function testIsRelativeDateValueNegativeDays(): void
+    public function testNeverReadsASecretOfTheRecord(): void
     {
-        $result = $this->invokeIsRelativeDateValue('-30 days');
-        $this->assertTrue($result);
-    }
+        $order = new DataObject(['giftcard_code' => 'E8213F19AD44C0B7', 'status' => 'new']);
+        $this->condition->setData('attribute', 'giftcard_code')->setData('operator', '{}')->setData('value', 'E8');
 
-    /**
-     * Test isRelativeDateValue matches '+2 weeks'
-     */
-    public function testIsRelativeDateValuePositiveWeeks(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('+2 weeks');
-        $this->assertTrue($result);
-    }
+        $this->assertFalse($this->condition->validate($order));
+        $this->assertSame([null], $this->condition->getFoundValues());
 
-    /**
-     * Test isRelativeDateValue matches with spaces around operator
-     */
-    public function testIsRelativeDateValueSpacesAroundOperator(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('- 30 days');
-        $this->assertTrue($result);
-    }
-
-    /**
-     * Test isRelativeDateValue matches '+ 2 weeks'
-     */
-    public function testIsRelativeDateValuePlusWithSpaces(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('+ 2 weeks');
-        $this->assertTrue($result);
-    }
-
-    /**
-     * Test isRelativeDateValue rejects absolute date string
-     */
-    public function testIsRelativeDateValueRejectsAbsoluteDate(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('2026-01-01');
-        $this->assertFalse($result);
-    }
-
-    /**
-     * Test isRelativeDateValue rejects 'yesterday'
-     */
-    public function testIsRelativeDateValueRejectsYesterday(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('yesterday');
-        $this->assertFalse($result);
-    }
-
-    /**
-     * Test isRelativeDateValue rejects '-30days' (no space)
-     */
-    public function testIsRelativeDateValueRejectsNoSpace(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('-30days');
-        $this->assertFalse($result);
-    }
-
-    /**
-     * Test isRelativeDateValue matches singular 'day'
-     */
-    public function testIsRelativeDateValueSingularDay(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('-1 day');
-        $this->assertTrue($result);
-    }
-
-    /**
-     * Test isRelativeDateValue matches plural 'days'
-     */
-    public function testIsRelativeDateValuePluralDays(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('-1 days');
-        $this->assertTrue($result);
-    }
-
-    /**
-     * Test isRelativeDateValue matches 'hour'
-     */
-    public function testIsRelativeDateValueHour(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('-1 hour');
-        $this->assertTrue($result);
-    }
-
-    /**
-     * Test isRelativeDateValue matches 'month'
-     */
-    public function testIsRelativeDateValueMonth(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('+1 month');
-        $this->assertTrue($result);
-    }
-
-    /**
-     * Test isRelativeDateValue matches 'year'
-     */
-    public function testIsRelativeDateValueYear(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('-1 year');
-        $this->assertTrue($result);
-    }
-
-    /**
-     * Test isRelativeDateValue case-insensitive for unit
-     */
-    public function testIsRelativeDateValueCaseInsensitive(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('-30 DAYS');
-        $this->assertTrue($result);
-    }
-
-    /**
-     * Test isRelativeDateValue rejects null
-     */
-    public function testIsRelativeDateValueRejectsNull(): void
-    {
-        $result = $this->invokeIsRelativeDateValue(null);
-        $this->assertFalse($result);
-    }
-
-    /**
-     * Test isRelativeDateValue rejects empty string
-     */
-    public function testIsRelativeDateValueRejectsEmpty(): void
-    {
-        $result = $this->invokeIsRelativeDateValue('');
-        $this->assertFalse($result);
-    }
-
-    /**
-     * Test resolveRelativeDate resolves '-30 days' correctly
-     */
-    public function testResolveRelativeDateNegativeDays(): void
-    {
-        $result = $this->invokeResolveRelativeDate('-30 days');
-        // Result should be a date string in Y-m-d format, 30 days ago
-        $this->assertTrue(preg_match('/^\d{4}-\d{2}-\d{2}$/', $result) === 1, "Result should match Y-m-d format: $result");
-        // Verify it's roughly 30 days ago
-        $now = new \DateTime('now', new \DateTimeZone('UTC'));
-        $thirtyDaysAgo = $now->modify('-30 days')->format('Y-m-d');
-        $this->assertSame($thirtyDaysAgo, $result);
-    }
-
-    /**
-     * Test resolveRelativeDate resolves '+2 weeks'
-     */
-    public function testResolveRelativeDatePositiveWeeks(): void
-    {
-        $result = $this->invokeResolveRelativeDate('+2 weeks');
-        $this->assertTrue(preg_match('/^\d{4}-\d{2}-\d{2}$/', $result) === 1, "Result should match Y-m-d format: $result");
-        // Verify it's roughly 2 weeks in the future
-        $now = new \DateTime('now', new \DateTimeZone('UTC'));
-        $twoWeeksLater = $now->modify('+2 weeks')->format('Y-m-d');
-        $this->assertSame($twoWeeksLater, $result);
-    }
-
-    /**
-     * Test resolveRelativeDate normalizes spaces around operator
-     */
-    public function testResolveRelativeDateNormalizesSpaces(): void
-    {
-        $result = $this->invokeResolveRelativeDate('- 30 days');
-        $this->assertTrue(preg_match('/^\d{4}-\d{2}-\d{2}$/', $result) === 1, "Result should match Y-m-d format: $result");
-        // Should match the result of -30 days
-        $now = new \DateTime('now', new \DateTimeZone('UTC'));
-        $thirtyDaysAgo = $now->modify('-30 days')->format('Y-m-d');
-        $this->assertSame($thirtyDaysAgo, $result);
-    }
-
-    /**
-     * Test resolveRelativeDate returns expression unchanged if it's invalid
-     */
-    public function testResolveRelativeDateInvalidExpression(): void
-    {
-        $result = $this->invokeResolveRelativeDate('garbage');
-        // Should return the expression as-is since strtotime fails
-        $this->assertSame('garbage', $result);
-    }
-
-    /**
-     * Test resolveRelativeDate with trimmed input
-     */
-    public function testResolveRelativeDateTrimsInput(): void
-    {
-        $result = $this->invokeResolveRelativeDate('  -30 days  ');
-        $this->assertTrue(preg_match('/^\d{4}-\d{2}-\d{2}$/', $result) === 1, "Result should match Y-m-d format: $result");
+        $this->condition->setData('attribute', 'status')->setData('operator', '==')
+            ->unsetData('value_parsed')->setData('value', 'new');
+        $this->assertTrue($this->condition->validate($order));
     }
 
     /**
@@ -247,7 +66,7 @@ class AbstractWorkflowConditionTest extends TestCase
      */
     public function testValidateAttributeNullWithNotEqualsOperator(): void
     {
-        $this->condition->setOperator('!=');
+        $this->condition->setOperator('!=')->setValue('5');
         $result = $this->condition->validateAttribute(null);
         $this->assertTrue($result);
     }
@@ -257,7 +76,7 @@ class AbstractWorkflowConditionTest extends TestCase
      */
     public function testValidateAttributeNullWithNotContainsOperator(): void
     {
-        $this->condition->setOperator('!{}');
+        $this->condition->setOperator('!{}')->setValue('5');
         $result = $this->condition->validateAttribute(null);
         $this->assertTrue($result);
     }
@@ -267,9 +86,26 @@ class AbstractWorkflowConditionTest extends TestCase
      */
     public function testValidateAttributeNullWithNotInOperator(): void
     {
-        $this->condition->setOperator('!()');
+        $this->condition->setOperator('!()')->setValue('5');
         $result = $this->condition->validateAttribute(null);
         $this->assertTrue($result);
+    }
+
+    /**
+     * "Is subscribed is No" must match a customer who isn't
+     */
+    public function testNoMatchesFalse(): void
+    {
+        $this->condition->setData('operator', '==')->setData('value', '0');
+        $this->assertTrue($this->condition->validateAttribute(false));
+        $this->assertFalse($this->condition->validateAttribute(true));
+    }
+
+    public function testYesMatchesTrue(): void
+    {
+        $this->condition->setData('operator', '==')->setData('value', '1');
+        $this->assertTrue($this->condition->validateAttribute(true));
+        $this->assertFalse($this->condition->validateAttribute(false));
     }
 
     /**
@@ -283,24 +119,123 @@ class AbstractWorkflowConditionTest extends TestCase
         $this->assertFalse($result);
     }
 
-    /**
-     * Invoke the private isRelativeDateValue method via reflection
-     */
-    private function invokeIsRelativeDateValue(mixed $value): bool
+
+    private function conditionOf(string $inputType, string $zone = 'UTC'): AbstractWorkflowCondition
     {
-        $reflection = new \ReflectionClass(AbstractWorkflowCondition::class);
-        $method = $reflection->getMethod('isRelativeDateValue');
-        return $method->invoke($this->condition, $value);
+        return new class ($inputType, $zone) extends AbstractWorkflowCondition {
+            public function __construct(private readonly string $type, string $zone) {
+                parent::__construct(new class ($zone) extends Context {
+                    public function __construct(private readonly string $zone) {}
+                    public function getLocaleDate() { return new StubTimezone($this->zone); }
+                }, []);
+            }
+            public function getInputType() { return $this->type; }
+        };
+    }
+
+    public function testDatesAreDaysOfTheShop(): void
+    {
+        $lateInUtc = '2026-12-20 23:30:00';
+        $threeDaysAgo = gmdate('Y-m-d H:i:s', strtotime('-3 days'));
+        $cases = [
+            // Half past midnight in Berlin
+            ['Europe/Berlin', $lateInUtc, '2026-12-21', ['==', '>=', '<=']],
+            ['Europe/Berlin', $lateInUtc, '2026-12-20', ['!=', '>', '>=']],
+            ['America/Los_Angeles', $lateInUtc, '2026-12-20', ['==', '>=', '<=']],
+            // A day without a time is the same everywhere, such as a birthday or the start of a special price
+            ['America/Los_Angeles', '2026-12-20', '2026-12-20', ['==', '>=', '<=']],
+            ['America/Los_Angeles', '2026-12-20 00:00:00', '2026-12-20', ['==', '>=', '<=']],
+            // The editor of Magento stores the value with a time
+            ['Europe/Berlin', $lateInUtc, '2026-12-21 00:00:00', ['==', '>=', '<=']],
+            ['Europe/Berlin', $threeDaysAgo, '-3 days', ['==', '>=', '<=']],
+            ['Europe/Berlin', $threeDaysAgo, '- 2 days', ['!=', '<', '<=']],
+        ];
+        foreach ($cases as [$zone, $found, $value, $matching]) {
+            foreach (['==', '!=', '>', '>=', '<', '<='] as $operator) {
+                $condition = $this->conditionOf('date', $zone)->setData('operator', $operator)->setData('value', $value);
+                $this->assertSame(
+                    in_array($operator, $matching, true),
+                    $condition->validateAttribute($found),
+                    "$found $operator $value in $zone"
+                );
+            }
+        }
+    }
+
+    public function testARelativeDateIsStoredAsItIs(): void
+    {
+        $condition = $this->conditionOf('date')->setData('value', '- 30 days');
+        $this->assertSame('- 30 days', $condition->getValue());
+    }
+
+    public function testDatesAreBeforeOrAfterInsteadOfLessOrMore(): void
+    {
+        $condition = $this->conditionOf('date');
+        $labels = array_map('strval', array_column($condition->getOperatorSelectOptions(), 'label', 'value'));
+        $this->assertSame(
+            ['is', 'is after', 'is on or before', 'is empty'],
+            [$labels['=='], $labels['>'], $labels['<='], $labels['empty']]
+        );
+        $condition->setOperator('<');
+        $this->assertSame('is before', (string) $condition->getOperatorName());
+    }
+
+    public function testNamesHaveTheirOwnComparisons(): void
+    {
+        $condition = $this->conditionOf('tags');
+        $this->assertSame(
+            [
+                '()' => 'contains any of', '{}' => 'contains all of', '!()' => 'contains none of',
+                'empty' => 'is empty', '!empty' => 'is not empty',
+            ],
+            array_map('strval', array_column($condition->getOperatorSelectOptions(), 'label', 'value'))
+        );
+        $condition->setOperator('{}')->setValue('vip, New');
+        $this->assertSame('contains all of', (string) $condition->getOperatorName());
+        $this->assertTrue($condition->validateAttribute('new, Call back, VIP'));
+        $this->assertFalse($condition->validateAttribute('VIP'));
+        $this->assertFalse($condition->validateAttribute(null));
+        $condition->setOperator('!()');
+        $this->assertTrue($condition->validateAttribute(null));
+        $condition->setOperator('empty');
+        $this->assertTrue($condition->validateAttribute(null));
+        $this->assertFalse($condition->validateAttribute('VIP'));
     }
 
     /**
-     * Invoke the private resolveRelativeDate method via reflection
+     * A workflow that cancels orders must not cancel all of them because somebody forgot a value
      */
-    private function invokeResolveRelativeDate(string $expression): string
+    public function testComparingWithNothingNeverMatches(): void
     {
-        $reflection = new \ReflectionClass(AbstractWorkflowCondition::class);
-        $method = $reflection->getMethod('resolveRelativeDate');
-        return $method->invoke($this->condition, $expression);
+        foreach (['==', '!=', '>', '<', '>=', '<=', '{}', '!{}', '()', '!()'] as $operator) {
+            foreach (['', ' ', null, false, [], ['']] as $nothing) {
+                $this->condition->setOperator($operator)->setValue($nothing);
+                foreach ([null, '', '0', 'anna@example.com', ['a']] as $found) {
+                    $this->assertFalse($this->condition->validateAttribute($found), $operator);
+                }
+            }
+        }
+        $this->condition->setOperator('==')->setValue('0');
+        $this->assertTrue($this->condition->validateAttribute('0'), 'Zero is a value');
     }
 
+    public function testIsEmpty(): void
+    {
+        foreach ([null, '', ' ', [], 'no_selection'] as $nothing) {
+            $this->assertTrue($this->condition->setOperator('empty')->validateAttribute($nothing));
+            $this->assertFalse($this->condition->setOperator('!empty')->validateAttribute($nothing));
+        }
+        foreach (['0', 0, 'a', ['a'], false] as $value) {
+            $this->assertFalse($this->condition->setOperator('empty')->validateAttribute($value));
+            $this->assertTrue($this->condition->setOperator('!empty')->validateAttribute($value));
+        }
+    }
+
+    public function testMailAddressesAreNotMoreThanSomething(): void
+    {
+        $this->assertSame(
+            ['is', 'is not', 'contains', 'does not contain', 'is one of', 'is not one of', 'is empty', 'is not empty'],
+            array_map('strval', array_column($this->condition->getOperatorSelectOptions(), 'label'))
+        );
+    }
 }

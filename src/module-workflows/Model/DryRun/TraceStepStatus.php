@@ -8,14 +8,12 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\DryRun;
 
 /**
- * The outcome dry-run records for one visited step (docs/discovery/dry-run.md §4).
+ * What a test says about one step:
  *
- *  - WOULD_RUN            the step's simulate()/evaluation succeeded and it would execute
- *  - WOULD_FAIL           a failed simulate() or an unevaluable condition tree; unlike
- *                         production the walk does NOT stop — every problem surfaces in one pass
- *  - SKIPPED              a simulate() that returned "skipped" (e.g. a guard opted the action out)
- *  - PRODUCTION_STOPS_HERE a step reached only because dry-run continues past a terminal
- *                         failure that production would have stopped on
+ *  - WOULD_RUN: it would work
+ *  - WOULD_FAIL: it would fail. The test goes on, to find all problems at once.
+ *  - SKIPPED: the action would leave this record alone
+ *  - PRODUCTION_STOPS_HERE: a real run never gets here, because it failed before
  */
 enum TraceStepStatus: string
 {

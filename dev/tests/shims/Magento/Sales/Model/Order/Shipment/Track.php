@@ -13,7 +13,7 @@ namespace Magento\Sales\Model\Order\Shipment;
  * ShipmentTrackingAddedObserver (DOC-T2) reads these getters off the event's
  * data_object; test doubles subclass and override them.
  */
-class Track
+class Track extends \Magento\Framework\Model\AbstractModel
 {
     public function getEntityId()
     {

@@ -7,10 +7,13 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Model\Template;
 
+use Magento\Framework\Exception\AuthorizationException;
 use Magento\Framework\Exception\LocalizedException;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\Import\ImportResult;
 use MageOS\Workflows\Model\Import\WorkflowImporter;
+use MageOS\Workflows\Model\Option\EntityOptionSourceRegistry;
+use MageOS\Workflows\Model\Option\OptionSourcePool;
 use MageOS\Workflows\Model\Template\CompatibilityChecker;
 use MageOS\Workflows\Model\Template\CompatibilityReason;
 use MageOS\Workflows\Model\Template\CompatibilityResult;
@@ -23,6 +26,8 @@ use MageOS\Workflows\Model\Template\TemplateSummary;
 use MageOS\Workflows\Model\Validation\ValidationContext;
 use MageOS\Workflows\Model\Validation\ValidationResult;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
+use MageOS\Workflows\Test\Unit\Stub\StubSecretReferences;
+use MageOS\Workflows\Test\Unit\Stub\StubTemplateTexts;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowStub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -181,16 +186,19 @@ class TemplateInstallerTest extends TestCase
         InstallProvenance $provenance,
         SecretsProviderInterface $secrets,
         bool $compatible = true,
-        ?TemplateSourceInterface $source = null
+        ?TemplateSourceInterface $source = null,
+        bool $mayUseSecrets = true
     ): TemplateInstaller {
         return new TemplateInstaller(
             $source ?? $this->source(),
             $this->compat($compatible),
-            new ParameterEngine(),
+            new ParameterEngine(new OptionSourcePool(), new EntityOptionSourceRegistry()),
             $importer,
             $provenance,
             $secrets,
-            new NullLogger()
+            new NullLogger(),
+            new StubSecretReferences($mayUseSecrets),
+            new StubTemplateTexts()
         );
     }
 
@@ -227,6 +235,35 @@ class TemplateInstallerTest extends TestCase
         $this->assertSame(['import', 'provenance', 'secret'], $this->sequence);
         $this->assertSame(['fraud_hmac'], $result->getCreatedSecrets());
         $this->assertSame(42, (int) $result->getWorkflow()->getWorkflowId());
+    }
+
+    public function testStoredKeysAreOnlyCreatedWithThePermissionAndNeverReplaced(): void
+    {
+        foreach ([false, true] as $mayUseSecrets) {
+            $secrets = $this->secrets();
+            $secrets->created = ['Fraud_HMAC' => 'used by others'];
+            $installer = $this->installer(
+                $this->importer(),
+                $this->provenance(),
+                $secrets,
+                mayUseSecrets: $mayUseSecrets
+            );
+            try {
+                $installer->install(new TemplateInstallRequest(
+                    'demo',
+                    ['subject' => 'fraud_hmac'],
+                    WorkflowInterface::STATUS_DISABLED,
+                    ValidationContext::MODE_ADMIN_CONTEXT,
+                    'admin.jane',
+                    ['fraud_hmac' => 'mine']
+                ));
+                $this->assertTrue(false, 'The key must stay as it is');
+            } catch (LocalizedException $e) {
+                $this->assertSame(!$mayUseSecrets, $e instanceof AuthorizationException);
+            }
+            $this->assertSame(['Fraud_HMAC' => 'used by others'], $secrets->created);
+            $this->assertSame([], $this->sequence);
+        }
     }
 
     public function testFailedSaveLeavesZeroWrites(): void

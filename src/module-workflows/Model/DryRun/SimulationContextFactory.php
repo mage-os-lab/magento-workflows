@@ -10,6 +10,7 @@ namespace MageOS\Workflows\Model\DryRun;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterfaceFactory;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Model\Execution\RunDetails;
 
 /**
  * Builds the transient, simulation-flagged {@see ExecutionContext} a dry-run
@@ -21,7 +22,8 @@ use MageOS\Workflows\Model\Execution\ExecutionContext;
 class SimulationContextFactory
 {
     public function __construct(
-        private readonly WorkflowExecutionInterfaceFactory $executionFactory
+        private readonly WorkflowExecutionInterfaceFactory $executionFactory,
+        private readonly RunDetails $runDetails
     ) {
     }
 
@@ -48,7 +50,8 @@ class SimulationContextFactory
             $execution,
             $trigger,
             [],
-            ['id' => $workflowId, 'name' => $workflowName, 'entity_type' => $entityType],
+            ['id' => $workflowId, 'name' => $workflowName, 'entity_type' => $entityType]
+                + $this->runDetails->get($execution),
             true
         );
     }

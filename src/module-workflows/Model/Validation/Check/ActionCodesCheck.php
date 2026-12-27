@@ -14,7 +14,7 @@ use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 
 /**
- * Unknown action codes are errors — always, in every context (F2): a
+ * Unknown action codes are errors — always, in every context: a
  * definition referencing an unregistered action would fail terminally at
  * runtime, so it never saves.
  */
@@ -45,7 +45,7 @@ class ActionCodesCheck implements CheckInterface
             if (!$this->actionPool->has($code)) {
                 $messages[] = ValidationMessage::error(
                     self::CODE_ACTION_UNKNOWN,
-                    (string) __('Step "%1" references unknown workflow action "%2".', (string) $stepKey, $code),
+                    ActionPool::describeMissing($code),
                     (string) $stepKey
                 );
             }

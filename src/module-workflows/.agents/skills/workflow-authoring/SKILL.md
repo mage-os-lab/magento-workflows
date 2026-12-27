@@ -12,11 +12,9 @@ follow the loop below in order and stop at the human.
 
 1. **Never enable a workflow.** You install disabled (`status: 0`) or, if the human
    explicitly asks for live-traffic observation, shadow (`status: 2`). Never pass
-   `--activate` to `workflow:import` / `workflow:template:install`. Note that the REST save
-   path is gated by `::manage`, not by `MageOS_Workflows::enable` (which only covers the
-   admin grid's mass enable/disable) — so writing `status: 1` is *technically* possible with
-   an authoring credential. It is still forbidden. Enabling is a human decision made after
-   reading the plain-language rendering.
+   `--activate` to `workflow:import` / `workflow:template:install`. Writing `status: 1` needs the
+   permission `MageOS_Workflows::enable` as well. It is forbidden even if your credential
+   has it. Enabling is a human decision made after reading the plain-language rendering.
 2. **Never read, write, guess, or echo a secret value.** Definitions reference secrets by
    **name only** — `{{ secrets.<name> }}`. Discover names from
    `GET /V1/workflows/meta/secrets` (names only; values never leave the server) or
@@ -62,15 +60,14 @@ a repo read tells you what the code supports, not what this store has installed.
 
 Follow `reference/definition-format.md` in this skill. Non-negotiables:
 
-- `{"schema": 4, "entry": "<step key>", "steps": {…}}`; every step object is
+- `{"schema": 5, "entry": "<step key>", "steps": {…}}`; every step object is
   `additionalProperties: false`, so an extra key is a hard failure.
 - Terminate every path — the last step's `next` (or `on_*` edge) is `null`, or a `stop`
   step. Terminal edges are normal; dangling references to a non-existent key are not.
-- **No cycles.** The engine has no loop semantics; a reachable cycle is `GRAPH_CYCLE`,
+- **No cycles.** Repeat steps with a `foreach` step; a reachable cycle is `GRAPH_CYCLE`,
   an error.
-- Any `branch`/`switch` after a `delay` or `approval` must set `revalidate_entity: true`
-  unless the human explicitly wants the frozen trigger snapshot (otherwise:
-  `GRAPH_POST_DELAY_STALE`).
+- After a `delay`, `wait` or `approval`, `{{ trigger.* }}` is the record as it is then. Only
+  what the event itself added (`trigger.from_price`, `trigger.comment`) stays as it was.
 - Interpolation is `{{ trigger.* }}`, `{{ steps.<key>.* }}`, `{{ workflow.* }}`,
   `{{ secrets.<name> }}` in **values only**, never in keys and never as an action code or
   attribute code.
@@ -108,9 +105,10 @@ POST /V1/workflows/dry-run           # ACL: MageOS_Workflows::dry_run
 
 Side-effect-free: no queue, no execution row for unsaved definitions, no real secrets
 resolved. Use a **real** entity id that plausibly matches the conditions (ask the human
-for one; there is no entity search in this API). `triggerPayload` (a synthetic object,
-snapshot-only fidelity) is a CI fallback, not a substitute — it cannot exercise
-hydration-requiring conditions.
+for one; there is no entity search in this API). To try other values, send `triggerPayload`
+instead, a JSON **string** such as `"{\"entity_id\": 12345, \"grand_total\": 500}"`: its values
+win over those of the record. Without an `entity_id` there is no record, so conditions about
+related records and attributes find nothing — a CI fallback, not a substitute.
 
 Response: `valid`, `skipped` (root conditions did not match — that is a *finding*, not a
 pass), `truncated`, `messages[]`, `steps[]` where each entry carries `stepKey`, `type`,

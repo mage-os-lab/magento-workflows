@@ -72,6 +72,7 @@ trait ApprovalTestTrait
      */
     protected function parkApproval(array $gateConfig = [], int $entityId = 4242): array
     {
+        $this->seedOrder($entityId);
         $workflow = $this->createWorkflow([
             'name' => 'approval gate ' . uniqid('', true),
             'definition' => $this->approvalDefinition($gateConfig),

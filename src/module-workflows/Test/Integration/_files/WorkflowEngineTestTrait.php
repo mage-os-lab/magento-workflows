@@ -25,10 +25,9 @@ use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Attribute as OrderAttribute
 use MageOS\WorkflowsSales\Model\Rule\Condition\Order\Combine as OrderCombine;
 
 /**
- * Shared engine-spine helpers (docs/20 §2.4) for the Phase B integration
- * suites (#3-14): workflow creation through the real save path, direct
- * resource-model inserts that bypass save-time validation, manual execution
- * seeding, the seeded-order lookup, and timestamp rewinding (no sleeps).
+ * Shared engine-spine helpers for the integration suites: workflow creation through the real save
+ * path, direct resource-model inserts that bypass save-time validation, manual execution seeding,
+ * the seeded-order lookup, and timestamp rewinding (no sleeps).
  *
  * Not a test — a trait mixed into the suites, autoloaded via the module PSR-4
  * root (MageOS\Workflows\ => module dir).
@@ -63,7 +62,7 @@ trait WorkflowEngineTestTrait
      * @param array{
      *   name?: string, definition: array, status?: int, conditions?: ?string,
      *   entityType?: string, triggerType?: string, triggerRef?: string,
-     *   websiteIds?: int[], loopGuardDepth?: int
+     *   websiteIds?: int[], loopGuardDepth?: int, aggregation?: array, fanOut?: array
      * } $args
      */
     protected function createWorkflow(array $args): WorkflowInterface
@@ -87,6 +86,12 @@ trait WorkflowEngineTestTrait
         }
         if (isset($args['websiteIds'])) {
             $workflow->setWebsiteIds($args['websiteIds']);
+        }
+        if (isset($args['aggregation'])) {
+            $workflow->setAggregation(json_encode($args['aggregation'], JSON_THROW_ON_ERROR));
+        }
+        if (isset($args['fanOut'])) {
+            $workflow->setFanOut(json_encode($args['fanOut'], JSON_THROW_ON_ERROR));
         }
 
         return $this->om()->get(WorkflowRepositoryInterface::class)->save($workflow);
@@ -160,6 +165,33 @@ trait WorkflowEngineTestTrait
         ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
         return $this->om()->get(WorkflowExecutionRepositoryInterface::class)->save($execution);
+    }
+
+    /**
+     * An order without anything in it. A run whose record doesn't exist ends without its steps.
+     */
+    protected function seedOrder(int $entityId): void
+    {
+        $this->db()->insertOnDuplicate($this->table('sales_order'), [
+            'entity_id' => $entityId,
+            'state' => 'new',
+            'status' => 'pending',
+            'store_id' => 1,
+            'increment_id' => 'test-' . $entityId,
+        ]);
+        $this->db()->insert($this->table('sales_order_payment'), ['parent_id' => $entityId, 'method' => 'checkmo']);
+    }
+
+    /**
+     * What ResumeSweeper does when a wait is over
+     */
+    protected function endWait(int $executionId): void
+    {
+        $this->db()->update(
+            $this->table('mageos_workflow_execution'),
+            ['status' => WorkflowExecutionInterface::STATUS_PENDING],
+            ['execution_id = ?' => $executionId, 'status = ?' => WorkflowExecutionInterface::STATUS_WAITING]
+        );
     }
 
     protected function reloadExecution(int $executionId): WorkflowExecutionInterface

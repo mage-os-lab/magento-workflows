@@ -36,7 +36,7 @@ class AddCommentTest extends TestCase
 
         $this->assertTrue($result->isFailure());
         $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('comment', (string)$result->getError());
+        $this->assertStringContainsString('Comment', (string)$result->getError());
         $this->assertSame(0, $fixture['repository']->saveCalls);
     }
 

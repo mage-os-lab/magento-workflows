@@ -21,6 +21,8 @@ use Magento\Framework\DataObject;
 class EntityDataConverter
 {
     private const MAX_DEPTH = 6;
+    /** What Magento stores for a product without an image */
+    private const NO_IMAGE = 'no_selection';
 
     public function __construct(
         private readonly ExtensibleDataObjectConverter $dataObjectConverter
@@ -113,6 +115,7 @@ class EntityDataConverter
         $value = $this->liftApiStructures($value);
         $result = [];
         foreach ($value as $key => $item) {
+            $item = $item === self::NO_IMAGE ? null : $item;
             $sanitized = $this->sanitize($item, $depth + 1);
             if ($sanitized !== null || $item === null) {
                 $result[$key] = $sanitized;

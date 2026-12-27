@@ -8,18 +8,21 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Engine;
 
 /**
- * Pure resume-time arithmetic for delay and wait steps (docs/16-capability-roadmap.md
- * wave 3). Plain ISO-8601 durations keep the original absolute-UTC semantics;
- * the v2 extras (business_days, at) are computed in the store's timezone
- * because "2 business days" and "at 09:00" are merchant-local concepts.
+ * Pure resume-time arithmetic for delay and wait steps. Plain ISO-8601 durations are absolute UTC
+ * arithmetic; the extras (business_days, at) are computed in the store's timezone because "2
+ * business days" and "at 09:00" are merchant-local concepts.
  *
- * The result is always clamped to now + maxDays so a fat-fingered "P1Y"
- * cannot park an execution silently for a year (docs/14, delay ceiling).
+ * "3 days, at 09:00" is the third day at 9, no matter when it starts. A
+ * duration with hours goes on the next time it is 9 after they are over.
+ *
+ * The result is always clamped to now + maxDays so a fat-fingered "P1Y" cannot
+ * park an execution silently for a year (guards/max_delay_days).
  */
 class DelayCalculator
 {
     /**
-     * @param array{duration?: string, business_days?: bool, at?: string} $config
+     * @param array{duration?: string, business_days?: bool, at?: string, full_days?: bool} $config
+     *     full_days: the days have to be over before "at" counts, see Definition
      * @return array{0: \DateTimeImmutable, 1: bool} resume time (UTC) and whether the ceiling clamped it
      * @throws \InvalidArgumentException when the duration is not ISO-8601
      */
@@ -73,7 +76,8 @@ class DelayCalculator
 
             if (is_string($at) && preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $at, $m)) {
                 $candidate = $local->setTime((int) $m[1], (int) $m[2], 0);
-                if ($candidate <= $local) {
+                $isThatDay = self::hasOnlyDays($interval) && empty($config['full_days']);
+                if ($candidate <= $local && !$isThatDay) {
                     $candidate = $candidate->add(new \DateInterval('P1D'));
                 }
                 if ($businessDays) {
@@ -86,13 +90,20 @@ class DelayCalculator
         }
 
         if ($maxDays > 0) {
-            $ceiling = $nowUtc->add(new \DateInterval(sprintf('P%dD', $maxDays)));
+            // The time of day can be later than now
+            $ceiling = $nowUtc->add(new \DateInterval(sprintf('P%dD', $maxDays + ($at !== null ? 1 : 0))));
             if ($resume > $ceiling) {
                 return [$ceiling, true];
             }
         }
 
         return [$resume, false];
+    }
+
+    private static function hasOnlyDays(\DateInterval $interval): bool
+    {
+        return $interval->y + $interval->m + $interval->d > 0
+            && $interval->h + $interval->i + $interval->s === 0;
     }
 
     private function addBusinessDays(\DateTimeImmutable $from, int $days): \DateTimeImmutable

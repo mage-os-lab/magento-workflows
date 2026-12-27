@@ -47,7 +47,7 @@ class DefinitionV2Test extends TestCase
         $this->expectExceptionMessage('Unsupported definition schema');
 
         Definition::fromArray([
-            'schema' => 5,
+            'schema' => 6,
             'entry' => 's1',
             'steps' => [
                 's1' => ['type' => Definition::STEP_STOP],

@@ -7,222 +7,407 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsActionsCore\Test\Unit\Action\Notify;
 
-use Magento\Framework\App\CacheInterface;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Exception\MailException;
 use Magento\Framework\Mail\Template\TransportBuilder;
-use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
+use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Model\Email\TemplateRenderer;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Model\Rule\AggregateProviderPool;
+use MageOS\Workflows\Test\Unit\Stub\FakeOnceGuard;
+use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
+use MageOS\Workflows\Test\Unit\Stub\StubStores;
+use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsActionsCore\Action\Notify\Email;
+use MageOS\WorkflowsActionsCore\Test\Unit\Action\Notify\Fake\FakeSubscriptions;
 use PHPUnit\Framework\TestCase;
 
 class EmailTest extends TestCase
 {
-    public function testExecuteWithNoTemplateAndNoSubjectFails(): void
+    private const MAIL = ['to' => 'a@example.com', 'subject' => 'Hi', 'body' => 'Text'];
+
+    private TransportBuilder $builder;
+    private FakeOnceGuard $guard;
+
+    public function setUp(): void
     {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
+        $this->guard = new FakeOnceGuard();
+        $this->builder = new class ($this->guard) extends TransportBuilder {
+            /** @var array<int, array<string, mixed>> */
+            public array $mails = [];
+            /** @var int[] number of remembered emails whenever one goes out */
+            public array $remembered = [];
+            /** @var array<string, \Throwable> address => problem */
+            public array $broken = [];
+            /** @var array<string, mixed> */
+            private array $mail = [];
 
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
+            public function __construct(private readonly FakeOnceGuard $guard)
+            {
+            }
 
-        $result = $action->execute($ctx, ['to' => 'test@example.com']);
+            public function setTemplateIdentifier($id): self
+            {
+                $this->mail['template'] = $id;
+                return $this;
+            }
 
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('template_id', $result->getError());
-    }
+            public function setTemplateOptions($options): self
+            {
+                $this->mail['store'] = $options['store'];
+                return $this;
+            }
 
-    public function testExecuteWithTemplateAndSubjectFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
+            public function setTemplateVars($vars): self
+            {
+                $this->mail['vars'] = $vars;
+                return $this;
+            }
 
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
+            public function setFromByScope($from, $scopeId = null): self
+            {
+                $this->mail['from'] = $from;
+                return $this;
+            }
 
-        $result = $action->execute($ctx, [
-            'to' => 'test@example.com',
-            'template_id' => 'my_template',
-            'subject' => 'Test'
-        ]);
+            public function addTo($address, $name = ''): self
+            {
+                $this->mail['to'][] = $address;
+                return $this;
+            }
 
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('either', $result->getError());
-    }
+            public function setReplyTo($email, $name = null): self
+            {
+                $this->mail['reply_to'] = $email;
+                return $this;
+            }
 
-    public function testExecuteWithTemplateAndBodyFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
+            public function getTransport()
+            {
+                [$mail, $this->mail] = [$this->mail, []];
+                return new class (fn () => $this->send($mail)) {
+                    public function __construct(private readonly \Closure $send)
+                    {
+                    }
 
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
+                    public function sendMessage(): void
+                    {
+                        ($this->send)();
+                    }
+                };
+            }
 
-        $result = $action->execute($ctx, [
-            'to' => 'test@example.com',
-            'template_id' => 'my_template',
-            'body' => 'Test'
-        ]);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-    }
-
-    public function testExecuteWithSubjectButNoBodyFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
-
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
-
-        $result = $action->execute($ctx, ['to' => 'test@example.com', 'subject' => 'Test']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('body', $result->getError());
-    }
-
-    public function testExecuteWithMissingToFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
-
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
-
-        $result = $action->execute($ctx, ['template_id' => 'my_template']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('to', $result->getError());
-    }
-
-    public function testExecuteWithInvalidEmailFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
-
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
-
-        $result = $action->execute($ctx, [
-            'to' => 'not-an-email',
-            'template_id' => 'my_template'
-        ]);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('Invalid recipient email', $result->getError());
-    }
-
-    public function testSimulateWithNoTemplateAndNoSubjectFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
-
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
-
-        $result = $action->simulate($ctx, ['to' => 'test@example.com']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('template_id', $result->getError());
-    }
-
-    public function testSimulateWithTemplateAndSubjectFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
-
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
-
-        $result = $action->simulate($ctx, [
-            'to' => 'test@example.com',
-            'template_id' => 'my_template',
-            'subject' => 'Test'
-        ]);
-
-        $this->assertTrue($result->isFailure());
-    }
-
-    public function testSimulateWithSubjectButNoBodyFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
-
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
-
-        $result = $action->simulate($ctx, ['to' => 'test@example.com', 'subject' => 'Test']);
-
-        $this->assertTrue($result->isFailure());
-    }
-
-    public function testSimulateWithMissingToFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
-
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
-
-        $result = $action->simulate($ctx, ['template_id' => 'my_template']);
-
-        $this->assertTrue($result->isFailure());
-    }
-
-    public function testSimulateWithInvalidEmailFails(): void
-    {
-        $transportBuilder = $this->createTransportBuilderStub();
-        $cache = $this->createCacheStub();
-
-        $action = new Email($transportBuilder, $cache);
-        $ctx = new ExecutionContext(new WorkflowExecutionStub());
-
-        $result = $action->simulate($ctx, [
-            'to' => 'invalid-email',
-            'template_id' => 'my_template'
-        ]);
-
-        $this->assertTrue($result->isFailure());
-    }
-
-    public function testConfigFormTemplateFieldSearchesTheEmailTemplateSource(): void
-    {
-        $action = new Email($this->createTransportBuilderStub(), $this->createCacheStub());
-
-        $field = $action->getConfigForm()[0];
-
-        $this->assertSame('template_id', $field['name']);
-        $this->assertSame('select', $field['type']);
-        $this->assertSame(['source' => 'email_templates', 'min_chars' => 0], $field['options_search']);
-        // The either/or notice stays: the picker does not replace the mode rule.
-        $this->assertStringContainsString('not both', (string)$field['notice']);
-    }
-
-    private function createTransportBuilderStub(): TransportBuilder
-    {
-        return new class extends TransportBuilder {
-            // Bypass the real TransportBuilder's DI constructor.
-            public function __construct() {}
-            public function setTemplateIdentifier($id): self { throw new \RuntimeException('Should not be called'); }
-            public function setTemplateOptions($options): self { throw new \RuntimeException('Should not be called'); }
-            public function setTemplateVars($vars): self { throw new \RuntimeException('Should not be called'); }
-            public function setFromByScope($scope, $storeId = null): self { throw new \RuntimeException('Should not be called'); }
-            public function addTo($email, $name = ''): self { throw new \RuntimeException('Should not be called'); }
+            /**
+             * @param array<string, mixed> $mail
+             */
+            private function send(array $mail): void
+            {
+                $this->remembered[] = count($this->guard->claimed);
+                if (isset($this->broken[$mail['to'][0]])) {
+                    throw $this->broken[$mail['to'][0]];
+                }
+                $this->mails[] = $mail;
+            }
         };
     }
 
-    private function createCacheStub(): CacheInterface
+    public function testTheTextOfAnEmailIsHtmlAlready(): void
     {
-        return new class implements CacheInterface {
-            public function load($identifier) { return false; }
-            public function save($data, $identifier, $tags = [], $lifeTime = null) {}
-            public function remove($identifier) {}
-            public function getFrontend() { throw new \BadMethodCallException(__METHOD__); }
-            public function clean($tags = []) { return true; }
-        };
+        // The engine escapes it, see VariableResolver
+        $result = $this->execute(['body' => "One &lt;b&gt;<br />\nTwo"] + self::MAIL);
+
+        $this->assertSame(['to' => 'a@example.com', 'subject' => 'Hi', 'sent' => 1], $result->getOutput());
+        $this->assertSame("One &lt;b&gt;<br />\nTwo", $this->builder->mails[0]['vars']['body']);
+        $this->assertSame('mageos_workflows_adhoc', $this->builder->mails[0]['template']);
+        $this->assertSame('general', $this->builder->mails[0]['from']);
+        $this->assertFalse(isset($this->builder->mails[0]['reply_to']));
+    }
+
+    public function testHtmlIsSentAsItIs(): void
+    {
+        $this->execute([
+            'content' => 'html',
+            'body_html' => '<h1>Hi</h1>',
+            'with_layout' => '1',
+            'sender' => 'sales',
+            'reply_to' => 'b@example.com',
+        ] + self::MAIL);
+
+        $mail = $this->builder->mails[0];
+        $this->assertSame('<h1>Hi</h1>', $mail['vars']['body']);
+        $this->assertSame(
+            ['mageos_workflows_adhoc_shop', 'sales', 'b@example.com'],
+            [$mail['template'], $mail['from'], $mail['reply_to']]
+        );
+        $this->assertSame(
+            ['subject' => Email::MESSAGE, 'body' => Email::EMAIL_TEXT, 'body_html' => Email::HTML],
+            $this->action()->getConfigFieldTypes()
+        );
+    }
+
+    public function testStepsFromBeforeTheChoiceOfContentKeepWorking(): void
+    {
+        $this->execute(['to' => 'a@example.com', 'template_id' => '7'], 'run-1');
+        $this->execute(self::MAIL, 'run-2');
+
+        $this->assertSame(['7', 'mageos_workflows_adhoc'], array_column($this->builder->mails, 'template'));
+        $this->assertFalse(isset($this->builder->mails[0]['vars']['body']));
+    }
+
+    public function testEveryRecipientGetsAnEmailOfTheirOwn(): void
+    {
+        $result = $this->execute(['to' => 'a@example.com, b@example.com;a@example.com '] + self::MAIL);
+
+        $this->assertSame([['a@example.com'], ['b@example.com']], array_column($this->builder->mails, 'to'));
+        $this->assertSame(2, $result->getOutput()['sent']);
+    }
+
+    public function testMarketingMailChecksTheAddressAgainOnRetry(): void
+    {
+        $newsletter = new FakeSubscriptions();
+        $action = $this->action([], new AggregateProviderPool(['customer' => ['newsletter_status' => $newsletter]]));
+        $config = ['subscribers_only' => true, 'to' => 'a@example.com,b@example.com'] + self::MAIL;
+        $preview = $action->previewEmail($this->ctx(), $config);
+        $this->assertStringContainsString('Unsubscribe', $preview['html']);
+        $this->assertStringNotContainsString('shop.test/leave', $preview['html']);
+        $action->execute($this->ctx('service'), self::MAIL);
+        $this->assertSame([], $newsletter->lookups);
+        $this->builder->mails = [];
+
+        $this->builder->broken['a@example.com'] = new MailException(__('no connection'));
+        $this->assertTrue($action->execute($this->ctx(), $config)->isRetryable());
+        $this->assertSame([['a@example.com', 1], ['b@example.com', 1]], $newsletter->lookups);
+        $this->assertSame([], $this->builder->mails);
+        $this->builder->broken = [];
+        $newsletter->links = [];
+        $this->assertSame('skipped', $action->execute($this->ctx(), $config)->getStatus());
+        $this->assertSame([], $this->builder->mails);
+
+        $newsletter->links = ['a@example.com' => 'https://shop.test/leave?a=1&b=2', 'b@example.com' => ''];
+        $result = $action->execute($this->ctx('new'), $config);
+        $this->assertSame(['to' => 'a@example.com', 'subject' => 'Hi', 'sent' => 1], $result->getOutput());
+        $this->assertCount(1, $this->builder->mails);
+        $this->assertStringContainsString(
+            'href="https://shop.test/leave?a=1&amp;b=2"',
+            $this->builder->mails[0]['vars']['body']
+        );
+    }
+
+    public function testMarketingMailUsesEachRecipientsOwnLinkAndSkipsMissingLinks(): void
+    {
+        $newsletter = new FakeSubscriptions();
+        $newsletter->links = [
+            'a@example.com' => 'https://shop.test/leave/a',
+            'b@example.com' => 'https://shop.test/leave/b',
+            'c@example.com' => '/missing-store',
+        ];
+        $action = $this->action([], new AggregateProviderPool(['customer' => ['newsletter_status' => $newsletter]]));
+        $config = ['subscribers_only' => true, 'to' => implode(',', array_keys($newsletter->links))];
+        $html = ['content' => 'html', 'subject' => 'Offer', 'body_html' => '<p>Hello</p>'];
+        $result = $action->execute($this->ctx('html'), $config + $html);
+        $this->assertSame(2, $result->getOutput()['sent']);
+        $this->assertCount(2, $this->builder->mails);
+        foreach (['a', 'b'] as $i => $name) {
+            $mail = $this->builder->mails[$i];
+            $this->assertSame([$name . '@example.com'], $mail['to']);
+            $this->assertSame(
+                '<p>Hello</p><p><a href="https://shop.test/leave/' . $name . '">Unsubscribe</a></p>',
+                $mail['vars']['body']
+            );
+        }
+
+        $this->builder->mails = [];
+        $action->execute($this->ctx('template'), $config + ['template_id' => '7']);
+        $this->assertSame(
+            ['https://shop.test/leave/a', 'https://shop.test/leave/b'],
+            array_column(array_column($this->builder->mails, 'vars'), 'unsubscribe_url')
+        );
+    }
+
+    public function testMarketingMailCannotGoOutWithoutTheNewsletterPackage(): void
+    {
+        $config = ['subscribers_only' => true] + self::MAIL;
+        $this->assertTrue($this->action()->execute($this->ctx(), $config)->isFailure());
+        $this->assertTrue($this->action()->simulate($this->ctx(), $config)->isFailure());
+        $this->assertSame([], $this->builder->mails);
+    }
+
+    public function testMistakesSendNothing(): void
+    {
+        $mistakes = [
+            '"To" is empty' => ['to' => ' '],
+            '"b" is not an email address' => ['to' => 'a@example.com, b'],
+            '"c" is not an email address' => ['reply_to' => 'c'],
+            '"Subject" is empty' => ['subject' => ''],
+            '"Text" is empty' => ['body' => ''],
+            '"HTML" is empty' => ['content' => 'html'],
+            '"Email template" is empty' => ['content' => 'template'],
+            '"Content" is empty' => ['content' => 'x'],
+            'at most' => ['to' => implode(',', array_map(static fn (int $i) => "a$i@example.com", range(0, 100)))],
+        ];
+        foreach ($mistakes as $message => $config) {
+            foreach (['execute', 'simulate'] as $method) {
+                $result = $this->action()->$method($this->ctx(), $config + self::MAIL);
+                $this->assertStringContainsString($message, (string)$result->getError());
+                $this->assertFalse($result->isRetryable());
+            }
+        }
+        $this->assertSame([], $this->builder->mails);
+    }
+
+    public function testNothingIsSentTwiceForOneStep(): void
+    {
+        $this->execute(self::MAIL);
+        // remembered before the mail server gets it: a crash in between must not send it again
+        $this->assertSame([1], $this->builder->remembered);
+
+        $this->assertSame('skipped', $this->execute(self::MAIL)->getStatus());
+        $this->assertTrue($this->execute(self::MAIL, 'another-run')->isSuccess());
+        $this->assertCount(2, $this->builder->mails);
+    }
+
+    public function testARetryOnlySendsWhatIsMissing(): void
+    {
+        $config = ['to' => 'a@example.com,b@example.com'] + self::MAIL;
+        $this->builder->broken['b@example.com'] = new MailException(__('no connection'));
+        $this->assertTrue($this->execute($config)->isRetryable());
+
+        $this->builder->broken = [];
+        $this->assertTrue($this->execute($config)->isSuccess());
+        $this->assertSame([['a@example.com'], ['b@example.com']], array_column($this->builder->mails, 'to'));
+    }
+
+    public function testOneRefusedAddressDoesNotKeepTheEmailFromTheOthers(): void
+    {
+        $this->builder->broken['a@example.com'] = new MailException(__('unknown user'));
+
+        $result = $this->execute(['to' => 'a@example.com,b@example.com,c@example.com'] + self::MAIL);
+
+        $this->assertSame([['b@example.com'], ['c@example.com']], array_column($this->builder->mails, 'to'));
+        $this->assertSame('The email could not be sent to a@example.com: unknown user', $result->getError());
+        $this->assertTrue($result->isRetryable());
+    }
+
+    public function testABrokenMailServerIsNotAskedForEveryAddress(): void
+    {
+        $addresses = array_map(static fn (int $i): string => "a$i@example.com", range(1, 9));
+        $this->builder->broken = array_fill_keys($addresses, new MailException(__('no connection')));
+
+        $this->execute(['to' => implode(',', $addresses)] + self::MAIL);
+
+        $this->assertCount(3, $this->builder->remembered);
+        $this->assertSame([], $this->guard->claimed);
+    }
+
+    public function testABrokenTemplateIsNotTriedAgain(): void
+    {
+        $this->builder->broken['a@example.com'] = new \RuntimeException('no template');
+
+        $result = $this->execute(self::MAIL);
+
+        $this->assertTrue($result->isFailure());
+        $this->assertFalse($result->isRetryable());
+    }
+
+    public function testSwitchedOffEmailsAreReported(): void
+    {
+        $result = $this->action(['system/smtp/disable' => '1'])->execute($this->ctx(), self::MAIL);
+
+        $this->assertStringContainsString('doesn\'t send emails', (string)$result->getError());
+        $this->assertFalse($result->isRetryable());
+        $this->assertSame([], $this->builder->mails);
+    }
+
+    public function testChangesFromTheAdminUseTheDefaultStoreView(): void
+    {
+        $this->execute(self::MAIL);
+
+        $this->assertSame(1, $this->builder->mails[0]['store']);
+    }
+
+    public function testTheTestModeSendsNothing(): void
+    {
+        $result = $this->action()->simulate($this->ctx(), self::MAIL);
+
+        $this->assertSame('Send the email "Hi" to a@example.com', $result->getOutput()['would']);
+        $this->assertSame([], $this->builder->remembered);
+        $this->assertSame([], $this->guard->claimed);
+
+        $template = ['to' => 'a@example.com', 'content' => 'template', 'template_id' => '7'];
+        $this->assertSame(
+            'Send the email template "Welcome" to a@example.com',
+            $this->action()->simulate($this->ctx(), $template)->getOutput()['would']
+        );
+    }
+
+    /**
+     * @param array<string, string> $config
+     */
+    private function execute(array $config, string $run = 'run'): ActionResultInterface
+    {
+        return $this->action()->execute($this->ctx($run), $config);
+    }
+
+    /**
+     * @param array<string, string> $settings
+     */
+    public function testThePreviewIsTheEmailThatGoesOut(): void
+    {
+        $action = $this->action();
+        $preview = $action->previewEmail($this->ctx(), ['with_layout' => '1'] + self::MAIL);
+
+        $this->assertSame([], $this->builder->mails);
+        $action->execute($this->ctx(), ['with_layout' => '1'] + self::MAIL);
+        $sent = $this->builder->mails[0];
+        $this->assertSame([
+            'to' => 'a@example.com',
+            'subject' => $sent['vars']['subject'],
+            'html' => $sent['template'] . ':' . $sent['store'] . ':' . $sent['vars']['body'],
+        ], $preview);
+    }
+
+    public function testAnUnfinishedEmailCanBeShownToo(): void
+    {
+        $preview = $this->action()->previewEmail($this->ctx(), ['subject' => 'Hi']);
+        $this->assertSame(['', 'Hi'], [$preview['to'], $preview['subject']]);
+
+        $message = '';
+        try {
+            $this->action()->previewEmail($this->ctx(), ['content' => 'template']);
+        } catch (LocalizedException $e) {
+            $message = $e->getMessage();
+        }
+        $this->assertSame('Choose an email template first.', $message);
+    }
+
+    private function action(array $settings = [], ?AggregateProviderPool $aggregates = null): Email
+    {
+        return new Email(
+            $this->builder,
+            $this->guard,
+            new StubStores(),
+            new StubScopeConfig($settings),
+            new class extends TemplateRenderer {
+                public function __construct()
+                {
+                }
+
+                public function getName(string $templateId): string
+                {
+                    return ['7' => 'Welcome'][$templateId];
+                }
+
+                public function render(string $templateId, array $vars, int $storeId): array
+                {
+                    return ['subject' => $vars['subject'] ?? '', 'html' => "$templateId:$storeId:" . ($vars['body'] ?? '')];
+                }
+            },
+            $aggregates
+        );
+    }
+
+    private function ctx(string $run = 'run'): ExecutionContext
+    {
+        return new ExecutionContext(new WorkflowExecutionStub(uuid: $run, storeId: 0));
     }
 }

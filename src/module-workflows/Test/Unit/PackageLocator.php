@@ -97,6 +97,15 @@ final class PackageLocator
     }
 
     /**
+     * Whether this is the repository, with all packages and dev/. An install
+     * has only the packages it could get.
+     */
+    public static function isRepository(): bool
+    {
+        return is_dir(dirname(self::containerDir()) . '/dev/tests');
+    }
+
+    /**
      * A readable, layout-appropriate label for a discovered path — relative to
      * the container's parent, i.e. "src/module-workflows/etc/di.xml" in the
      * monorepo and "mage-os/workflows/etc/di.xml" in an install. Failure

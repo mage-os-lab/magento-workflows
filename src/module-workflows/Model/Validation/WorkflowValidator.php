@@ -7,20 +7,18 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Validation;
 
+use MageOS\Workflows\Api\Data\ValidationMessageInterface;
+use MageOS\Workflows\Model\Definition\StepNames;
 use MageOS\Workflows\Model\Validation\Check\CheckInterface;
+use MageOS\Workflows\Model\Validation\Check\StructuralCheck;
 
 /**
- * Orchestrator of the save-time validation pipeline (F2): runs the
- * di.xml-registered, ordered check pool over one subject and aggregates the
- * findings. When the definition fails to parse, the run stops after the
- * parse failure is reported — graph-aware checks cannot say anything useful
- * about an unparseable document.
+ * Checks a workflow before it is saved, whoever saves it: a plugin calls this in
+ * WorkflowRepository::save(). Runs never pass here, so a new check can't break one
+ * that has started.
  *
- * Every authoring path funnels through this pipeline via the before-plugin
- * on WorkflowRepository::save (admin Save, REST, CLI import, gallery); the
- * executor never calls the repository (it parses definition_snapshot
- * directly), so validation structurally cannot leak into the retroactivity
- * trap (docs/discovery/branching.md §2).
+ * A definition that can't be read ends the list of checks, the others need it. Checks
+ * that say what is missing come first.
  */
 class WorkflowValidator
 {
@@ -28,6 +26,7 @@ class WorkflowValidator
      * @param CheckInterface[] $checks ordered check pool (di.xml)
      */
     public function __construct(
+        private readonly StepNames $stepNames,
         private readonly array $checks = []
     ) {
         foreach ($this->checks as $name => $check) {
@@ -46,10 +45,31 @@ class WorkflowValidator
             foreach ($check->check($subject, $context) as $message) {
                 $messages[] = $message;
             }
-            if ($subject->getDefinition() === null) {
+            if ($check instanceof StructuralCheck && $subject->getDefinition() === null) {
                 break;
             }
         }
-        return new ValidationResult($messages);
+        return new ValidationResult($this->nameSteps($messages, $subject->getDefinitionJson()));
+    }
+
+    /**
+     * @param ValidationMessageInterface[] $messages
+     * @return ValidationMessageInterface[]
+     */
+    private function nameSteps(array $messages, string $definitionJson): array
+    {
+        // Not the parsed one, it can be unfinished
+        $definition = $messages === [] ? [] : (array) json_decode($definitionJson, true);
+        foreach ($messages as $index => $message) {
+            $key = $message->getStepKey();
+            $step = $key === null ? null : $definition['steps'][$key] ?? null;
+            if ($message instanceof ValidationMessage && is_array($step)) {
+                $title = $definition['ui']['nodes'][$key]['title'] ?? '';
+                $messages[$index] = $message->withStepName(
+                    $this->stepNames->getName($step, is_string($title) ? $title : '')
+                );
+            }
+        }
+        return $messages;
     }
 }

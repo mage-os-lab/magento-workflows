@@ -9,20 +9,19 @@ namespace MageOS\Workflows\Test\Integration\Engine;
 
 use Magento\Framework\App\ResourceConnection;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
-use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\Engine\Executor;
 use MageOS\Workflows\Test\Integration\_files\ProgrammableAction;
 use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #7 (docs/20 §4): the end-to-end executor spine (docs/08), one scenario
- * per documented walk guarantee, driven over the real DB. A ProgrammableAction
- * is injected under the real `order.add_comment` code via an ActionPool
- * override (no test-scoped di.xml is permitted), so the executor's
- * persist-before-side-effect discipline and its terminal/retryable/skip
- * semantics are observed directly. Branch/switch route by real ConditionEvaluator
- * evaluation; the pinned definition_snapshot is immune to mid-flight edits.
+ * The end-to-end executor spine (docs/08), one scenario per documented walk
+ * guarantee, driven over the real DB. A ProgrammableAction is injected under
+ * the real `order.add_comment` code via an ActionPool override (no test-scoped
+ * di.xml is permitted), so the executor's persist-before-side-effect discipline
+ * and its terminal/retryable/skip semantics are observed directly.
+ * Branch/switch route by real ConditionEvaluator evaluation; the pinned
+ * definition_snapshot is immune to mid-flight edits.
  *
  * @magentoDbIsolation enabled
  */
@@ -35,6 +34,7 @@ class ExecutorWalkTest extends TestCase
     protected function setUp(): void
     {
         $this->action = new ProgrammableAction($this->om()->get(ResourceConnection::class));
+        array_map($this->seedOrder(...), [1, 123, 124, 125, 999]);
     }
 
     private function executor(): Executor
@@ -202,7 +202,7 @@ class ExecutorWalkTest extends TestCase
 
     public function testSwitchRoutesFirstMatchAgainstTheSnapshot(): void
     {
-        $usTree = $this->orderCondition('shipping_country_id', '==', 'US');
+        $usTree = $this->orderCondition('shipping_country', '==', 'US');
         $definition = [
             'schema' => 3,
             'entry' => 'route',
@@ -225,7 +225,7 @@ class ExecutorWalkTest extends TestCase
             $workflow->getDefinition(),
             124,
             1,
-            ['entity_id' => 124, 'shipping_country_id' => 'US']
+            ['entity_id' => 124, 'shipping_country' => 'US']
         );
 
         $this->executor()->execute((int) $execution->getExecutionId());
@@ -269,6 +269,45 @@ class ExecutorWalkTest extends TestCase
 
         $this->executor()->execute((int) $execution->getExecutionId());
         $this->assertSame(['t1'], $this->action->ranSteps(), 'The re-hydrated order matches its own id');
+    }
+
+    public function testLoopStoresOneRowPerItemAndContinuesAfterwards(): void
+    {
+        $definition = [
+            'schema' => 5,
+            'entry' => 'l1',
+            'steps' => [
+                'l1' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'b1', 'next' => 'n1'],
+                'b1' => $this->actionStep('success', null),
+                'n1' => $this->actionStep('success', null),
+            ],
+        ];
+        $workflow = $this->createWorkflow(['name' => 'loop', 'definition' => $definition]);
+        $execution = $this->seedExecution(
+            (int) $workflow->getWorkflowId(),
+            $workflow->getDefinition(),
+            125,
+            1,
+            ['entity_id' => 125, 'items' => [['sku' => 'a'], ['sku' => 'b'], ['sku' => 'c']]]
+        );
+        $executionId = (int) $execution->getExecutionId();
+
+        $this->executor()->execute($executionId);
+        $this->executor()->execute($executionId); // a message delivered twice
+
+        $this->assertSame(['b1', 'b1', 'b1', 'n1'], $this->action->ranSteps());
+        $rows = array_map(
+            static fn (array $row): array => [$row['step_key'], $row['iteration'], $row['status']],
+            $this->stepRows($executionId)
+        );
+        foreach ([['l1', null], ['b1', 0], ['b1', 1], ['b1', 2], ['n1', null]] as [$key, $iteration]) {
+            $this->assertContainsEquals([$key, $iteration, 'complete'], $rows);
+        }
+        $this->assertCount(5, $rows);
+        $this->assertSame(
+            WorkflowExecutionInterface::STATUS_COMPLETE,
+            $this->reloadExecution($executionId)->getStatus()
+        );
     }
 
     public function testIterationCapHaltsACyclicDefinition(): void

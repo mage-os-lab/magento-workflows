@@ -13,43 +13,29 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DispatcherInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Queue\EntityCacheCleaner;
 use MageOS\Workflows\Model\Relation\RelationContext;
 use MageOS\Workflows\Model\Relation\RelationPool;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
 use Psr\Log\LoggerInterface;
 
 /**
- * Trigger-level fan-out (F1, discovery/fan-out.md §2 · implementation/
- * 04-fan-out.md): when a workflow declares a `fan_out` clause, one triggering
- * event expands into N ordinary single-entity executions — one per member of
- * the declared relation resolved against the source entity.
+ * Starts one run for each related record instead of one for the record of the
+ * event: a workflow for customers, for example, that starts when the price of a
+ * product on their wishlist drops.
  *
- * Home rationale: the expander lives in the core engine, but is invoked from
- * the WorkflowNotifier (triggers-core), the only place the source event object
- * and its async-events trace UUID are in hand. It stays free of async-events
- * types — the notifier extracts the event name and trace UUID and passes them
- * as primitives — so the core module keeps its dependency direction.
- *
- * Resolution goes through {@see RelationContext::resolve()} (F5 invariant),
- * never RelationInterface::resolveIds() directly — that is what keeps website
- * scoping, memoization and the fail-toward-false rule centralized. Each target
- * is hydrated through the existing hydrators into the same flat snapshot shape
- * the target's own event would carry, an `origin` key is injected, and the
- * existing {@see DispatcherInterface::dispatch()} is called once per target —
- * so every child carries the full guard stack (status, suppression, scope,
- * per-child debounce) unchanged and is indistinguishable downstream.
- *
- * Mid-expansion failure policy: each child's hydrate+dispatch is individually
- * try/caught. A child that throws is logged and skipped; expansion continues
- * (fail-open per child). The notifier reports SUCCESS once the relation
- * resolved — redelivery is reserved for pre-expansion failure (resolution
- * itself threw), where re-expansion is safe because per-child debounce
- * collapses the already-dispatched.
+ * Every run is started by the Dispatcher with all of its checks. One that fails is
+ * logged, and the others still start. If the related records can't be found at
+ * all, the exception makes Async Events deliver the event again.
  */
 class FanOutExpander
 {
     public const CONFIG_FAN_OUT_CAP = 'mageos_workflows/guards/fan_out_cap';
-    public const DEFAULT_FAN_OUT_CAP = 100;
+    public const DEFAULT_FAN_OUT_CAP = 5000;
+
+    /** Records after which the loaded ones are forgotten, so that memory stays the same */
+    private const PORTION = 100;
 
     public function __construct(
         private readonly WorkflowRepositoryInterface $workflowRepository,
@@ -59,7 +45,8 @@ class FanOutExpander
         private readonly DispatcherInterface $dispatcher,
         private readonly DataObjectFactory $dataObjectFactory,
         private readonly ScopeConfigInterface $scopeConfig,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly EntityCacheCleaner $entityCacheCleaner
     ) {
     }
 
@@ -108,20 +95,22 @@ class FanOutExpander
         $relation = $this->relationPool->get($relationCode);
         $source = $this->buildSource($sourceData, $relation->getSourceEntityType());
 
-        $targetIds = $this->relationContext->resolve($relationCode, $source);
+        // The consumer handles many events, the last answer for this record may be old
+        $this->relationContext->reset();
+        $targetIds = $this->relationContext->resolveAll($relationCode, $source);
 
         $cap = $this->effectiveCap($config['cap']);
-        $truncated = false;
-        if (count($targetIds) > $cap) {
+        $related = count($targetIds);
+        $truncated = $related > $cap;
+        if ($truncated) {
             $this->logger->warning('fan_out_truncated', [
                 'workflow_id' => $workflowId,
                 'relation' => $relationCode,
-                'resolved' => count($targetIds),
+                'resolved' => $related,
                 'cap' => $cap,
                 'config_path' => self::CONFIG_FAN_OUT_CAP,
             ]);
             $targetIds = array_slice($targetIds, 0, $cap);
-            $truncated = true;
         }
 
         if ($targetIds === []) {
@@ -133,16 +122,28 @@ class FanOutExpander
             return new FanOutResult(0, 0, $truncated);
         }
 
-        $origin = $this->buildOrigin($eventName, $relation->getSourceEntityType(), $source, $traceUuid);
+        $origin = $this->buildOrigin($eventName, $relation->getSourceEntityType(), $source, $traceUuid) + [
+            // Tells a repeated delivery from the next event of the same record
+            'event_id' => (string) ($sourceData['event_id'] ?? ''),
+            ChainGuard::KEY_PART => (string) ($sourceData[ChainGuard::KEY_PART] ?? ''),
+            'data_hash' => hash('md5', (string) json_encode($sourceData, JSON_PARTIAL_OUTPUT_ON_ERROR)),
+        ];
+        if ($truncated) {
+            // The page of each run says that others were left out
+            $origin += ['related' => $related, 'limit' => $cap];
+        }
 
         $dispatched = 0;
         $skipped = 0;
-        foreach ($targetIds as $targetId) {
-            if ($this->dispatchChild($workflowId, $relation->getTargetEntityType(), (int) $targetId, $origin)) {
-                $dispatched++;
-            } else {
-                $skipped++;
+        foreach (array_chunk($targetIds, self::PORTION) as $portion) {
+            foreach ($portion as $targetId) {
+                if ($this->dispatchChild($workflowId, $relation->getTargetEntityType(), (int) $targetId, $origin)) {
+                    $dispatched++;
+                } else {
+                    $skipped++;
+                }
             }
+            $this->entityCacheCleaner->clean();
         }
 
         return new FanOutResult($dispatched, $skipped, $truncated);
@@ -220,6 +221,11 @@ class FanOutExpander
     {
         if (!isset($sourceData['entity_id']) && isset($sourceData['id'])) {
             $sourceData['entity_id'] = $sourceData['id'];
+        }
+        // An event only brings what changed, a relation can need any field of the record
+        if (empty($sourceData[TriggerPayload::KEY_DELETED])) {
+            $record = $this->hydrationProvider->getEntity($sourceType, (int) ($sourceData['entity_id'] ?? 0));
+            $sourceData += (array) $record?->getData();
         }
         // The source-entity type drives RelationContext's website-scope rules
         // (customer/account_share handling) exactly as the condition engine sets it.

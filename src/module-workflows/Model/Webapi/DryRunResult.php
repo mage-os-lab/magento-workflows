@@ -11,7 +11,7 @@ use MageOS\Workflows\Api\Data\DryRunResultInterface;
 use MageOS\Workflows\Model\DryRun\Trace;
 
 /**
- * Immutable webapi DTO for a dry-run (03), assembled from a {@see Trace}.
+ * Immutable webapi DTO for a dry-run, assembled from a {@see Trace}.
  */
 class DryRunResult implements DryRunResultInterface
 {

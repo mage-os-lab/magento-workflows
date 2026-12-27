@@ -7,17 +7,12 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Model\Aggregation;
 
+use MageOS\Workflows\Model\Trigger\TriggerPayload;
+
 /**
- * Projects a flat entity snapshot down to the batch item shape: keeps only the
- * configured/derived field set. Keeps batch rows small and bounds the PII
- * surface (docs/10 §PII containment).
- *
- * Default projection (05 §Compatibility): identity fields + the attributes
- * named in the root conditions (walked from the serialized tree's `attribute`
- * keys). Template-referenced fields are deliberately NOT auto-derived — a
- * workflow whose action templates need more declares an explicit `projection`
- * list. An explicit projection is honoured verbatim (plus the identity fields,
- * which always survive so items[] stays addressable).
+ * Keeps only the values of a record that a digest needs, so that its rows stay small
+ * and hold little personal data: what identifies the record and what the conditions
+ * use. A workflow that needs more in its texts lists them under "projection".
  */
 class ItemProjector
 {
@@ -25,7 +20,7 @@ class ItemProjector
      * Fields always retained so a batch item is identifiable regardless of the
      * projection.
      */
-    private const IDENTITY_FIELDS = ['entity_id', 'increment_id', 'store_id'];
+    private const IDENTITY_FIELDS = ['entity_id', 'increment_id', 'store_id', TriggerPayload::KEY_DELETED];
 
     /**
      * Resolve the field set for a workflow once (call per flush/dispatch, not

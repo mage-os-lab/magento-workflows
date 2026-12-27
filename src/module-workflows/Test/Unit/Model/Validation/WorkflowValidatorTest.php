@@ -9,6 +9,9 @@ namespace MageOS\Workflows\Test\Unit\Model\Validation;
 
 use Magento\Framework\AuthorizationInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
+use MageOS\Workflows\Model\Definition\StepNames;
+use MageOS\Workflows\Model\Rule\AttributeClassifier;
+use MageOS\Workflows\Model\Trigger\SnapshotShapeProvider;
 use MageOS\Workflows\Model\Validation\Check\ActionAuthorizationCheck;
 use MageOS\Workflows\Model\Validation\Check\ActionCodesCheck;
 use MageOS\Workflows\Model\Validation\Check\ConditionsShapeCheck;
@@ -16,9 +19,11 @@ use MageOS\Workflows\Model\Validation\Check\GraphCheck;
 use MageOS\Workflows\Model\Validation\Check\ProfileCheck;
 use MageOS\Workflows\Model\Validation\Check\StructuralCheck;
 use MageOS\Workflows\Model\Validation\ValidationContext;
+use MageOS\Workflows\Model\Validation\ValidationMessage;
 use MageOS\Workflows\Model\Validation\ValidationSubject;
 use MageOS\Workflows\Model\Validation\WorkflowValidator;
 use MageOS\Workflows\Test\Unit\Stub\StubAction;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
 use PHPUnit\Framework\TestCase;
 
 class WorkflowValidatorTest extends TestCase
@@ -44,10 +49,10 @@ class WorkflowValidatorTest extends TestCase
             }
         };
 
-        return new WorkflowValidator([
+        return new WorkflowValidator(new StepNames($pool, new StubTriggerRegistry()), [
             'structural' => new StructuralCheck(),
             'graph' => new GraphCheck(),
-            'profile' => new ProfileCheck($profiles),
+            'profile' => new ProfileCheck($pool, new AttributeClassifier(), new SnapshotShapeProvider(), $profiles),
             'action_codes' => new ActionCodesCheck($pool),
             'action_authorization' => new ActionAuthorizationCheck($pool, $authorization),
             'conditions_shape' => new ConditionsShapeCheck(),
@@ -225,5 +230,21 @@ class WorkflowValidatorTest extends TestCase
         $errors = $result->getErrors();
         $this->assertSame('sw', $errors[0]->getStepKey());
         $this->assertSame('case:bad', $errors[0]->getEdge());
+    }
+
+    public function testNamesTheStepWhereTheMessageStandsAlone(): void
+    {
+        $definition = [
+            'schema' => 4,
+            'entry' => 'c',
+            'steps' => ['c' => ['type' => 'branch', 'conditions_serialized' => '{broken', 'on_true' => null]],
+        ];
+        $text = fn (array $definition): string => ValidationMessage::toText(
+            $this->validator()->validate($this->subject($definition), new ValidationContext())->getErrors()[0]
+        );
+
+        $this->assertSame(0, strpos($text($definition), 'Step "Check a condition": '));
+        $definition['ui'] = ['nodes' => ['c' => ['title' => 'Is it a big order?']]];
+        $this->assertSame(0, strpos($text($definition), 'Step "Is it a big order?": '));
     }
 }

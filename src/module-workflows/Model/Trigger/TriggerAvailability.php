@@ -17,10 +17,20 @@ class TriggerAvailability
 {
     /**
      * @param TriggerSourceInterface[] $sources
+     * @param bool $runsSchedules set by the package that starts workflows on a schedule
      */
     public function __construct(
-        private readonly array $sources = []
+        private readonly array $sources = [],
+        private readonly bool $runsSchedules = false
     ) {
+    }
+
+    /**
+     * Can a schedule start a workflow in this shop?
+     */
+    public function runsSchedules(): bool
+    {
+        return $this->runsSchedules;
     }
 
     /**

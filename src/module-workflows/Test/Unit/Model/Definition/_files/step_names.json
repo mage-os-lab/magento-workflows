@@ -1,0 +1,112 @@
+{
+    "form": [
+        {
+            "name": "mode",
+            "type": "select",
+            "default": "usual",
+            "options": [
+                {
+                    "value": "usual",
+                    "label": "As usual"
+                },
+                {
+                    "value": "off",
+                    "label": "Off",
+                    "step_title": "Disable It"
+                }
+            ]
+        },
+        {
+            "name": "end",
+            "type": "boolean",
+            "step_title": "End It"
+        },
+        {
+            "name": "qty",
+            "type": "text",
+            "depends": {
+                "mode": [
+                    "usual"
+                ]
+            },
+            "step_title": "Set It to %1"
+        },
+        {
+            "name": "group",
+            "type": "select",
+            "options": [
+                {
+                    "value": "3",
+                    "label": "VIP"
+                }
+            ],
+            "step_title": "Move It to %1"
+        }
+    ],
+    "cases": {
+        "nothing filled in": {
+            "settings": {},
+            "title": null
+        },
+        "a choice": {
+            "settings": {
+                "mode": "off",
+                "qty": "7"
+            },
+            "title": "Disable It"
+        },
+        "a choice without a name of its own": {
+            "settings": {
+                "mode": "usual"
+            },
+            "title": null
+        },
+        "a switch": {
+            "settings": {
+                "end": "1",
+                "qty": "7"
+            },
+            "title": "End It"
+        },
+        "a switch as the editor stores it": {
+            "settings": {
+                "end": true
+            },
+            "title": "End It"
+        },
+        "a switch that is off": {
+            "settings": {
+                "end": "0",
+                "qty": 0
+            },
+            "title": "Set It to 0"
+        },
+        "only known when it runs": {
+            "settings": {
+                "qty": "{{ trigger.qty }}"
+            },
+            "title": null
+        },
+        "an option says its name": {
+            "settings": {
+                "group": 3
+            },
+            "title": "Move It to VIP"
+        },
+        "a value with spaces": {
+            "settings": {
+                "qty": " 7 "
+            },
+            "title": "Set It to 7"
+        },
+        "nothing readable": {
+            "settings": {
+                "qty": [
+                    "7"
+                ],
+                "group": ""
+            },
+            "title": null
+        }
+    }
+}

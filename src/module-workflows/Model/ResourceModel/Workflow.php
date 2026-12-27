@@ -54,6 +54,30 @@ class Workflow extends AbstractDb
     }
 
     /**
+     * Keep others from changing the workflow until the transaction ends. Has to be the first thing it reads:
+     * MariaDB refuses to change what somebody else changed after that (error 1020).
+     */
+    public function lock(int $workflowId): void
+    {
+        $connection = $this->getConnection();
+        $connection->fetchOne(
+            $connection->select()
+                ->from($this->getMainTable(), 'workflow_id')
+                ->where('workflow_id = ?', $workflowId)
+                ->forUpdate()
+        );
+    }
+
+    public function setChangedAt(int $workflowId, string $utcDate): void
+    {
+        $this->getConnection()->update(
+            $this->getMainTable(),
+            ['updated_at' => $utcDate],
+            ['workflow_id = ?' => $workflowId]
+        );
+    }
+
+    /**
      * @return int[]
      */
     public function lookupWebsiteIds(int $workflowId): array

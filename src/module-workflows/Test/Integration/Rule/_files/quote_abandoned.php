@@ -1,9 +1,9 @@
 <?php
 /**
- * Fixture (docs/20 §5, #15): one inactive ("abandoned") quote with stored
- * flat totals so the Quote condition can evaluate through phase-2 hydration
- * (QuoteHydrator via CartRepositoryInterface). Inactive so CartRepository::get
- * returns the stored totals rather than recollecting an empty cart to zero.
+ * Fixture: one inactive ("abandoned") quote with stored flat totals so the
+ * Quote condition can evaluate through phase-2 hydration (QuoteHydrator via
+ * CartRepositoryInterface). Inactive so CartRepository::get returns the stored
+ * totals rather than recollecting an empty cart to zero.
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.
