@@ -58,6 +58,19 @@ class ResolverTest extends TestCase
         $this->assertSame('My Flow', $this->resolver->resolve('{{ workflow.name }}', $ctx));
     }
 
+    public function testTheSameShortListIsAvailableInThePreviewAndLiveMessage(): void
+    {
+        $ctx = $this->context(
+            trigger: ['items' => [['sku' => 'A'], ['sku' => 'B']]],
+            steps: ['also' => ['items' => [['sku' => 'C'], ['sku' => 'B']]]]
+        );
+        $message = '{{ trigger.items | concat: steps.also.items | reject: "sku", "A"'
+            . ' | map: "sku" | uniq | slice: -2, 2 | join: ", " }}';
+        $preview = Bootstrap::getObjectManager()->get(self::DRY_RUN_RESOLVER);
+        $this->assertSame('B, C', $preview->resolve($message, $ctx));
+        $this->assertSame('B, C', $this->resolver->resolve($message, $ctx));
+    }
+
     public function testNumberFilterFormatsUnquotedDecimalsArgument(): void
     {
         $ctx = $this->context(trigger: ['grand_total' => '199.5']);

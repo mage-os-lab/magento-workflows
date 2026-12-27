@@ -38,6 +38,7 @@ class TextLogicTest extends TestCase
             ['item_id' => '3', 'name' => 'Cap'],
         ],
         'tags' => 'vip, new,vip',
+        'sparse' => [null, '', false, 0, 'test', null],
     ];
 
     private function resolve(string $text): string
@@ -171,6 +172,67 @@ class TextLogicTest extends TestCase
             '{{ "now" | date: "Y" }}' => date('Y'),
             '{{ trigger.coupon | default: "none" }}' => 'none',
         ]);
+    }
+
+    public function testTextFiltersPreserveUnicodeAndDoNotInterpretReplacements(): void
+    {
+        $this->assertTexts([
+            '{{ "  A  " | lstrip | append: "!" }}' => 'A  !',
+            '{{ "  A  " | rstrip | prepend: "!" }}' => '!  A',
+            '{{ "da-da-da" | remove_first: "da" }}' => '-da-da',
+            '{{ "da-da-da" | remove_last: "da" }}' => 'da-da-',
+            '{{ "a.b.c" | replace_first: ".", "$1" }}' => 'a$1b.c',
+            '{{ "müller müller" | replace_last: "ü", "u" }}' => 'müller muller',
+            '{{ "müller" | slice: 1 }}' => 'ü',
+            '{{ "Crème 🍋" | slice: -2, 2 }}' => ' 🍋',
+            '{{ "ABC" | slice: -5, 2 }}' => '',
+            '{{ "ABC" | slice: "oops" }}' => 'ABC',
+            '{{ "Three   different words" | truncatewords: 2, "…" }}' => 'Three different…',
+            '{{ "Two words" | truncatewords: 2 }}' => 'Two words',
+            '{{ "A &amp; B <x>" | escape_once | escape_once }}' => 'A &amp; B &lt;x&gt;',
+            '{{ "M%C3%BCnchen+%2B+Berlin" | url_decode }}' => 'München + Berlin',
+            '{{ "%FF" | url_decode }}' => '%FF',
+        ]);
+        $this->assertFalse((new Filters())->writesHtml('escape_once', ['raw'], true));
+        $this->assertTrue((new Filters())->writesHtml('escape_once', 'text', true));
+        $this->assertSame('NameTown', $this->resolve("{{ \"Name\r\nTown\" | strip_newlines }}"));
+    }
+
+    public function testListsCanBeCombinedSelectedAndSearched(): void
+    {
+        $this->assertTexts([
+            '{{ trigger.items | slice: -2, 2 | map: "sku" | join: "/" }}' => 'A/C',
+            '{{ trigger.items | slice: -5, 2 | size }}' => '0',
+            '{{ trigger.items | slice: 1 | first | json }}' => '{"sku":"A","name":"Ball","qty":"1.0000","price":"9"}',
+            '{{ trigger.sparse | compact | json }}' => '["",false,0,"test"]',
+            '{{ trigger.items | concat: trigger.bought | size }}' => '5',
+            '{{ trigger.items | concat: trigger.name | size }}' => '3',
+            '{{ trigger.items | sort_natural: "price" | map: "sku" | join: "" }}' => 'CBA',
+            '{{ trigger.items | find: "sku", "B" | json }}' => '{"sku":"B","name":"Bag <large>","qty":"2.0000","price":"34.5"}',
+            '{{ trigger.items | find_index: "sku", "B" | default: "none" }}' => '0',
+            '{{ trigger.items | find_index: "sku", "Z" | default: "none" }}' => 'none',
+            '{{ trigger.items | has: "qty", 1 }}' => '1',
+            '{{ trigger.items | has: "sku", "Z" | default: "no" }}' => 'no',
+            '{{ trigger.items | reject: "qty" | map: "sku" | join: "" }}' => 'C',
+            '{{ trigger.items | reject: "sku", "A" | map: "sku" | join: "" }}' => 'BC',
+        ]);
+    }
+
+    public function testOversizedIntermediateListsAndJoinedOutputStopEarly(): void
+    {
+        $filters = new Filters();
+        foreach ([
+            ['split', str_repeat('x', 10001), ['']],
+            ['concat', array_fill(0, 10000, 1), [[2]]],
+            ['join', array_fill(0, 10000, 1), [str_repeat(' ', 201)]],
+        ] as [$name, $value, $arguments]) {
+            try {
+                $filters->apply($name, $value, $arguments);
+                $this->fail('Must stop ' . $name);
+            } catch (TextException $e) {
+                $this->assertTrue($e->getMessage() !== '');
+            }
+        }
     }
 
     public function testADayStaysTheSameDayInEveryTimeZone(): void

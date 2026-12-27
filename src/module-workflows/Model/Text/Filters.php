@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Model\Text;
 
 use MageOS\Workflows\Model\Math\Decimal;
 use MageOS\Workflows\Model\Rule\ValueComparator;
+use MageOS\Workflows\Model\Variable\ItemList;
 use MageOS\Workflows\Model\Variable\ValueReader;
 
 /**
@@ -25,15 +26,17 @@ class Filters
     /** Filters that work on a whole list */
     private const LIST_FILTERS = [
         'count', 'size', 'pluck', 'map', 'join', 'table', 'json', 'first', 'last', 'sort', 'reverse', 'where', 'uniq',
-        'sum', 'lines',
+        'sum', 'lines', 'compact', 'concat', 'slice', 'sort_natural', 'find', 'find_index', 'has', 'reject',
     ];
     private const TEXT_FILTERS = [
         'upper', 'upcase', 'lower', 'downcase', 'trim', 'strip', 'capitalize', 'append', 'prepend', 'remove', 'replace',
         'truncate', 'escape', 'url_encode', 'strip_html', 'newline_to_br', 'split', 'default', 'date', 'number',
-        'money', 'button', 'link',
+        'money', 'button', 'link', 'escape_once', 'lstrip', 'rstrip', 'strip_newlines', 'truncatewords', 'url_decode',
+        'remove_first', 'remove_last', 'replace_first', 'replace_last',
     ];
     /** These change how a text is written, not what it says */
     private const STYLE_FILTERS = [
+        'lstrip', 'rstrip', 'strip_newlines', 'truncatewords', 'escape_once',
         'default', 'escape', 'upper', 'upcase', 'lower', 'downcase', 'capitalize', 'trim', 'strip', 'truncate',
     ];
     private const MATH_FILTERS = [
@@ -52,6 +55,7 @@ class Filters
 
     /** A replacement can make a text much longer than the one it is used in */
     private const MAX_LENGTH = 2000000;
+    private const MAX_ITEMS = 10000;
     private const MAX_DECIMALS = 20;
 
     private const BUTTON = 'display:inline-block;padding:12px 24px;background:#1f2937;color:#ffffff;'
@@ -98,7 +102,7 @@ class Filters
      */
     public function writesHtml(string $name, mixed $value, bool $useHtml): bool
     {
-        return $name === 'escape' || ($useHtml && match ($name) {
+        return (!is_array($value) && in_array($name, ['escape', 'escape_once'], true)) || ($useHtml && match ($name) {
             'table' => is_array($value),
             'button', 'link' => is_scalar($value) && $this->isAddress((string) $value),
             default => false,
@@ -117,6 +121,14 @@ class Filters
         bool $useHtml = false,
         ?ValueReader $reader = null
     ): mixed {
+        if ($name === 'concat') {
+            $other = ItemList::from($arguments[0] ?? null);
+            if (!is_array($value) || !array_is_list($value) || $other === null) {
+                return $value;
+            }
+            $this->checkSize(count($value) + count($other));
+            return array_merge($value, $other);
+        }
         $text = isset($arguments[0]) ? $this->toText($arguments[0]) : null;
         if ($name === 'json') {
             return (string) json_encode(is_array($value) ? $value : $this->toText($value), JSON_UNESCAPED_SLASHES);
@@ -163,6 +175,9 @@ class Filters
         return (string) $value;
     }
 
+    /**
+     * @param array<int, mixed> $arguments
+     */
     private function applyToText(string $name, string $value, ?string $argument, array $arguments): mixed
     {
         switch ($name) {
@@ -175,12 +190,28 @@ class Filters
             case 'trim':
             case 'strip':
                 return trim($value);
+            case 'lstrip':
+                return ltrim($value);
+            case 'rstrip':
+                return rtrim($value);
+            case 'strip_newlines':
+                return str_replace(["\r", "\n"], '', $value);
             case 'capitalize':
                 return mb_strtoupper(mb_substr($value, 0, 1)) . mb_strtolower(mb_substr($value, 1));
             case 'append':
                 return $value . $argument;
             case 'prepend':
                 return $argument . $value;
+            case 'remove_first':
+            case 'remove_last':
+            case 'replace_first':
+            case 'replace_last':
+                if ($argument === null || $argument === '') {
+                    return $value;
+                }
+                $at = str_ends_with($name, '_last') ? strrpos($value, $argument) : strpos($value, $argument);
+                $text = str_starts_with($name, 'replace_') ? $this->toText($arguments[1] ?? '') : '';
+                return $at === false ? $value : substr_replace($value, $text, $at, strlen($argument));
             case 'remove':
                 return $argument === null || $argument === '' ? $value : str_replace($argument, '', $value);
             case 'replace':
@@ -189,8 +220,27 @@ class Filters
                     : $this->replace($value, $argument, $this->toText($arguments[1] ?? ''));
             case 'truncate':
                 return $this->truncate($value, $argument, isset($arguments[1]) ? $this->toText($arguments[1]) : '...');
+            case 'slice':
+                return $this->slice($value, $argument, $arguments[1] ?? 1);
+            case 'truncatewords':
+                $length = $argument !== null && ctype_digit($argument) ? max(1, (int) $argument) : 15;
+                if ($length >= strlen($value)) {
+                    return $value;
+                }
+                $this->checkSize($length);
+                $words = preg_split('/\s+/u', trim($value), $length + 1, PREG_SPLIT_NO_EMPTY);
+                if (!$words || count($words) <= $length) {
+                    return $value;
+                }
+                array_pop($words);
+                return implode(' ', $words) . $this->toText($arguments[1] ?? '...');
+            case 'escape_once':
+                return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
             case 'escape':
                 return $this->escape($value);
+            case 'url_decode':
+                $decoded = urldecode($value);
+                return mb_check_encoding($decoded, 'UTF-8') ? $decoded : $value;
             case 'url_encode':
                 return urlencode($value);
             case 'strip_html':
@@ -198,9 +248,15 @@ class Filters
             case 'newline_to_br':
                 return nl2br($value);
             case 'split':
-                return $value === '' ? [] : ($argument === null || $argument === ''
-                    ? mb_str_split($value)
-                    : explode($argument, $value));
+                if ($value === '') {
+                    return [];
+                }
+                if ($argument === null || $argument === '') {
+                    $this->checkSize(mb_strlen($value));
+                    return mb_str_split($value);
+                }
+                $this->checkSize(1 + substr_count($value, $argument));
+                return explode($argument, $value);
             case 'default':
                 return $value === '' ? (string) $argument : $value;
             case 'number':
@@ -212,6 +268,29 @@ class Filters
                 return $this->formatDate($value, $argument);
             default:
                 return $value;
+        }
+    }
+
+    /**
+     * @param string|array<int, mixed> $value
+     * @return string|array<int, mixed>
+     */
+    private function slice(string|array $value, ?string $start, mixed $length): string|array
+    {
+        if (!preg_match('/\A-?[0-9]+\z/', (string) $start) || !is_scalar($length) || !ctype_digit((string) $length)) {
+            return $value;
+        }
+        $offset = (int) $start;
+        if (is_array($value)) {
+            return $offset < -count($value) ? [] : array_slice($value, $offset, (int) $length);
+        }
+        return $offset < -mb_strlen($value) ? '' : mb_substr($value, $offset, (int) $length);
+    }
+
+    private function checkSize(int $count): void
+    {
+        if ($count > self::MAX_ITEMS) {
+            throw new TextException((string) __('A list in this text can have at most %1 items.', self::MAX_ITEMS));
         }
     }
 
@@ -318,29 +397,40 @@ class Filters
             case 'pluck':
             case 'map':
                 return $this->getColumn($list, (string) $argument);
+            case 'compact':
+                return array_values(array_filter($list, static fn (mixed $item): bool => $item !== null));
+            case 'slice':
+                return $this->slice($list, $argument, $arguments[1] ?? 1);
             case 'join':
-                return implode((string) $argument, array_map(
-                    [$this, 'toCell'],
-                    $list
-                ));
+                $length = max(0, count($list) - 1) * strlen((string) $argument);
+                foreach ($list as $index => $item) {
+                    $list[$index] = $this->toCell($item);
+                    $length += strlen($list[$index]);
+                    if ($length > self::MAX_LENGTH) {
+                        throw new TextException((string) __('This list is too long to join. Select fewer items.'));
+                    }
+                }
+                return implode((string) $argument, $list);
             case 'first':
                 return $list[0] ?? '';
             case 'last':
                 return $list === [] ? '' : $list[count($list) - 1];
             case 'reverse':
                 return array_reverse($list);
+            case 'sort_natural':
+                usort($list, fn (mixed $a, mixed $b): int => $this->order($a, $b, $argument, true));
+                return $list;
             case 'sort':
                 usort($list, fn (mixed $a, mixed $b): int => $this->order($a, $b, $argument));
                 return $list;
             case 'uniq':
                 return $this->uniq($list, $argument);
             case 'where':
-                return array_values(array_filter($list, function (mixed $row) use ($argument, $arguments): bool {
-                    $field = is_array($row) ? ($row[(string) $argument] ?? null) : null;
-                    return array_key_exists(1, $arguments)
-                        ? $this->comparator->matches($field, '==', $this->toText($arguments[1]))
-                        : !in_array($field, [null, '', false, 0, '0'], true);
-                }));
+            case 'reject':
+            case 'find':
+            case 'find_index':
+            case 'has':
+                return $this->select($list, $name, (string) $argument, $arguments);
             case 'sum':
                 $sum = '0';
                 foreach ($argument === null ? $list : $this->getColumn($list, $argument) as $number) {
@@ -368,9 +458,44 @@ class Filters
     }
 
     /**
+     * Match once per row with the shop's existing comparison rules. A
+     * single-result filter can stop as soon as the first row matches.
+     *
+     * @param array<int, mixed> $list
+     * @param array<int, mixed> $arguments
+     */
+    private function select(array $list, string $name, string $property, array $arguments): mixed
+    {
+        $expected = array_key_exists(1, $arguments) ? $this->toText($arguments[1]) : null;
+        $matches = [];
+        foreach ($list as $index => $row) {
+            $field = is_array($row) ? ($row[$property] ?? null) : null;
+            $match = $expected === null
+                ? !in_array($field, [null, '', false, 0, '0'], true)
+                : $this->comparator->matches($field, '==', $expected);
+            if ($name === 'where' || $name === 'reject') {
+                if ($match === ($name === 'where')) {
+                    $matches[] = $row;
+                }
+            } elseif ($match) {
+                return match ($name) {
+                    'find' => $row,
+                    'find_index' => (string) $index,
+                    default => true,
+                };
+            }
+        }
+        return match ($name) {
+            'find', 'find_index' => null,
+            'has' => false,
+            default => $matches,
+        };
+    }
+
+    /**
      * Numbers by size, everything else by the alphabet
      */
-    private function order(mixed $a, mixed $b, ?string $field): int
+    private function order(mixed $a, mixed $b, ?string $field, bool $alphabetical = false): int
     {
         if ($field !== null) {
             $a = is_array($a) ? ($a[$field] ?? null) : null;
@@ -378,6 +503,9 @@ class Filters
         }
         $a = $this->toCell($a);
         $b = $this->toCell($b);
+        if ($alphabetical) {
+            return strcmp(mb_strtolower($a), mb_strtolower($b));
+        }
         return is_numeric($a) && is_numeric($b) ? (float) $a <=> (float) $b : strnatcasecmp($a, $b);
     }
 
