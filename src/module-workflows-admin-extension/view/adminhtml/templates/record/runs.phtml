@@ -1,0 +1,93 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ *
+ * @var \MageOS\WorkflowsAdminExtension\Block\Adminhtml\RecordRuns $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ */
+$workflows = $block->getStartableWorkflows();
+$runs = $block->getRuns();
+$idle = $block->getIdleWorkflows();
+?>
+<div class="admin__page-section mageos-record-runs">
+    <?php if ($block->getPauseNotice() !== ''): ?>
+        <div class="message message-warning warning"><div><?=
+            $escaper->escapeHtml($block->getPauseNotice()) ?></div></div>
+    <?php endif; ?>
+    <?php if ($workflows !== []): ?>
+        <div class="mageos-record-run"
+             data-url="<?= $escaper->escapeUrl($block->getRunUrl()) ?>"
+             data-entity-id="<?= (int) $block->getEntityId() ?>">
+            <label for="mageos-record-run"><?= $escaper->escapeHtml(__('Run a workflow now')) ?></label>
+            <select id="mageos-record-run" class="admin__control-select">
+                <option value=""><?= $escaper->escapeHtml(__('Choose a workflow')) ?></option>
+                <?php foreach ($workflows as $id => $name): ?>
+                    <option value="<?= (int) $id ?>"><?= $escaper->escapeHtml($name) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button type="button" class="action-default" disabled>
+                <span><?= $escaper->escapeHtml(__('Run')) ?></span>
+            </button>
+        </div>
+        <?= /* @noEscape */ $secureRenderer->renderTag(
+            'script',
+            [],
+            "require(['MageOS_WorkflowsAdminExtension/js/run-workflow']);",
+            false
+        ) ?>
+    <?php endif; ?>
+    <?php if ($runs === []): ?>
+        <p><?= $escaper->escapeHtml(__('No workflow ran here yet.')) ?></p>
+    <?php else: ?>
+        <table class="data-grid">
+            <thead>
+            <tr>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Workflow')) ?></th>
+                <?php if ($block->hasOtherRecords()): ?>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('For')) ?></th>
+                <?php endif; ?>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Status')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('What happened')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Started')) ?></th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($runs as $run): ?>
+                <tr>
+                    <td><a href="<?= $escaper->escapeUrl($run['url']) ?>"><?= $escaper->escapeHtml($run['name']) ?></a></td>
+                    <?php if ($block->hasOtherRecords()): ?>
+                        <td><?php if (!empty($run['record']['url'])): ?>
+                            <a href="<?= $escaper->escapeUrl($run['record']['url']) ?>"><?=
+                                $escaper->escapeHtml($run['record']['label']) ?></a>
+                        <?php else: ?>
+                            <?= $escaper->escapeHtml($run['record']['label'] ?? '') ?>
+                        <?php endif; ?></td>
+                    <?php endif; ?>
+                    <td>
+                        <span class="mageos-run-status _<?= $escaper->escapeHtmlAttr($run['state']) ?>">
+                            <?= $escaper->escapeHtml($run['label']) ?>
+                        </span>
+                    </td>
+                    <td><?= $escaper->escapeHtml($run['note']) ?></td>
+                    <td><?= $escaper->escapeHtml($run['started']) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+    <?php if ($idle !== []): ?>
+        <details class="mageos-run-more"<?= $runs === [] && $block->getPauseNotice() === '' ? ' open' : '' ?>>
+            <summary><?= $escaper->escapeHtml(__('Why didn\'t another workflow run?')) ?></summary>
+            <p><?= $escaper->escapeHtml(__(
+                'Workflows only run for what happens while they are on. These never ran here:'
+            )) ?></p>
+            <ul>
+                <?php foreach ($idle as $line): ?>
+                    <li><?= $escaper->escapeHtml($line) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </details>
+    <?php endif; ?>
+</div>

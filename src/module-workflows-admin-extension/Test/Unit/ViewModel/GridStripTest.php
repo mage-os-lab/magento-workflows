@@ -7,12 +7,17 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsAdminExtension\Test\Unit\ViewModel;
 
+use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Module\Manager as ModuleManager;
+use MageOS\Workflows\Test\Unit\Stub\RecordingResourceConnection;
+use MageOS\Workflows\Test\Unit\Stub\StubPauseSwitch;
 use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
 use MageOS\WorkflowsAdminExtension\Model\WorkflowCountProvider;
 use MageOS\WorkflowsAdminExtension\Test\Unit\Stub\FakeAuthorization;
 use MageOS\WorkflowsAdminExtension\Test\Unit\Stub\FakeEntityTypeMetadataProvider;
 use MageOS\WorkflowsAdminExtension\Test\Unit\Stub\RecordingUrlBuilder;
 use MageOS\WorkflowsAdminExtension\ViewModel\GridStrip;
+use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -20,7 +25,7 @@ use PHPUnit\Framework\TestCase;
  * matrix is the load-bearing behavior: a feature bolted onto native admin pages
  * must stay invisible when the toggle is off, when the admin can't view
  * workflows, or when there is nothing worth showing. The link builder must
- * produce the filters_modifier deep link the workflow grid understands.
+ * link to the workflows for this kind of record.
  */
 class GridStripTest extends TestCase
 {
@@ -56,15 +61,28 @@ class GridStripTest extends TestCase
         array $counts,
         array $acl,
         bool $toggleOn = true,
-        ?RecordingUrlBuilder $url = null
+        ?RecordingUrlBuilder $url = null,
+        ?ResourceConnection $resource = null,
+        bool $isPaused = false
     ): GridStrip {
         return new GridStrip(
-            ['sales_order_index' => 'sales_order'],
             $this->countProvider($counts),
             new FakeEntityTypeMetadataProvider(['sales_order' => 'Orders', 'customer' => 'Customers']),
             new FakeAuthorization($acl),
             new StubScopeConfig([self::CONFIG_EXPOSE => $toggleOn]),
-            $url ?? new RecordingUrlBuilder()
+            $url ??= new RecordingUrlBuilder(),
+            new EditorUrl($url, new class () extends ModuleManager {
+                public function __construct()
+                {
+                }
+
+                public function isEnabled($moduleName)
+                {
+                    return true;
+                }
+            }, new FakeAuthorization($acl)),
+            $resource ?? new RecordingResourceConnection(),
+            new StubPauseSwitch($isPaused)
         );
     }
 
@@ -123,24 +141,67 @@ class GridStripTest extends TestCase
         $this->assertSame(4, $strip->getTotalCount('sales_order'));
     }
 
-    public function testViewUrlCarriesFiltersModifierForEntityType(): void
+    public function testTheLinkShowsTheWorkflowsOfTheSentence(): void
     {
-        $url = new RecordingUrlBuilder();
-        $strip = $this->gridStrip(
-            ['enabled' => 1, 'total' => 1],
-            ['MageOS_Workflows::view' => true],
-            true,
-            $url
-        );
+        foreach ([
+            [1, ['entity_type' => ['sales_order'], 'status' => [1]]],
+            [0, ['entity_type' => ['sales_order']]],
+        ] as [$enabled, $filters]) {
+            $url = new RecordingUrlBuilder();
+            $strip = $this->gridStrip(
+                ['enabled' => $enabled, 'total' => 3],
+                ['MageOS_Workflows::view' => true],
+                true,
+                $url
+            );
 
-        $strip->getViewUrl('sales_order');
+            $strip->getViewUrl('sales_order');
 
-        $call = $url->calls[0];
-        $this->assertSame('mageos_workflows/workflow/index', $call['route']);
-        // Must be under _query — a nested route param is dropped by Magento\Framework\Url.
-        $modifier = $call['params']['_query']['filters_modifier']['entity_type'];
-        $this->assertSame('eq', $modifier['condition_type']);
-        $this->assertSame('sales_order', $modifier['value']);
+            // Under _query: Magento\Framework\Url drops an array among the other parameters
+            $this->assertSame(
+                ['route' => 'mageos_workflows/workflow/index', 'params' => ['_query' => ['filters' => $filters]]],
+                $url->calls[0]
+            );
+        }
+    }
+
+    public function testSaysHowManyWaitForADecision(): void
+    {
+        foreach ([
+            [0, ''],
+            [1, '1 waits for a decision'],
+            [3, '3 wait for a decision'],
+        ] as [$count, $expected]) {
+            $resource = new RecordingResourceConnection();
+            $resource->answers = [$count];
+            $strip = $this->gridStrip(['enabled' => 1, 'total' => 1], [], true, null, $resource);
+
+            $this->assertSame($expected, $strip->getDecisions('sales_order'));
+        }
+    }
+
+    public function testSaysHowManyAreOnInASentence(): void
+    {
+        foreach ([
+            [0, 'sales_order', 'No workflow is on for orders'],
+            [1, 'customer', '1 workflow is on for customers'],
+            [3, 'sales_order', '3 workflows are on for orders'],
+            [2, 'rma', '2 workflows are on for "rma"'],
+        ] as [$enabled, $entityType, $expected]) {
+            $strip = $this->gridStrip(['enabled' => $enabled, 'total' => 3], ['MageOS_Workflows::view' => true]);
+
+            $this->assertSame($expected, $strip->getSummary($entityType));
+        }
+    }
+
+    public function testSaysThatAllArePaused(): void
+    {
+        $getSummary = fn (int $enabled): string => $this
+            ->gridStrip(['enabled' => $enabled, 'total' => 3], [], true, null, null, true)
+            ->getSummary('sales_order');
+
+        $this->assertSame('All workflows are paused', $getSummary(2));
+        $this->assertSame('No workflow is on for orders', $getSummary(0));
     }
 
     public function testCreateUrlPassesEntityTypeParam(): void
@@ -156,18 +217,7 @@ class GridStripTest extends TestCase
         $strip->getCreateUrl('customer');
 
         $call = $url->calls[0];
-        $this->assertSame('mageos_workflows/workflow/edit', $call['route']);
+        $this->assertSame('mageos_workflows_canvas/canvas/edit', $call['route']);
         $this->assertSame('customer', $call['params']['entity_type']);
-    }
-
-    public function testEntityLabelFromCatalogueWithCodeFallback(): void
-    {
-        $strip = $this->gridStrip(
-            ['enabled' => 1, 'total' => 1],
-            ['MageOS_Workflows::view' => true]
-        );
-
-        $this->assertSame('Orders', $strip->getEntityLabel('sales_order'));
-        $this->assertSame('unknown_type', $strip->getEntityLabel('unknown_type'), 'Unknown code falls back to itself');
     }
 }

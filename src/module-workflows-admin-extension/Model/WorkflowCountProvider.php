@@ -15,18 +15,12 @@ use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Counts, per entity type, how many workflows exist and how many are enabled —
- * the numbers the grid strip renders (docs/discovery/entity-grid-visibility.md
- * §4). One getList() filtered by entity_type; enabled = STATUS_ENABLED rows
- * (Shadow/Suspended/Disabled are not "active"), matching the admin-ui status
- * source. The grid table is tiny (dozens of rows), so counting fetched items is
- * cheaper than a second aggregate query.
+ * How many workflows a kind of record has, and how many of them are switched on, for
+ * the lines above Magento's own lists.
  *
- * The result is cached under a per-entity-type key tagged with CACHE_TAG so the
- * repository plugin (InvalidateCountCache) can drop every entry on any
- * save/delete. A failed or throwing lookup degrades to zero counts and is NOT
- * cached (so a transient failure retries next page load) — surfacing workflows
- * on a core admin page must never break that page's render.
+ * Cached until a workflow is saved or deleted, see InvalidateCountCache. If the
+ * numbers can't be read, they are 0 and aren't cached: the page of the orders must
+ * never break because of a workflow.
  */
 class WorkflowCountProvider
 {
