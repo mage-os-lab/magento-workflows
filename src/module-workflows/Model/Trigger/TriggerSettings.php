@@ -83,7 +83,7 @@ class TriggerSettings
     /**
      * What the editor asks for in the start, and how it says it on the card
      *
-     * @return array{fields: array<int, array<string, mixed>>, summary: string, summaryOne: string}|null
+     * @return array{fields: array<int, array<string, mixed>>, summary?: string, summaryOne?: string, exampleOnly?: string}|null
      */
     public function getForm(string $event): ?array
     {

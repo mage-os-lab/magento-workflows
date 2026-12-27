@@ -5,13 +5,17 @@
  * See LICENSE.txt for license details.
  */
 -->
-<!-- Events of orders and carts that mageos-common-async-events doesn't have. The service loads the
-     record by the ID in the event. What else the event contains, such as from_status, is kept.
+<!-- Events of orders and carts that mageos-common-async-events doesn't have. For messages from
+     EventPublisher, QueuedEventPlugin delivers the supplied data without reloading the record.
+     In particular, a deleted order no longer exists when the consumer runs.
 
      Paid orders and invoices aren't here: mageos-common-async-events has events for them, and a
      workflow would start twice. -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:MageOS_AsyncEvents:etc/async_events.xsd">
+    <async_event name="sales.order.deleted">
+        <service class="Magento\Sales\Api\OrderRepositoryInterface" method="get"/>
+    </async_event>
     <async_event name="sales.order.status_changed">
         <service class="Magento\Sales\Api\OrderRepositoryInterface" method="get"/>
     </async_event>

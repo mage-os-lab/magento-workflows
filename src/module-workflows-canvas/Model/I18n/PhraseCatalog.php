@@ -460,6 +460,7 @@ class PhraseCatalog
             'Next runs:' => (string) __('Next runs:'),
             'No' => (string) __('No'),
             'No longer available' => (string) __('No longer available'),
+            'No messages are sent.' => (string) __('No messages are sent.'),
             'No saved segments yet' => (string) __('No saved segments yet'),
             'No start is called like that.' => (string) __('No start is called like that.'),
             'No, it doesn’t fit.' => (string) __('No, it doesn’t fit.'),

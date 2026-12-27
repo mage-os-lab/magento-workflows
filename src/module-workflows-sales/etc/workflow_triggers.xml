@@ -54,6 +54,11 @@
     </entity>
 
     <!-- Sales -->
+    <entity type="deleted_order" label="Deleted order" translate="label">
+        <field name="entity_id" label="Order ID" sample="123" translate="label"/>
+    </entity>
+    <trigger event="sales.order.deleted" entity="deleted_order" label="Order Deleted" group="Sales"
+             description="An extension removes an order. Cancellations do not count. Only the order ID remains." translate="label group description"/>
     <trigger event="sales.order.created" entity="sales_order" label="Order Created" group="Sales"
              description="A customer places an order, or staff create one in the admin." translate="label group description"/>
     <trigger event="sales.order.updated" entity="sales_order" label="Order Updated" group="Sales"

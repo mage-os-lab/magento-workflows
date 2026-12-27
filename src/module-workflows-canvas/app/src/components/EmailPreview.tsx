@@ -40,7 +40,8 @@ export function EmailPreview({ api, doc, recent, record: first, step, canSend, o
   const [to, setTo] = useState<string | null>(null);
   /** Address the test went to, '' while it's sent */
   const [sent, setSent] = useState<string | null>(null);
-  const hasRecord = doc.meta.entityType !== 'none';
+  const example = api.testExample(doc);
+  const hasRecord = !example && doc.meta.entityType !== 'none';
   const isChoosing = hasRecord && record === null;
   const failed = (e: unknown): void => setError(messageOf(e));
 
@@ -114,7 +115,7 @@ export function EmailPreview({ api, doc, recent, record: first, step, canSend, o
             }}
           />
         ) : (
-          <p>{t('With what the search finds right now.')}</p>
+          <p>{example ?? t('With what the search finds right now.')}</p>
         )}
         {canSend && (
           <form

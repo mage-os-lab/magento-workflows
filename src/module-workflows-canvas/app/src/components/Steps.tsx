@@ -29,7 +29,10 @@ export function stepChoices(config: MountConfig, recordTypes: string[], blocked:
   }
   flow.push({ key: 'stop', label: t('Stop here'), hint: t('Ends this path'), words: t('end, finish, exit'), icon: 'stop', tone: 'stop' });
 
-  const groups: MenuGroup[] = [{ label: t('Decide and wait'), items: flow }];
+  // Only a live record can receive a later event. A timed delay is still useful.
+  const starts = config.triggers.filter((trigger) => trigger.entity === recordTypes[0]);
+  const onlyExamples = starts.length > 0 && starts.every((trigger) => trigger.exampleOnly);
+  const groups: MenuGroup[] = [{ label: t('Decide and wait'), items: onlyExamples ? flow.filter((item) => item.key !== 'wait') : flow }];
   const actions = config.actionsMeta
     .filter((a) => a.applicableEntities.length === 0 || a.applicableEntities.some((e) => recordTypes.includes(e)))
     .sort((a, b) => groupRank(a.group) - groupRank(b.group));

@@ -257,6 +257,47 @@ test('changes that aren’t live can be discarded, and brought back', async ({ p
   expect((await editor.saved()).steps.s1.config).toEqual({ comment: 'Mine' });
 });
 
+test('a deleted order uses the example ID and never asks for a real order or offers a live run', async ({ page }) => {
+  editor.email = { subject: 'An order was removed', html: '<h1>Order ID 123</h1>' };
+  const start = {
+    event: 'sales.order.deleted', entity: 'deleted_order', label: 'Order Deleted', group: 'Sales',
+    exampleOnly: 'This preview uses example order ID 123. No order is deleted.',
+  };
+  const mail = { code: 'notify.email', label: 'Send Email', group: 'Messages', applicableEntities: [], outputFields: {}, configForm: [
+    { name: 'body', label: 'Message', type: 'textarea', content: 'message' },
+  ] };
+  await editor.openSteps({ s1: { type: 'action', action: 'notify.email', config: { body: 'Order deleted' }, next: null } }, 's1', {
+    status: 1, version: 3, triggerRef: start.event, entityType: start.entity,
+  }, {
+    triggers: [...config.triggers, start], actionsMeta: [mail],
+    actions: { 'notify.email': { label: 'Send Email', group: 'Messages' } }, emailActions: { 'notify.email': true },
+    endpoints: { ...config.endpoints, emailPreview: '/__emailPreview', emailTest: '/__emailTest' },
+  });
+  await editor.card('Send Email').click();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Preview' });
+  await expect(preview).toContainText(start.exampleOnly);
+  await expect(preview.getByRole('group', { name: 'With the data of' })).toHaveCount(0);
+  await expect(page.frameLocator('.wfe-email iframe').getByRole('heading')).toHaveText('Order ID 123');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add a step here', exact: true }).last().click();
+  await page.getByRole('combobox', { name: 'Add a step' }).fill('Wait');
+  await expect(page.getByRole('option', { name: 'Wait for some time' })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Wait until something happens' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Run now' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Test' });
+  await expect(panel).toContainText(start.exampleOnly);
+  await expect(panel.getByText('Test with')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Run test' }).click();
+  await expect(page.locator('.wfe-verdict')).toHaveText('It would run');
+  expect(editor.posted.find((post) => post.kind === 'test')?.fields.get('entity_id')).toBe('0');
+  expect(kinds()).not.toContain('runNow');
+});
+
 test('a test shows the paths that exclude each other, and its result is gone with another record', async ({ page }) => {
   editor.records.push({ id: 13, label: '#000000013 · John' });
   editor.testResult = {

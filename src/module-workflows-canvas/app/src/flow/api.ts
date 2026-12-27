@@ -319,6 +319,13 @@ export class Api {
     return bodyOf(ask(this.config.endpoints.version, { workflow_id: String(id), version: String(version) }));
   }
 
+  /** What the example is, if this event cannot be tested with a live record. */
+  testExample({ meta }: Doc): string | undefined {
+    return meta.triggerType === 'event'
+      ? this.config.triggers.find((trigger) => trigger.event === meta.triggerRef)?.exampleOnly
+      : undefined;
+  }
+
   /** Records the trigger can start with, the newest ones without a query. */
   async search({ entityType, triggerRef, triggerType }: Doc['meta'], query: string): Promise<RecentRecord[]> {
     return (await bodyOf(ask<{ items: RecentRecord[] }>(this.config.endpoints.entitySearch, { entity_type: entityType, trigger_ref: triggerType === 'event' ? triggerRef : '', q: query }))).items;
