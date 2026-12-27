@@ -86,6 +86,12 @@ class ProductVisitsTest extends TestCase
         ])->getOutput()['items'];
         self::assertSame('2024-06', $month[0]['key']);
         self::assertSame(1, $month[0]['views']);
+        $weekly = $this->report->execute($this->context, ['report_mode' => 'query',
+            'query' => 'FROM product_visits SHOW views TIMESERIES week SINCE 2024-06-07 UNTIL 2024-06-17',
+        ])->getOutput();
+        self::assertSame(['2024-06-03', '2024-06-10', '2024-06-17'], array_column($weekly['items'], 'week'));
+        // The wider range also includes Sunday, June 9. The view on June 6 is outside it.
+        self::assertSame([8, 0, 0], array_column($weekly['items'], 'views'));
     }
 
     /**

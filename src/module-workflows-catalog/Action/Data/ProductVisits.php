@@ -14,6 +14,7 @@ use Magento\Framework\Module\Manager;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\NeedsSetupInterface;
 use MageOS\Workflows\Model\Action\GroupedReport;
+use MageOS\Workflows\Model\Report\CalendarGroup;
 use MageOS\Workflows\Model\Report\Period;
 use MageOS\Workflows\Model\Report\ReportQuery;
 use MageOS\Workflows\Model\Search\RecordSearch;
@@ -99,8 +100,7 @@ class ProductVisits extends GroupedReport implements NeedsSetupInterface
     protected function groups(): array
     {
         return [
-            'day' => (string) __('Day'),
-            'month' => (string) __('Month'),
+            ...CalendarGroup::labels(),
             'store' => (string) __('Store View'),
             'audience' => (string) __('Visitor Type'),
         ];

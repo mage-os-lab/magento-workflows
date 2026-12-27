@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsSales\Action\Data;
 
 use Magento\Framework\DB\Select;
+use MageOS\Workflows\Model\Report\CalendarGroup;
 use MageOS\Workflows\Model\Report\ReportQuery;
 
 class SalesReport extends OrderReport
@@ -47,8 +48,7 @@ class SalesReport extends OrderReport
     protected function groups(): array
     {
         return [
-            'day' => (string) __('Day'),
-            'month' => (string) __('Month'),
+            ...CalendarGroup::labels(),
             'store' => (string) __('Store View'),
             'payment_method' => (string) __('Payment Method'),
             'shipping_country' => (string) __('Shipping Country'),
@@ -81,14 +81,12 @@ class SalesReport extends OrderReport
         return [
             'group_key' => match ($group) {
                 'all' => "'all'",
-                'day' => $day,
-                'month' => "LEFT($day, 7)",
                 'store' => 'COALESCE(main.store_id, 0)',
                 'payment_method', 'shipping_country' => 'picked.dimension',
                 'status' => "COALESCE(main.status, '')",
                 'customer_group' => 'COALESCE(main.customer_group_id, 0)',
                 'customer' => 'COALESCE(main.customer_id, 0)',
-                default => throw new \InvalidArgumentException('Unknown report group'),
+                default => CalendarGroup::expression($group, $day),
             },
             'orders' => 'COUNT(*)',
             'customers' => 'COUNT(DISTINCT main.customer_id)',

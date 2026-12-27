@@ -21,6 +21,13 @@ and `{{ item.total_sales | money }}`. To add up the whole week, use **Sum** on
 **Report rows** and select **Revenue after refunds**. A list of rows can also go into a
 message with `{{ steps.report.items | table }}`.
 
+To see completed weeks, try
+`FROM sales SHOW orders TIMESERIES week SINCE -4w UNTIL yesterday`. A week
+starts on Monday in the selected website's time zone. The first and last weeks
+can be partial. For exactly the previous Monday through Sunday use
+`DURING last_week`. Quarters have labels such as `2026-Q2`. Grouping never
+widens the dates you chose, even when the first label is earlier.
+
 ## How much of today's business is still in processing?
 
 For shops using the `processing` status code, try this before the afternoon dispatch.
@@ -151,10 +158,10 @@ A query cannot execute SQL or select an external data source.
 | `SHOW` | Choose one or more measures, separated by commas. Use the names in the editor. To rename a column, add `AS new_name`. Use a unique name of up to 48 letters, digits or underscores starting with a letter. Names are lowercased. Avoid reserved names, existing measures, groups, `id` and names ending in `_id`. |
 | `WHERE` | Optional. Compare up to five listed fields with a number or single-quoted text using `=`, `!=`, `<`, `>`, `<=` or `>=`. Join filters with `AND`. The usual conditions below the query still apply. |
 | `GROUP BY` | Pick one dimension. Only matching groups appear. The row contains the dimension value, `label` and the selected measures. |
-| `TIMESERIES` | Use `day` or `month` where available, in place of `GROUP BY`. Includes quiet periods as zero rows, oldest first. |
+| `TIMESERIES` | Use `day`, `week`, `month`, `quarter` or `year` where available, in place of `GROUP BY`. Includes quiet periods as zero rows, oldest first. |
 | `HAVING` | After `GROUP BY` or `TIMESERIES`, compare up to five selected measures to numbers. Use the same comparison operators as `WHERE` and join them with `AND`. |
-| `DURING` | Pick a preset such as `yesterday`, `last_7_days`, `last_30_days`, `this_month`, `last_month` or `this_year`. |
-| `SINCE` and `UNTIL` | Use in place of `DURING`. Both calendar dates count. `UNTIL` defaults to today. Use `today`, `yesterday`, `YYYY-MM-DD`, `-7d` or `-1m`. A month ending before the chosen day uses its last day. |
+| `DURING` | Pick a preset such as `yesterday`, `last_7_days`, `last_30_days`, `previous_30_days`, `last_90_days`, `last_365_days`, `this_week`, `last_week`, `this_month`, `last_month`, `this_year` or `last_year`. |
+| `SINCE` and `UNTIL` | Use in place of `DURING`. Both calendar dates count. `UNTIL` defaults to today. Use `today`, `yesterday`, `YYYY-MM-DD`, `-7d`, `-4w`, `-1m` or `-1y`. A month ending before the chosen day uses its last day. |
 | `ORDER BY` | Choose a selected measure or grouping and optionally `ASC` or `DESC`. Otherwise groups rank by the first measure, highest first. Ties use the grouping value in ascending order. |
 | `LIMIT` | Return 1 to 100 rows. The default is 100. `count` is the number returned, `total` counts all matching groups and `has_more` indicates later rows. |
 | `OFFSET` | After `LIMIT`, skip 0 to 10,000 groups. Going past the last group returns no rows and preserves the total. |

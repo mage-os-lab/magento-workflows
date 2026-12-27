@@ -20,12 +20,18 @@ class Period
     private const PERIODS = [
         'today' => ['today', 'today'],
         'yesterday' => ['yesterday', 'yesterday'],
+        'this_week' => ['monday this week', 'today'],
+        'last_week' => ['monday last week', 'sunday last week'],
         'last_7_days' => ['-7 days', 'yesterday'],
         'previous_7_days' => ['-14 days', '-8 days'],
         'last_30_days' => ['-30 days', 'yesterday'],
+        'previous_30_days' => ['-60 days', '-31 days'],
+        'last_90_days' => ['-90 days', 'yesterday'],
         'this_month' => ['first day of this month', 'today'],
         'last_month' => ['first day of last month', 'last day of last month'],
         'this_year' => ['first day of january this year', 'today'],
+        'last_year' => ['first day of january last year', 'last day of december last year'],
+        'last_365_days' => ['-365 days', 'yesterday'],
     ];
 
     /** @return list<array<string, mixed>> */
@@ -38,12 +44,18 @@ class Period
                 'options' => [
                     ['value' => 'today', 'label' => (string) __('Today')],
                     ['value' => 'yesterday', 'label' => (string) __('Yesterday')],
+                    ['value' => 'this_week', 'label' => (string) __('This week')],
+                    ['value' => 'last_week', 'label' => (string) __('Last week')],
                     ['value' => 'last_7_days', 'label' => (string) __('Last 7 days, without today')],
                     ['value' => 'previous_7_days', 'label' => (string) __('The 7 days before the last 7 days')],
                     ['value' => 'last_30_days', 'label' => (string) __('Last 30 days, without today')],
+                    ['value' => 'previous_30_days', 'label' => (string) __('The 30 days before the last 30 days')],
+                    ['value' => 'last_90_days', 'label' => (string) __('Last 90 days, without today')],
                     ['value' => 'this_month', 'label' => (string) __('This month')],
                     ['value' => 'last_month', 'label' => (string) __('Last month')],
                     ['value' => 'this_year', 'label' => (string) __('This year')],
+                    ['value' => 'last_year', 'label' => (string) __('Last year')],
+                    ['value' => 'last_365_days', 'label' => (string) __('Last 365 days, without today')],
                     ['value' => self::PERIOD_CUSTOM, 'label' => (string) __('Other dates')],
                 ]],
             ['name' => 'from', 'label' => (string) __('First Day'), 'type' => 'text', 'required' => true,
@@ -70,10 +82,15 @@ class Period
             }
             return $days;
         }
+        return self::preset($period, new \DateTimeImmutable('today', $zone));
+    }
+
+    /** @return array{string, string} */
+    public static function preset(string $period, \DateTimeImmutable $today): array
+    {
         if (!isset(self::PERIODS[$period])) {
             throw new SearchException((string) __('Choose a period.'));
         }
-        $today = new \DateTimeImmutable('today', $zone);
         return array_map(
             static fn (string $day): string => $today->modify($day)->format('Y-m-d'),
             self::PERIODS[$period]

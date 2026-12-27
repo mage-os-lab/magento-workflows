@@ -113,7 +113,7 @@ class ReportQuery
                 $words->expect('by');
             }
             $group = $words->next();
-            if (!isset($this->groups[$group]) || ($series && !in_array($group, ['day', 'month'], true))) {
+            if (!isset($this->groups[$group]) || ($series && !in_array($group, CalendarGroup::NAMES, true))) {
                 throw new SearchException((string) __('Choose one grouping from %1.', implode(', ', array_keys($this->groups))));
             }
         }
