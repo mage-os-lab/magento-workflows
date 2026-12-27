@@ -176,4 +176,109 @@
             </argument>
         </arguments>
     </type>
+
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="sales_order" xsi:type="string">Magento_Sales::actions_view</item>
+                <item name="invoice" xsi:type="string">Magento_Sales::sales_invoice</item>
+                <item name="creditmemo" xsi:type="string">Magento_Sales::sales_creditmemo</item>
+                <item name="shipment" xsi:type="string">Magento_Sales::shipment</item>
+                <item name="quote" xsi:type="string">Magento_Cart::manage</item>
+                <item name="salesrule" xsi:type="string">Magento_SalesRule::quote</item>
+                <item name="salesrule_coupon" xsi:type="string">Magento_SalesRule::quote</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\EntityLookupPool">
+        <arguments>
+            <argument name="lookups" xsi:type="array">
+                <item name="sales_order" xsi:type="object">MageOS\WorkflowsSales\Model\Lookup\OrderLookup</item>
+                <item name="quote" xsi:type="object">MageOS\WorkflowsSales\Model\Lookup\CartLookup</item>
+                <item name="salesrule" xsi:type="object">MageOS\WorkflowsSales\Model\Lookup\SalesRuleLookup</item>
+                <item name="salesrule_coupon" xsi:type="object">MageOS\WorkflowsSales\Model\Lookup\CouponLookup</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\TriggerRecordsPool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="quote.abandoned" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\CartRecords</item>
+                <item name="sales.order.status_changed" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\StatusChanges</item>
+                <item name="sales.order.suspected_fraud" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\SuspectedFraud</item>
+                <item name="sales.order.holded" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\HeldOrders</item>
+                <item name="sales.order.cancelled" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\CancelledOrders</item>
+                <item name="sales.order.paid" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\OpenOrders</item>
+                <item name="sales.order.shipped" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\OrdersToShip</item>
+                <item name="sales.order.comment_added" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\CommentRecords</item>
+                <item name="sales.invoice.created" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\InvoiceRecords</item>
+                <item name="sales.invoice.paid" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\PaidInvoices</item>
+                <item name="sales.invoice.unpaid" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\UnpaidInvoices</item>
+                <item name="sales.shipment.created" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\ShipmentRecords</item>
+                <item name="sales.shipment.tracking_added" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\TrackingRecords</item>
+                <item name="sales.creditmemo.created" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\CreditmemoRecords</item>
+                <item name="sales.payment.transaction_created" xsi:type="object">MageOS\WorkflowsSales\Model\TriggerRecords\TransactionRecords</item>
+            </argument>
+            <argument name="resources" xsi:type="array">
+                <item name="sales.invoice.created" xsi:type="string">Magento_Sales::sales_invoice</item>
+                <item name="sales.invoice.paid" xsi:type="string">Magento_Sales::sales_invoice</item>
+                <item name="sales.invoice.unpaid" xsi:type="string">Magento_Sales::sales_invoice</item>
+                <item name="sales.shipment.created" xsi:type="string">Magento_Sales::shipment</item>
+                <item name="sales.shipment.tracking_added" xsi:type="string">Magento_Sales::shipment</item>
+                <item name="sales.creditmemo.created" xsi:type="string">Magento_Sales::sales_creditmemo</item>
+                <item name="sales.payment.transaction_created" xsi:type="string">Magento_Sales::transactions</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsSales\Model\TriggerRecords\OrdersToShip"
+                 type="MageOS\WorkflowsSales\Model\TriggerRecords\OpenOrders">
+        <arguments>
+            <argument name="isForShipping" xsi:type="boolean">true</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Model\TriggerRecords\PaidInvoices"
+                 type="MageOS\WorkflowsSales\Model\TriggerRecords\InvoiceRecords">
+        <arguments>
+            <argument name="state" xsi:type="const">Magento\Sales\Model\Order\Invoice::STATE_PAID</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Model\TriggerRecords\UnpaidInvoices"
+                 type="MageOS\WorkflowsSales\Model\TriggerRecords\InvoiceRecords">
+        <arguments>
+            <argument name="state" xsi:type="const">Magento\Sales\Model\Order\Invoice::STATE_OPEN</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Model\TriggerRecords\StatusChanges"
+                 type="MageOS\WorkflowsSales\Model\TriggerRecords\StatusRecords">
+        <arguments>
+            <argument name="payloadFields" xsi:type="array">
+                <item name="from_status" xsi:type="string">from_status</item>
+                <item name="to_status" xsi:type="string">to_status</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Model\TriggerRecords\SuspectedFraud"
+                 type="MageOS\WorkflowsSales\Model\TriggerRecords\StatusRecords">
+        <arguments>
+            <argument name="field" xsi:type="string">status</argument>
+            <argument name="value" xsi:type="string">fraud</argument>
+            <argument name="payloadFields" xsi:type="array">
+                <item name="from_status" xsi:type="string">from_status</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Model\TriggerRecords\HeldOrders"
+                 type="MageOS\WorkflowsSales\Model\TriggerRecords\StatusRecords">
+        <arguments>
+            <argument name="field" xsi:type="string">state</argument>
+            <argument name="value" xsi:type="string">holded</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\WorkflowsSales\Model\TriggerRecords\CancelledOrders"
+                 type="MageOS\WorkflowsSales\Model\TriggerRecords\StatusRecords">
+        <arguments>
+            <argument name="field" xsi:type="string">state</argument>
+            <argument name="value" xsi:type="string">canceled</argument>
+        </arguments>
+    </virtualType>
 </config>

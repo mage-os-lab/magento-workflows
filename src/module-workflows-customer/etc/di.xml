@@ -192,4 +192,26 @@
             </argument>
         </arguments>
     </type>
+
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="customer" xsi:type="string">Magento_Customer::manage</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\EntityLookupPool">
+        <arguments>
+            <argument name="lookups" xsi:type="array">
+                <item name="customer" xsi:type="object">MageOS\WorkflowsCustomer\Model\Lookup\CustomerLookup</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\TriggerRecordsPool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="customer.birthday_upcoming" xsi:type="object">MageOS\WorkflowsCustomer\Model\BirthdayRecords</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

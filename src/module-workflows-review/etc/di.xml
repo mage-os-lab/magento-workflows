@@ -43,4 +43,36 @@
             </argument>
         </arguments>
     </type>
+
+    <type name="MageOS\Workflows\Model\Lookup\RecordAccess">
+        <arguments>
+            <argument name="resources" xsi:type="array">
+                <item name="review" xsi:type="string">Magento_Review::reviews_all</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\EntityLookupPool">
+        <arguments>
+            <argument name="lookups" xsi:type="array">
+                <item name="review" xsi:type="object">MageOS\WorkflowsReview\Model\Lookup\ReviewLookup</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageOS\Workflows\Model\Lookup\TriggerRecordsPool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="catalog.product.review_submitted" xsi:type="object">MageOS\WorkflowsReview\Model\ReviewRecords</item>
+                <item name="review.status_changed" xsi:type="object">MageOS\WorkflowsReview\Model\ChangedReviewRecords</item>
+            </argument>
+            <argument name="resources" xsi:type="array">
+                <item name="catalog.product.review_submitted" xsi:type="string">Magento_Review::reviews_all</item>
+                <item name="review.status_changed" xsi:type="string">Magento_Review::reviews_all</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="MageOS\WorkflowsReview\Model\ChangedReviewRecords" type="MageOS\WorkflowsReview\Model\ReviewRecords">
+        <arguments>
+            <argument name="isStatusChange" xsi:type="boolean">true</argument>
+        </arguments>
+    </virtualType>
 </config>
