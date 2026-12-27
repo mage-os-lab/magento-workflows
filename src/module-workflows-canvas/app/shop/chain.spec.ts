@@ -84,6 +84,30 @@ test('an order starts a workflow, one that doesn’t match its condition does no
   const large = await order(request, 'table');
   await waitForComment(page, large, 'A large order');
   expect(await comments(page, small)).not.toContain('A large order');
+
+  // Follow the order back to the exact run, then check its conditions and result on a phone.
+  await page.goto('backend/mageos_workflows/execution/index/');
+  const record = `a[href*="/sales/order/view/order_id/${large}/"]`;
+  const row = page.locator('.wf-runs-grid .data-row').filter({ has: page.locator(record), hasText: 'Mark large orders' }).first();
+  await row.getByRole('link', { name: 'View', exact: true }).click();
+  const run = page.locator('#mageos-run');
+  await expect(page.locator('body')).toHaveClass(/wf-menu-ready/);
+  await expect(run.locator('.mageos-run-summary').locator(record)).toBeVisible();
+  await expect(run.locator('.wf-run-step')).toContainText('A large order');
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const menuButton = page.getByRole('button', { name: 'Main menu', exact: true });
+    await menuButton.click();
+    await expect(page.locator('.menu-wrapper').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menuButton).toBeFocused();
+    await expect(page.locator('.menu-wrapper').first()).toBeHidden();
+    await expect(run.locator('.wf-run-checks')).toContainText('Order Total');
+    await expect(run.locator('.wf-run-checks tbody td:last-child')).toContainText('Yes');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect.poll(() => run.locator('.wf-run-checks').evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+    await page.screenshot({ path: test.info().outputPath(`run-${width}.png`), fullPage: true });
+  }
 });
 
 test('a workflow built with the mouse is saved, turned on and runs', async ({ page, request }) => {

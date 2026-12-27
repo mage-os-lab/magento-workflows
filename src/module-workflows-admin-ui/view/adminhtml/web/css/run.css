@@ -1,0 +1,319 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+/* This page is also used to make an approval decision. Leave that form above the run. */
+#mageos-run {
+    --wf-line: #e2e4e9;
+    --wf-ink: #23242d;
+    --wf-muted: #595f6d;
+    align-items: center;
+    color: var(--wf-ink);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    overflow-wrap: anywhere;
+}
+#mageos-run > * {
+    max-width: 100%;
+    min-width: 0;
+}
+#mageos-run > :is(.message, .mageos-decision, .mageos-run-support, .wf-run-body) {
+    flex: 1 1 100%;
+    margin: 0;
+}
+#mageos-run .mageos-run-head {
+    flex: 1 1 360px;
+}
+#mageos-run .wf-run-state,
+#mageos-run .mageos-run-step-title {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+.wf-run-state > span:first-child {
+    color: var(--wf-muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+#mageos-run .mageos-run-head p {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.35;
+    margin: 5px 0 0;
+}
+#mageos-run .mageos-run-status {
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 9px;
+}
+.wf-run-body {
+    align-items: start;
+    display: grid;
+    gap: 18px;
+    grid-template-columns: minmax(300px, 34%) minmax(0, 1fr);
+}
+.wf-run-timeline {
+    display: grid;
+    gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
+}
+#mageos-run :is(.wf-run-body .admin__page-section, .mageos-run-support) {
+    background: #fff;
+    border: 1px solid var(--wf-line);
+    border-radius: 16px;
+    margin: 0;
+    min-width: 0;
+    padding: 22px;
+}
+#mageos-run h2 {
+    color: var(--wf-ink);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.35;
+    margin: 0 0 16px;
+}
+#mageos-run .mageos-run-summary {
+    margin: 0;
+    table-layout: fixed;
+    width: 100%;
+}
+#mageos-run .mageos-run-summary :is(th, td) {
+    background: transparent;
+    border-bottom: 0;
+    border-top: 1px solid var(--wf-line);
+    line-height: 1.45;
+    padding: 11px 0;
+    vertical-align: top;
+}
+#mageos-run .mageos-run-summary tr:last-child > * {
+    padding-bottom: 0;
+}
+#mageos-run .mageos-run-summary th {
+    color: var(--wf-muted);
+    font-weight: 500;
+    padding-inline-end: 12px;
+    width: 31%;
+}
+#mageos-run .mageos-run-steps {
+    counter-reset: step;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.wf-run-step {
+    --wf-status-bg: #f0f1f5;
+    --wf-status-text: #434b5b;
+    counter-increment: step;
+    padding-inline-start: 42px;
+    position: relative;
+}
+.wf-run-step._complete {
+    --wf-status-bg: #e1f3ea;
+    --wf-status-text: #1d6848;
+}
+.wf-run-step._failed {
+    --wf-status-bg: #ffe4df;
+    --wf-status-text: #9c311d;
+}
+.wf-run-step._waiting {
+    --wf-status-bg: #fff0d3;
+    --wf-status-text: #764300;
+}
+.wf-run-step::before {
+    background: var(--wf-status-bg);
+    border-radius: 12px;
+    color: var(--wf-status-text);
+    content: counter(step);
+    font-size: 13px;
+    font-weight: 600;
+    inset-inline-start: 0;
+    line-height: 30px;
+    min-width: 30px;
+    position: absolute;
+    text-align: center;
+    top: 0;
+}
+.wf-run-step:not(:last-child) {
+    padding-block-end: 24px;
+}
+.wf-run-step:not(:last-child)::after {
+    background: var(--wf-line);
+    bottom: 4px;
+    content: '';
+    inset-inline-start: 14px;
+    position: absolute;
+    top: 34px;
+    width: 2px;
+}
+#mageos-run .mageos-run-step-title {
+    min-height: 30px;
+    margin-bottom: 6px;
+}
+#mageos-run .mageos-run-step-title strong {
+    font-size: 15px;
+}
+#mageos-run .mageos-run-step-title .mageos-workflow-note {
+    color: var(--wf-muted);
+    margin-inline-start: auto;
+}
+#mageos-run .mageos-run-values {
+    background: #f7f8fa;
+    border-radius: 10px;
+    margin: 8px 0 0;
+    padding: 12px 14px;
+}
+#mageos-run .mageos-run-values dl {
+    gap: 5px 16px;
+    grid-template-columns: minmax(104px, 34%) minmax(0, 1fr);
+    line-height: 1.45;
+}
+#mageos-run .mageos-run-values dt {
+    color: var(--wf-muted);
+    font-weight: 400;
+}
+#mageos-run .wf-run-checks {
+    container: checks / inline-size;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+#mageos-run .mageos-run-checks {
+    min-width: 414px;
+    width: 100%;
+}
+#mageos-run .wf-check-label {
+    display: none;
+}
+@container checks (max-width: 470px) {
+    #mageos-run .mageos-run-checks {
+        display: block;
+        margin: 0;
+        min-width: 0;
+    }
+    #mageos-run .mageos-run-checks thead {
+        clip-path: inset(50%);
+        height: 1px;
+        overflow: hidden;
+        position: absolute;
+        width: 1px;
+    }
+    #mageos-run .mageos-run-checks :is(tbody, tr) {
+        display: block;
+    }
+    #mageos-run .mageos-run-checks tr + tr {
+        border-top: 1px solid var(--wf-line);
+        margin-top: 8px;
+        padding-top: 8px;
+    }
+    #mageos-run .mageos-run-checks td {
+        background: #fff;
+        border: 0;
+        display: grid;
+        gap: 12px;
+        grid-template-columns: minmax(78px, 30%) minmax(0, 1fr);
+        padding: 5px 0;
+    }
+    #mageos-run .mageos-run-checks td[colspan] {
+        display: block;
+    }
+    #mageos-run .wf-check-label {
+        color: var(--wf-muted);
+        display: inline;
+        font-size: 13px;
+        font-weight: 500;
+    }
+}
+#mageos-run .mageos-run-context {
+    max-height: 60vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+#mageos-run .mageos-run-support:not([open]) {
+    background: transparent;
+    border-color: #cdd0d8;
+    padding-block: 0;
+}
+#mageos-run .mageos-run-support > summary {
+    color: var(--wf-muted);
+    font-weight: 500;
+}
+#mageos-run .mageos-run-support:not([open]) > summary {
+    padding-block: 15px;
+}
+#mageos-run :is(a, summary):focus-visible {
+    outline: 2px solid #185abc;
+    outline-offset: 3px;
+}
+@media (max-width: 1023px) {
+    .wf-run-body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .wf-compact-admin .page-actions-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
+        max-width: 100%;
+    }
+    .wf-compact-admin .page-actions-buttons > button {
+        margin: 0;
+        white-space: normal;
+    }
+}
+@media (max-width: 620px) {
+    #mageos-run .mageos-run-summary th {
+        width: 92px;
+    }
+    .wf-compact-admin .page-content:has(#mageos-run) {
+        padding-inline: 14px;
+    }
+    #mageos-run,
+    .wf-run-body,
+    .wf-run-timeline {
+        gap: 12px;
+    }
+    #mageos-run :is(.wf-run-body .admin__page-section, .mageos-run-support) {
+        padding: 16px;
+    }
+    #mageos-run .mageos-run-head p {
+        font-size: 18px;
+    }
+    #mageos-run .mageos-run-step-title .mageos-workflow-note {
+        flex-basis: 100%;
+    }
+    #mageos-run .mageos-run-values dl {
+        display: block;
+    }
+    #mageos-run .mageos-run-values dt {
+        font-size: 13px;
+        margin: 9px 0 2px;
+    }
+    .wf-run-step {
+        padding-inline-start: 34px;
+    }
+    .wf-run-step::before {
+        min-width: 26px;
+        line-height: 26px;
+    }
+    .wf-run-step:not(:last-child)::after {
+        inset-inline-start: 12px;
+    }
+    #mageos-run .mageos-run-item-step {
+        margin-inline-start: 8px;
+    }
+}
+@media (max-width: 370px) {
+    #mageos-run .mageos-run-summary th {
+        font-size: 13px;
+        width: 84px;
+    }
+}
+@media (forced-colors: active) {
+    .wf-run-step::before {
+        outline: 1px solid currentColor;
+    }
+}

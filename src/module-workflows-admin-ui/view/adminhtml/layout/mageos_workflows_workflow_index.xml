@@ -9,6 +9,7 @@
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <update handle="mageos_workflows_compact"/>
     <head>
+        <css src="MageOS_WorkflowsAdminUi::css/compact-grid.css"/>
         <css src="MageOS_WorkflowsAdminUi::css/workflow-home.css"/>
     </head>
     <body>
@@ -20,7 +21,7 @@
                    template="MageOS_WorkflowsAdminUi::health.phtml" before="mageos_workflows_home_grid"/>
             <block class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Overview" name="mageos_workflows_overview"
                    template="MageOS_WorkflowsAdminUi::workflow/overview.phtml" before="mageos_workflows_home_grid"/>
-            <container name="mageos_workflows_home_grid" htmlTag="div" htmlClass="wf-home-grid">
+            <container name="mageos_workflows_home_grid" htmlTag="div" htmlClass="wf-home-grid wf-compact-grid">
                 <uiComponent name="mageos_workflows_listing"/>
             </container>
         </referenceContainer>
