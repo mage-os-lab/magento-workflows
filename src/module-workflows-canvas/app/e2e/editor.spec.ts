@@ -100,6 +100,40 @@ test('following published changes is opt-in and appears on the wait card', async
   expect((await editor.saved()).steps.s1.config).toEqual({ duration: 'P1D', follow_changes: true });
 });
 
+test('a later field names the lookup to repeat when the wait follows published changes', async ({ page }) => {
+  const find = { ...config.actionsMeta[1], code: 'data.find_orders', label: 'Get Orders', configForm: [], outputFields: { count: 'Number of results' } };
+  const log = { ...config.actionsMeta[0], code: 'flow.log', label: 'Write to Run Log',
+    description: 'Notes a text in the details of the run. Handy to check a value.',
+    configForm: [{ name: 'message', label: 'Text', type: 'textarea', help: 'Shown in the details of the run. Handy to check a value.' }] };
+  await editor.openSteps({
+    s1: { type: 'action', action: 'data.find_orders', next: 's2' },
+    s2: { type: 'delay', config: { duration: 'P1D' }, next: 's3' },
+    s3: { type: 'action', action: 'flow.log', config: { message: '{{ steps.s1.count }}' }, next: null },
+  }, 's1', {}, {
+    actionsMeta: [...config.actionsMeta, find, log],
+    actions: { ...config.actions, 'flow.log': { label: 'Write to Run Log', group: 'Tools' }, 'data.find_orders': { label: 'Get Orders', group: 'Sales' } },
+  });
+  const after = editor.card('Write to Run Log');
+  await expect(after).not.toContainText('Repeat “Get Orders”');
+  await editor.card('Wait 1 day').click();
+  const follow = page.getByRole('switch', { name: /Use published changes after this wait/ });
+  await follow.check();
+  await expect(after).toContainText('Repeat “Get Orders”');
+  await expect(page.locator('.wfe-panel')).toContainText('Add a fresh lookup');
+  await follow.uncheck();
+  await expect(after).not.toContainText('Repeat “Get Orders”');
+  await follow.check();
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+  const warning = page.locator('.wfe-panel .is-error').filter({ hasText: 'Repeat “Get Orders”' });
+  await expect(warning).toBeVisible();
+  await expect.poll(() => warning.evaluate((el) => {
+    const panel = (el.closest('.wfe-panel__body') as Element).getBoundingClientRect();
+    const field = (el.closest('.wfe-field') as Element).getBoundingClientRect();
+    return field.top >= panel.top - 1 && field.bottom <= panel.bottom + 1;
+  })).toBe(true);
+});
+
 test('shows settings of older workflows in words', async ({ page }) => {
   const type = `${ORDER}Attribute`;
   const conditions = [{ type, attribute: 'status', operator: '{}', value: 'pending' }, { type, attribute: 'gone', operator: '==', value: 'x' }];

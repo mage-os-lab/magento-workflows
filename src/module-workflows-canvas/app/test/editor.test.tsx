@@ -52,6 +52,16 @@ function docOf(steps: Record<string, StepNode>, entry: string | null = 's1', sho
 }
 
 describe('what is still missing', () => {
+  it('points to a stale field only when the wait follows published changes', () => {
+    const issues = (follow: boolean) => findIssues(docOf({
+      s1: { type: 'action', action: 'data.find_orders', next: 's2' },
+      s2: { type: 'delay', config: { duration: 'P1D', follow_changes: follow }, next: 's3' },
+      s3: { type: 'action', action: 'order.add_comment', config: { comment: '{{ steps.s1.count }}' }, next: null },
+    }), config).filter((issue) => issue.text.includes('after the wait and use'));
+    expect(issues(false)).toEqual([]);
+    expect(issues(true)).toMatchObject([{ step: 's3', field: 'comment', blocking: true }]);
+  });
+
   it('names the empty required fields, but not hidden ones', () => {
     const doc = docOf({ s1: { type: 'action', action: 'order.add_comment', config: {}, next: null } });
     expect(findIssues(doc, config).map((i) => i.text)).toEqual(['Fill in: Comment']);

@@ -3,7 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
-import { overlongWaits } from './waitPaths';
+import { expiredAt, overlongWaits } from './waitPaths';
 import { codeProblems } from './code';
 import { isEmail, notifyEmailError, payloadFieldError, readNotifyEmails, readPayloadFields } from '../approvalFields';
 import { isShorter, isTooLong, timeSpan } from '../duration';
@@ -163,6 +163,11 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
       const field = fieldWith(step, path);
       if (source !== undefined && !stepsBefore(graph, node.id).includes(source)) {
         issues.push({ step: node.id, field, text: t('“%1” comes from a step that doesn’t run before this one.').replace('%1', variableLabel(path)), blocking: true });
+        break;
+      }
+      if (source !== undefined && expiredAt(graph, node.id).has(source)) {
+        const title = doc.labels[source]?.title || actionOf(config, findStep(graph, source)?.data.step.action)?.label || source;
+        issues.push({ step: node.id, field, text: t('Repeat “%1” after the wait and use its new result.').replace('%1', title), blocking: true });
         break;
       }
       if ((path === 'loop.parent_index' || path.startsWith('loop.parent.')) && depth < 2) {

@@ -10,6 +10,7 @@ import { groupBy } from '../listEdit';
 import { actionOf, countsOnly, outputSettings } from '../steps';
 import type { Graph, MountConfig, PaletteAction, StepNode } from '../types';
 import { findStep, once, reachableFrom, readingOrder, START, targetAt, type Point } from './flow';
+import { expiredAt } from './waitPaths';
 import { ask } from './http';
 
 /**
@@ -160,12 +161,13 @@ export function variablesFor(
   known?: Variable[],
 ): Variable[] {
   const result = [...catalog.variables];
+  const expired = stepId === null ? undefined : expiredAt(graph, stepId);
   const results: Variable[] = [];
   if (known !== undefined) {
     result.unshift(
       ...known.filter((v) => !v.path.startsWith('steps.')),
       // The shop was asked without own names and settings, so it may know the step by another title
-      ...known.filter((v) => v.path.startsWith('steps.')).map((v) => ({ ...v, label: v.name ?? v.label, group: titleOf(v.path.split('.')[1]) })),
+      ...known.filter((v) => v.path.startsWith('steps.') && !expired?.has(v.path.split('.')[1])).map((v) => ({ ...v, label: v.name ?? v.label, group: titleOf(v.path.split('.')[1]) })),
     );
   } else if (stepId !== null) {
     const loops = enclosingLoops(graph, stepId);
@@ -173,7 +175,7 @@ export function variablesFor(
     if (loops.length === 1 && orderLines(graph, loops[0])) {
       result.unshift({ ...variable('item.lines', t('Line items'), t('Current item')), type: 'list', record_types: ['sales_order', 'catalog_product'] });
     }
-    const available = stepsBefore(graph, stepId).filter((id) => !loops.includes(id) && enclosingLoops(graph, id).every((loop) => loops.includes(loop)));
+    const available = stepsBefore(graph, stepId).filter((id) => !expired?.has(id) && !loops.includes(id) && enclosingLoops(graph, id).every((loop) => loops.includes(loop)));
     results.push(...available.flatMap((id) => resultsOf(graph, id, config, titleOf, catalog.variables)));
   }
   // Behind the item of a loop
@@ -273,7 +275,8 @@ export function withLikelyList(graph: Graph, loopId: string, config: MountConfig
   // Don't multiply the same list by itself just because the outer loop uses it.
   const outer = enclosingLoops(graph, loopId)[0];
   const nested = outer !== undefined;
-  const before = nested ? [] : stepsBefore(graph, loopId);
+  const expired = expiredAt(graph, loopId);
+  const before = nested ? [] : stepsBefore(graph, loopId).filter((id) => !expired.has(id));
   const source = readingOrder(graph)
     .filter((id) => before.includes(id))
     .reverse()
@@ -281,7 +284,7 @@ export function withLikelyList(graph: Graph, loopId: string, config: MountConfig
       const step = findStep(graph, id)?.data.step;
       return !countsOnly(step?.action, step?.config) && Object.keys(actionOf(config, step?.action)?.itemFields ?? {}).length > 0;
     });
-  const lists = variables.filter((v) => v.type === 'list' && v.kind !== 'record' && (nested ? v.path.startsWith('item.') : v.common));
+  const lists = variables.filter((v) => !(v.path.startsWith('steps.') && expired.has(v.path.split('.')[1])) && v.type === 'list' && v.kind !== 'record' && (nested ? v.path.startsWith('item.') : v.common));
   const list = orderLines(graph, outer) ? 'item.lines' : source !== undefined ? `steps.${source}.items` : lists.length === 1 ? lists[0].path : null;
   return list === null
     ? graph

@@ -9,6 +9,7 @@ import { outputSettings } from '../steps';
 import type { Graph, MountConfig, StepNode } from '../types';
 import { findStep } from './flow';
 import { bodyOf, persist, send } from './http';
+import { expiredAt } from './waitPaths';
 import { enclosingLoops, stepsBefore, type Variable } from './variables';
 
 /**
@@ -58,7 +59,8 @@ export function useStepVariables(
 
 /** Null when only the trigger's values are there to use. */
 function signature(graph: Graph, id: string, fields: object): string | null {
-  const before = stepsBefore(graph, id).map((b) => {
+  const expired = expiredAt(graph, id);
+  const before = stepsBefore(graph, id).filter((b) => !expired.has(b)).map((b) => {
     const step = (findStep(graph, b) as { data: { step: StepNode } }).data.step;
     return [b, step.type, step.action, step.list, outputSettings(step)];
   });
@@ -93,7 +95,10 @@ function skeleton(graph: Graph): object {
         key,
         {
           ...step,
-          ...(step.config ? { config: settings[step.type] ?? outputSettings(step) } : {}),
+          ...(step.config ? { config: {
+            ...(settings[step.type] ?? outputSettings(step)),
+            ...(step.type === 'delay' && step.config.follow_changes ? { follow_changes: true } : {}),
+          } } : {}),
           ...(step.type === 'foreach' ? { list: step.list || 'trigger.items' } : {}),
         },
       ]),

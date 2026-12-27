@@ -90,6 +90,24 @@ class VariableCatalogTest extends TestCase
         );
     }
 
+    public function testThePickerDoesNotEvenQueryExamplesThatExpireDuringAWait(): void
+    {
+        $registry = new StubTriggerRegistry();
+        $payload = new TriggerPayload($registry, new StubHydrationProvider([]), new StubRecordAccess());
+        $search = new StubRecordSearch();
+        $action = new FindRecords($search, new StubRecordSource(), 'data.find_orders');
+        $catalog = $this->createCatalog($registry, $payload, new ActionPool([$action->getCode() => $action]));
+        $definition = Definition::fromArray(['schema' => 5, 'entry' => 'find', 'steps' => [
+            'find' => ['type' => 'action', 'action' => $action->getCode(), 'next' => 'hold'],
+            'hold' => ['type' => 'delay', 'config' => ['duration' => 'P1D', 'follow_changes' => true], 'next' => 'end'],
+            'end' => ['type' => 'stop'],
+        ]]);
+        self::assertSame([], $catalog->getStepVariables($definition, 'end', [], [], withRecords: true));
+        self::assertSame([], $search->lastSearch);
+        self::assertTrue([] !== $catalog->getStepVariables($definition, 'hold', [], [], withRecords: true));
+        self::assertTrue([] !== $search->lastSearch);
+    }
+
     public function testCountOnlyOffersNoListOrFirstRecord(): void
     {
         $registry = new StubTriggerRegistry();

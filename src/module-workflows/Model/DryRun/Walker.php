@@ -103,6 +103,7 @@ class Walker
                 $this->evaluate(new Visit($key, '', false), $definition, $ctx, $entityType, $definition->getStep($key));
             }
         }
+        $ctx->hideResults($definition->getExpiredResults($stepKey));
         $code = (string) ($definition->getStep($stepKey)['action'] ?? '');
         if ($this->actionPool->has($code)) {
             $this->chooseRecord($this->actionPool->get($code), $ctx, $entityType);
@@ -171,6 +172,7 @@ class Walker
         ?LoopBudget $budget = null
     ): array {
         $edges = $definition->getStepEdges($visit->getStepKey());
+        $ctx->hideResults($definition->getExpiredResults($visit->getStepKey()));
         $this->simulatedChanges->enter(
             $ctx,
             $visit->getStepKey(),

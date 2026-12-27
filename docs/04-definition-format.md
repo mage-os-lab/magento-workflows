@@ -75,7 +75,7 @@ An optional top-level `ui` block (canvas layout persistence) is **non-semantic**
 
 Delay durations and wait timeouts are clamped at runtime to the `mageos_workflows/guards/max_delay_days` ceiling (default 365, with a logged warning when the clamp fires). A workflow with a longer wait can't go live (`Check/WaitLimitCheck` names the limit), so this only concerns workflows that were stored before or a limit that was lowered later.
 
-Set `config.follow_changes` to the boolean `true` on a timed delay to [continue with compatible published changes](08-execution-model.md#published-changes-during-a-delay). This also enables the [total timed wait limit](08-execution-model.md#total-timed-wait-per-path) for every path through that delay. Omitting it preserves the starting version.
+Set `config.follow_changes` to the boolean `true` on a timed delay to [continue with compatible published changes](08-execution-model.md#published-changes-during-a-delay). This also enables the [total timed wait limit](08-execution-model.md#total-timed-wait-per-path) for every path through that delay. On resume the worker drops earlier results from all `data.*`, `flow.sum` and `flow.count` actions. Omitting the option preserves the starting version and existing lookup behavior.
 
 ## Save-time validation
 

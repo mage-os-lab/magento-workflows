@@ -241,6 +241,7 @@
                 <item name="relation_conditions" xsi:type="object">MageOS\Workflows\Model\Validation\Check\RelationConditionsCheck</item>
                 <item name="fan_out_alignment" xsi:type="object">MageOS\Workflows\Model\Validation\Check\FanOutAlignmentCheck</item>
                 <item name="approval" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ApprovalCheck</item>
+                <item name="wait_results" xsi:type="object">MageOS\Workflows\Model\Validation\Check\WaitResultsCheck</item>
                 <item name="wait_limit" xsi:type="object">MageOS\Workflows\Model\Validation\Check\WaitLimitCheck</item>
                 <item name="step_config" xsi:type="object">MageOS\Workflows\Model\Validation\Check\StepConfigCheck</item>
                 <item name="empty_value" xsi:type="object">MageOS\Workflows\Model\Validation\Check\EmptyValueCheck</item>
