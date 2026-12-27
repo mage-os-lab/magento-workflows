@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCustomer\Test\Unit\Model;
 
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
-use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
 use MageOS\WorkflowsCustomer\Model\BirthdayCalculator;
 use MageOS\WorkflowsCustomer\Model\BirthdayDetector;
 use MageOS\WorkflowsCustomer\Test\Unit\Stub\FakeCustomerDb;
@@ -19,9 +18,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * BirthdayDetector (CUS-T3): publishes customer.birthday_upcoming for every
- * customer whose anniversary is exactly N days out (N =
- * mageos_workflows/scheduler/birthday_days_ahead), dedupes once per birthday
- * year, and is disabled by N = 0.
+ * customer whose anniversary is exactly N days out, for each N that workflows
+ * ask for, and dedupes once per birthday year and N.
  *
  * The detector reads the real clock in the configured timezone (stubbed to
  * UTC). Candidate dobs are anchored to "today + N" days so the expectation
@@ -64,15 +62,13 @@ class BirthdayDetectorTest extends TestCase
 
     private function detector(
         FakeResourceConnection $resource,
-        ?string $daysAhead,
+        int $daysAhead,
         RecordingEventPublisher $publisher,
         ?RecordingLogger $logger = null
     ): BirthdayDetector {
+        $publisher->wantedNumbers = [$daysAhead];
         return new BirthdayDetector(
             $resource,
-            new StubScopeConfig(
-                $daysAhead === null ? [] : ['mageos_workflows/scheduler/birthday_days_ahead' => $daysAhead]
-            ),
             $this->timezone(),
             $publisher,
             new BirthdayCalculator(),
@@ -106,7 +102,7 @@ class BirthdayDetectorTest extends TestCase
         $db->addCustomer(13, $this->dob(0));
 
         $publisher = new RecordingEventPublisher();
-        $this->detector(new FakeResourceConnection($db), '7', $publisher)->execute();
+        $this->detector(new FakeResourceConnection($db), 7, $publisher)->execute();
 
         $this->assertCount(1, $publisher->published, 'exactly one customer is 7 days from a birthday');
         $record = $publisher->published[0];
@@ -119,25 +115,33 @@ class BirthdayDetectorTest extends TestCase
         $this->assertSame(2, $record['data']['website_id']);
 
         $this->assertArrayHasKey(
-            '10:' . $this->targetYear(7),
+            '10:' . $this->targetYear(7) . ':7',
             $db->birthdayFlags,
             'the notified customer is flagged for this birthday year'
         );
         $this->assertCount(1, $db->birthdayFlags, 'non-matches must not be flagged');
     }
 
-    public function testUnsetConfigUsesTheSevenDayDefault(): void
+    public function testEachWorkflowGetsItsOwnDays(): void
     {
         $db = new FakeCustomerDb();
         $db->addCustomer(20, $this->dob(7));
-        $db->addCustomer(21, $this->dob(5));
-
+        $db->addCustomer(21, $this->dob(14));
         $publisher = new RecordingEventPublisher();
-        $this->detector(new FakeResourceConnection($db), null, $publisher)->execute();
+        $detector = $this->detector(new FakeResourceConnection($db), 7, $publisher);
+        $publisher->wantedNumbers = [7, 14];
+        // Somebody who already got the event a week earlier
+        $db->birthdayFlags['20:' . $this->targetYear(7) . ':14'] = ['customer_id' => 20];
 
-        $this->assertCount(1, $publisher->published);
-        $this->assertSame(20, $publisher->published[0]['data']['customerId']);
-        $this->assertSame(7, $publisher->published[0]['data']['days_until_birthday']);
+        $detector->execute();
+
+        $this->assertSame(
+            [[20, 7], [21, 14]],
+            array_map(
+                static fn (array $event): array => [$event['data']['entity_id'], $event['data']['days_until_birthday']],
+                $publisher->published
+            )
+        );
     }
 
     public function testAlreadyFlaggedCustomerIsNotRepublishedSameYear(): void
@@ -147,20 +151,22 @@ class BirthdayDetectorTest extends TestCase
         $publisher = new RecordingEventPublisher();
         $resource = new FakeResourceConnection($db);
 
-        $this->detector($resource, '7', $publisher)->execute();
+        $this->detector($resource, 7, $publisher)->execute();
         // Same run tomorrow-ish: still 7 days out for the sweep, but already flagged.
-        $this->detector($resource, '7', $publisher)->execute();
+        $this->detector($resource, 7, $publisher)->execute();
 
         $this->assertCount(1, $publisher->published, 'a customer already flagged this year is not re-notified');
     }
 
-    public function testZeroDaysAheadDisablesTheDetector(): void
+    public function testNothingIsDoneWhileNobodyAsks(): void
     {
         // getConnection() throws if touched - proves the detector never queries.
         $resource = new FakeResourceConnection(null);
         $publisher = new RecordingEventPublisher();
+        $detector = $this->detector($resource, 0, $publisher);
+        $publisher->wantedNumbers = [];
 
-        $this->detector($resource, '0', $publisher)->execute();
+        $detector->execute();
 
         $this->assertCount(0, $publisher->published);
         $this->assertSame(0, $resource->getConnectionCalls, 'a disabled detector must not open a connection');
@@ -173,7 +179,7 @@ class BirthdayDetectorTest extends TestCase
         $db->addCustomer(31, $this->dob(7));
 
         $publisher = new RecordingEventPublisher();
-        $this->detector(new FakeResourceConnection($db), '7', $publisher)->execute();
+        $this->detector(new FakeResourceConnection($db), 7, $publisher)->execute();
 
         $this->assertCount(1, $publisher->published);
         $this->assertSame(31, $publisher->published[0]['data']['customerId']);
@@ -187,7 +193,7 @@ class BirthdayDetectorTest extends TestCase
         $logger = new RecordingLogger();
 
         $failing = new RecordingEventPublisher(new \RuntimeException('amqp connection refused'));
-        $this->detector($resource, '7', $failing, $logger)->execute();
+        $this->detector($resource, 7, $failing, $logger)->execute();
 
         $this->assertCount(0, $db->birthdayFlags, 'a customer whose publish failed must NOT be flagged');
         $this->assertStringContainsString('error:', $logger->allMessages());
@@ -195,10 +201,10 @@ class BirthdayDetectorTest extends TestCase
 
         // Broker back: the next sweep picks the same customer up again and flags it.
         $recovered = new RecordingEventPublisher();
-        $this->detector($resource, '7', $recovered)->execute();
+        $this->detector($resource, 7, $recovered)->execute();
 
         $this->assertCount(1, $recovered->published);
         $this->assertSame(10, $recovered->published[0]['data']['customerId']);
-        $this->assertArrayHasKey('10:' . $this->targetYear(7), $db->birthdayFlags);
+        $this->assertArrayHasKey('10:' . $this->targetYear(7) . ':7', $db->birthdayFlags);
     }
 }

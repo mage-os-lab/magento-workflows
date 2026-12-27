@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCustomer\Test\Unit\Model;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Select;
 use MageOS\WorkflowsCustomer\Model\ExecutionPiiScrubber;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -33,12 +34,7 @@ class ExecutionPiiScrubberTest extends TestCase
     {
         $this->connection = new ScrubFakeConnection();
 
-        $this->connection->workflows = [
-            10 => ['workflow_id' => 10, 'entity_type' => 'customer'],
-            20 => ['workflow_id' => 20, 'entity_type' => 'sales_order'],
-        ];
-
-        // Customer-rooted execution of the deleted customer.
+        // Customer-rooted execution of the deleted customer. Workflow 10 runs for customers, 20 for orders.
         $this->seedExecution(1, 10, self::CUSTOMER_ID, [
             'trigger' => [
                 'entity_id' => self::CUSTOMER_ID,
@@ -92,6 +88,146 @@ class ExecutionPiiScrubberTest extends TestCase
         $this->seedStep(301, 3, ['to' => 'jane@example.com'], null);
     }
 
+    public function testDropsWhatStepsGotAndWhatConditionsFound(): void
+    {
+        foreach ([1, 2, 3] as $id) {
+            $this->connection->executions[$id]['condition_checks'] = '[{"label":"First name","actual":"John"}]';
+        }
+        foreach ([101, 201, 301] as $id) {
+            $this->connection->steps[$id]['input'] = '{"text":"Dear John"}';
+        }
+        $this->connection->steps[201]['result'] = '{"result":true,"checks":[{"actual":"John"}]}';
+
+        $this->scrub(self::EMAIL);
+
+        $this->assertSame(null, $this->connection->executions[1]['condition_checks']);
+        $this->assertSame(null, $this->connection->executions[2]['condition_checks']);
+        $this->assertSame(null, $this->connection->steps[101]['input']);
+        $this->assertSame(null, $this->connection->steps[201]['input']);
+        $this->assertSame('{"result":true}', $this->connection->steps[201]['result']);
+        $this->assertSame('{"text":"Dear John"}', $this->connection->steps[301]['input']);
+        $this->assertStringContainsString('John', $this->connection->executions[3]['condition_checks']);
+    }
+
+    public function testErrorsOfEarlierAttemptsLoseTheEmail(): void
+    {
+        $this->connection->events = [
+            1 => ['event_id' => 1, 'message' => 'SMTP refused John.Doe@example.com'],
+            2 => ['event_id' => 2, 'message' => 'SMTP refused jane@example.com'],
+        ];
+
+        $this->scrub(self::EMAIL);
+
+        $this->assertSame('SMTP refused [gdpr-redacted]', $this->connection->events[1]['message']);
+        $this->assertSame('SMTP refused jane@example.com', $this->connection->events[2]['message']);
+    }
+
+    public function testApprovalsForgetTheCustomer(): void
+    {
+        $texts = static fn (string $email): array => [
+            'title' => 'Order of John?',
+            'instructions' => "Write to $email",
+            'decision_note' => "Called $email",
+            'internal_note' => "Ask $email",
+            'decision_payload' => '{"reason":"John"}',
+        ];
+        $this->connection->approvals = [
+            1 => ['approval_id' => 1, 'entity_type' => 'customer', 'entity_id' => self::CUSTOMER_ID]
+                + $texts(self::EMAIL),
+            2 => ['approval_id' => 2, 'entity_type' => 'sales_order', 'entity_id' => self::CUSTOMER_ID]
+                + $texts('John.Doe@example.com'),
+            3 => ['approval_id' => 3, 'entity_type' => 'customer', 'entity_id' => 43] + $texts('jane@example.com'),
+        ];
+        $others = $this->connection->approvals[3];
+
+        $this->scrub(self::EMAIL);
+
+        $own = $this->connection->approvals[1];
+        $this->assertSame('[gdpr-redacted]', $own['title']);
+        $this->assertSame([null, null, null], [$own['instructions'], $own['decision_note'], $own['decision_payload']]);
+        $this->assertSame('Order of John?', $this->connection->approvals[2]['title']);
+        $this->assertSame('Write to [gdpr-redacted]', $this->connection->approvals[2]['instructions']);
+        $this->assertSame('Called [gdpr-redacted]', $this->connection->approvals[2]['decision_note']);
+        $this->assertNull($own['internal_note']);
+        $this->assertSame('Ask [gdpr-redacted]', $this->connection->approvals[2]['internal_note']);
+        $this->assertSame($others, $this->connection->approvals[3]);
+    }
+
+    public function testNeedsNoPackageForApprovals(): void
+    {
+        $this->connection->approvals = null;
+
+        $this->scrub(self::EMAIL);
+
+        $this->assertSame(['gdpr_redacted' => true], $this->context(1)['trigger']);
+    }
+
+    /**
+     * The customer is deleted, then the cron job runs
+     */
+    private function scrub(string $email): void
+    {
+        $scrubber = $this->scrubber();
+        $scrubber->scrubForCustomer(self::CUSTOMER_ID, $email);
+        $scrubber->scrubEmails();
+    }
+
+    public function testDeletingACustomerOnlyReadsTheirOwnRuns(): void
+    {
+        $before = $this->connection->executions[2]['context'];
+
+        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+
+        $this->assertSame(['gdpr_redacted' => true], $this->context(1)['trigger']);
+        $this->assertSame($before, $this->connection->executions[2]['context']);
+        $this->assertSame([self::EMAIL], array_keys($this->connection->erasures));
+        foreach ($this->connection->selects as $select) {
+            $this->assertFalse($select->isWithoutKey(), 'A big shop has gigabytes of runs');
+        }
+
+        $this->scrubber()->scrubEmails();
+
+        $this->assertStringNotContainsString('Springfield', $this->connection->executions[2]['context']);
+        $this->assertSame([], $this->connection->erasures);
+
+        $this->connection->selects = [];
+        $this->scrubber()->scrubEmails();
+        $this->assertCount(1, $this->connection->selects, 'Nobody was deleted, so there is nothing to read');
+    }
+
+    public function testOnePassForgetsAllDeletedCustomers(): void
+    {
+        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+        $this->scrubber()->scrubForCustomer(43, 'jane@example.com');
+        $this->scrubber()->scrubEmails();
+
+        $runs = json_encode([$this->connection->executions, $this->connection->steps]);
+        $this->assertStringNotContainsString('John', $runs);
+        $this->assertStringNotContainsString('Jane', $runs);
+        $this->assertFalse(stripos($runs, '@example.com'));
+    }
+
+    public function testRunsOfSomebodyWhoCameBackStay(): void
+    {
+        $this->connection->executions[2]['triggered_at'] = gmdate('Y-m-d H:i:s', time() + 3600);
+        $before = [$this->connection->executions[2], $this->connection->steps[201]];
+
+        $this->scrub(self::EMAIL);
+
+        $this->assertSame($before, [$this->connection->executions[2], $this->connection->steps[201]]);
+    }
+
+    public function testFindsTheEmailInLongTexts(): void
+    {
+        $this->seedStep(400, 3, null, str_repeat('x', 500000) . '?to=' . self::EMAIL . '&x=1');
+        $this->seedStep(401, 3, null, '@@' . self::EMAIL);
+
+        $this->scrub(self::EMAIL);
+
+        $this->assertStringNotContainsString(self::EMAIL, $this->connection->steps[400]['error']);
+        $this->assertStringNotContainsString(self::EMAIL, $this->connection->steps[401]['error']);
+    }
+
     private function scrubber(): ExecutionPiiScrubber
     {
         return new ExecutionPiiScrubber(
@@ -105,8 +241,10 @@ class ExecutionPiiScrubberTest extends TestCase
         $this->connection->executions[$id] = [
             'execution_id' => $id,
             'workflow_id' => $workflowId,
+            'entity_type' => $workflowId === 10 ? 'customer' : 'sales_order',
             'entity_id' => $entityId,
             'context' => json_encode($context),
+            'triggered_at' => '2026-01-01 08:00:00',
         ];
     }
 
@@ -127,7 +265,7 @@ class ExecutionPiiScrubberTest extends TestCase
 
     public function testCustomerRootedExecutionIsRedactedWholesaleKeepingTheAuditTrail(): void
     {
-        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+        $this->scrub(self::EMAIL);
 
         $raw = (string) $this->connection->executions[1]['context'];
         $this->assertStringNotContainsString(self::EMAIL, $raw);
@@ -144,7 +282,7 @@ class ExecutionPiiScrubberTest extends TestCase
 
     public function testCustomerRootedStepResultsAndErrorsAreScrubbed(): void
     {
-        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+        $this->scrub(self::EMAIL);
 
         $this->assertSame(
             ['gdpr_redacted' => true],
@@ -158,7 +296,7 @@ class ExecutionPiiScrubberTest extends TestCase
 
     public function testEmailBearingOrderExecutionLosesTheCustomersIdentifiersButKeepsOrderData(): void
     {
-        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+        $this->scrub(self::EMAIL);
 
         // The deleted customer's email must not survive anywhere, in any case.
         $this->assertFalse(stripos((string) $this->connection->executions[2]['context'], self::EMAIL));
@@ -180,12 +318,40 @@ class ExecutionPiiScrubberTest extends TestCase
 
     public function testEmailBearingStepResultsAreScrubbedTargetedly(): void
     {
-        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+        $this->scrub(self::EMAIL);
 
         $result = json_decode((string) $this->connection->steps[201]['result'], true);
         $this->assertStringNotContainsString(self::EMAIL, (string) $this->connection->steps[201]['result']);
         // Targeted scrub: non-personal output keys survive.
         $this->assertSame('ok', $result['status']);
+    }
+
+    /**
+     * Results of steps inside a loop are only in their rows, not in the context
+     */
+    public function testStepsOfALoopAreScrubbedInRunsThatDontNameTheCustomer(): void
+    {
+        for ($i = 0; $i < 600; $i++) {
+            $this->seedStep(1000 + $i, 3, ['output' => ['items' => [
+                ['email' => self::EMAIL, 'firstname' => 'John', 'group_id' => '1'],
+                ['email' => 'jane@example.com', 'firstname' => 'Jane'],
+            ]]], null);
+        }
+        $this->seedStep(2000, 3, null, 'No mail to ' . self::EMAIL);
+
+        $this->scrub(self::EMAIL);
+
+        $redacted = ExecutionPiiScrubber::REDACTED;
+        foreach ([1000, 1599] as $id) {
+            $this->assertSame(
+                [
+                    ['email' => $redacted, 'firstname' => $redacted, 'group_id' => '1'],
+                    ['email' => 'jane@example.com', 'firstname' => 'Jane'],
+                ],
+                json_decode((string) $this->connection->steps[$id]['result'], true)['output']['items']
+            );
+        }
+        $this->assertSame('No mail to ' . $redacted, $this->connection->steps[2000]['error']);
     }
 
     public function testNonMatchingExecutionsAndStepsAreUntouched(): void
@@ -194,7 +360,7 @@ class ExecutionPiiScrubberTest extends TestCase
         $before4 = $this->connection->executions[4]['context'];
         $beforeStep = $this->connection->steps[301]['result'];
 
-        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+        $this->scrub(self::EMAIL);
 
         $this->assertSame($before3, $this->connection->executions[3]['context']);
         $this->assertSame($before4, $this->connection->executions[4]['context']);
@@ -203,13 +369,13 @@ class ExecutionPiiScrubberTest extends TestCase
 
     public function testScrubIsIdempotent(): void
     {
-        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+        $this->scrub(self::EMAIL);
         $afterFirst = [
             array_map(static fn (array $r) => $r['context'], $this->connection->executions),
             $this->connection->steps,
         ];
 
-        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+        $this->scrub(self::EMAIL);
 
         $this->assertSame($afterFirst, [
             array_map(static fn (array $r) => $r['context'], $this->connection->executions),
@@ -224,7 +390,7 @@ class ExecutionPiiScrubberTest extends TestCase
         // email pass must not turn into a match-everything LIKE.
         $before2 = $this->connection->executions[2]['context'];
 
-        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, '');
+        $this->scrub('');
 
         $this->assertSame(['gdpr_redacted' => true], $this->context(1)['trigger']);
         $this->assertSame($before2, $this->connection->executions[2]['context']);
@@ -235,11 +401,13 @@ class ExecutionPiiScrubberTest extends TestCase
         $this->connection->executions[5] = [
             'execution_id' => 5,
             'workflow_id' => 10,
+            'entity_type' => 'customer',
             'entity_id' => self::CUSTOMER_ID,
+            'triggered_at' => '2026-01-01 08:00:00',
             'context' => '{not json' . self::EMAIL,
         ];
 
-        $this->scrubber()->scrubForCustomer(self::CUSTOMER_ID, self::EMAIL);
+        $this->scrub(self::EMAIL);
 
         // Unknowable content must be assumed to carry PII.
         $this->assertSame(['gdpr_redacted' => true], $this->context(5)['trigger']);
@@ -250,7 +418,7 @@ class ExecutionPiiScrubberTest extends TestCase
 /**
  * Chainable select recorder for the scrub queries.
  */
-class ScrubFakeSelect
+class ScrubFakeSelect extends Select
 {
     public string $table = '';
 
@@ -262,14 +430,36 @@ class ScrubFakeSelect
 
     public ?int $limit = null;
 
-    public function from($table, $columns = '*'): self
+    public function __construct()
     {
-        $this->table = (string) $table;
+    }
+
+    public function __clone()
+    {
+    }
+
+    public function from($table, $columns = '*', $schema = null): self
+    {
+        $this->table = (string) (is_array($table) ? reset($table) : $table);
         $this->columns = is_array($columns) ? array_values($columns) : [(string) $columns];
         return $this;
     }
 
-    public function where($condition, $value = null): self
+    public function join($table, $condition, $columns = '*', $schema = null): self
+    {
+        array_push($this->columns, ...$columns);
+        return $this;
+    }
+
+    /**
+     * Reads every row of a table that can be huge
+     */
+    public function isWithoutKey(): bool
+    {
+        return array_diff(array_column($this->wheres, 0), ['execution_id > ?', 'step_execution_id > ?']) === [];
+    }
+
+    public function where($condition, $value = null, $type = null): self
     {
         $this->wheres[] = [(string) $condition, $value];
         return $this;
@@ -280,7 +470,7 @@ class ScrubFakeSelect
         return $this;
     }
 
-    public function limit($count, $offset = 0): self
+    public function limit($count = null, $offset = null): self
     {
         $this->limit = (int) $count;
         return $this;
@@ -288,19 +478,23 @@ class ScrubFakeSelect
 }
 
 /**
- * In-memory workflow/execution/step tables evaluating the scrubber's WHERE
- * shapes ("entity_type = ?", "workflow_id IN (?)", "entity_id = ?",
- * "execution_id > ?", "context LIKE ?", "execution_id IN (?)") plus the
+ * In-memory execution, step and history tables evaluating the scrubber's WHERE
+ * shapes ("entity_type = ?", "entity_id = ?",
+ * "execution_id > ?", "execution_id IN (?)") plus the
  * per-row updates it issues.
  */
 class ScrubFakeConnection
 {
-    private const WORKFLOW_TABLE = 'mageos_workflow';
+    /** @var array<int, array<string, mixed>> */
+    private array $sentEmails = [];
+
+    private const APPROVAL_TABLE = 'mageos_workflow_approval';
+    private const EVENT_TABLE = 'mageos_workflow_execution_event';
     private const EXECUTION_TABLE = 'mageos_workflow_execution';
     private const STEP_TABLE = 'mageos_workflow_execution_step';
 
     /** @var array<int, array<string, mixed>> */
-    public array $workflows = [];
+    public array $events = [];
 
     /** @var array<int, array<string, mixed>> */
     public array $executions = [];
@@ -308,9 +502,47 @@ class ScrubFakeConnection
     /** @var array<int, array<string, mixed>> */
     public array $steps = [];
 
+    /** @var array<int, array<string, mixed>>|null null without the package */
+    public ?array $approvals = [];
+
+    public function isTableExists($tableName, $schemaName = null): bool
+    {
+        return $tableName === self::APPROVAL_TABLE && $this->approvals !== null;
+    }
+
+    public function tableColumnExists($tableName, $columnName, $schemaName = null): bool
+    {
+        return $tableName === self::APPROVAL_TABLE && $columnName === 'internal_note';
+    }
+
+    /** @var array<string, string> email => time */
+    public array $erasures = [];
+
+    /** @var ScrubFakeSelect[] */
+    public array $selects = [];
+
     public function select(): ScrubFakeSelect
     {
         return new ScrubFakeSelect();
+    }
+
+    public function insertOnDuplicate(string $table, array $row): int
+    {
+        $this->erasures[$row['email']] = $row['erased_at'];
+        return 1;
+    }
+
+    public function fetchPairs(ScrubFakeSelect $select): array
+    {
+        $this->selects[] = $select;
+        return $this->erasures;
+    }
+
+    public function delete(string $table, array $where): int
+    {
+        // The list of sent emails is covered by the integration test
+        unset($this->erasures[$where['email = ?'] ?? '']);
+        return 1;
     }
 
     /**
@@ -318,10 +550,12 @@ class ScrubFakeConnection
      */
     public function fetchAll($select, $bind = [], $fetchMode = null): array
     {
+        $this->selects[] = $select;
         $matched = $this->matchedRows($select);
         return array_map(
-            static function (array $row) use ($select): array {
+            function (array $row) use ($select): array {
                 $projected = [];
+                $row += $this->executions[$row['execution_id'] ?? 0] ?? [];
                 foreach ($select->columns as $column) {
                     $projected[$column] = $row[$column] ?? null;
                 }
@@ -379,12 +613,16 @@ class ScrubFakeConnection
     private function &tableRows(string $table): array
     {
         switch ($table) {
-            case self::WORKFLOW_TABLE:
-                return $this->workflows;
+            case self::APPROVAL_TABLE:
+                return $this->approvals;
+            case self::EVENT_TABLE:
+                return $this->events;
             case self::EXECUTION_TABLE:
                 return $this->executions;
             case self::STEP_TABLE:
                 return $this->steps;
+            case 'mageos_workflow_email':
+                return $this->sentEmails;
         }
         throw new \RuntimeException('Unknown table ' . $table);
     }
@@ -417,6 +655,9 @@ class ScrubFakeConnection
 
     private function matchesCondition(array $row, string $condition, mixed $value): bool
     {
+        if (str_ends_with($condition, ' IS NOT NULL')) {
+            return isset($row[strtok($condition, ' ')]);
+        }
         $parts = preg_split('/\s+/', trim($condition));
         $column = $parts[0] ?? '';
         $operator = strtoupper($parts[1] ?? '=');
@@ -429,9 +670,6 @@ class ScrubFakeConnection
                 array_map('strval', is_array($value) ? $value : [$value]),
                 true
             ),
-            // MySQL LIKE on the utf8 _ci collations is case-insensitive.
-            'LIKE' => is_string($actual)
-                && stripos($actual, stripcslashes(trim((string) $value, '%'))) !== false,
             default => false,
         };
     }

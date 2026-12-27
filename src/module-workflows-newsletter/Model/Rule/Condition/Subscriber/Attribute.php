@@ -13,23 +13,7 @@ use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCondition;
 use MageOS\WorkflowsNewsletter\Model\SubscriberStatus;
 
 /**
- * Newsletter subscriber attribute condition over the flat subscriber_subscriber
- * table columns (SUB-C1). No EAV — the subscriber is a flat table — so the
- * offered attributes are a fixed, curated list.
- *
- * Snapshot-servable whenever the trigger payload carries the flat subscriber
- * shape (newsletter.subscription_changed builds exactly that via
- * SubscriberHydrationService); anything referenced but missing falls back to
- * phase-2 hydration through SubscriberHydrator (HydrationProvider), keyed by
- * subscriber_id.
- *
- *  - subscriber_email   string   the subscriber's email (guests included)
- *  - subscriber_status  select   Subscriber::STATUS_* (Subscribed / Not Active
- *                                / Unsubscribed / Unconfirmed)
- *  - store_id           select   subscription store view (SystemStore options,
- *                                like the quote condition)
- *  - is_customer        boolean  linked to a customer account (customer_id > 0)
- *  - change_status_at   date     last status-change timestamp
+ * A field of a newsletter subscriber
  */
 class Attribute extends AbstractWorkflowCondition
 {

@@ -8,174 +8,175 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCustomer\Action\Customer;
 
 use Magento\Customer\Api\CustomerRepositoryInterface;
-use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Customer\Api\Data\CustomerInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
-use MageOS\Workflows\Model\Action\AbstractAction;
 use MageOS\Workflows\Model\Action\ActionResult;
+use MageOS\WorkflowsCustomer\Model\CustomerNote;
+use MageOS\WorkflowsCustomer\Model\ExecutionPiiScrubber;
+use MageOS\WorkflowsCustomer\Model\OpenCarts;
 
 /**
- * customer.anonymize — GDPR-assist scrubbing of a customer account.
+ * customer.anonymize: removes the personal data from an account. No undo.
  *
- * *** WARNING: DESTRUCTIVE AND IRREVERSIBLE. ***
- * This action overwrites the customer's name and email and clears personal
- * fields (dob, taxvat, gender, middlename, prefix, suffix). The original
- * values are NOT retained anywhere by this action — once executed there is
- * no undo. It exists to assist right-to-erasure workflows; wire it only
- * behind triggers you fully trust, and it hard-requires confirm: true in the
- * step config as a deliberate speed bump.
+ * The placeholder email can never receive mail (RFC 2606) and marks the account
+ * as done, so a second run skips. Data in stored runs goes first: once the
+ * email is gone, nobody could find it there anymore.
  *
- * The email becomes anonymized+<customer_id>@invalid.example (.example is an
- * RFC 2606 reserved TLD, so mail can never actually route). That pattern
- * doubles as the idempotency marker: an already-anonymized customer skips.
- *
- * Newsletter unsubscription is NOT part of this action's core: the optional
- * mage-os/workflows-newsletter pack contributes it as an around-plugin
- * (Plugin\AnonymizeUnsubscribePlugin) that unsubscribes BEFORE this action's
- * save, so an unsubscribe failure blocks the irreversible scrub and the whole
- * step retries safely. Without that pack, anonymization runs unchanged and
- * simply does not touch the newsletter subscription.
+ * With mage-os/workflows-newsletter installed, a plugin ends the newsletter
+ * subscription before this action runs.
  */
-class Anonymize extends AbstractAction implements SimulateableActionInterface
+class Anonymize extends AbstractCustomerAction implements SimulateableActionInterface, DescribesOutputInterface
 {
-    private const ANONYMIZED_FIRSTNAME = 'Anonymized';
-    private const ANONYMIZED_LASTNAME = 'Customer';
-    private const ANONYMIZED_EMAIL_PATTERN = 'anonymized+%d@invalid.example';
+    /** sprintf() with the customer ID */
+    public const EMAIL_PATTERN = 'anonymized+%d@invalid.example';
 
-    private const SCRUBBED_FIELDS = [
-        'firstname',
-        'lastname',
-        'email',
-        'dob',
-        'taxvat',
-        'gender',
-        'middlename',
-        'prefix',
-        'suffix',
-    ];
+    private const FIRSTNAME = 'Anonymized';
+    private const LASTNAME = 'Customer';
 
+    /**
+     * @param CustomerRepositoryInterface $customerRepository
+     * @param CustomerNote $note
+     * @param ExecutionPiiScrubber $piiScrubber
+     * @param OpenCarts $openCarts
+     */
     public function __construct(
-        private readonly CustomerRepositoryInterface $customerRepository
+        CustomerRepositoryInterface $customerRepository,
+        private readonly CustomerNote $note,
+        private readonly ExecutionPiiScrubber $piiScrubber,
+        private readonly OpenCarts $openCarts
     ) {
+        parent::__construct($customerRepository);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function getCode(): string
     {
         return 'customer.anonymize';
     }
 
+    /**
+     * @inheritDoc
+     */
     public function getLabel(): string
     {
-        return (string)__('Anonymize Customer (GDPR)');
+        return (string)__('Anonymize Customer');
     }
 
-    public function getGroup(): string
+    /**
+     * @inheritDoc
+     */
+    public function getDescription(): string
     {
-        return (string)__('Customer');
-    }
-
-    public function getApplicableEntities(): array
-    {
-        return ['customer'];
-    }
-
-    public function getConfigForm(): array
-    {
-        return [
-            ['name' => 'confirm', 'label' => 'Confirm Anonymization', 'type' => 'boolean', 'required' => true,
-                'notice' => 'Must be exactly true. DESTRUCTIVE AND IRREVERSIBLE: name, email and personal '
-                    . 'fields are overwritten with no undo.'],
-        ];
-    }
-
-    public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
-    {
-        $denied = $this->checkConfirm($config);
-        if ($denied !== null) {
-            return $denied;
-        }
-
-        try {
-            $customer = $this->customerRepository->getById($ctx->getEntityId());
-        } catch (NoSuchEntityException $e) {
-            return ActionResult::failure((string)__('Customer %1 not found', $ctx->getEntityId()));
-        }
-
-        $anonymizedEmail = sprintf(self::ANONYMIZED_EMAIL_PATTERN, $ctx->getEntityId());
-        if (strtolower((string)$customer->getEmail()) === $anonymizedEmail) {
-            return ActionResult::skipped('Customer is already anonymized');
-        }
-
-        $customer->setFirstname(self::ANONYMIZED_FIRSTNAME);
-        $customer->setLastname(self::ANONYMIZED_LASTNAME);
-        $customer->setEmail($anonymizedEmail);
-        // Clear personal fields with EMPTY STRING, not null: CustomerRepository::save()
-        // serializes the DTO via toNestedArray(), which OMITS null-valued attributes,
-        // so a setXxx(null) is silently dropped and the previous PII survives the save
-        // (e.g. taxvat "12" would remain). Empty string IS carried through, and the EAV
-        // layer treats an empty value as "delete", so the attribute reads back as null.
-        $customer->setDob('');
-        $customer->setTaxvat('');
-        $customer->setGender('');
-        $customer->setMiddlename('');
-        $customer->setPrefix('');
-        $customer->setSuffix('');
-
-        try {
-            $this->customerRepository->save($customer);
-        } catch (\Exception $e) {
-            return ActionResult::failure('Could not anonymize customer: ' . $e->getMessage(), true);
-        }
-
-        // 'unsubscribed' is contributed to this output by the newsletter pack's
-        // AnonymizeUnsubscribePlugin when it is installed; without that pack the
-        // action reports only what it does itself.
-        return ActionResult::success([
-            'customer_id' => $ctx->getEntityId(),
-            'email' => $anonymizedEmail,
-            'scrubbed' => self::SCRUBBED_FIELDS,
-        ]);
-    }
-
-    public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
-    {
-        $denied = $this->checkConfirm($config);
-        if ($denied !== null) {
-            return $denied;
-        }
-
-        try {
-            $customer = $this->customerRepository->getById($ctx->getEntityId());
-        } catch (NoSuchEntityException $e) {
-            return ActionResult::failure((string)__('Customer %1 not found', $ctx->getEntityId()));
-        }
-
-        $anonymizedEmail = sprintf(self::ANONYMIZED_EMAIL_PATTERN, $ctx->getEntityId());
-        if (strtolower((string)$customer->getEmail()) === $anonymizedEmail) {
-            return ActionResult::skipped('Customer is already anonymized');
-        }
-
-        return $this->simulated(
-            sprintf(
-                'IRREVERSIBLY scrub customer %d: overwrite %s',
-                $ctx->getEntityId(),
-                implode(', ', self::SCRUBBED_FIELDS)
-            ),
-            ['scrubbed' => self::SCRUBBED_FIELDS]
+        return (string)__(
+            'Removes the personal data from the customer account but keeps the account. This can\'t '
+            . 'be undone.'
         );
     }
 
     /**
-     * The confirm flag must be exactly true (bool true, or its unavoidable
-     * form-serialized twins "true"/"1"). Anything else is a terminal failure.
+     * @inheritDoc
      */
-    private function checkConfirm(array $config): ?ActionResult
+    public function getConfigForm(): array
     {
-        $confirm = $config['confirm'] ?? null;
-        if ($confirm === true || $confirm === 'true' || $confirm === '1' || $confirm === 1) {
-            return null;
+        return [
+            [
+                'name' => 'confirm',
+                'label' => (string)__('Yes, remove the personal data for good'),
+                'type' => 'boolean',
+                'required' => true,
+                'help' => (string)__(
+                    'Removes name, email, addresses, date of birth, gender, tax number, internal note and open '
+                    . 'carts. Your own customer attributes stay, and so do orders, but with the placeholder '
+                    . 'email: the customer gets no more emails about them. Later steps can\'t use the data anymore.'
+                ),
+            ],
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getOutputFields(): array
+    {
+        return ['email' => (string)__('Placeholder email')];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
+    {
+        $customer = $this->prepare($ctx, $config);
+        if ($customer instanceof ActionResult) {
+            return $customer;
         }
-        return ActionResult::failure((string)__('customer.anonymize requires confirm: true'));
+        $customerId = $ctx->getEntityId();
+        $placeholder = sprintf(self::EMAIL_PATTERN, $customerId);
+        $email = (string)$customer->getEmail();
+
+        try {
+            $this->piiScrubber->scrubForCustomer($customerId, $email);
+            $this->note->save($customerId, '');
+            $this->openCarts->delete($customerId);
+
+            $customer->setFirstname(self::FIRSTNAME);
+            $customer->setLastname(self::LASTNAME);
+            $customer->setEmail($placeholder);
+            // Magento ignores null when it saves a customer, '' really clears the value
+            $customer->setDob('');
+            $customer->setTaxvat('');
+            // @phpstan-ignore argument.type
+            $customer->setGender('');
+            $customer->setMiddlename('');
+            $customer->setPrefix('');
+            $customer->setSuffix('');
+            $customer->setAddresses([]);
+            $this->customerRepository->save($customer);
+        } catch (\Exception $e) {
+            return $this->notSaved($e);
+        }
+        // Stored runs are clean, this one is still in memory
+        $this->piiScrubber->scrubContext($ctx, $email);
+
+        return ActionResult::success([
+            'customer_id' => $customerId,
+            'email' => $placeholder,
+        ]);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
+    {
+        $customer = $this->prepare($ctx, $config);
+        return $customer instanceof ActionResult
+            ? $customer
+            : $this->simulated((string)__('Remove the personal data of %1 for good', $this->customerName($ctx)));
+    }
+
+    /**
+     * The customer to anonymize, or why nothing happens
+     *
+     * @param ExecutionContextInterface $ctx
+     * @param array $config
+     * @return CustomerInterface|ActionResult
+     */
+    private function prepare(ExecutionContextInterface $ctx, array $config)
+    {
+        if (!$this->isConfirmed($config)) {
+            return ActionResult::failure((string)__(
+                'Nothing was removed. Turn on "Yes, remove the personal data for good" in this step first.'
+            ));
+        }
+        $customer = $this->loadCustomer($ctx);
+        return strtolower((string)$customer->getEmail()) === sprintf(self::EMAIL_PATTERN, $ctx->getEntityId())
+            ? ActionResult::skipped((string)__('Customer %1 is already anonymized', $ctx->getEntityId()))
+            : $customer;
     }
 }

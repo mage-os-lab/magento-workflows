@@ -13,24 +13,11 @@ use MageOS\WorkflowsCustomer\Model\ExecutionPiiScrubber;
 use Psr\Log\LoggerInterface;
 
 /**
- * GDPR erasure hook (docs/10-security.md "PII containment" #3): after a
- * customer account is deleted through the repository, scrub their PII out of
- * persisted workflow execution contexts and step results via
- * ExecutionPiiScrubber (see its docblock for the exact scrub scope).
+ * Removes a deleted customer from stored runs, see ExecutionPiiScrubber.
  *
- * Both repository entry points are covered because Magento's
- * CustomerRepository::deleteById() does NOT route through delete():
- * - delete($customer): the DTO in hand still carries id + email after the
- *   row is gone, so an after-plugin suffices.
- * - deleteById($id): the email must be captured BEFORE deletion (an
- *   around-plugin loads it); a load failure falls through to proceed() so
- *   the repository raises its canonical NoSuchEntityException, and the
- *   scrub then runs id-only.
- *
- * The scrub runs only after a successful deletion and never breaks it: by
- * the time the after-side runs the delete is committed, so a scrub failure
- * is logged loudly (the erasure obligation is NOT met and needs operator
- * follow-up) rather than thrown.
+ * deleteById() of the repository doesn't call delete(), so both are covered. It loads the customer
+ * first, because the email address is gone afterwards. The customer is deleted already when
+ * removing the data fails, so that is only logged, as an error somebody has to look at.
  */
 class CustomerErasureScrubPlugin
 {

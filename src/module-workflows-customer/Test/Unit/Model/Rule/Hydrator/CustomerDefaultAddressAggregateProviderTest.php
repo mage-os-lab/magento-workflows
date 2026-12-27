@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCustomer\Test\Unit\Model\Rule\Hydrator;
 
 use Magento\Customer\Api\CustomerRepositoryInterface;
+use MageOS\Workflows\Model\Option\DirectoryOptions;
 use MageOS\WorkflowsCustomer\Model\Rule\Hydrator\CustomerDefaultAddressAggregateProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -44,7 +45,20 @@ class CustomerDefaultAddressAggregateProviderTest extends TestCase
             public function deleteById($customerId) { throw new \BadMethodCallException(__METHOD__); }
         };
 
-        return new CustomerDefaultAddressAggregateProvider($repository);
+        $directory = new class extends DirectoryOptions {
+            public function __construct()
+            {
+            }
+            public function getCountries(): array
+            {
+                return [['value' => 'DE', 'label' => 'Germany']];
+            }
+            public function getRegions(): array
+            {
+                return [['value' => 'Bayern', 'label' => 'Bayern (Germany)']];
+            }
+        };
+        return new CustomerDefaultAddressAggregateProvider($repository, $directory);
     }
 
     private function customer(array $addresses): object
@@ -115,7 +129,7 @@ class CustomerDefaultAddressAggregateProviderTest extends TestCase
         };
     }
 
-    public function testMetadataAdvertisesAllEightLeavesAsStrings(): void
+    public function testCountriesAreChosenAndRegionsSuggested(): void
     {
         $metadata = $this->provider($this->customer([]))->getAttributeMetadata();
 
@@ -124,8 +138,15 @@ class CustomerDefaultAddressAggregateProviderTest extends TestCase
             'default_shipping_country', 'default_shipping_region', 'default_shipping_postcode', 'default_shipping_city',
         ] as $code) {
             $this->assertArrayHasKey($code, $metadata);
-            $this->assertSame('string', $metadata[$code]['input_type'], $code . ' is a string leaf');
+            $this->assertSame(
+                str_ends_with($code, '_country') ? 'select' : 'string',
+                $metadata[$code]['input_type'],
+                $code
+            );
         }
+        $this->assertSame('Germany', $metadata['default_shipping_country']['options']()[0]['label']);
+        $this->assertSame('Bayern', $metadata['default_billing_region']['options']()[0]['value']);
+        $this->assertFalse(isset($metadata['default_billing_city']['options']));
     }
 
     public function testSeparateBillingAndShippingDefaults(): void

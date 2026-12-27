@@ -7,160 +7,154 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCustomer\Action\Customer;
 
-use Magento\Customer\Api\CustomerRepositoryInterface;
-use Magento\Eav\Api\AttributeRepositoryInterface;
-use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Customer\Api\Data\AttributeMetadataInterface;
+use Magento\Framework\Exception\LocalizedException;
 use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
-use MageOS\Workflows\Model\Action\AbstractAction;
 use MageOS\Workflows\Model\Action\ActionResult;
 
 /**
- * customer.set_attribute — writes a custom attribute value on the customer.
- *
- * SECURITY (docs/10-security.md, deferred privilege escalation): workflows run
- * later with system privileges, so this action refuses system/ACL-relevant
- * attributes via a deny-by-default list shipped in di.xml ($deniedAttributes):
- * password_hash, rp_token, rp_token_created_at, is_active, group_id,
- * website_id, store_id, confirmation, email. A denied code is a terminal
- * (non-retryable) failure. The attribute code itself is static config —
- * interpolation supplies values, never structure — but the denylist holds even
- * if an author tries to smuggle one in directly.
+ * customer.set_attribute: writes one attribute of the customer.
  */
-class SetAttribute extends AbstractAction implements SimulateableActionInterface
+class SetAttribute extends AbstractAttributeAction implements SimulateableActionInterface, DescribesOutputInterface
 {
-    private const CODE_PATTERN = '/^[a-zA-Z0-9_]+$/';
-
     /**
-     * @param string[] $deniedAttributes lower-case attribute codes that may never be written
+     * @inheritDoc
      */
-    public function __construct(
-        private readonly CustomerRepositoryInterface $customerRepository,
-        private readonly AttributeRepositoryInterface $attributeRepository,
-        private readonly array $deniedAttributes = []
-    ) {
-    }
-
     public function getCode(): string
     {
         return 'customer.set_attribute';
     }
 
+    /**
+     * @inheritDoc
+     */
     public function getLabel(): string
     {
         return (string)__('Set Customer Attribute');
     }
 
-    public function getGroup(): string
+    /**
+     * @inheritDoc
+     */
+    public function getDescription(): string
     {
-        return (string)__('Customer');
+        return (string)__('Changes one attribute of the customer, such as the tax number or a field you added.');
     }
 
-    public function getApplicableEntities(): array
-    {
-        return ['customer'];
-    }
-
+    /**
+     * @inheritDoc
+     */
     public function getConfigForm(): array
     {
         return [
+            $this->attributeSelect(),
             [
-                'name' => 'attribute_code',
-                'label' => 'Attribute Code',
-                'type' => 'select',
+                'name' => 'value',
+                'label' => (string)__('New value'),
+                'type' => 'text',
                 'required' => true,
-                'notice' => 'System attributes (password_hash, group_id, email, ...) are refused.',
-                // The source already excludes the denied codes below.
-                'options_search' => ['source' => 'customer_attributes', 'min_chars' => 0],
+                'help' => (string)__(
+                    'For a list, enter the name of the choice. For a date, use the format 2026-12-31.'
+                ),
             ],
-            ['name' => 'value', 'label' => 'Value', 'type' => 'text', 'required' => true],
         ];
     }
 
+    /**
+     * @inheritDoc
+     */
+    public function getOutputFields(): array
+    {
+        return [
+            'value' => (string)__('New value'),
+            'previous_value' => (string)__('Value before the change'),
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        $attributeCode = $this->stringConfig($config, 'attribute_code');
-        if ($attributeCode === null) {
-            return $this->missingConfig('attribute_code');
+        $prepared = $this->prepare($config);
+        if ($prepared instanceof ActionResult) {
+            return $prepared;
         }
-        if (!array_key_exists('value', $config)) {
-            return $this->missingConfig('value');
-        }
-        $value = $config['value'];
+        [$attribute, $value] = $prepared;
+        $code = (string)$attribute->getAttributeCode();
 
-        $denied = $this->checkDenied($attributeCode);
-        if ($denied !== null) {
-            return $denied;
-        }
-
-        try {
-            $this->attributeRepository->get('customer', $attributeCode);
-        } catch (NoSuchEntityException $e) {
-            return ActionResult::failure((string)__('Customer attribute "%1" does not exist', $attributeCode));
+        $customer = $this->loadCustomer($ctx);
+        $previous = $this->attributes->get($customer, $code);
+        if ($this->isSame($attribute, $previous, $value)) {
+            return ActionResult::skipped((string)__('"%1" already has this value', $attribute->getFrontendLabel()));
         }
 
-        try {
-            $customer = $this->customerRepository->getById($ctx->getEntityId());
-        } catch (NoSuchEntityException $e) {
-            return ActionResult::failure((string)__('Customer %1 not found', $ctx->getEntityId()));
-        }
-
-        try {
-            $customer->setCustomAttribute($attributeCode, $value);
-            $this->customerRepository->save($customer);
-        } catch (\Exception $e) {
-            return ActionResult::failure('Could not set customer attribute: ' . $e->getMessage(), true);
-        }
-
-        return ActionResult::success([
-            'attribute_code' => $attributeCode,
+        return $this->store($customer, $code, $value) ?? ActionResult::success([
+            'attribute_code' => $code,
             'value' => $value,
+            'previous_value' => $previous,
         ]);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        $attributeCode = $this->stringConfig($config, 'attribute_code');
-        if ($attributeCode === null) {
-            return $this->missingConfig('attribute_code');
+        $prepared = $this->prepare($config);
+        if ($prepared instanceof ActionResult) {
+            return $prepared;
         }
-        $denied = $this->checkDenied($attributeCode);
-        if ($denied !== null) {
-            return $denied;
-        }
-        return $this->simulated(sprintf(
-            'Set customer %d attribute "%s" to "%s"',
-            $ctx->getEntityId(),
-            $attributeCode,
-            is_scalar($config['value'] ?? null) ? (string)$config['value'] : gettype($config['value'] ?? null)
+        return $this->simulated((string)__(
+            'Set "%1" of %2 to "%3"',
+            $prepared[0]->getFrontendLabel() ?: $prepared[0]->getAttributeCode(),
+            $this->customerName($ctx),
+            $this->stringConfig($config, 'value')
         ));
     }
 
     /**
-     * Whether the denylist refuses this code. Public so the customer_attributes
-     * option source can offer exactly what this action would accept, without
-     * restating the list (it stays declared once, in di.xml).
+     * The attribute and the value to store, or why there is nothing to store
+     *
+     * @param array $config
+     * @return array{AttributeMetadataInterface, string}|ActionResult
      */
-    public function isDenied(string $attributeCode): bool
+    private function prepare(array $config): array|ActionResult
     {
-        return in_array(strtolower($attributeCode), array_map('strtolower', $this->deniedAttributes), true);
+        $attribute = $this->chosenAttribute($config);
+        if ($attribute instanceof ActionResult) {
+            return $attribute;
+        }
+        if (!array_key_exists('value', $config)) {
+            return $this->missingConfig('value');
+        }
+        $value = $this->stringConfig($config, 'value');
+        if ($value === null) {
+            return ActionResult::skipped((string)__(
+                'There\'s no new value. Use "Clear Customer Attribute" to remove one.'
+            ));
+        }
+        try {
+            return [$attribute, $this->attributes->toStored($attribute, $value)];
+        } catch (LocalizedException $e) {
+            return ActionResult::failure($e->getMessage());
+        }
     }
 
     /**
-     * Denylist + syntax gate; null when the code is writable
+     * Whether the customer already has the value
+     *
+     * @param AttributeMetadataInterface $attribute
+     * @param string $current
+     * @param string $value
+     * @return bool
      */
-    private function checkDenied(string $attributeCode): ?ActionResult
+    private function isSame(AttributeMetadataInterface $attribute, string $current, string $value): bool
     {
-        if (!preg_match(self::CODE_PATTERN, $attributeCode)) {
-            return ActionResult::failure((string)__('Invalid attribute code "%1"', $attributeCode));
-        }
-        if ($this->isDenied($attributeCode)) {
-            return ActionResult::failure((string)__(
-                'Attribute "%1" is on the security denylist and cannot be written by workflows',
-                $attributeCode
-            ));
-        }
-        return null;
+        // Dates are stored with a time
+        return $attribute->getFrontendInput() === 'date' ? str_starts_with($current, $value) : $current === $value;
     }
 }

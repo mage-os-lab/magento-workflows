@@ -8,24 +8,10 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCustomer\Model;
 
 /**
- * Birthday anniversary arithmetic shared by BirthdayDetector (CUS-T3) and
- * CustomerBirthdayAggregateProvider (CUS-C4) — extracted so the two never
- * drift on the awkward edges (Feb-29, the year boundary).
+ * Counts days to birthdays, for the trigger and the conditions. Whoever is born on February 29
+ * celebrates on February 28 in other years.
  *
- * All dates are reduced to a calendar date at UTC midnight before any
- * comparison or difference, so results are whole-day integers free of DST or
- * time-of-day noise. A customer's `dob` is a date-only value; the "today" the
- * callers pass in is whatever single timezone they evaluate against (the
- * detector uses the store's configured default-scope timezone — see its
- * docblock).
- *
- * Feb-29 policy: a customer born on Feb 29 has no anniversary in a common
- * year, so we celebrate it on Feb 28 that year. In a leap year Feb 29 stands
- * on its own. This is applied consistently by both the day-count
- * (daysUntilNextBirthday) and the detector's SQL month/day match
- * (anniversaryMonthDaysFor).
- *
- * Final: value-object helper, no dependencies, safe to `new`.
+ * Works with dates only. The caller says what "today" is, in the time zone of the shop.
  */
 class BirthdayCalculator
 {

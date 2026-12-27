@@ -7,11 +7,10 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCustomer\Test\Unit\Model\Option;
 
-use Magento\Customer\Api\CustomerMetadataInterface;
-use Magento\Customer\Api\CustomerRepositoryInterface;
-use Magento\Eav\Api\AttributeRepositoryInterface;
-use MageOS\WorkflowsCustomer\Action\Customer\SetAttribute;
+use MageOS\WorkflowsCustomer\Model\CustomerAttributes;
 use MageOS\WorkflowsCustomer\Model\Option\CustomerAttributeOptionSource;
+use MageOS\WorkflowsCustomer\Test\Unit\Stub\FakeColumns;
+use MageOS\WorkflowsCustomer\Test\Unit\Stub\FakeCustomerMetadata;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -23,96 +22,29 @@ use PHPUnit\Framework\TestCase;
 class CustomerAttributeOptionSourceTest extends TestCase
 {
     /**
-     * @return string[] denylist shipped in etc/di.xml for customer.set_attribute
-     */
-    private function shippedDenylist(): array
-    {
-        $xml = simplexml_load_file(dirname(__DIR__, 4) . '/etc/di.xml');
-        $this->assertNotNull($xml === false ? null : $xml, 'etc/di.xml must parse');
-
-        $codes = [];
-        foreach ($xml->xpath(
-            '//type[@name="MageOS\WorkflowsCustomer\Action\Customer\SetAttribute"]'
-            . '//argument[@name="deniedAttributes"]/item'
-        ) as $item) {
-            $codes[] = (string)$item;
-        }
-        return $codes;
-    }
-
-    /**
      * @param array<int, array{0: string, 1: string}> $attributes code, label pairs
-     */
-    private function metadata(array $attributes): CustomerMetadataInterface
-    {
-        $rows = [];
-        foreach ($attributes as [$code, $label]) {
-            $rows[] = new class($code, $label) {
-                public function __construct(private readonly string $code, private readonly string $label)
-                {
-                }
-                public function getAttributeCode()
-                {
-                    return $this->code;
-                }
-                public function getFrontendLabel()
-                {
-                    return $this->label;
-                }
-            };
-        }
-
-        return new class($rows) implements CustomerMetadataInterface {
-            public function __construct(private readonly array $rows)
-            {
-            }
-            public function getAllAttributesMetadata()
-            {
-                return $this->rows;
-            }
-            public function getAttributes($formCode) { throw new \BadMethodCallException(__METHOD__); }
-            public function getAttributeMetadata($attributeCode) { throw new \BadMethodCallException(__METHOD__); }
-            public function getCustomAttributesMetadata($dataObjectClassName = self::DATA_INTERFACE_NAME)
-            {
-                throw new \BadMethodCallException(__METHOD__);
-            }
-        };
-    }
-
-    /**
-     * @param string[] $denied
-     */
-    private function setAttributeAction(array $denied): SetAttribute
-    {
-        $customerRepository = new class implements CustomerRepositoryInterface {
-            public function save($customer, $passwordHash = null) { throw new \BadMethodCallException(__METHOD__); }
-            public function get($email, $websiteId = null) { throw new \BadMethodCallException(__METHOD__); }
-            public function getById($customerId) { throw new \BadMethodCallException(__METHOD__); }
-            public function getList($searchCriteria) { throw new \BadMethodCallException(__METHOD__); }
-            public function delete($customer) { throw new \BadMethodCallException(__METHOD__); }
-            public function deleteById($customerId) { throw new \BadMethodCallException(__METHOD__); }
-        };
-        $attributeRepository = new class implements AttributeRepositoryInterface {
-            public function get($entityTypeCode, $attributeCode) { throw new \BadMethodCallException(__METHOD__); }
-            public function save($attribute) { throw new \BadMethodCallException(__METHOD__); }
-            public function getList($entityTypeCode, $searchCriteria) { throw new \BadMethodCallException(__METHOD__); }
-            public function delete($attribute) { throw new \BadMethodCallException(__METHOD__); }
-            public function deleteById($attributeId) { throw new \BadMethodCallException(__METHOD__); }
-        };
-
-        return new SetAttribute($customerRepository, $attributeRepository, $denied);
-    }
-
-    /**
-     * @param array<int, array{0: string, 1: string}> $attributes
      * @param string[]|null $denied
      */
     private function source(array $attributes, ?array $denied = null): CustomerAttributeOptionSource
     {
+        $rows = [];
+        foreach ($attributes as [$code, $label]) {
+            $rows[$code] = ['frontend_label' => $label];
+        }
+        $metadata = new FakeCustomerMetadata($rows);
+
         return new CustomerAttributeOptionSource(
-            $this->metadata($attributes),
-            $this->setAttributeAction($denied ?? $this->shippedDenylist())
+            $metadata,
+            new CustomerAttributes($metadata, new FakeColumns(), $denied ?? $this->shippedDenylist())
         );
+    }
+
+    /**
+     * @return string[]
+     */
+    private function shippedDenylist(): array
+    {
+        return FakeCustomerMetadata::shippedDenylist();
     }
 
     public function testCodeIsTheRegisteredSourceCode(): void

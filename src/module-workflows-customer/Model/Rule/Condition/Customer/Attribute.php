@@ -9,10 +9,12 @@ namespace MageOS\WorkflowsCustomer\Model\Rule\Condition\Customer;
 
 use Magento\Customer\Api\CustomerMetadataInterface;
 use Magento\Customer\Api\Data\AttributeMetadataInterface;
+use Magento\Framework\DataObject;
 use Magento\Rule\Model\Condition\Context;
 use MageOS\Workflows\Model\Rule\AggregateProviderPool;
 use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCondition;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
+use MageOS\Workflows\Model\Rule\SuggestsValuesInterface;
 
 /**
  * Customer attribute condition with EAV auto-discovery.
@@ -23,7 +25,7 @@ use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
  * targets automatically, merged over a guaranteed set of flat basics. Input
  * types and value select options are likewise derived from the metadata.
  */
-class Attribute extends AbstractWorkflowCondition
+class Attribute extends AbstractWorkflowCondition implements SuggestsValuesInterface
 {
     /**
      * Flat basics always offered, even if metadata discovery is unavailable
@@ -31,11 +33,14 @@ class Attribute extends AbstractWorkflowCondition
     private const FLAT_ATTRIBUTES = [
         'group_id' => 'Customer Group',
         'email' => 'Email',
-        'created_at' => 'Created At',
+        'created_at' => 'Customer Since',
         'store_id' => 'Created In Store',
         'dob' => 'Date of Birth',
         'gender' => 'Gender',
     ];
+
+    /** Known from the order or cart of a guest, not counted by the email address */
+    private const GUEST_ATTRIBUTES = ['email', 'firstname', 'lastname', 'group_id'];
 
     /**
      * System/credential attributes never exposed as condition targets
@@ -60,7 +65,7 @@ class Attribute extends AbstractWorkflowCondition
 
     /**
      * Aggregate-attribute metadata for the customer root, resolved once from
-     * the pool: code => ['label' => ..., 'input_type' => ...] (E2).
+     * the pool: code => ['label' => ..., 'input_type' => ...].
      *
      * @var array<string, array{label: string, input_type: string}>|null
      */
@@ -74,6 +79,23 @@ class Attribute extends AbstractWorkflowCondition
     ) {
         parent::__construct($context, $data);
         $this->setType(self::class);
+    }
+
+    /**
+     * What only an account has never matches for a guest, not even "is not"
+     */
+    public function validate(DataObject $model): bool
+    {
+        $attribute = (string) $this->getAttribute();
+        if (!$model->getData(Combine::KEY_IS_GUEST) || in_array($attribute, self::GUEST_ATTRIBUTES, true)) {
+            return parent::validate($model);
+        }
+        if (!$model->hasData($attribute)) {
+            $this->setFoundNote((string) __('a guest without an account'));
+            return $this->setChecked(null, false);
+        }
+        $this->setFoundNote((string) __('found by the email address of the guest'));
+        return parent::validate($model);
     }
 
     /**
@@ -126,6 +148,13 @@ class Attribute extends AbstractWorkflowCondition
         return $this;
     }
 
+    public function getFieldHelp(): string
+    {
+        $help = $this->getAggregateAttributes()[(string) $this->getAttribute()]['help'] ?? '';
+
+        return $help === '' ? '' : (string) __($help);
+    }
+
     /**
      * @return string
      */
@@ -175,16 +204,9 @@ class Attribute extends AbstractWorkflowCondition
     public function getValueSelectOptions()
     {
         if (!$this->hasData('value_select_options')) {
-            $options = [];
-            if ((string)$this->getAttribute() === 'birthday_month') {
-                // The birthday_month aggregate (CUS-C4) is a numeric 1-12 select;
-                // its options aren't EAV-backed, so supply the month values here.
-                for ($month = 1; $month <= 12; $month++) {
-                    $options[] = ['value' => $month, 'label' => (string)$month];
-                }
-                $this->setData('value_select_options', $options);
-                return $this->getData('value_select_options');
-            }
+            $options = $this->getAggregateOptions(
+                $this->getAggregateAttributes()[(string)$this->getAttribute()] ?? []
+            );
             $metadata = $this->getMetadataForCurrentAttribute();
             if ($metadata !== null) {
                 foreach ((array)$metadata->getOptions() as $option) {

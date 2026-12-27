@@ -12,26 +12,16 @@ use Magento\Framework\Event\Observer;
 use MageOS\WorkflowsCustomer\Observer\CustomerAddressChangeObserver;
 use MageOS\WorkflowsCustomer\Test\Unit\Stub\FakeCustomerAddress;
 use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingEventPublisher;
-use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingLogger;
 use PHPUnit\Framework\TestCase;
 
-/**
- * Pins the CUS-T2 gap-fill contract: customer.address_changed fires on the
- * save/delete AbstractModel seams of the customer address model with the right
- * change_type (created|updated|deleted), the owning customer id (for
- * hydration + as the condition entity id) and the address-snapshot payload
- * keys, including the default-billing/shipping flags. Deleted addresses carry
- * their last-known data captured from the model in flight. Publish failures are
- * logged, never rethrown into the address save/delete.
- */
 class CustomerAddressChangeObserverTest extends TestCase
 {
     private const SAVE_EVENT = 'customer_address_save_after';
     private const DELETE_EVENT = 'customer_address_delete_after';
 
-    private function observer(RecordingEventPublisher $publisher, ?RecordingLogger $logger = null): CustomerAddressChangeObserver
+    private function observer(RecordingEventPublisher $publisher): CustomerAddressChangeObserver
     {
-        return new CustomerAddressChangeObserver($publisher, $logger ?? new RecordingLogger());
+        return new CustomerAddressChangeObserver($publisher);
     }
 
     /**
@@ -90,6 +80,15 @@ class CustomerAddressChangeObserverTest extends TestCase
 
         $this->assertCount(1, $publisher->published);
         $this->assertSame('updated', $publisher->published[0]['data']['change_type']);
+    }
+
+    public function testAddressSavedWithoutAChangeIsIgnored(): void
+    {
+        $publisher = new RecordingEventPublisher();
+        $address = new FakeCustomerAddress(['entity_id' => '42', 'customer_id' => 7, 'city' => 'Old Town'], 42);
+        $this->observer($publisher)->execute($this->event(self::SAVE_EVENT, ['data_object' => $address]));
+
+        $this->assertCount(0, $publisher->published);
     }
 
     public function testDeletePublishesDeletedWithLastKnownData(): void
@@ -173,20 +172,5 @@ class CustomerAddressChangeObserverTest extends TestCase
         $observer->execute($this->event(self::SAVE_EVENT, ['data_object' => new \stdClass()]));
 
         $this->assertCount(0, $publisher->published);
-    }
-
-    public function testPublishFailureIsLoggedAndDoesNotBreakSave(): void
-    {
-        $publisher = new RecordingEventPublisher(new \RuntimeException('amqp connection refused'));
-        $logger = new RecordingLogger();
-
-        // Must not throw.
-        $this->observer($publisher, $logger)->execute(
-            $this->event(self::SAVE_EVENT, ['data_object' => $this->address(null)])
-        );
-
-        $this->assertStringContainsString('error:', $logger->allMessages());
-        $this->assertStringContainsString('customer.address_changed', $logger->allMessages());
-        $this->assertStringContainsString('amqp connection refused', $logger->allMessages());
     }
 }

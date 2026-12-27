@@ -13,15 +13,8 @@ use Magento\Newsletter\Model\Subscriber;
 use MageOS\WorkflowsNewsletter\Observer\SubscriptionChangeObserver;
 use MageOS\WorkflowsNewsletter\Test\Unit\Stub\FakeSubscriber;
 use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingEventPublisher;
-use MageOS\WorkflowsTriggersCore\Test\Unit\Stub\RecordingLogger;
 use PHPUnit\Framework\TestCase;
 
-/**
- * Pins the SUB-T1 gap-fill contract: 'newsletter.subscription_changed' fires
- * with from/to status (codes + labels) on a real status transition and on
- * first subscribe (from null), never on a no-op save, and works for guests
- * (customer_id 0). Publish failures are logged, never rethrown into the save.
- */
 class SubscriptionChangeObserverTest extends TestCase
 {
     /**
@@ -35,7 +28,7 @@ class SubscriptionChangeObserverTest extends TestCase
     public function testPublishesFromAndToStatusOnRealChange(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new SubscriptionChangeObserver($publisher, new RecordingLogger());
+        $observer = new SubscriptionChangeObserver($publisher);
 
         $subscriber = new FakeSubscriber([
             'subscriber_id' => 42,
@@ -64,7 +57,7 @@ class SubscriptionChangeObserverTest extends TestCase
     public function testPublishesOnFirstSubscribeWithNullFromStatus(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new SubscriptionChangeObserver($publisher, new RecordingLogger());
+        $observer = new SubscriptionChangeObserver($publisher);
 
         // Brand-new subscriber: no original status -> first opt-in moment.
         $subscriber = new FakeSubscriber([
@@ -88,7 +81,7 @@ class SubscriptionChangeObserverTest extends TestCase
     public function testGuestSubscriberWorks(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new SubscriptionChangeObserver($publisher, new RecordingLogger());
+        $observer = new SubscriptionChangeObserver($publisher);
 
         $subscriber = new FakeSubscriber([
             'subscriber_id' => 100,
@@ -107,7 +100,7 @@ class SubscriptionChangeObserverTest extends TestCase
     public function testDoesNotFireWhenStatusUnchanged(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new SubscriptionChangeObserver($publisher, new RecordingLogger());
+        $observer = new SubscriptionChangeObserver($publisher);
 
         $subscriber = new FakeSubscriber([
             'subscriber_id' => 42,
@@ -122,7 +115,7 @@ class SubscriptionChangeObserverTest extends TestCase
     public function testDoesNotFireWhenStatusUnchangedAcrossTypeJuggling(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new SubscriptionChangeObserver($publisher, new RecordingLogger());
+        $observer = new SubscriptionChangeObserver($publisher);
 
         // Orig data often carries strings from the DB: '1' -> 1 is not a change.
         $subscriber = new FakeSubscriber([
@@ -138,7 +131,7 @@ class SubscriptionChangeObserverTest extends TestCase
     public function testReadsSubscriberFromObjectKeyFallback(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new SubscriptionChangeObserver($publisher, new RecordingLogger());
+        $observer = new SubscriptionChangeObserver($publisher);
 
         $subscriber = new FakeSubscriber([
             'subscriber_id' => 5,
@@ -153,30 +146,11 @@ class SubscriptionChangeObserverTest extends TestCase
     public function testDoesNotFireWithoutSubscriberInEvent(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new SubscriptionChangeObserver($publisher, new RecordingLogger());
+        $observer = new SubscriptionChangeObserver($publisher);
 
         $observer->execute($this->observerEvent([]));
         $observer->execute($this->observerEvent(['subscriber' => new \stdClass()]));
 
         $this->assertCount(0, $publisher->published);
-    }
-
-    public function testPublishFailureIsLoggedAndDoesNotBreakSave(): void
-    {
-        $publisher = new RecordingEventPublisher(new \RuntimeException('amqp connection refused'));
-        $logger = new RecordingLogger();
-        $observer = new SubscriptionChangeObserver($publisher, $logger);
-
-        $subscriber = new FakeSubscriber([
-            'subscriber_id' => 42,
-            'subscriber_status' => Subscriber::STATUS_UNSUBSCRIBED,
-        ], Subscriber::STATUS_SUBSCRIBED);
-
-        // Must not throw.
-        $observer->execute($this->observerEvent(['subscriber' => $subscriber]));
-
-        $this->assertStringContainsString('error:', $logger->allMessages());
-        $this->assertStringContainsString('newsletter.subscription_changed', $logger->allMessages());
-        $this->assertStringContainsString('amqp connection refused', $logger->allMessages());
     }
 }

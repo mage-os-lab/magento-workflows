@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCustomer\Test\Unit\Model\Rule\Hydrator;
 
+use MageOS\Workflows\Test\Unit\Stub\StubTimezone;
 use MageOS\WorkflowsCustomer\Model\BirthdayCalculator;
 use MageOS\WorkflowsCustomer\Model\Rule\Hydrator\CustomerBirthdayAggregateProvider;
 use MageOS\WorkflowsCustomer\Test\Unit\Stub\FakeCustomerDb;
@@ -22,11 +23,12 @@ use PHPUnit\Framework\TestCase;
  */
 class CustomerBirthdayAggregateProviderTest extends TestCase
 {
-    private function provider(FakeCustomerDb $db): CustomerBirthdayAggregateProvider
+    private function provider(FakeCustomerDb $db, string $zone = 'UTC'): CustomerBirthdayAggregateProvider
     {
         return new CustomerBirthdayAggregateProvider(
             new FakeResourceConnection($db),
-            new BirthdayCalculator()
+            new BirthdayCalculator(),
+            new StubTimezone($zone)
         );
     }
 
@@ -51,6 +53,18 @@ class CustomerBirthdayAggregateProviderTest extends TestCase
 
         $this->assertSame(0, $aggregates['days_until_birthday']);
         $this->assertSame((int) $now->format('n'), $aggregates['birthday_month']);
+    }
+
+    public function testTodayIsTheDateInTheShop(): void
+    {
+        // At any time, one of the two has another date than UTC
+        foreach (['Pacific/Kiritimati', 'Pacific/Niue'] as $zone) {
+            $today = new \DateTimeImmutable('now', new \DateTimeZone($zone));
+            $db = new FakeCustomerDb();
+            $db->addCustomer(7, '2000-' . $today->format('m-d'));
+
+            $this->assertSame(0, $this->provider($db, $zone)->getAggregates(7)['days_until_birthday'], $zone);
+        }
     }
 
     public function testMatchesTheSharedCalculator(): void
