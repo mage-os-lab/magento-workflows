@@ -20,21 +20,29 @@ use MageOS\WorkflowsScheduler\Test\Unit\Stub\FakeSelect;
  * method surface (the ~90 throwing stubs); it overrides the two read methods
  * these two classes actually touch. Each query is evaluated against the WHERE
  * fragments the production code really builds — the relation binds
- * "wi.product_id = ?" and "w.customer_id > 0", the aggregate binds
+ * "wi.product_id = ?" and "w.customer_id > 0" (for a variant also its
+ * configurable products as "wi.product_id IN (?)"), the aggregate binds
  * "w.customer_id = ?" — so the semantics under test are the production code's,
  * not the fake's.
  */
 class FakeWishlistDb extends FakeQuoteDb
 {
-    /** @var array<int, array{customer_id: int, product_id: int, store_id: int}> */
+    /** @var array<int, array{customer_id: int, product_id: int, store_id: int, type: string, variant: int|null}> */
     public array $items = [];
 
-    public function addWishlistItem(int $customerId, int $productId, int $storeId = 1): void
-    {
+    public function addWishlistItem(
+        int $customerId,
+        int $productId,
+        int $storeId = 1,
+        string $type = 'simple',
+        ?int $variant = null
+    ): void {
         $this->items[] = [
             'customer_id' => $customerId,
             'product_id' => $productId,
             'store_id' => $storeId,
+            'type' => $type,
+            'variant' => $variant,
         ];
     }
 
@@ -50,12 +58,17 @@ class FakeWishlistDb extends FakeQuoteDb
         if (!$sql instanceof FakeSelect) {
             throw new \BadMethodCallException('expected a FakeSelect');
         }
-        $productId = (int) $sql->whereValue('wi.product_id');
+        $productId = (int) $sql->whereValue('wi.product_id =');
+        $productIds = $sql->whereValue('wi.product_id IN') ?? [$productId];
+        $withVariants = $sql->hasWhere("p.type_id = 'configurable' AND (o.value IS NULL OR o.value = ?)");
         $requirePositiveCustomer = $sql->hasWhere('w.customer_id > 0');
 
         $ids = [];
         foreach ($this->items as $row) {
-            if ($row['product_id'] !== $productId) {
+            $holdsVariant = $withVariants && $row['type'] === 'configurable'
+                && in_array($row['product_id'], $productIds, true)
+                && in_array($row['variant'], [null, $productId], true);
+            if ($row['product_id'] !== $productId && !$holdsVariant) {
                 continue;
             }
             if ($requirePositiveCustomer && $row['customer_id'] <= 0) {

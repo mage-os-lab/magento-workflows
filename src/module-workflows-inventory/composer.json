@@ -11,14 +11,17 @@
     "require": {
         "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
         "mage-os/workflows": "*",
+        "mage-os/workflows-triggers-core": "*",
+        "mage-os/workflows-catalog": "*",
         "magento/framework": ">=103.0.5",
+        "magento/module-eav": "*",
         "magento/module-catalog-inventory": "*",
         "magento/module-catalog": "*",
         "magento/module-store": "*"
     },
     "suggest": {
-        "mage-os/workflows-triggers-core": "Publishes inventory.stock_threshold_crossed and inventory.back_in_stock as real async events via EventPublisher; without it, StockThresholdDetector only logs a debug message",
-        "magento/module-inventory-api": "Enables MSI source-aware stock updates via product.set_stock source_code",
+        "magento/module-inventory-reservations": "Takes ordered items off the quantity of the stock triggers before they ship",
+        "magento/module-inventory-api": "Lets product.set_stock change the stock of a single inventory source",
         "magento/module-inventory-sales-api": "Enables the MSI-aware salable_qty product stock condition (GetProductSalableQtyInterface); without it, salable_qty is absent and matches negative operators only",
         "magento/module-inventory-catalog-api": "Resolves the default MSI stock id for the salable_qty product stock condition (DefaultStockProviderInterface)"
     },

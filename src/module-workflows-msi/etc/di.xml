@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Every service that can assign a product to a source or take it away -->
+    <type name="Magento\InventoryApi\Api\SourceItemsSaveInterface">
+        <plugin name="mageos_workflows_source_assignment"
+                type="MageOS\WorkflowsMsi\Plugin\SourceAssignmentPlugin"/>
+    </type>
+    <type name="Magento\InventoryApi\Api\SourceItemsDeleteInterface">
+        <plugin name="mageos_workflows_source_assignment"
+                type="MageOS\WorkflowsMsi\Plugin\SourceAssignmentPlugin"/>
+    </type>
+    <type name="Magento\InventoryCatalogApi\Api\BulkSourceAssignInterface">
+        <plugin name="mageos_workflows_source_assignment"
+                type="MageOS\WorkflowsMsi\Plugin\SourceAssignmentPlugin"/>
+    </type>
+    <type name="Magento\InventoryCatalogApi\Api\BulkSourceUnassignInterface">
+        <plugin name="mageos_workflows_source_assignment"
+                type="MageOS\WorkflowsMsi\Plugin\SourceAssignmentPlugin"/>
+    </type>
+    <type name="Magento\InventoryCatalogApi\Api\BulkInventoryTransferInterface">
+        <plugin name="mageos_workflows_source_assignment"
+                type="MageOS\WorkflowsMsi\Plugin\SourceAssignmentPlugin"/>
+    </type>
+    <type name="Magento\InventoryCatalogApi\Api\BulkPartialInventoryTransferInterface">
+        <plugin name="mageos_workflows_source_assignment"
+                type="MageOS\WorkflowsMsi\Plugin\SourceAssignmentPlugin"/>
+    </type>
+
+    <type name="Magento\InventoryInStorePickupSalesApi\Api\NotifyOrdersAreReadyForPickupInterface">
+        <plugin name="mageos_workflows_ready_for_pickup"
+                type="MageOS\WorkflowsMsi\Plugin\ReadyForPickupPlugin"/>
+    </type>
+
+    <!-- Everyday words people search with -->
+    <type name="MageOS\Workflows\Model\Editor\SearchWords">
+        <arguments>
+            <argument name="triggers" xsi:type="array">
+                <item name="sales.order.ready_for_pickup" xsi:type="string" translate="true">collect, click and collect, store pickup</item>
+                <item name="inventory.source.assigned" xsi:type="string" translate="true">warehouse, location, new stock</item>
+                <item name="inventory.source.unassigned" xsi:type="string" translate="true">warehouse, location, removed</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

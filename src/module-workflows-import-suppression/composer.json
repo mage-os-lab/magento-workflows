@@ -1,6 +1,6 @@
 {
     "name": "mage-os/workflows-import-suppression",
-    "description": "Mage-OS Workflow Engine: suppresses workflow dispatch during ImportExport CSV imports (the known-bulk-path wiring for the suppression API)",
+    "description": "Mage-OS Workflow Engine: keeps workflows silent during CSV imports, or starts them for imported products if the shop wants that",
     "type": "magento2-module",
     "license": "OSL-3.0",
     "homepage": "https://github.com/mage-os-lab/magento-workflows",
@@ -11,9 +11,12 @@
     "require": {
         "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
         "magento/framework": ">=103.0.5",
+        "magento/module-catalog": "*",
+        "magento/module-catalog-import-export": "*",
         "magento/module-config": "*",
         "magento/module-import-export": "*",
-        "mage-os/workflows": "*"
+        "mage-os/workflows": "*",
+        "mage-os/workflows-catalog": "*"
     },
     "autoload": {
         "files": ["registration.php"],

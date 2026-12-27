@@ -68,6 +68,11 @@ class FakeProduct extends Product
         return $this->data[$key] ?? null;
     }
 
+    public function hasData($key = ''): bool
+    {
+        return array_key_exists($key, $this->data);
+    }
+
     public function getOrigData($key = null)
     {
         if ($key === null) {

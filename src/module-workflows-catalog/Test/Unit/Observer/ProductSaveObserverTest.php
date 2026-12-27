@@ -12,19 +12,18 @@ use Magento\Framework\Event\Observer;
 use MageOS\WorkflowsCatalog\Observer\ProductSaveObserver;
 use MageOS\WorkflowsCatalog\Test\Unit\Stub\FakeProduct;
 use MageOS\WorkflowsCatalog\Test\Unit\Stub\RecordingEventPublisher;
-use MageOS\WorkflowsCatalog\Test\Unit\Stub\RecordingLogger;
+use MageOS\WorkflowsCatalog\Test\Unit\Stub\SaleFixture;
 use PHPUnit\Framework\TestCase;
 
-/**
- * Pins the product-lifecycle emission contract (PRD-T1/T2/T3): a single
- * catalog_product_save_after publishes nothing for new products (created/
- * updated are upstream events, VER-1) and independently
- * emits price_changed / status_changed on an orig-vs-new base-price / status
- * transition — reporting the save's own store scope. No-op re-saves stay
- * silent; publish failures are logged, never rethrown into the save.
- */
 class ProductSaveObserverTest extends TestCase
 {
+    private object $sales;
+
+    public function setUp(): void
+    {
+        $this->sales = SaleFixture::saleStarts();
+    }
+
     private function observerEvent(mixed $product): Observer
     {
         return new Observer(['event' => new Event($product === null ? [] : ['product' => $product])]);
@@ -46,7 +45,7 @@ class ProductSaveObserverTest extends TestCase
     public function testNewProductPublishesNothing(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ProductSaveObserver($publisher, new RecordingLogger());
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
 
         $product = new FakeProduct(
             id: 7,
@@ -64,7 +63,7 @@ class ProductSaveObserverTest extends TestCase
     public function testExistingProductWithNonTransitionChangesIsSilent(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ProductSaveObserver($publisher, new RecordingLogger());
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
 
         $observer->execute($this->observerEvent(
             $this->existing(['price' => 10.0, 'status' => 1], ['price' => 10.0, 'status' => 1])
@@ -76,7 +75,7 @@ class ProductSaveObserverTest extends TestCase
     public function testNoOpSaveIsSilent(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ProductSaveObserver($publisher, new RecordingLogger());
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
 
         // hasDataChanges() false and no price/status transition.
         $observer->execute($this->observerEvent(
@@ -89,7 +88,7 @@ class ProductSaveObserverTest extends TestCase
     public function testPriceChangeFiresPriceChanged(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ProductSaveObserver($publisher, new RecordingLogger());
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
 
         $observer->execute($this->observerEvent(
             $this->existing(['price' => 8.5, 'status' => 1], ['price' => 10.0, 'status' => 1], storeId: 2)
@@ -106,10 +105,36 @@ class ProductSaveObserverTest extends TestCase
         $this->assertSame('HAT-1', $priceEvent['sku']);
     }
 
+    public function testASpecialPriceIsAPriceChangeAndStartsASale(): void
+    {
+        $publisher = new RecordingEventPublisher();
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
+        $plain = ['price' => 60.0, 'status' => 1];
+        $sale = $plain + ['special_price' => '45', 'special_from_date' => '2026-12-24 00:00:00'];
+
+        $observer->execute($this->observerEvent($this->existing($sale, $plain)));
+        $data = $publisher->only('catalog.product.price_changed')[0]['data'];
+        $this->assertSame([60.0, 45.0, 60.0], [$data['from_price'], $data['to_price'], $data['to_regular_price']]);
+        $this->assertSame([42], $this->sales->started);
+
+        // The sale ends, and it is not a new one
+        $observer->execute($this->observerEvent($this->existing(['special_price' => ''] + $sale, $sale)));
+        $data = $publisher->only('catalog.product.price_changed')[1]['data'];
+        $this->assertSame([45.0, 60.0], [$data['from_price'], $data['to_price']]);
+
+        // Somebody who loaded only the name doesn't change the price
+        $observer->execute($this->observerEvent($this->existing(['name' => 'New'], $sale)));
+        $observer->execute($this->observerEvent(
+            $this->existing(['special_from_date' => '2026-12-31 00:00:00'] + $sale, $plain)
+        ));
+        $this->assertCount(2, $publisher->only('catalog.product.price_changed'));
+        $this->assertSame([42], $this->sales->started);
+    }
+
     public function testEqualPriceDoesNotFirePriceChanged(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ProductSaveObserver($publisher, new RecordingLogger());
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
 
         $observer->execute($this->observerEvent(
             $this->existing(['price' => 10.0, 'status' => 1], ['price' => 10.0, 'status' => 1])
@@ -121,7 +146,7 @@ class ProductSaveObserverTest extends TestCase
     public function testStatusChangeFiresStatusChangedWithLabels(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ProductSaveObserver($publisher, new RecordingLogger());
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
 
         // status 1 (enabled) -> 2 (disabled)
         $observer->execute($this->observerEvent(
@@ -136,7 +161,7 @@ class ProductSaveObserverTest extends TestCase
     public function testPriceAndStatusChangeFireBothTransitions(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ProductSaveObserver($publisher, new RecordingLogger());
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
 
         $observer->execute($this->observerEvent(
             $this->existing(['price' => 5.0, 'status' => 2], ['price' => 9.0, 'status' => 1])
@@ -154,7 +179,7 @@ class ProductSaveObserverTest extends TestCase
     public function testNewProductNeverFiresPriceOrStatusTransitions(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ProductSaveObserver($publisher, new RecordingLogger());
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
 
         $product = new FakeProduct(
             id: 7,
@@ -172,26 +197,10 @@ class ProductSaveObserverTest extends TestCase
     public function testNoProductInEventIsIgnored(): void
     {
         $publisher = new RecordingEventPublisher();
-        $observer = new ProductSaveObserver($publisher, new RecordingLogger());
+        $observer = new ProductSaveObserver($publisher, SaleFixture::customerPrice(), $this->sales);
 
         $observer->execute($this->observerEvent(null));
 
         $this->assertCount(0, $publisher->published);
-    }
-
-    public function testPublishFailureIsLoggedAndDoesNotBreakSave(): void
-    {
-        $publisher = new RecordingEventPublisher(throwsFor: ProductSaveObserver::EVENT_PRICE_CHANGED);
-        $logger = new RecordingLogger();
-        $observer = new ProductSaveObserver($publisher, $logger);
-
-        // price_changed publish throws; status_changed must still fire afterward.
-        $observer->execute($this->observerEvent(
-            $this->existing(['price' => 8.0, 'status' => 2], ['price' => 10.0, 'status' => 1])
-        ));
-
-        $this->assertStringContainsString('error:', $logger->allMessages());
-        $this->assertStringContainsString('catalog.product.price_changed', $logger->allMessages());
-        $this->assertCount(1, $publisher->only('catalog.product.status_changed'));
     }
 }

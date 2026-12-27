@@ -14,10 +14,14 @@
         "mage-os/workflows-scheduler": "*",
         "mage-os/workflows-triggers-core": "*",
         "magento/framework": ">=103.0.5",
+        "magento/module-catalog-inventory": "*",
         "magento/module-catalog": "*",
+        "magento/module-catalog-url-rewrite": "*",
+        "magento/module-configurable-product": "*",
         "magento/module-eav": "*",
         "magento/module-store": "*",
-        "magento/module-rule": "*"
+        "magento/module-rule": "*",
+        "magento/module-url-rewrite": "*"
     },
     "autoload": {
         "files": [

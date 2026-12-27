@@ -14,8 +14,8 @@
         <section id="mageos_workflows">
             <group id="general">
                 <field id="suppress_bulk_imports" translate="label comment" type="select" sortOrder="20" showInDefault="1">
-                    <label>Suppress Workflow Dispatch During Import</label>
-                    <comment>Wraps Data/System > Import runs in the suppression scope so a large CSV import (e.g. catalog_product_import) does not fire one dispatch evaluation per row. Disable only if a store deliberately wants per-row workflow reactions during import.</comment>
+                    <label>No Workflows During Imports</label>
+                    <comment>An import (System > Data Transfer > Import) can change thousands of records. With "No", workflows start for each imported product that is new, saved, or has a new price or status.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
             </group>

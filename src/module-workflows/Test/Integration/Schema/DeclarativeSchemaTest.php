@@ -29,7 +29,7 @@ class DeclarativeSchemaTest extends TestCase
         'mageos_workflow_execution',
         'mageos_workflow_execution_step',
         'mageos_workflow_debounce',
-        'mageos_workflow_stock_flag',
+        'mageos_workflow_stock_state',
         'mageos_workflow_batch',
         'mageos_workflow_batch_item',
         'mageos_workflow_secret',

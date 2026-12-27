@@ -13,25 +13,23 @@ use Magento\Review\Model\Review;
 use Magento\Sales\Model\Order;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\WorkflowsCustomer\Observer\CustomerGroupChangeObserver;
-use MageOS\WorkflowsReview\Observer\ReviewSubmittedObserver;
+use MageOS\WorkflowsReview\Observer\ReviewStatusChangedObserver;
+use MageOS\WorkflowsReview\Plugin\ReviewSubmittedPlugin;
 use MageOS\WorkflowsSales\Observer\OrderStatusChangeObserver;
 use MageOS\WorkflowsTriggersCore\Service\EventPublisher;
 use MageOS\WorkflowsTriggersCore\Test\Integration\_files\RecordingEventPublisher;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #22 (docs/20-integration-test-plan.md §6): the merged events.xml is the
- * subject. Real events are dispatched through the framework event manager with
- * fixture entities; a recording EventPublisher (OM preference) captures the
- * async-event name + payload each gap-fill observer produces, proving the
- * observer→publisher wiring and the documented payload shape (docs/05-triggers.md,
- * etc/async_events.xml).
+ * The merged events.xml is the subject. Real events are dispatched through the
+ * framework event manager with fixture entities; a recording EventPublisher (OM
+ * preference) captures the async-event name + payload each gap-fill observer
+ * produces, proving the observer→publisher wiring and the documented payload
+ * shape (docs/05-triggers.md, etc/async_events.xml).
  *
  * The exclusion contracts pinned here are the ones the observers actually
  * implement: new-entity suppression (no original status/group → the created.*
- * event already covers it) and no-change suppression (from == to). (The
- * import-suppression flag the plan alludes to lives in the separate
- * module-workflows-import-suppression, suite #30 — not these observers.)
+ * event already covers it) and no-change suppression (from == to).
  *
  * @magentoDbIsolation enabled
  * @magentoAppIsolation enabled
@@ -137,41 +135,36 @@ class TriggerWiringTest extends TestCase
         $this->assertCount(0, $publisher->payloadsFor(CustomerGroupChangeObserver::EVENT_NAME));
     }
 
-    public function testReviewApprovalPublishesOnceAndAlreadyApprovedIsExcluded(): void
+    public function testNewReviewIsSubmittedAndApprovalIsAStatusChange(): void
     {
         $publisher = $this->configureRecordingPublisher();
 
-        // Newly approved product review (pending -> approved).
-        $approved = $this->objectManager->create(Review::class);
-        $approved->setId(4242);
-        $approved->setData('entity_id', 1); // Review::ENTITY_PRODUCT_CODE row id
-        $approved->setEntityPkValue(42);
-        $approved->setData('status_id', Review::STATUS_APPROVED);
-        $approved->setOrigData('status_id', Review::STATUS_PENDING);
-        $approved->setData('title', 'Great product');
-        $approved->setData('nickname', 'Reviewer');
-        $approved->setData('store_id', 1);
-        $this->eventManager()->dispatch('review_save_after', ['object' => $approved]);
-
-        $payloads = $publisher->payloadsFor(ReviewSubmittedObserver::EVENT_NAME);
-        $this->assertCount(1, $payloads, 'A pending→approved review publishes once');
-        $this->assertSame(42, $payloads[0]['productId']);
+        $new = $this->review(Review::STATUS_PENDING);
+        $new->aggregate();
+        $payloads = $publisher->payloadsFor(ReviewSubmittedPlugin::EVENT_NAME);
+        $this->assertCount(1, $payloads);
         $this->assertSame(42, $payloads[0]['entity_id']);
         $this->assertSame(4242, $payloads[0]['review_id']);
 
-        // Already approved: a re-save that keeps it approved must not re-publish.
-        $stillApproved = $this->objectManager->create(Review::class);
-        $stillApproved->setId(4343);
-        $stillApproved->setData('entity_id', 1);
-        $stillApproved->setEntityPkValue(42);
-        $stillApproved->setData('status_id', Review::STATUS_APPROVED);
-        $stillApproved->setOrigData('status_id', Review::STATUS_APPROVED);
-        $this->eventManager()->dispatch('review_save_after', ['object' => $stillApproved]);
-        $this->assertCount(
-            1,
-            $publisher->payloadsFor(ReviewSubmittedObserver::EVENT_NAME),
-            'An already-approved review must not re-publish'
-        );
+        $approved = $this->review(Review::STATUS_APPROVED);
+        $approved->setOrigData('status_id', Review::STATUS_PENDING);
+        $this->eventManager()->dispatch('review_save_after', ['object' => $approved]);
+        $approved->aggregate();
+        $this->assertCount(1, $publisher->payloadsFor(ReviewSubmittedPlugin::EVENT_NAME));
+        $this->assertCount(1, $publisher->payloadsFor(ReviewStatusChangedObserver::EVENT_NAME));
+    }
+
+    private function review(int $status): Review
+    {
+        $review = $this->objectManager->create(Review::class);
+        $review->setId(4242);
+        $review->setData('entity_id', 1); // Review::ENTITY_PRODUCT_CODE row id
+        $review->setEntityPkValue(42);
+        $review->setData('status_id', $status);
+        $review->setData('title', 'Great product');
+        $review->setData('nickname', 'Reviewer');
+        $review->setData('store_id', 1);
+        return $review;
     }
 
     private function configureRecordingPublisher(): RecordingEventPublisher
@@ -191,7 +184,8 @@ class TriggerWiringTest extends TestCase
         // review case has no data fixture, so it never hit the stale cache).
         $this->objectManager->removeSharedInstance(OrderStatusChangeObserver::class);
         $this->objectManager->removeSharedInstance(CustomerGroupChangeObserver::class);
-        $this->objectManager->removeSharedInstance(ReviewSubmittedObserver::class);
+        $this->objectManager->removeSharedInstance(ReviewStatusChangedObserver::class);
+        $this->objectManager->removeSharedInstance(ReviewSubmittedPlugin::class);
 
         /** @var RecordingEventPublisher $publisher */
         $publisher = $this->objectManager->get(EventPublisher::class);

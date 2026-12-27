@@ -11,6 +11,7 @@
         <sequence>
             <module name="MageOS_Workflows"/>
             <module name="MageOS_WorkflowsTriggersCore"/>
+            <module name="MageOS_WorkflowsCatalog"/>
             <module name="Magento_Review"/>
         </sequence>
     </module>

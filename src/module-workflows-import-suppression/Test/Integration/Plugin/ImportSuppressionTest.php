@@ -19,12 +19,11 @@ use MageOS\WorkflowsImportSuppression\Plugin\SuppressWorkflowsDuringImport;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Plan #30 (docs/20-integration-test-plan.md §7): the known-bulk-path
- * suppression plugin, driven against the REAL Magento\ImportExport\Model\Import
- * class and the REAL Dispatcher/WorkflowSuppression, rather than a reflection
- * stub (the unit suite, SuppressWorkflowsDuringImportTest, already covers the
- * plugin's own try/finally logic against a bare-constructed Import and stub
- * config).
+ * The known-bulk-path suppression plugin, driven against the REAL
+ * Magento\ImportExport\Model\Import class and the REAL
+ * Dispatcher/WorkflowSuppression, rather than a reflection stub (the unit
+ * suite, SuppressWorkflowsDuringImportTest, already covers the plugin's own
+ * try/finally logic against a bare-constructed Import and stub config).
  *
  * Two seams are exercised here, both real:
  *
