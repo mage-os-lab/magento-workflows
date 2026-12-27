@@ -32,6 +32,16 @@ class AddRowTest extends TestCase
         $this->action = new AddRow(new SheetsApi($this->google), $store, new FakeOnceGuard());
     }
 
+    public function testSetupNeedsASheetsAccountEvenWhenOtherServicesAreConnected(): void
+    {
+        $store = new ConnectionStoreStub();
+        $store->save('Team', 'chat', 'fixture');
+        $action = new AddRow(new SheetsApi($this->google), $store, new FakeOnceGuard());
+        $this->assertNotNull($action->getMissingSetup());
+        $store->save('Reports', SheetsConnection::CODE, GoogleStub::key());
+        $this->assertNull($action->getMissingSetup());
+    }
+
     public function testValuesGoBelowTheirColumns(): void
     {
         $result = $this->execute("e-mail = a=b@example.com\n\nTOTAL= 39.50\nOrder = 000000012");
