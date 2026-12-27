@@ -3,6 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
+import { groupedReport } from '../flow/reports';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { send } from '../flow/http';
 import { unfinished } from '../flow/issues';
@@ -37,36 +38,40 @@ interface Ranked {
   total: number;
 }
 
-type PreviewData = Figures | (Ranked & { groupLabel: string; metricLabel: string });
+type PreviewData = Figures | (Ranked & { groupLabel: string; metricLabel: string; title: string });
 
 /** A date the merchant has since hidden must not keep an old report on screen. */
 export function SalesPreview({ config, settings, action }: { config: MountConfig; settings: Record<string, unknown>; action: string }): JSX.Element | null {
-  const stock = action === 'data.inventory_report';
-  const endpoint = stock ? config.endpoints.inventoryPreview : config.endpoints.salesPreview;
+  const spec = groupedReport(action);
+  const grouped = spec?.kind;
+  const stock = grouped === 'inventory';
+  const visits = grouped === 'visits';
+  const endpoint = config.endpoints[spec?.endpoint ?? 'salesPreview'];
   if (!endpoint || !config.grants.manage || !config.grants.dryRun) return null;
   const dates: string[] = [];
-  if (settings.period === 'custom') dates.push('from', 'to');
-  if (settings.comparison === 'custom') dates.push('comparison_from', 'comparison_to');
-  const grouped = stock ? 'inventory' : action === 'data.sales_report' ? 'sales' : action === 'data.product_report' ? 'products' : undefined;
+  if (!stock && settings.period === 'custom') dates.push('from', 'to');
+  if (!grouped && settings.comparison === 'custom') dates.push('comparison_from', 'comparison_to');
   const fields = grouped
-    ? [...(stock ? [] : ['period']), 'group_by', 'sort', 'direction', 'limit', 'conditions', ...dates]
+    ? [...(stock ? [] : ['period']), 'group_by', 'sort', 'direction', 'limit', visits ? 'audience' : 'conditions', ...dates]
     : ['period', 'comparison', 'conditions', ...dates];
   const form = formOf(config, action);
   const current = Object.fromEntries(fields.map((key) => [
     key, String(settings[key] ?? (grouped ? form.find((f) => f.name === key)?.default : '') ?? ''),
   ]));
-  if (unfinished(current.conditions, stock ? 'data.find_stock' : 'data.find_orders') || dates.some((key) => !current[key].trim())) {
-    return <span className="wfe-hint">{stock ? t('Finish the filters to preview inventory.') : t('Finish the dates and filters to preview sales.')}</span>;
+  const incomplete = !visits && unfinished(current.conditions, stock ? 'data.find_stock' : 'data.find_orders');
+  if (incomplete || dates.some((key) => !current[key].trim())) {
+    return <span className="wfe-hint">{grouped ? t('Finish the required settings to preview the report.') : t('Finish the dates and filters to preview sales.')}</span>;
   }
   if (Object.values(current).some((value) => /\{[{%]/.test(value))) {
-    return <span className="wfe-hint">{stock ? t('Use Test to preview inventory with values from another step or record.') : t('Use Test to preview sales with values from another step or record.')}</span>;
+    return <span className="wfe-hint">{grouped ? t('Use Test to preview a report with values from another step or record.') : t('Use Test to preview sales with values from another step or record.')}</span>;
   }
   const report = JSON.stringify({ settings: current, websites: config.workflow?.websiteIds ?? [], grouped });
   const label = (name: string, value: string): string =>
     form.find((field) => field.name === name)?.options?.find((option) => option.value === value)?.label ?? value;
-  const rank = current.sort === 'key' ? (grouped === 'sales' ? 'revenue' : 'quantity') : current.sort;
+  const rank = spec && current.sort === 'key' ? spec.defaultMetric : current.sort;
+  const title = visits ? t('Product visits preview') : stock ? t('Inventory preview') : t('Sales preview');
   return <Preview key={report} config={config} endpoint={endpoint} report={report}
-    labels={grouped ? { groupLabel: label('group_by', current.group_by), metricLabel: label('sort', rank) } : undefined} />;
+    labels={grouped ? { title, groupLabel: label('group_by', current.group_by), metricLabel: label('sort', rank) } : undefined} />;
 }
 
 /** Only a click requests figures. Replacing the period, scope or a filter disposes of that request. */
@@ -74,7 +79,7 @@ function Preview({ config, endpoint, report, labels }: {
   config: MountConfig;
   endpoint: string;
   report: string;
-  labels?: { groupLabel: string; metricLabel: string };
+  labels?: { groupLabel: string; metricLabel: string; title: string };
 }): JSX.Element {
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
@@ -142,7 +147,7 @@ function Preview({ config, endpoint, report, labels }: {
 }
 
 function SalesDialog({ data, onClose }: { data: PreviewData; onClose: () => void }): JSX.Element {
-  const title = 'rows' in data && !data.from ? t('Inventory preview') : t('Sales preview');
+  const title = 'rows' in data ? data.title : t('Sales preview');
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => dialog.current?.showModal(), []);
   return (

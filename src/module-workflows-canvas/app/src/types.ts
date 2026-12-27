@@ -323,6 +323,7 @@ export interface MountConfig {
     entitySearch?: string;
     schedulePreview?: string;
     matchCount?: string;
+    productVisitsPreview?: string;
     inventoryPreview?: string;
     salesPreview?: string;
     actionSetup?: string;

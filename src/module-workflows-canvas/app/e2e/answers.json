@@ -251,6 +251,7 @@
    "schedulePreview": "/mageos_workflows/data/schedulePreview/",
    "secretSave": "/mageos_workflows/secret/save/",
    "matchCount": "/mageos_workflows/data/matchCount/",
+   "productVisitsPreview": "/mageos_workflows/data/productVisitsPreview/",
    "inventoryPreview": "/mageos_workflows/data/inventoryPreview/",
    "salesPreview": "/mageos_workflows/data/salesPreview/",
    "segments": "/mageos_workflows/data/segments/",
@@ -545,6 +546,12 @@
     },
     "description": "Sends an email to a customer, your team or an…",
     "itemFields": {
+     "visits": "Product visits started",
+     "views": "Product views",
+     "visitors": "Distinct visitors",
+     "viewed_products": "Distinct products viewed",
+     "guest_visits": "Guest visits started",
+     "customer_visits": "Customer visits started",
      "stock_rows": "Stock records",
      "out_of_stock": "Records marked out of stock",
      "depleted": "Records at zero or below",
@@ -947,6 +954,14 @@
   "countries": [{ "value": "DE", "label": "Germany" }],
   "canPreview": true,
   "maxRules": 20
+ },
+ "productVisitsPreview": {
+  "rows": [{ "label": "Guests", "value": "3", "number": 3 }],
+  "metric": "visits",
+  "from": "Jun 7, 2024",
+  "to": "Jun 12, 2024",
+  "total": 1,
+  "currency": ""
  },
  "inventoryPreview": {
   "rows": [{ "label": "SKU-1", "value": "3", "number": 3 }],

@@ -3,6 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
+import { previewableReport } from '../flow/reports';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { parseMultiValue, serializeMultiValue } from '../multiValue';
 import { composeDuration, durationUnits, humanizeDuration, longest, splitDuration, timeSpan, type DurationUnit } from '../duration';
@@ -229,11 +230,11 @@ export function SettingField({ field, value, config, variables: all, settings = 
               readOnly={readOnly}
               onChange={(v) => onChange(v ?? '')}
             />
-            {!readOnly && field.entity?.startsWith('data.') && !['data.sales_figures', 'data.sales_report', 'data.product_report', 'data.inventory_report'].includes(place) && (
+            {!readOnly && field.entity?.startsWith('data.') && !previewableReport(place) && (
               <MatchCount key={countsOnly(place, settings) ? 'count' : 'records'} source={field.entity} conditions={unfinished(text, field.entity) ? null : text}
                 limit={countsOnly(place, settings) ? '' : String(settings.limit ?? '')} config={config} />
             )}
-            {!readOnly && ['data.sales_figures', 'data.sales_report', 'data.product_report', 'data.inventory_report'].includes(place) &&
+            {!readOnly && previewableReport(place) &&
               <SalesPreview config={config} settings={settings} action={place} />}
           </>
         )}
@@ -282,7 +283,11 @@ export function SettingField({ field, value, config, variables: all, settings = 
           return <SecretField id={id} value={text} byName={field.stores === 'name'} required={field.required} config={config} readOnly={readOnly} onChange={onChange} />;
         }
         if (field.type === 'select' || options.length > 0) {
-          return <Choice id={id} options={options} value={text} required={isRequired} readOnly={readOnly} onChange={onChange} />;
+          const choice = <Choice id={id} options={options} value={text} required={isRequired} readOnly={readOnly} onChange={onChange} />;
+          if (place === 'data.product_visits' && field.name === 'audience' && !readOnly) {
+            return <>{choice}<SalesPreview config={config} settings={settings} action={place} /></>;
+          }
+          return choice;
         }
         if (field.type === 'variable') {
           return <VariableField id={id} value={text} variables={variables} accepts={field.accepts} readOnly={readOnly} onChange={onChange} />;

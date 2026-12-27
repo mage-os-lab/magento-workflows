@@ -305,6 +305,26 @@ sources that supply those websites. If the shop uses sources but cannot check th
 assignments, a scoped report stops. With all websites selected implicitly, stock from unassigned
 sources also counts.
 
+### Report on recorded product visits
+
+Choose **Group Product Visits** (`data.product_visits`) to see how many visits started, how
+many product views were recorded and how many distinct visitors and products were involved.
+Group by day, month, store view or visitor type. Filter to guests or signed-in customers, or
+include both. Use **Preview report** before adding the rows to an email or loop.
+
+A visit starts when a shopper views a product for the first time in a store view or at least
+30 minutes after their previous recorded product view there. A view at 23:58 followed by
+one at 00:03 counts as one visit on the first day and one view on each day. The report looks
+back 30 minutes before the period to handle that boundary. Distinct counts apply within each
+group, so adding up daily counts can count the same person twice.
+
+This is an estimate based on Magento Reports. It excludes visits without recorded product
+views. Reporting settings, retention, shared accounts and sign-ins can all affect the result.
+The step requires the product Views report permission and existing product view reporting.
+It never turns tracking on. Only aggregate counts and group labels or values leave the database.
+A report with more than 50,000 matching views including the lookback stops before returning
+any rows. Narrow the period or select fewer websites.
+
 **Another kind of record:** extend `MageOS\Workflows\Model\Search\RecordSource` (table, fields, permission) and register an action of the type `MageOS\Workflows\Model\Action\FindRecords` with it:
 
 ```xml

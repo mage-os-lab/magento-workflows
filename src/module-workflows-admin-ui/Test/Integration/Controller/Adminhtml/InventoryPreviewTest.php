@@ -10,7 +10,7 @@ namespace MageOS\WorkflowsAdminUi\Test\Integration\Controller\Adminhtml;
 use Magento\Framework\Acl\Builder;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\TestFramework\TestCase\AbstractBackendController;
-use MageOS\WorkflowsAdminUi\Model\Editor\InventoryConfig;
+use MageOS\WorkflowsAdminUi\Model\Editor\ReportConfig;
 
 /**
  * @magentoAppArea adminhtml
@@ -37,7 +37,7 @@ class InventoryPreviewTest extends AbstractBackendController
             ->deny($this->_auth->getUser()->getRoles(), 'Magento_Sales::actions_view');
         self::assertArrayHasKey(
             'inventoryPreview',
-            $this->_objectManager->get(InventoryConfig::class)->getConfig()['endpoints']
+            $this->_objectManager->get(ReportConfig::class)->getConfig()['endpoints']
         );
         $answer = $this->ask(['sort' => 'quantity', 'group_by' => 'sku'], [], 'inventory');
         self::assertSame(200, $this->getResponse()->getHttpResponseCode());
@@ -52,7 +52,10 @@ class InventoryPreviewTest extends AbstractBackendController
     {
         $this->_objectManager->get(Builder::class)->getAcl()
             ->deny($this->_auth->getUser()->getRoles(), 'Magento_Catalog::products');
-        self::assertSame([], $this->_objectManager->get(InventoryConfig::class)->getConfig());
+        self::assertArrayNotHasKey(
+            'inventoryPreview',
+            $this->_objectManager->get(ReportConfig::class)->getConfig()['endpoints'] ?? []
+        );
         $answer = $this->ask([], [], 'inventory');
         self::assertSame(403, $this->getResponse()->getHttpResponseCode());
         self::assertArrayNotHasKey('rows', $answer);

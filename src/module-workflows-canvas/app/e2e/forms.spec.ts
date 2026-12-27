@@ -205,6 +205,38 @@ test('inventory has a separate preview without order access or a date range', as
   expect(editor.posted.map((p) => p.kind)).not.toContain('matchCount');
 });
 
+test('visit previews use only a period and an audience, clearing the report when the audience changes', async ({ page }) => {
+  const report = { ...config.actionsMeta[1], code: 'data.product_visits', label: 'Group Product Visits', configForm: [
+    { name: 'group_by', label: 'One row per', type: 'select', default: 'day', options: [{ value: 'day', label: 'Day' }] },
+    { name: 'sort', label: 'Rank by', type: 'select', default: 'visits', options: [{ value: 'visits', label: 'Visits' }] },
+    { name: 'direction', label: 'Start with', type: 'select', default: 'desc', options: [{ value: 'desc', label: 'Highest' }] },
+    { name: 'limit', label: 'Maximum rows', type: 'integer', default: '10' },
+    { name: 'period', label: 'Period', type: 'select', default: 'yesterday', options: [{ value: 'yesterday', label: 'Yesterday' }] },
+    { name: 'audience', label: 'Include', type: 'select', default: 'all', options: [{ value: 'all', label: 'All' }, { value: 'guest', label: 'Guests' }] },
+  ] };
+  const editor = await new EditorPage(page).open({
+    actionsMeta: [...config.actionsMeta, report],
+    actions: { ...config.actions, 'data.product_visits': { label: 'Group Product Visits', group: 'Catalog' } },
+    workflow: { ...config.workflow, websiteIds: [2] },
+    endpoints: { ...config.endpoints, productVisitsPreview: '/__productVisitsPreview' },
+  });
+  await page.route('**/__productVisitsPreview', (route) => {
+    const report = JSON.parse(new URLSearchParams(route.request().postData() ?? '').get('report')!);
+    expect(report).toMatchObject({ grouped: 'visits', websites: [2], settings: { audience: 'all', period: 'yesterday' } });
+    expect(report.settings).not.toHaveProperty('conditions');
+    return route.fulfill({ json: {
+      rows: [{ label: '2024-06-07', value: '8', number: 8 }],
+      total: 1, from: 'Jun 7', to: 'Jun 7', currency: '', metric: 'visits',
+    } });
+  });
+  await editor.startWith('Order Created');
+  await editor.add('group product visits');
+  await page.getByRole('button', { name: 'Preview report' }).click();
+  await expect(page.getByRole('table', { name: 'Jun 7' })).toContainText('2024-06-07');
+  await page.getByRole('combobox', { name: 'Include' }).selectOption('guest');
+  await expect(page.getByRole('table', { name: 'Jun 7' })).toHaveCount(0);
+});
+
 test('a sales preview uses the draft websites, refreshes on request and clears an outdated result', async ({ page }) => {
   const editor = await salesEditor(page);
   const posted: URLSearchParams[] = [];

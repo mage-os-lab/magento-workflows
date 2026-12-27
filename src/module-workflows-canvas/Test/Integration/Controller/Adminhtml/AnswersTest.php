@@ -73,6 +73,8 @@ class AnswersTest extends AbstractBackendController
     }
 
     /**
+     * @magentoConfigFixture default/reports/options/enabled 1
+     * @magentoConfigFixture default/reports/options/product_view_enabled 1
      * @dataProvider answers
      * @param array<string, string> $params
      */
@@ -132,6 +134,11 @@ class AnswersTest extends AbstractBackendController
                 'salesPreview',
                 'POST mageos_workflows/data/salesPreview',
                 ['report' => '{"settings":{"period":"yesterday","comparison":"previous_period"},"websites":[]}'],
+            ],
+            'product visits preview' => [
+                'productVisitsPreview',
+                'POST mageos_workflows/data/productVisitsPreview',
+                ['report' => '{"grouped":"visits","websites":[],"settings":{"period":"today","group_by":"audience"}}'],
             ],
             'inventory preview' => [
                 'inventoryPreview',

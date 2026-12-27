@@ -23,6 +23,9 @@
         "magento/module-rule": "*",
         "magento/module-url-rewrite": "*"
     },
+    "suggest": {
+        "magento/module-reports": "Makes recorded product views available to Group Product Visits"
+    },
     "autoload": {
         "files": [
             "registration.php"
