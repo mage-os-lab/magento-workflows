@@ -210,6 +210,7 @@
                 <item name="loop" xsi:type="object">MageOS\Workflows\Model\Validation\Check\LoopCheck</item>
                 <item name="text" xsi:type="object">MageOS\Workflows\Model\Validation\Check\TextCheck</item>
                 <item name="search" xsi:type="object">MageOS\Workflows\Model\Validation\Check\SearchCheck</item>
+                <item name="result_fields" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ResultFieldsCheck</item>
             </argument>
         </arguments>
     </virtualType>
@@ -250,6 +251,7 @@
                 <item name="loop" xsi:type="object">MageOS\Workflows\Model\Validation\Check\LoopCheck</item>
                 <item name="text" xsi:type="object">MageOS\Workflows\Model\Validation\Check\TextCheck</item>
                 <item name="search" xsi:type="object">MageOS\Workflows\Model\Validation\Check\SearchCheck</item>
+                <item name="result_fields" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ResultFieldsCheck</item>
             </argument>
             <argument name="publishChecks" xsi:type="array">
                 <item name="analytics" xsi:type="object">MageOS\Workflows\Model\Validation\Check\ReportQueryCheck</item>

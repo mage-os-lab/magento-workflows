@@ -168,6 +168,31 @@ class GroupedReportTest extends TestCase
             str_contains($query->getQuery(), 'sales_order') && str_contains($query->getQuery(), 'group_key')));
     }
 
+    public function testRemovingAColumnCannotPublishAZeroTotal(): void
+    {
+        $definition = $this->queryDefinition(['query' => 'FROM sales SHOW orders SINCE today']);
+        $definition['steps']['repeat'] = [
+            'type' => 'action', 'action' => 'flow.sum', 'next' => null,
+            'config' => ['list' => 'steps.get.items', 'field' => 'total_sales'],
+        ];
+        $lifecycle = $this->om()->get(WorkflowLifecycle::class);
+        $id = $lifecycle->saveDraft(null, [
+            'name' => 'Sales total', 'trigger_type' => 'event', 'trigger_ref' => 'sales.order.created',
+            'entity_type' => 'sales_order', 'definition' => json_encode($definition, JSON_THROW_ON_ERROR),
+        ]);
+        $errors = $lifecycle->getMessages($id);
+        self::assertCount(1, $errors);
+        self::assertSame('RESULT_FIELD_MISSING', $errors[0]->getCode());
+        self::assertSame('repeat', $errors[0]->getStepKey());
+        self::assertSame('field', $errors[0]->getField());
+        self::assertSame(0, $this->reportReads(fn () => $lifecycle->getMessages($id)));
+        $definition['steps']['get']['config']['query'] = 'FROM sales SHOW orders, total_sales SINCE today';
+        $lifecycle->saveDraft($id, ['definition' => json_encode($definition, JSON_THROW_ON_ERROR)]);
+        self::assertSame([], $lifecycle->getMessages($id));
+        $lifecycle->apply($id, true);
+        self::assertSame(WorkflowInterface::STATUS_ENABLED, $lifecycle->getState($id)['status']);
+    }
+
     public function testOnlySelectedReportColumnsAreOfferedToLaterSteps(): void
     {
         $definition = Definition::fromArray(['schema' => 5, 'entry' => 'get', 'steps' => [

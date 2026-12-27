@@ -189,6 +189,7 @@
 "Choose line items to repeat steps for each product in each order. Count only skips the records.","Choose line items to repeat steps for each product in each order. Count only skips the records."
 "Choose one grouping from %1.","Choose one grouping from %1."
 "Choose records and total count or count only.","Choose records and total count or count only."
+"Choose the column to add up.","Choose the column to add up."
 "Choose the list this loop goes through.","Choose the list this loop goes through."
 "Choose up to 366 days for a grouped report.","Choose up to 366 days for a grouped report."
 "Choose what starts this workflow.","Choose what starts this workflow."
@@ -771,3 +772,5 @@
 "zip code","zip code"
 "zip code, area","zip code, area"
 "zip code, delivery area","zip code, delivery area"
+"“%1” is a single value. Choose a list instead.","“%1” is a single value. Choose a list instead."
+"“%1” is missing from “%2”. Add it back there or choose another value here.","“%1” is missing from “%2”. Add it back there or choose another value here."

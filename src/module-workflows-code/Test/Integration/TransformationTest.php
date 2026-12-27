@@ -9,6 +9,9 @@ namespace MageOS\WorkflowsCode\Test\Integration;
 
 use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Queue\ExecuteConsumer;
+use MageOS\Workflows\Model\Validation\Check\ResultFieldsCheck;
+use MageOS\Workflows\Model\Validation\ValidationContext;
+use MageOS\Workflows\Model\Validation\ValidationSubject;
 use MageOS\Workflows\Model\Variable\VariableCatalog;
 use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use MageOS\WorkflowsCode\Model\Worker;
@@ -34,6 +37,32 @@ class TransformationTest extends TestCase
         self::assertArrayHasKey('item.label', $body);
         self::assertArrayHasKey('item.qty', $body);
         self::assertArrayHasKey('steps.quote.eligible', $body);
+    }
+
+    public function testEditingTheDeclarationNamesTheStepsUsingOldScalarsAndColumns(): void
+    {
+        $graph = $this->graph();
+        $graph['steps']['quote']['config']['outputs'] = '{"eligible":"boolean","parcels":[{"label":"string"}]}';
+        $problems = $this->om()->get(ResultFieldsCheck::class)->check(
+            new ValidationSubject(json_encode($graph, JSON_THROW_ON_ERROR), enabled: true),
+            new ValidationContext()
+        );
+        self::assertCount(2, $problems);
+        self::assertStringContainsString('qty', $problems[0]->getMessage());
+        self::assertStringContainsString('amount', $problems[1]->getMessage());
+    }
+
+    public function testReplacingTheListWithANumberPointsToTheLoop(): void
+    {
+        $graph = $this->graph();
+        $graph['steps']['quote']['config']['outputs'] = '{"amount":"number","parcels":"integer"}';
+        $problems = $this->om()->get(ResultFieldsCheck::class)->check(
+            new ValidationSubject(json_encode($graph, JSON_THROW_ON_ERROR), enabled: true),
+            new ValidationContext()
+        );
+        self::assertCount(1, $problems);
+        self::assertSame('each', $problems[0]->getStepKey());
+        self::assertSame('list', $problems[0]->getField());
     }
 
     public function testTheQueueUsesNativeValuesAndRunsEachReturnedRowOnce(): void
