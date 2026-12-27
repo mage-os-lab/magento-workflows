@@ -309,6 +309,56 @@ test('a deleted order uses the example ID and never asks for a real order or off
   expect(kinds()).not.toContain('runNow');
 });
 
+test('test both outcomes with the assistant, edit a value and go back to the real order', async ({ page }) => {
+  const conditions = status('processing');
+  await editor.openSteps({ s1: comment('For processing') }, 's1', { conditionsSerialized: conditions }, {
+    endpoints: { ...config.endpoints, testCases: '/__testCases' }, notices: { testAssistant: 'Shop helper' },
+  });
+  const requests: string[][] = [];
+  await page.route('**/__testCases', (route) => {
+    const fields = new URLSearchParams(route.request().postData() ?? '');
+    requests.push([...fields.keys()].filter((name) => name !== 'form_key'));
+    return route.fulfill({ json: { labels: { status: 'Order Status' }, match: { status: 'processing' }, miss: { status: 'pending' } } });
+  });
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Test' });
+  await panel.getByRole('button', { name: 'Generate test cases with Shop helper' }).click();
+  const input = panel.getByRole('textbox', { name: 'Order Status', exact: true });
+  await expect(input).toHaveValue('processing');
+  expect(requests).toEqual([['entity_type', 'conditions_serialized']]);
+  expect(kinds()).not.toContain('test');
+  const sent = (): string[] => editor.posted.filter((p) => p.kind === 'test').map((p) => p.fields.get('payload') ?? '');
+  await panel.getByRole('button', { name: 'Run both tests' }).click();
+  await expect.poll(sent).toEqual(['{"status":"processing"}', '{"status":"pending"}']);
+  await expect(panel.getByRole('button', { name: /Should match.*As expected/ })).toBeVisible();
+  // This fixture always matches. A wrong expectation must stand out.
+  await panel.getByRole('button', { name: /Shouldn’t match.*Unexpected/ }).click();
+  await expect(input).toHaveValue('pending');
+  await input.fill('complete');
+  await expect(panel.getByText('Unexpected')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Run test', exact: true }).click();
+  await expect.poll(() => sent()[2]).toBe('{"status":"complete"}');
+  await panel.getByRole('button', { name: 'Use original values' }).click();
+  await expect(input).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Run test', exact: true }).click();
+  await expect.poll(() => sent()[3]).toBe('');
+  expect(kinds()).not.toContain('runNow');
+  expect(kinds()).not.toContain('saveJson');
+});
+
+test('a refused suggestion for the first branch leaves a manual test available on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await editor.openSteps({ s1: { type: 'branch', conditions_serialized: status('pending'), on_true: 's2', on_false: null }, s2: hold() }, 's1', {}, {
+    endpoints: { ...config.endpoints, testCases: '/__testCases' }, notices: { testAssistant: 'MAGO' },
+  });
+  await page.route('**/__testCases', (route) => route.fulfill({ status: 400, json: { error: 'Check the conditions or test manually.' } }));
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: 'Generate test cases with MAGO' }).click();
+  await expect(page.getByText('Check the conditions or test manually.')).toBeVisible();
+  await page.getByRole('button', { name: 'Run test', exact: true }).click();
+  await expect(page.locator('.wfe-verdict')).toHaveText('It would run');
+});
+
 test('a test shows the paths that exclude each other, and its result is gone with another record', async ({ page }) => {
   editor.records.push({ id: 13, label: '#000000013 · John' });
   editor.testResult = {

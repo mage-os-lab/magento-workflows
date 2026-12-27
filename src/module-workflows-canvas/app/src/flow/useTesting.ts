@@ -5,9 +5,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
-import { messageOf, type Api, type TestResult } from './api';
+import { messageOf, type Api, type TestCases, type TestResult } from './api';
 import type { Doc } from './doc';
 import type { RecentRecord } from './variables';
+
+export type Choice = 'match' | 'miss';
+type Source = Choice | 'record';
+type Answer = TestResult | string;
 
 export interface Testing {
   record: RecentRecord | null;
@@ -15,43 +19,64 @@ export interface Testing {
   /** Values of the event that somebody changed for this test, by name. */
   values: Record<string, string>;
   setValue: (name: string, value: string) => void;
-  result: TestResult | string | null;
+  cases: TestCases | null;
+  setCases: (cases: TestCases | null) => void;
+  source: Source;
+  select: (source: Source) => void;
+  setField: (name: string, value: string) => void;
+  answers: Partial<Record<Source, Answer>>;
+  result: Answer | null;
   isRunning: boolean;
-  run: () => Promise<void>;
+  run: (both?: boolean) => Promise<void>;
 }
 
 /** What a test found belongs to one record and one state of the workflow. With another one, it's gone. */
 export function useTesting(api: Api, doc: Doc): Testing {
   const [record, setRecord] = useState<RecentRecord | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [result, setResult] = useState<TestResult | string | null>(null);
+  const [answers, setAnswers] = useState<Testing['answers']>({});
+  const [cases, setCases] = useState<TestCases | null>(null);
+  const [source, select] = useState<Source>('record');
   const [isRunning, setRunning] = useState(false);
-  const { entityType, triggerRef, triggerType } = doc.meta;
+  const { entityType, triggerRef, triggerType, websiteIds } = doc.meta;
   /** Counts what makes an answer outdated. */
   const state = useRef(0);
+  useEffect(() => () => { state.current++; }, []);
   useEffect(() => {
     state.current++;
-    setResult(null);
+    setAnswers({});
     setRunning(false);
-  }, [doc.graph, doc.conditions, entityType, triggerRef, triggerType, record, values]);
+  }, [doc.graph, doc.conditions, doc.startConfig, entityType, triggerRef, triggerType, websiteIds, record, values]);
+  useEffect(() => {
+    setCases(null);
+    select('record');
+  }, [doc.graph, doc.conditions, entityType, triggerRef, triggerType, record]);
   useEffect(() => {
     setRecord(null);
     setValues({});
   }, [entityType, triggerRef, triggerType]);
 
-  const run = async (): Promise<void> => {
-    const now = state.current;
+  const run = async (both = false): Promise<void> => {
+    const now = ++state.current;
+    const queue: Source[] = both && cases ? ['match', 'miss'] : [source];
     setRunning(true);
-    let found: TestResult | string;
-    try {
-      found = await api.test(doc, record?.id ?? 0, withValues(record?.payload ?? {}, values));
-    } catch (e) {
-      found = messageOf(e, t('The test couldn’t run. Please try again.'));
+    setAnswers((previous) => both ? {} : { ...previous, [source]: undefined });
+    // A second test must never start for a record or rule the merchant has since changed.
+    for (const key of queue) {
+      const fields = key !== 'record' && cases ? cases[key] : {};
+      let found: Answer;
+      try {
+        found = await api.test(doc, record?.id ?? 0, withValues(record?.payload ?? {}, { ...values, ...fields }));
+      } catch (e) {
+        found = messageOf(e, t('The test couldn’t run. Please try again.'));
+      }
+      if (now !== state.current) {
+        return;
+      }
+      setAnswers((previous) => ({ ...previous, [key]: found }));
+      if (typeof found === 'string') break;
     }
-    if (now === state.current) {
-      setResult(found);
-      setRunning(false);
-    }
+    setRunning(false);
   };
   return {
     record,
@@ -61,7 +86,26 @@ export function useTesting(api: Api, doc: Doc): Testing {
     }, []),
     values,
     setValue: useCallback((name: string, value: string) => setValues((v) => ({ ...v, [name]: value })), []),
-    result,
+    cases,
+    setCases: (next) => {
+      state.current++;
+      setRunning(false);
+      setCases(next);
+      select(next ? 'match' : 'record');
+      setAnswers({});
+    },
+    source,
+    select,
+    setField: (name, value) => {
+      if (source !== 'record' && cases) {
+        state.current++;
+        setRunning(false);
+        setCases({ ...cases, [source]: { ...cases[source], [name]: value } });
+        setAnswers((previous) => ({ ...previous, [source]: undefined }));
+      }
+    },
+    answers,
+    result: answers[source] ?? null,
     isRunning,
     run,
   };

@@ -185,6 +185,12 @@ export interface TestStep {
   stale?: boolean;
 }
 
+export interface TestCases {
+  labels: Record<string, string>;
+  match: Record<string, string>;
+  miss: Record<string, string>;
+}
+
 export interface TestResult {
   /** An older server only sends the steps, see verdictOf(). */
   result?: 'runs' | 'nothing' | 'problem';
@@ -327,6 +333,17 @@ export class Api {
     return meta.triggerType === 'event'
       ? this.config.triggers.find((trigger) => trigger.event === meta.triggerRef)?.exampleOnly
       : undefined;
+  }
+
+  testAssistant(): string | undefined {
+    return this.config.endpoints.testCases ? this.config.notices?.testAssistant : undefined;
+  }
+
+  /** Send just one condition to the shop, without the selected record, other steps or their settings. */
+  testCases(entity: string, conditions: string, signal: AbortSignal): Promise<TestCases> {
+    return bodyOf(send<TestCases>(this.config, this.config.endpoints.testCases, {
+      entity_type: entity, conditions_serialized: conditions,
+    }, signal));
   }
 
   /** Records the trigger can start with, the newest ones without a query. */

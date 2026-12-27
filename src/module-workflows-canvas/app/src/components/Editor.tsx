@@ -336,14 +336,14 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refused]);
   /** A condition nobody can check would only get a guess. */
-  const test = (): void => {
+  const test = (both = false): void => {
     const wrong = all.find((i) => i.isCheck);
     if (wrong) {
       attention.askForAll();
       jump(wrong.step, wrong.place, wrong.field);
       setNotice({ text: `${t('There was no test.')} ${wrong.text}`, error: true, gaps: blocking.length });
     } else {
-      void testing.run();
+      void testing.run(both);
     }
   };
   /** @param isSure whatever the last test said */
