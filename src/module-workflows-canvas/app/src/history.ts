@@ -1,11 +1,6 @@
 /**
- * Session-local undo/redo (Phase B). A plain past/present/future stack of
- * immutable snapshots — because every graphOps op returns a new Graph, a
- * snapshot is just the current graph reference. No persistence (undo history is
- * per-session by design; the saved definition is the durable state).
- *
- * Generic over the snapshot type so it is trivially unit-testable without a
- * Graph. Bounded so a long editing session cannot grow memory without limit.
+ * Undo and redo. Changes never touch the old document, so an entry is only a
+ * reference to it.
  *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.

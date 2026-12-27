@@ -6,33 +6,30 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Playwright smoke config (Phase B / stage 6). ONE smoke: load a mocked admin
- * mount page → edit → save → assert the posted definition JSON. It exercises
- * the mount contract (data-config channel + the real built IIFE bundle + the
- * hidden-form save POST) without a running Magento — the parts Magento owns
- * (auth, ACL, the Save controller, the F2 plugin) are covered by the PHP
- * suite. See e2e/README notes in canvas.yml for what a full end-to-end run
- * needs (a Magento fixture store).
+ * The editor in a real browser, without a shop: see e2e/page.ts.
  *
- * Chromium is preinstalled in CI (PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers);
- * we NEVER run `playwright install`. If the pinned @playwright/test browser
- * build differs from the preinstalled one, PW_CHROMIUM_BIN pins the executable.
+ * CI uses the installed Chromium and never runs `playwright install`. If its
+ * version differs from the one @playwright/test wants, PW_CHROMIUM_BIN names
+ * the executable.
  */
+const address = `http://127.0.0.1:${process.env.PORT || 4173}`;
 const chromiumBin = process.env.PW_CHROMIUM_BIN || undefined;
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 30_000,
-  fullyParallel: false,
+  timeout: 20_000,
+  fullyParallel: true,
+  workers: 4,
   reporter: 'line',
   webServer: {
     command: 'node e2e/server.mjs',
-    url: 'http://127.0.0.1:4173/app/e2e/fixtures/admin-page.html',
+    url: `${address}/view/adminhtml/web/js/dist/canvas.js`,
     reuseExistingServer: !process.env.CI,
     timeout: 20_000,
   },
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: address,
+    actionTimeout: 5_000,
   },
   projects: [
     {

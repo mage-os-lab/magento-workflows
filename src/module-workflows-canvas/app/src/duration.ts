@@ -1,30 +1,9 @@
 /**
- * The duration model behind the composite amount+unit control (delay duration,
- * wait timeout, approval timeout). A behaviour port of the template install
- * form's `param-duration.js` peer: the REAL value is always the ISO-8601 string
- * the server validates (`Definition::assertDuration` -> `new \DateInterval`,
- * plus the `iso8601Duration` pattern in spec/workflow-definition.schema.json);
- * the composite only writes into it.
- *
- * Two modes, exactly as on the install form:
- *   - composite: the current value splits EXACTLY into an amount + one of the
- *     three offered units (`splitDuration` non-null) — the operator picks a
- *     number and a unit;
- *   - raw ISO: anything the composite cannot represent — no value yet, or a
- *     compound interval such as `P1DT12H`, or a unit we do not offer (weeks,
- *     months, seconds) — the plain ISO input IS the control.
- *
- * That fallback is what makes the round-trip lossless: an arbitrary existing
- * ISO string is never re-encoded through the composite, it is carried verbatim
- * in the escape-hatch input.
- *
- * Framework-free (no React, no DOM) so every rule here is pinned by vitest.
- *
  * Copyright (c) Mage-OS. Licensed under OSL-3.0.
  * See LICENSE.txt for license details.
  */
 
-import { t } from './i18n';
+import { plural, t } from './i18n';
 
 export type DurationUnit = 'minutes' | 'hours' | 'days';
 
@@ -33,71 +12,62 @@ export interface DurationParts {
   unit: DurationUnit;
 }
 
-/** unit => ISO-8601 template; `%d` is the amount. Also the allowed unit set. */
+/** Stored is an ISO-8601 duration, which the server checks. */
 const PATTERNS: Record<DurationUnit, string> = {
   minutes: 'PT%dM',
   hours: 'PT%dH',
   days: 'P%dD',
 };
 
-/**
- * The unit select's options, in the install form's order. A function rather
- * than a module constant so the labels resolve through t() AFTER the phrase
- * map is installed at mount; the values are machine codes and stay untouched.
- */
-export function durationUnits(): { value: DurationUnit; label: string }[] {
+/** The labels are only known once the phrases are there. */
+export function durationUnits(amount: unknown = ''): { value: DurationUnit; label: string }[] {
+  const one = Number(amount) === 1;
   return [
-    { value: 'minutes', label: t('minutes') },
-    { value: 'hours', label: t('hours') },
-    { value: 'days', label: t('days') },
+    { value: 'minutes', label: one ? t('minute') : t('minutes') },
+    { value: 'hours', label: one ? t('hour') : t('hours') },
+    { value: 'days', label: one ? t('day') : t('days') },
   ];
 }
 
-/**
- * The exact ISO-8601 duration grammar the definition schema declares
- * (spec/workflow-definition.schema.json `iso8601Duration`), kept byte-identical
- * so the panel's advisory notice and the server's verdict agree.
- */
-export const ISO_DURATION_PATTERN = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/;
-
-/** unit => the single-component pattern the composite can represent exactly. */
-const SPLIT_PATTERNS: { pattern: RegExp; unit: DurationUnit }[] = [
-  { pattern: /^P(\d+)D$/, unit: 'days' },
-  { pattern: /^PT(\d+)H$/, unit: 'hours' },
-  { pattern: /^PT(\d+)M$/, unit: 'minutes' },
-];
-
-/** Whether a string is a well-formed ISO-8601 duration the server will accept. */
-export function isIsoDuration(value: unknown): boolean {
-  return typeof value === 'string' && ISO_DURATION_PATTERN.test(value);
+/** "1 day", "3 days" */
+export function timeSpan(count: number, unit: string): string {
+  switch (unit.toLowerCase().replace(/s$/, '')) {
+    case 'second':
+      return plural(count, t('1 second'), t('%1 seconds'));
+    case 'minute':
+      return plural(count, t('1 minute'), t('%1 minutes'));
+    case 'hour':
+      return plural(count, t('1 hour'), t('%1 hours'));
+    case 'day':
+      return plural(count, t('1 day'), t('%1 days'));
+    case 'week':
+      return plural(count, t('1 week'), t('%1 weeks'));
+    case 'month':
+      return plural(count, t('1 month'), t('%1 months'));
+    default:
+      return plural(count, t('1 year'), t('%1 years'));
+  }
 }
 
 /**
- * The value split into an amount and one of the three offered units, or null
- * for anything the composite cannot represent exactly (empty, a compound
- * interval such as `P1DT12H`, weeks/months/seconds, garbage). Null means "stay
- * in raw ISO mode" — the escape hatch.
+ * The number and the unit for the two fields, also for older notations: "P2W"
+ * is 14 days and "P1DT12H" is 36 hours. What is stored only changes when
+ * somebody changes it. Null for nothing, and for months, which aren't all as long.
  */
 export function splitDuration(value: unknown): DurationParts | null {
-  if (typeof value !== 'string') {
+  const parts = typeof value === 'string' ? /^P(?=.)(?:(\d+)W)?(?:(\d+)D)?(?:T(?=.)(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(value) : null;
+  if (!parts) {
     return null;
   }
-  for (const { pattern, unit } of SPLIT_PATTERNS) {
-    const match = pattern.exec(value);
-    if (match) {
-      return { amount: Number(match[1]), unit };
-    }
+  const [weeks, more, hours, minutes] = parts.slice(1).map((n) => Number(n) || 0);
+  const days = weeks * 7 + more;
+  if (minutes > 0) {
+    return { amount: (days * 24 + hours) * 60 + minutes, unit: 'minutes' };
   }
-  return null;
+  return hours > 0 ? { amount: days * 24 + hours, unit: 'hours' } : { amount: days, unit: 'days' };
 }
 
-/**
- * The ISO-8601 string for an amount + unit, or null when the pair cannot be
- * composed (a half-typed or non-positive amount, an unknown unit). Null is the
- * caller's signal to LEAVE THE STORED VALUE ALONE — mirroring the install
- * form's rule that a half-typed number must never blank a value the operator
- * already has.
- */
+/** Null for a number that isn't finished yet. Then what is stored stays. */
 export function composeDuration(amount: unknown, unit: unknown): string | null {
   const raw = String(amount ?? '').trim();
   if (!/^\d+$/.test(raw)) {
@@ -113,10 +83,53 @@ export function composeDuration(amount: unknown, unit: unknown): string | null {
   return PATTERNS[unit as DurationUnit].replace('%d', String(n));
 }
 
-/**
- * Whether the composite control can render this value at all. Sugar over
- * splitDuration for the component's mode decision.
- */
-export function isCompositeDuration(value: unknown): boolean {
-  return splitDuration(value) !== null;
+/** Approximate ISO-8601 duration humanizer (mirrors the server's coarse form). */
+export function humanizeDuration(iso: string): string {
+  const m = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso);
+  if (!m) {
+    return iso || t('a while');
+  }
+  const parts = ['year', 'month', 'week', 'day', 'hour', 'minute', 'second'].flatMap((unit, i) => (m[i + 1] ? [timeSpan(Number(m[i + 1]), unit)] : []));
+  return parts.length ? parts.join(' ') : t('a moment');
+}
+
+/** Whether the first time is over before the second. False where one of them isn't known. */
+export function isShorter(iso: unknown, than: unknown): boolean {
+  const minutes = (value: unknown): number => {
+    const parts = splitDuration(value);
+    return parts ? parts.amount * { minutes: 1, hours: 60, days: 1440 }[parts.unit] : NaN;
+  };
+  return minutes(iso) < minutes(than);
+}
+
+/** The highest number that fits into this many days. */
+export function longest(unit: DurationUnit, days: number, workingDays = false): number {
+  // Working days: 5 of 7. Hours and minutes count around the clock.
+  return Math.max(1, Math.floor({ minutes: days * 1440, hours: days * 24, days: workingDays ? (days * 5) / 7 : days }[unit]));
+}
+
+/** Also for months and years, which the two fields can't show. */
+export function isTooLong(iso: string, days: number, workingDays = false): boolean {
+  const parts = splitDuration(iso);
+  if (parts) {
+    return parts.amount > longest(parts.unit, days, workingDays);
+  }
+  const [, years = 0, months = 0, more = 0] = (/^P(?:(\d+)Y)?(?:(\d+)M)?(?:\d+W)?(?:(\d+)D)?/.exec(iso) ?? []).map((n) => Number(n) || 0);
+  return years * 365 + months * 30 + more > days;
+}
+
+const SIZES: Array<[number, string]> = [[86400, 'day'], [3600, 'hour'], [60, 'minute'], [1, 'second']];
+
+/** "12 seconds" or "2 days". Less than a second isn't worth a word, and the shop stores no fractions. */
+export function roughDuration(ms: number | null): string {
+  const seconds = Math.round((ms ?? 0) / 1000);
+  const [size, unit] = SIZES.find(([length]) => seconds >= length) ?? [0, ''];
+  return size === 0 ? '' : timeSpan(Math.round(seconds / size), unit);
+}
+
+/** The server's `config.at` grammar (Definition::assertDelayExtras). */
+const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function isValidTimeOfDay(value: unknown): boolean {
+  return typeof value === 'string' && TIME_OF_DAY_PATTERN.test(value);
 }

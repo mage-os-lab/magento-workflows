@@ -1,0 +1,101 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { EditorPage } from '../e2e/page';
+
+/**
+ * From an order to its comment in a real shop: queue, cron and consumers do
+ * their work, nothing is started by hand.
+ */
+
+const address = {
+  firstname: 'Jane',
+  lastname: 'Doe',
+  street: ['1 Test Street'],
+  city: 'Los Angeles',
+  postcode: '90001',
+  region: 'California',
+  region_id: 12,
+  region_code: 'CA',
+  country_id: 'US',
+  telephone: '5551234',
+  email: 'jane@example.com',
+};
+
+/** Orders a product as a guest, like a headless storefront does. */
+async function order(request: APIRequestContext, sku: string): Promise<number> {
+  const api = 'rest/default/V1/guest-carts';
+  const post = async (path: string, data?: object): Promise<unknown> => {
+    const response = await request.post(api + path, { data });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return response.json();
+  };
+  const cart = String(await post(''));
+  await post(`/${cart}/items`, { cartItem: { quote_id: cart, sku, qty: 1 } });
+  await post(`/${cart}/shipping-information`, {
+    addressInformation: { shipping_address: address, billing_address: address, shipping_method_code: 'flatrate', shipping_carrier_code: 'flatrate' },
+  });
+  return Number(await post(`/${cart}/payment-information`, { email: address.email, paymentMethod: { method: 'checkmo' }, billing_address: address }));
+}
+
+const comments = async (page: Page, id: number): Promise<string> => {
+  await page.goto(`backend/sales/order/view/order_id/${id}/`);
+  return (await page.locator('#order_history_block').innerText()).trim();
+};
+
+/** The cron runs every minute and starts the consumers. */
+const waitForComment = (page: Page, id: number, text: string): Promise<void> =>
+  expect.poll(() => comments(page, id), { timeout: 200_000, intervals: [3000] }).toContain(text);
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('backend');
+  await page.getByLabel('Username').fill('admin');
+  await page.getByLabel('Password').fill('Admin123!');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL(/dashboard/);
+});
+
+test('an order starts a workflow, one that doesn’t match its condition does nothing', async ({ page, request }) => {
+  const small = await order(request, 'candle');
+  const large = await order(request, 'table');
+  await waitForComment(page, large, 'A large order');
+  expect(await comments(page, small)).not.toContain('A large order');
+});
+
+test('a workflow built with the mouse is saved, turned on and runs', async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
+
+  await page.goto('backend/mageos_workflows/workflow/index');
+  await page.getByRole('button', { name: 'Create workflow' }).click();
+  const editor = new EditorPage(page);
+  await editor.startWith('Order Created');
+  await editor.card('Order Created').click();
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.keyboard.type('Order Total');
+  await page.keyboard.press('Enter');
+  await page.locator('.wfe-cond:not(.is-root) select').selectOption('>=');
+  const amount = page.getByRole('textbox', { name: 'Value for Order Total', exact: true });
+  await amount.fill('100');
+  await amount.blur();
+
+  await page.keyboard.press('Escape');
+  await editor.add('comment');
+  await page.getByRole('textbox', { name: 'Comment' }).click();
+  await page.keyboard.type('Built with the mouse');
+  await expect(page.getByRole('status').filter({ hasText: /^Saved/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-state')).toHaveText('On');
+  await page.screenshot({ path: test.info().outputPath('editor.png') });
+  expect(errors).toEqual([]);
+
+  const small = await order(request, 'candle');
+  const large = await order(request, 'table');
+  await waitForComment(page, large, 'Built with the mouse');
+  await page.screenshot({ path: test.info().outputPath('order.png'), fullPage: true });
+  expect(await comments(page, small)).not.toContain('Built with the mouse');
+});

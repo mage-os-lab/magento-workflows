@@ -7,20 +7,36 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsCanvas\Test\Unit\Block\Adminhtml\Canvas;
 
-use Magento\Framework\Api\SearchCriteriaInterface;
-use Magento\Framework\Api\SearchResultsInterface;
-use Magento\Framework\App\RequestInterface;
-use Magento\Framework\AuthorizationInterface;
-use Magento\Framework\Data\OptionSourceInterface;
-use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\Framework\Module\Manager as ModuleManager;
-use MageOS\Workflows\Api\ActionMetadataProviderInterface;
+use MageOS\WorkflowsAdminUi\Model\Option\CreateForms;
+use MageOS\WorkflowsCanvas\Block\Adminhtml\Canvas\Mount;
+use MageOS\WorkflowsCanvas\Model\I18n\PhraseCatalog;
+use MageOS\WorkflowsCanvas\Model\TemplateSetup;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\SecretMetadataProviderInterface;
 use MageOS\Workflows\Api\TriggerMetadataProviderInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
-use MageOS\WorkflowsCanvas\Block\Adminhtml\Canvas\Mount;
-use MageOS\WorkflowsCanvas\Model\I18n\PhraseCatalog;
+use MageOS\Workflows\Model\Action\ActionPool;
+use MageOS\Workflows\Model\Editor\EditorConfigPool;
+use MageOS\Workflows\Model\Option\OptionSourcePool;
+use MageOS\Workflows\Model\Lifecycle\Author;
+use MageOS\Workflows\Model\Text\ShopFormats;
+use MageOS\Workflows\Model\Trigger\TriggerSettings;
+use MageOS\Workflows\Model\Webapi\ActionMetadataProvider;
+use MageOS\Workflows\Test\Unit\Stub\StubAction;
+use MageOS\Workflows\Test\Unit\Stub\StubBackendUrl;
+use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
+use MageOS\Workflows\Test\Unit\Stub\StubStores;
+use MageOS\Workflows\Test\Unit\Stub\StubTimezone;
+use MageOS\Workflows\Test\Unit\Stub\StubTriggerRegistry;
+use Magento\Authorization\Model\UserContextInterface;
+use Magento\Framework\Api\SearchCriteriaInterface;
+use Magento\Framework\Api\SearchResultsInterface;
+use Magento\Framework\App\RequestInterface;
+use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\AuthorizationInterface;
+use Magento\Framework\Data\OptionSourceInterface;
+use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Module\Manager as ModuleManager;
 
 /**
  * Shared construction for the Mount block's unit tests (NOT a *Test.php, so the
@@ -41,11 +57,18 @@ final class MountBuilder
     /** @var array<string, bool> */
     private array $grants = [];
 
+    /** @var array<string, StubAction> */
+    private array $actions = [];
+
+    /** @var array<string, string> */
+    private array $params = [];
+
+    /** @var array<string, string> */
+    private array $phrases = [];
+
     /** @var array<string, array<int, array<string, mixed>>> */
     private array $options = [
         'entityTypeSource' => [],
-        'triggerTypeSource' => [],
-        'statusSource' => [],
         'websiteSource' => [],
     ];
 
@@ -81,20 +104,54 @@ final class MountBuilder
         return $this;
     }
 
+    /**
+     * @param StubAction[] $actions
+     */
+    public function withActions(array $actions): self
+    {
+        foreach ($actions as $action) {
+            $this->actions[$action->getCode()] = $action;
+        }
+        return $this;
+    }
+
+    /**
+     * @param array<string, string> $params of the request
+     */
+    public function withParams(array $params): self
+    {
+        $this->params = $params;
+        return $this;
+    }
+
+    /**
+     * @param array<string, string> $phrases English => translated
+     */
+    public function withTranslations(array $phrases): self
+    {
+        $this->phrases = $phrases;
+        return $this;
+    }
+
     public function build(): Mount
     {
-        $mount = new class extends Mount {
+        $actionPool = new ActionPool($this->actions);
+        $mount = new class ($this->params) extends Mount {
             // Skip the layout-heavy Template constructor entirely.
-            public function __construct()
+            public function __construct(private readonly array $params)
             {
             }
 
             public function getRequest()
             {
-                return new class implements RequestInterface {
+                return new class ($this->params) implements RequestInterface {
+                    public function __construct(private readonly array $params)
+                    {
+                    }
+
                     public function getParam($key, $default = null)
                     {
-                        return $default;
+                        return $this->params[$key] ?? $default;
                     }
 
                     public function getModuleName()
@@ -141,7 +198,11 @@ final class MountBuilder
 
             public function getUrl($route = '', $params = [])
             {
-                return '/' . ltrim((string) $route, '/');
+                $url = '/' . ltrim((string) $route, '/');
+                foreach ($params as $name => $value) {
+                    $url .= is_scalar($value) ? '/' . $name . '/' . $value : '';
+                }
+                return $url;
             }
 
             public function getFormKey()
@@ -152,12 +213,8 @@ final class MountBuilder
 
         $dependencies = [
             'workflowRepository' => $this->repository(),
-            'actionMetadataProvider' => new class implements ActionMetadataProviderInterface {
-                public function getActions(?string $entityType = null): array
-                {
-                    return [];
-                }
-            },
+            'actionPool' => $actionPool,
+            'actionMetadataProvider' => new ActionMetadataProvider($actionPool, $this->authorization()),
             'triggerMetadataProvider' => new class implements TriggerMetadataProviderInterface {
                 public function getTriggers(): array
                 {
@@ -172,9 +229,54 @@ final class MountBuilder
             },
             'authorization' => $this->authorization(),
             'moduleManager' => $this->moduleManager(),
-            // The real catalog: it is pure __() lookups, so the tests exercise
-            // the exact phrase map production ships.
-            'phraseCatalog' => new PhraseCatalog(),
+            'phraseCatalog' => new class ($this->phrases) extends PhraseCatalog {
+                /** @param array<string, string> $phrases */
+                public function __construct(private readonly array $phrases)
+                {
+                }
+
+                public function all(): array
+                {
+                    return $this->phrases + parent::all();
+                }
+            },
+            'editorConfigPool' => new EditorConfigPool(),
+            'templateSetup' => new class extends TemplateSetup {
+                public function __construct()
+                {
+                }
+
+                public function get(string $code): ?array
+                {
+                    return ['code' => $code];
+                }
+
+                public function getList(): array
+                {
+                    return [['code' => 'hold', 'title' => 'Hold', 'description' => '', 'triggers' => []]];
+                }
+            },
+            'createForms' => new CreateForms(new OptionSourcePool(), $this->authorization(), new StubBackendUrl()),
+            'shopFormats' => new ShopFormats(
+                new StubTimezone('Europe/Berlin'),
+                new StubScopeConfig(['general/locale/code' => 'de_DE', 'currency/options/base' => 'EUR']),
+                new StubStores()
+            ),
+            'triggerSettings' => new TriggerSettings(new StubTriggerRegistry(), new StubScopeConfig()),
+            'author' => new Author(
+                new class implements UserContextInterface {
+                    public function getUserId()
+                    {
+                        return null;
+                    }
+
+                    public function getUserType()
+                    {
+                        return null;
+                    }
+                },
+                (new \ReflectionClass(ResourceConnection::class))->newInstanceWithoutConstructor()
+            ),
         ];
         foreach ($this->options as $argument => $rows) {
             $dependencies[$argument] = $this->optionSource($rows);

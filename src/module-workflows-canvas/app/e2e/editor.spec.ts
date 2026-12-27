@@ -1,0 +1,649 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+
+import { expect, test } from '@playwright/test';
+import { config, EditorPage, ORDER } from './page';
+
+/**
+ * What a merchant does, with the real bundle in a real browser and without a
+ * shop. The controllers have their own tests.
+ */
+
+test.describe.configure({ mode: 'parallel' });
+
+let editor: EditorPage;
+const errors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && !/\b(400|409)\b/.test(m.text()) && errors.push(m.text()));
+  editor = await new EditorPage(page).open();
+});
+
+test.afterEach(() => expect(errors).toEqual([]));
+
+test('from an empty page to a workflow that is on', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('comment');
+  const comment = page.getByRole('textbox', { name: 'Comment' });
+  await comment.click();
+  await page.keyboard.type('Order {{');
+  await page.keyboard.type('number');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(' is in');
+  await expect(comment.locator('.wfe-chip')).toHaveText('Order number');
+
+  const saved = await editor.saved();
+  expect(saved.steps.s1).toEqual({ type: 'action', action: 'order.add_comment', config: { comment: 'Order {{ trigger.increment_id }} is in' }, next: null });
+  expect(editor.posted[0].fields.get('name')).toBe('Order Created');
+  expect(page.url()).toContain('workflow_id/7');
+
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('.wfe-state')).toHaveText('On');
+  await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0);
+
+  // A change is saved, but stays out of the live workflow until it is applied
+  await page.keyboard.press('Escape');
+  await editor.add('hold');
+  await expect(page.getByRole('button', { name: 'Apply changes' })).toBeVisible();
+});
+
+test('drag steps from the list and between places', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await editor.startWith('Order Created');
+  await editor.add('check');
+  await editor.drag(page.locator('.wfe-library').getByRole('button', { name: 'Hold Order' }), page.getByRole('button', { name: 'Add a step here' }).first());
+  await expect(editor.card('Hold Order')).toBeVisible();
+  expect((await editor.saved()).steps.s1).toMatchObject({ on_true: 's2', on_false: null });
+
+  // Both paths may end at the same step
+  await editor.drag(page.getByRole('button', { name: 'Add a step here' }).first(), editor.card('Hold Order'));
+  expect((await editor.saved()).steps.s1).toMatchObject({ on_true: 's2', on_false: 's2' });
+
+  // Moving a step in front of the check
+  await editor.drag(editor.card('Hold Order'), page.getByRole('button', { name: 'Add a step in between' }).first());
+  expect(await editor.saved()).toMatchObject({ entry: 's2', steps: { s2: { next: 's1' } } });
+
+  await page.keyboard.press('Control+z');
+  expect((await editor.saved()).entry).toBe('s1');
+});
+
+test('conditions in plain words', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('check');
+  // Nobody has to hear that a new step is empty
+  await expect(editor.card('Check a condition')).not.toContainText('Needs attention');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.keyboard.type('grand');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Value for Grand Total' })).toBeFocused();
+  await page.keyboard.type('500');
+  await page.getByRole('combobox', { name: 'Comparison for Grand Total' }).selectOption('>=');
+  await expect(editor.card('Check a condition')).toContainText('Grand Total is at least $500.00');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(editor.card('Check a condition')).toContainText('Nothing happens after this check yet.');
+  const tree = JSON.parse(String((await editor.saved()).steps.s1.conditions_serialized));
+  expect(tree.conditions).toEqual([expect.objectContaining({ attribute: 'grand_total', operator: '>=', value: '500' })]);
+});
+
+test('shows settings of older workflows in words', async ({ page }) => {
+  const type = `${ORDER}Attribute`;
+  const conditions = [{ type, attribute: 'status', operator: '{}', value: 'pending' }, { type, attribute: 'gone', operator: '==', value: 'x' }];
+  await editor.openSteps({
+    s1: { type: 'branch', conditions_serialized: JSON.stringify({ type: `${ORDER}Combine`, aggregator: 'all', value: '1', conditions }), on_true: 's2', on_false: null },
+    s2: { type: 'delay', config: { duration: 'P1DT12H' }, next: 's3' },
+    s3: { type: 'delay', config: { duration: 'P1M' }, next: null },
+  });
+  await editor.card('Check a condition').click();
+  await expect(page.getByRole('combobox', { name: 'Comparison for Order Status' }).locator('option:checked')).toHaveText('contains');
+  await expect(page.getByRole('button', { name: 'Field to check: gone (not offered)' })).toBeVisible();
+  await editor.card('Wait 1 day 12 hours').click();
+  await expect(page.getByRole('spinbutton', { name: 'Wait' })).toHaveValue('36');
+  await expect(page.getByRole('combobox', { name: 'Unit' })).toHaveValue('hours');
+  await editor.card('Wait 1 month').click();
+  await expect(page.locator('[data-field=duration]')).toContainText('Set to 1 month.');
+  await page.locator('.wfe-panel h2').click();
+  expect(editor.posted.filter((p) => p.kind === 'saveJson')).toEqual([]);
+});
+
+test('compares a date with days ago or with a day from the calendar', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('check');
+  const stored = async (): Promise<string[]> => {
+    const [{ operator, value }] = JSON.parse(String((await editor.saved()).steps.s1.conditions_serialized)).conditions;
+    return [operator, value];
+  };
+  await expect(page.getByRole('button', { name: 'Add condition' })).toBeFocused();
+  await page.keyboard.type('order date');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('spinbutton', { name: 'Value for Order Date' })).toBeFocused();
+  await page.keyboard.type('30');
+  await page.getByRole('combobox', { name: 'Comparison for Order Date' }).selectOption({ label: 'is before' });
+  await expect(editor.card('Check a condition')).toContainText('Order Date is more than 30 days ago');
+  expect(await stored()).toEqual(['<', '-30 days']);
+  await page.getByRole('combobox', { name: 'Kind of date' }).selectOption({ label: 'weeks from now' });
+  expect(await stored()).toEqual(['<', '+30 weeks']);
+  await page.getByRole('combobox', { name: 'Kind of date' }).selectOption({ label: 'a date' });
+  await page.getByLabel('Value for Order Date', { exact: true }).fill('2027-01-31');
+  await expect(editor.card('Check a condition')).toContainText('Order Date is before Jan 31, 2027');
+  expect(await stored()).toEqual(['<', '2027-01-31']);
+});
+
+test('chooses instead of typing, also for any other value', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('check');
+  const stored = async (index: number): Promise<unknown> => JSON.parse(String((await editor.saved()).steps.s1.conditions_serialized)).conditions[index];
+  const add = async (name: string): Promise<void> => {
+    await page.getByRole('button', { name: 'Add condition' }).click();
+    await page.keyboard.type(name);
+    await page.keyboard.press('Enter');
+  };
+  // Click, type, done: nobody has to know the code of a country, or that it's called Shipping Country
+  await add('germany');
+  await expect(page.getByRole('button', { name: 'Value for Shipping Country: Please choose' })).toBeFocused();
+  await page.keyboard.type('germ');
+  await page.keyboard.press('Enter');
+  await expect(editor.card('Check a condition')).toContainText('Shipping Country is Germany');
+  expect(await stored(0)).toMatchObject({ attribute: 'shipping_country', operator: '==', value: 'GER' });
+
+  // The list of values opens by itself, there is nothing else to do first
+  await add('any other');
+  await expect(page.getByRole('combobox', { name: 'Insert a value' })).toBeFocused();
+  await page.keyboard.type('shipping');
+  await page.keyboard.press('Enter');
+  const values = page.getByRole('button', { name: 'Value for Shipping country:' });
+  await expect(values.last()).toBeFocused();
+  await page.keyboard.type('swe');
+  await page.keyboard.press('Enter');
+  await expect(editor.card('Check a condition')).toContainText('Shipping country is Sweden');
+  expect(await stored(1)).toMatchObject({ attribute: 'trigger.shipping_country', value: 'SWE' });
+
+  await page.getByRole('combobox', { name: 'Comparison for Shipping country' }).last().selectOption('empty');
+  await expect(values).toHaveCount(1);
+  await expect(editor.card('Check a condition')).toContainText('Shipping country is empty');
+});
+
+test('an empty result shows a way on', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('check');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  const search = page.getByRole('combobox', { name: 'Add condition' });
+  const place = await search.boundingBox();
+  await page.keyboard.type('unicorn');
+  await expect(page.getByText('Nothing found.')).toBeVisible();
+  expect(await search.boundingBox()).toEqual(place);
+  await page.getByRole('button', { name: 'Show all' }).click();
+  await expect(page.getByRole('option', { name: 'Grand Total' })).toBeVisible();
+  await expect(search).toBeFocused();
+});
+
+test('“is one of” takes several values', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('check');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.keyboard.type('status');
+  await page.keyboard.press('Enter');
+  const comparison = page.getByRole('combobox', { name: 'Comparison for Order Status' });
+  const value = page.getByRole('combobox', { name: 'Value for Order Status' });
+  const stored = async (): Promise<unknown> => JSON.parse(String((await editor.saved()).steps.s1.conditions_serialized)).conditions[0];
+  await value.selectOption('processing');
+  await comparison.selectOption('()');
+  await page.getByRole('checkbox', { name: 'Complete' }).check();
+  await expect(editor.card('Check a condition')).toContainText('Order Status is one of Processing, Complete');
+  expect(await stored()).toMatchObject({ operator: '()', value: 'processing,complete' });
+  await comparison.selectOption('==');
+  await expect(value).toHaveValue('processing');
+  expect(await stored()).toMatchObject({ operator: '==', value: 'processing' });
+});
+
+test('shows only the chosen values where nothing can be changed', async ({ page }) => {
+  const type = 'MageOS\\WorkflowsSales\\Model\\Rule\\Condition\\Order\\';
+  const tree = { type: `${type}Combine`, aggregator: 'all', value: '1', conditions: [{ type: `${type}Attribute`, attribute: 'status', operator: '()', value: 'pending,complete' }] };
+  await editor.open({
+    grants: { ...config.grants, manage: false },
+    workflow: { ...config.workflow, id: 7, name: 'Note', entityType: 'sales_order', triggerRef: 'sales.order.created', conditionsSerialized: JSON.stringify(tree) },
+  });
+  await editor.card('Order Created').click();
+  await expect(page.locator('.wfe-panel')).toContainText('Order Status is one of Pending, Complete');
+});
+
+test('deleting a step with several paths asks which one stays', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('check');
+  await editor.add('hold', 0);
+  await editor.add('comment', 0);
+  await editor.card('Check a condition').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await editor.card('Check a condition').click();
+  await page.keyboard.press('Delete');
+  await page.getByRole('menuitem', { name: /Keep “No”/ }).click();
+  await expect(editor.card('Hold Order')).toHaveCount(0);
+  expect(await editor.titles()).toEqual(['Order Created', 'Add Order Comment']);
+  await page.locator('.wfe-notice').getByRole('button', { name: 'Undo' }).click();
+  expect(await editor.titles()).toHaveLength(4);
+});
+
+test('test run shows the way through the workflow', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('comment');
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: 'Run test' }).click();
+  await expect(page.locator('.wfe-panel').getByText('Adds the comment “Order 000000012”')).toBeVisible();
+  await expect(editor.card('Add Order Comment')).toHaveClass(/is-done/);
+  expect(editor.posted.find((p) => p.kind === 'test')?.fields.get('entity_id')).toBe('12');
+});
+
+test('picks a record for the test with the keyboard', async ({ page }) => {
+  editor.records.push({ id: 36, label: '#000000036 · Cleo' });
+  await editor.startWith('Order Created');
+  await editor.add('comment');
+  await page.getByRole('button', { name: 'Test', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('complementary', { name: 'Test' })).toBeFocused();
+  await page.getByRole('button', { name: /000000012/ }).click();
+  await expect(page.getByRole('button', { name: 'Run test' })).toBeDisabled();
+  // Enter before the answer is there takes the first hit of the answer
+  await page.keyboard.type('cleo');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /000000036/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Run test' }).click();
+  await expect(editor.card('Add Order Comment')).toHaveClass(/is-done/);
+  expect(editor.posted.find((p) => p.kind === 'test')?.fields.get('entity_id')).toBe('36');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeFocused();
+});
+
+test('forgets a refused change once it is undone', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('comment');
+  await editor.saved();
+  editor.answers.push({ status: 400, json: { error: 'Only Jane can do this.' } });
+  await editor.add('hold');
+  await expect(page.getByText('Only Jane can do this.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  await expect(page.getByText('Only Jane can do this.')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: /^Saved/ })).toBeVisible();
+});
+
+test('looking at starts leaves nothing behind, and the name follows the start until somebody types one', async ({ page }) => {
+  await editor.startWith('Order Created');
+  const name = page.getByLabel('Name of the workflow');
+  await expect(name).toHaveValue('Order Created');
+  await page.waitForTimeout(1500);
+  expect(editor.posted.filter((p) => p.kind === 'saveJson')).toHaveLength(0);
+  const restart = async (start: string): Promise<void> => {
+    await page.getByRole('button', { name: 'Choose another start' }).click();
+    await editor.startWith(start);
+  };
+  await restart('Order Paid');
+  await expect(name).toHaveValue('Order Paid');
+  await name.fill('Thank you');
+  await page.keyboard.press('Enter');
+  await restart('Order Created');
+  await expect(name).toHaveValue('Thank you');
+
+  await editor.add('hold');
+  expect((await editor.saved()).entry).toBe('s1');
+  // Its runs, not those of everybody
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  const [request] = await Promise.all([page.waitForRequest((r) => r.url().includes('__runs')), page.getByRole('menuitem', { name: 'Show runs' }).click()]);
+  expect(new URL(request.url()).searchParams.get('filters[workflow_id]')).toBe('7');
+});
+
+test('works without a mouse', async ({ page }) => {
+  await page.keyboard.type('paid');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Add the first step' }).press('Enter');
+  await page.keyboard.type('hold');
+  await page.keyboard.press('Enter');
+  await editor.card('Hold Order').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(editor.card('Order Paid')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Control+d');
+  await expect(editor.card('Hold Order')).toHaveCount(2);
+});
+
+test('a chat request is editable and sends nothing before the merchant chooses to build', async ({ page }) => {
+  const prompt = 'Hold orders over 500 <b>for review</b>';
+  await editor.open({ suggestion: { prompt, source: 'Mago' } });
+  const field = page.getByLabel('Review your request from Mago');
+  await expect(field).toHaveValue(prompt);
+  await expect(page.locator('.wfe-describe b')).toHaveCount(0);
+  await field.fill('Hold orders over 750');
+  const requests = () => editor.posted.filter((p) => ['aiDraft', 'saveJson', 'toggle', 'apply'].includes(p.kind));
+  expect(requests()).toEqual([]);
+  editor.drafts.push({ ok: false, error: 'Please add a currency.' });
+  await page.getByRole('button', { name: 'Build a draft' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Please add a currency.');
+  expect(requests().map((p) => [p.kind, p.fields.get('prompt')])).toEqual([['aiDraft', 'Hold orders over 750']]);
+  await expect(field).toHaveValue('Hold orders over 750');
+});
+
+test('a request to change a saved workflow opens beside it without applying anything', async ({ page }) => {
+  const suggestion = { prompt: 'Add an internal comment before holding the order', source: 'Mago' };
+  await editor.openSteps({ s1: { type: 'action', action: 'order.hold', config: {}, next: null } }, 's1', {}, { suggestion });
+  await expect(page.getByLabel('Review your request from Mago')).toHaveValue(suggestion.prompt);
+  await expect(page.getByRole('button', { name: 'Suggest changes' })).toBeVisible();
+  await expect(editor.card('Hold Order')).toBeVisible();
+  expect(editor.posted.filter((p) => ['aiDraft', 'saveJson', 'toggle', 'apply'].includes(p.kind))).toEqual([]);
+});
+
+test('a threshold change from Mago previews matching titles with an option to keep them', async ({ page }) => {
+  const definition = (amount: string) => ({
+    schema: 5, entry: 's1',
+    steps: {
+      s1: {
+        type: 'branch', on_true: 's2', on_false: null,
+        conditions_serialized: JSON.stringify({
+          type: 'Combine', aggregator: 'all', value: '1',
+          conditions: [{ type: 'Attribute', attribute: 'grand_total', operator: '>', value: amount }],
+        }),
+      },
+      s2: { type: 'action', action: 'order.hold', config: {}, next: null },
+    },
+    ui: { nodes: { s1: { x: 0, y: 0, title: 'Over 500?' } } },
+  });
+  const name = 'Hold orders over 500';
+  const suggestion = { prompt: 'Hold orders over 750 instead', source: 'Mago' };
+  await editor.openSteps({}, 's1', { name, definition: definition('500') }, { suggestion });
+  editor.drafts.push({
+    ok: true, summary: 'Check the higher limit.', open_points: [], messages: [],
+    workflow: {
+      name, entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created',
+      conditions_serialized: null, definition: JSON.stringify(definition('750')),
+    },
+  });
+  await page.getByRole('button', { name: 'Suggest changes' }).click();
+  const toggle = page.getByRole('switch', { name: /Update the amount/ });
+  await expect(toggle).toBeChecked();
+  await expect(editor.card('Over 750?')).toBeVisible();
+  await expect(page.locator('.wfe-top [role="status"]')).toHaveText('Preview only');
+  await expect(page.locator('.wfe-panel del')).toHaveText('500');
+  await expect(page.locator('.wfe-panel ins')).toHaveText('750');
+  await toggle.uncheck();
+  await expect(editor.card('Over 500?')).toBeVisible();
+  await toggle.check();
+  expect(editor.posted.filter((p) => ['saveJson', 'toggle', 'apply'].includes(p.kind))).toEqual([]);
+  await page.getByRole('button', { name: 'Use this' }).click();
+  expect((await editor.saved()).ui?.nodes?.s1?.title).toBe('Over 750?');
+  await expect(page.locator('.wfe-top')).not.toContainText('Preview only');
+  await expect(editor.card('Over 750?')).toBeVisible();
+});
+
+test('an expired suggestion leaves the normal workflow builder available', async ({ page }) => {
+  await editor.open({ suggestion: { error: 'Ask for a fresh link.' } });
+  await expect(page.getByRole('alert')).toHaveText('Ask for a fresh link.');
+  await expect(page.locator('.wfe-describe textarea')).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Build it' })).toBeDisabled();
+  await editor.startWith('Order Created');
+  await expect(page.locator('.wfe-describe')).toHaveCount(0);
+});
+
+test('describes a workflow and a change to it', async ({ page }) => {
+  const comment = (text: string, next: string | null = null): object => ({ type: 'action', action: 'order.add_comment', config: { comment: text }, next });
+  const answer = (steps: object, summary: string): object => ({
+    ok: true,
+    workflow: { name: 'Greeting', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created', conditions_serialized: null, definition: JSON.stringify({ schema: 5, entry: 's1', steps }) },
+    summary,
+    open_points: [],
+    messages: [],
+  });
+  const asked = (): string[] => editor.posted.filter((p) => p.kind === 'aiDraft').map((p) => p.fields.get('prompt') ?? '');
+  const text = page.locator('.wfe-describe textarea');
+
+  await text.fill('Say hello');
+  await page.getByRole('button', { name: 'Build it' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Build it' })).toBeVisible();
+  expect(asked()).toEqual(['Say hello']);
+
+  editor.drafts.push(
+    { ...answer({ s1: comment('Hello') }, 'Says hello.'), open_points: ['Check the comment.', 'Tell your team about it.'] },
+    { ok: false, error: 'The AI provider doesn’t answer at the moment.' },
+    answer({ s1: comment('Good morning', 's2'), s2: { type: 'action', action: 'order.hold', config: {}, next: null } }, 'Holds the order, too.'),
+    answer({ s2: { type: 'action', action: 'order.hold', config: {}, next: null } }, 'Only holds the order.'),
+  );
+  await page.getByRole('button', { name: 'Build it' }).click();
+  await expect(page.getByText('Says hello.')).toBeVisible();
+
+  // What is left to do is shown where it gets done, until it's ticked off
+  await expect(editor.card('Add Order Comment')).toContainText('Check the comment.');
+  await expect(page.getByRole('button', { name: '2 things to check' })).toBeVisible();
+  await page.getByRole('button', { name: 'Done: Tell your team about it.' }).click();
+  await editor.card('Add Order Comment').click();
+  await page.getByRole('button', { name: 'Done: Check the comment.' }).click();
+  await expect(editor.card('Add Order Comment')).not.toContainText('Needs attention');
+
+  expect(Object.keys((await editor.saved()).steps)).toEqual(['s1']);
+  const saves = () => editor.posted.filter((p) => p.kind === 'saveJson').length;
+  const originalSaves = saves();
+  await page.getByRole('button', { name: 'Change with AI' }).click();
+  await text.fill('Hold it, too');
+  await page.getByRole('button', { name: 'Suggest' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The AI provider doesn’t answer at the moment.');
+  await expect(text).toHaveValue('Hold it, too');
+  await page.getByRole('button', { name: 'Suggest' }).click();
+  const changes = page.locator('.wfe-changes li');
+  await expect(changes).toHaveText(['NewHold Order', 'ChangedAdd Order CommentComment: Hello Good morning']);
+  await expect(page.locator('.wfe-top [role="status"]')).toHaveText('Preview only');
+  await page.waitForTimeout(1300); // Past the normal autosave interval.
+  expect(saves()).toBe(originalSaves);
+  await page.getByRole('button', { name: 'Use this' }).click();
+  expect(Object.keys((await editor.saved()).steps)).toEqual(['s1', 's2']);
+
+  await text.fill('No comment');
+  await page.getByRole('button', { name: 'Suggest' }).click();
+  await expect(changes).toHaveText(['RemovedAdd Order Comment']);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Show the changes' }).click();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(editor.card('Add Order Comment')).toContainText('Good morning');
+});
+
+test('looks around while the AI is working, and undoes what it did', async ({ page }) => {
+  const steps = { s1: { type: 'action', action: 'order.add_comment', config: { comment: 'Hello' }, next: null } };
+  const workflow = { ...config.workflow, id: 7, name: 'Greeting', entityType: 'sales_order', triggerRef: 'sales.order.created', definition: { schema: 5, entry: 's1', steps } };
+  let answer: (draft: object) => void = () => undefined;
+  editor.drafts.push(new Promise((resolve) => (answer = resolve)));
+  await editor.open({ workflow });
+  await page.getByRole('button', { name: 'Change with AI' }).click();
+  await page.locator('.wfe-describe textarea').fill('Say good morning');
+  await page.getByRole('button', { name: 'Suggest' }).dblclick();
+
+  // The steps can be looked at, but not changed: the answer has to fit them
+  await editor.card('Add Order Comment').click();
+  await expect(page.locator('.wfe-banner')).toContainText('The AI is working on your change.');
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toHaveAttribute('contenteditable', 'false');
+  await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0);
+
+  steps.s1.config.comment = 'Good morning';
+  answer({
+    ok: true, summary: 'Says good morning.', open_points: ['Check the comment.'], messages: [],
+    workflow: { name: '', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created', conditions_serialized: null, definition: JSON.stringify(workflow.definition) },
+  });
+  await expect(page.locator('.wfe-changes li')).toHaveText(['ChangedAdd Order CommentComment: Hello Good morning']);
+  await page.getByRole('button', { name: 'Use this' }).click();
+  await expect(page.getByRole('button', { name: '1 thing to check' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Done: Check the comment.' })).toBeVisible();
+
+  await page.locator('.wfe-notice').getByRole('button', { name: 'Undo' }).click();
+  await expect(editor.card('Add Order Comment')).toContainText('Hello');
+  await expect(page.getByText('to check')).toHaveCount(0);
+  await expect(page.locator('.wfe-panel')).not.toContainText('Says good morning.');
+});
+
+test('without an AI the page says what is missing, and who can set it up', async ({ page }) => {
+  const box = page.locator('.wfe-describe');
+  await editor.open({ endpoints: { ...config.endpoints, aiDraft: '', aiSetup: '/settings' }, notices: { ai: 'No AI provider is set up.' } });
+  await expect(box).toContainText('Describe it in your own words');
+  await expect(box).toContainText('No AI provider is set up.');
+  await expect(box.getByRole('link', { name: 'Set it up' })).toHaveAttribute('href', '/settings');
+  await editor.open({ endpoints: { ...config.endpoints, aiDraft: '' } });
+  await expect(box).toContainText('Ask your administrator to set it up.');
+  await editor.startWith('Order Created');
+  await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change with AI' })).toHaveCount(0);
+});
+
+test('without the permission for stored keys, a step with one can only be looked at', async ({ page }) => {
+  const steps = {
+    s1: { type: 'action', action: 'notify.webhook', config: { url: 'https://example.com', key: 'erp' }, next: 's2' },
+    s2: { type: 'action', action: 'notify.webhook', config: {}, next: 's3' },
+    s3: { type: 'action', action: 'order.refund', config: { amount: '5' }, next: null },
+  };
+  await editor.open({
+    grants: { ...config.grants, secrets: false },
+    actions: { ...config.actions, 'order.refund': { label: 'Refund Order', group: 'Sales' } },
+    workflow: { ...config.workflow, id: 7, name: 'Tell the ERP', entityType: 'sales_order', triggerRef: 'sales.order.created', definition: { schema: 5, entry: 's1', steps } },
+  });
+  const panel = page.locator('.wfe-panel');
+  await editor.card('Send HTTP Request').first().click();
+  await expect(panel).toContainText('Step "Send HTTP Request" uses a stored key. Only people with the permission "Manage Connections, Passwords and Keys" can change it.');
+  await expect(panel.getByRole('textbox', { name: 'Address' })).toHaveAttribute('contenteditable', 'false');
+  await expect(panel.getByRole('combobox', { name: 'Key' })).toBeDisabled();
+
+  await editor.card('Send HTTP Request').nth(1).click();
+  await expect(panel).toContainText('Only people with the permission "Manage Connections, Passwords and Keys" can choose a password or key.');
+  await expect(panel.getByRole('textbox', { name: 'Address' })).toHaveAttribute('contenteditable', 'true');
+
+  // A step this person may not use has its name, too
+  await editor.card('Refund Order').click();
+  await expect(panel).toContainText('You don’t have the permission for this step, so its settings aren’t shown.');
+});
+
+test('marks a value the start doesn’t have, and offers a similar one', async ({ page }) => {
+  await editor.open({
+    workflow: { ...config.workflow, id: 7, name: 'Note', entityType: 'sales_order', triggerRef: 'sales.order.created', definition: { schema: 5, entry: 's1', steps: { s1: { type: 'action', action: 'order.add_comment', config: { comment: 'No. {{ trigger.order_no }}' }, next: null } } } },
+  });
+  await expect(editor.card('Add Order Comment')).toContainText('Needs attention');
+  await editor.card('Add Order Comment').click();
+  await expect(page.locator('.wfe-panel')).toContainText('“Order no” isn’t known with this start and may stay empty. Try “Order number”.');
+  await page.locator('.wfe-chip.is-missing').click();
+  await page.getByRole('button', { name: 'Use “Order number”' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.wfe-chip')).not.toHaveClass(/is-missing/);
+  await expect(editor.card('Add Order Comment')).not.toContainText('Needs attention');
+  expect((await editor.saved()).steps.s1.config).toEqual({ comment: 'No. {{ trigger.increment_id }}' });
+});
+
+test('knows the fields of a product that the newest one doesn’t have', async ({ page }) => {
+  const comment = '{{ trigger.weight }} kg, {{ trigger.shipping_method }}';
+  await editor.open({
+    workflow: { ...config.workflow, id: 7, name: 'Note', entityType: 'catalog_product', triggerRef: 'sales.order.created', definition: { schema: 5, entry: 's1', steps: { s1: { type: 'action', action: 'order.add_comment', config: { comment }, next: null } } } },
+  });
+  await expect(editor.card('Add Order Comment')).toContainText('“Shipping method” isn’t known with this start');
+  await expect(editor.card('Add Order Comment')).not.toContainText('“Weight”');
+});
+
+test('a template asks for what is missing before it is used', async ({ page }) => {
+  await editor.open({
+    template: {
+      code: 'note', version: '1.0.0', title: 'Leave a note', description: 'Adds a comment to new orders.',
+      questions: [{ name: 'days', label: 'Days', type: 'number', required: true, default: '3' }, { name: 'text', label: 'Your note', type: 'text', required: true }],
+      workflow: { name: 'Note', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created', definition: { schema: 5, entry: 's1', steps: { s1: { type: 'action', action: 'order.add_comment', config: { comment: '%param.text%' }, next: null } } } },
+    },
+  });
+  await expect(page.getByText('Please fill this in.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Use this template' }).click();
+  await expect(page.getByText('Please fill this in.')).toHaveCount(1);
+  const note = page.getByRole('textbox', { name: 'Your note' });
+  await expect(note).toBeFocused();
+  await page.keyboard.type('Thank you');
+  await expect(page.getByText('Please fill this in.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Use this template' }).click();
+  expect((await editor.saved()).steps.s1.config).toEqual({ comment: 'Thank you' });
+});
+
+test('a template works without a discount, and the step says what it lacks', async ({ page }) => {
+  const step = (text: string): object => ({ s1: { type: 'action', action: 'order.add_comment', config: { comment: '%param.text%' }, next: 's2' }, s2: { type: 'action', action: 'order.add_comment', config: { comment: text }, next: null } });
+  const template = (text: string): object => ({
+    code: 'note', version: '1.0.0', title: 'Leave a note', description: 'Adds a comment to new orders.', needs: [{ text: 'Needs an AI provider.', url: '/settings' }],
+    questions: [{ name: 'text', label: 'Your note', type: 'text', required: true }],
+    workflow: { name: 'Note', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created', definition: { schema: 5, entry: 's1', steps: step(text) } },
+  });
+  await editor.open({ template: template('Hello') });
+  await expect(page.locator('.wfe-panel')).toContainText('Needs an AI provider. Set it up');
+  const later = page.getByRole('button', { name: 'Fill it in later' });
+  await expect(later).toHaveCount(0);
+  await page.getByRole('button', { name: 'Use this template' }).click();
+  await later.click();
+  await expect(page.getByRole('button', { name: '1 thing to finish' })).toBeVisible();
+  await expect(editor.card('Add Order Comment').first()).toContainText('Needs attention');
+
+  // In the middle of a sentence nobody would notice the gap
+  await editor.open({ template: template('We say: %param.text%.') });
+  await page.getByRole('button', { name: 'Use this template' }).click();
+  await expect(page.getByText('Please fill this in.')).toHaveCount(1);
+  await expect(later).toHaveCount(0);
+});
+
+test('a list of tags is typed, pasted and picked', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('tags');
+  const input = page.getByRole('combobox', { name: 'Tags' });
+  const chips = page.locator('.wfe-panel .wfe-picked li');
+  await input.click();
+  await page.keyboard.type('vip');
+  await expect(page.getByRole('option')).toHaveText(['VIP', 'VIP 2027']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Something new,');
+  await expect(chips).toHaveText(['VIP', 'Something new']);
+  await input.evaluate((element) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'Fragile, vip, Gift wrap');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(chips).toHaveText(['VIP', 'Something new', 'Fragile', 'Gift wrap']);
+  await page.keyboard.press('Backspace');
+  await page.getByRole('button', { name: 'Remove Something new' }).click();
+  await page.keyboard.type('{{');
+  await page.keyboard.type('order n');
+  await page.keyboard.press('Enter');
+  await expect(chips).toHaveText(['VIP', 'Fragile', 'Order number']);
+  await expect(editor.card('Add Order Tags')).toContainText('VIP, Fragile, [Order number]');
+  expect((await editor.saved()).steps.s1.config).toEqual({ tags: 'VIP,Fragile,{{ trigger.increment_id }}' });
+});
+
+test('a condition about tags reads like one', async ({ page }) => {
+  await editor.startWith('Order Created');
+  await editor.add('check');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.keyboard.type('tags');
+  await page.keyboard.press('Enter');
+  await page.getByRole('combobox', { name: 'Value for Tags' }).click();
+  await page.keyboard.type('VIP,Gift wrap');
+  await page.keyboard.press('Enter');
+  await expect(editor.card('Check a condition')).toContainText('Tags contains any of VIP, Gift wrap');
+});
+
+test('writes before, between and after values with the keyboard', async ({ page }) => {
+  const id = '{{ trigger.increment_id }}';
+  await editor.open({
+    workflow: { ...config.workflow, id: 7, name: 'Note', entityType: 'sales_order', triggerRef: 'sales.order.created', definition: { schema: 5, entry: 's1', steps: { s1: { type: 'action', action: 'order.add_comment', config: { comment: `No. ${id}${id}` }, next: null } } } },
+  });
+  await editor.card('Add Order Comment').click();
+  await page.getByRole('textbox', { name: 'Comment' }).focus();
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type(' and ');
+  await page.keyboard.press('Home');
+  await page.keyboard.type('Order ');
+  // The keyboard gets into the menu of a value, and back
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('F2');
+  await expect(page.locator('.wfe-format input').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toBeFocused();
+  await expect(async () => expect((await editor.saved()).steps.s1.config).toEqual({ comment: `Order No. ${id} and ${id}!` })).toPass({ timeout: 4000 });
+});

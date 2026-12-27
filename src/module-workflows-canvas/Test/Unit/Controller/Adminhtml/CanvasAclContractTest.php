@@ -11,25 +11,14 @@ use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use MageOS\WorkflowsCanvas\Controller\Adminhtml\Canvas\Edit;
 use MageOS\WorkflowsCanvas\Controller\Adminhtml\Canvas\View;
-use MageOS\WorkflowsCanvas\Controller\Adminhtml\Data\DryRun;
 use MageOS\WorkflowsCanvas\Controller\Adminhtml\Data\ExecutionSteps;
-use MageOS\WorkflowsCanvas\Controller\Adminhtml\Data\Validate;
+use MageOS\WorkflowsCanvas\Controller\Adminhtml\Run\Cancel;
+use MageOS\WorkflowsCanvas\Controller\Adminhtml\Run\Start;
 use PHPUnit\Framework\TestCase;
 
 /**
- * ACL + HTTP-method contract for the canvas admin surface (implementation plan
- * 07). The server is the sole authority: read surfaces are gated by ::view,
- * every WRITE / editing surface by ::manage, and dry-run by its dedicated
- * ::dry_run resource. The validate proxy is POST (so the admin router enforces
- * the form key) and ::manage, matching the save path the canvas ultimately
- * posts through. Controllers have a heavy Action\Context constructor, so the
- * ADMIN_RESOURCE constant + implemented HTTP interface are asserted by
- * reflection on the class, not an instance.
- *
- * The option-source feed is NOT listed here: the canvas config panel and the
- * template install form consume the same endpoint, so it lives in admin-ui
- * (mageos_workflows/data/options) and its contract is pinned by that module's
- * OptionsAclContractTest.
+ * Who may open the editor and the viewer. Controllers need a heavy context, so
+ * the class is checked, not an instance.
  */
 class CanvasAclContractTest extends TestCase
 {
@@ -44,28 +33,18 @@ class CanvasAclContractTest extends TestCase
         }
     }
 
-    public function testEditorAndValidateProxyAreGatedByManage(): void
+    public function testEditorIsGatedByManage(): void
     {
-        foreach ([Edit::class, Validate::class] as $controller) {
-            $this->assertSame(
-                'MageOS_Workflows::manage',
-                $controller::ADMIN_RESOURCE,
-                $controller . ' (a write/editing surface) must be gated by the manage resource'
-            );
+        $this->assertSame('MageOS_Workflows::manage', Edit::ADMIN_RESOURCE);
+    }
+
+    public function testRunsAreStartedAndCanceledByPostWithTheirOwnPermission(): void
+    {
+        foreach ([Start::class, Cancel::class] as $controller) {
+            $this->assertSame('MageOS_Workflows::manual_run', $controller::ADMIN_RESOURCE);
+            $this->assertTrue(is_a($controller, HttpPostActionInterface::class, true));
+            $this->assertFalse(is_a($controller, HttpGetActionInterface::class, true));
         }
-    }
-
-    public function testDryRunIsGatedByDryRun(): void
-    {
-        $this->assertSame('MageOS_Workflows::dry_run', DryRun::ADMIN_RESOURCE);
-    }
-
-    public function testValidateProxyIsPostOnly(): void
-    {
-        $this->assertTrue(
-            is_a(Validate::class, HttpPostActionInterface::class, true),
-            'The validate proxy must be POST so the admin router enforces the form key'
-        );
     }
 
     public function testEditorIsGetOnly(): void

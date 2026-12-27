@@ -3,43 +3,28 @@
  * See LICENSE.txt for license details.
  */
 
-import { edgeLabel } from './edges';
+import { caseName } from './edges';
 import { t } from './i18n';
 import { inRange, moveItem, removeAt, replaceAt } from './listEdit';
-import { nodeSummary } from './nodeSummary';
-import type { Graph, GraphEdge, MountConfig, StepNode, SwitchCase } from './types';
+import { plainLetters } from './plainLetters';
+import type { Graph, GraphEdge, StepNode, SwitchCase } from './types';
 
 /**
- * Switch case-list editing. These are GRAPH ops, not step ops, because a case
- * owns an edge: the switch node exposes one `case:<key>` handle per case
- * (edges.ts getStepEdges), so a case key is part of the edge model. Renaming a
- * case therefore has to re-point its edge (id + handle + label) in the same
- * commit, or mapping.rebuildStep — which re-points case targets BY KEY on the
- * way out — would silently drop the case's target on the next save.
- *
- * Invariants enforced here (the server is still the authority — see
- * `Definition::assertSwitchStep`):
- *   - keys match /^[a-zA-Z0-9_\-]{1,64}$/ and are unique within the step;
- *   - the case list never goes empty (the schema requires minItems 1, so an
- *     emptied switch could never be saved);
- *   - a rename preserves the case's `conditions_serialized` AND its target,
- *     both on the case object and on the graph edge;
- *   - a reorder is condition semantics only (first-match-wins order) and never
- *     touches edges, which are keyed by case key rather than by position.
- *
- * Pure and immutable: every op returns a NEW graph plus a user-facing `error`
- * (null on success); a rejected op returns the input graph untouched.
+ * The paths of "Split into several paths". A path is a case of the step and a
+ * line that leaves it, and the name of the case is part of the line: both
+ * change together. The server checks the same rules, see
+ * Definition::assertSwitchStep().
  */
 
 /** The server's case-key grammar (Definition::assertSwitchStep). */
-export const CASE_KEY_PATTERN = /^[a-zA-Z0-9_\-]{1,64}$/;
+const CASE_KEY_PATTERN = /^[a-zA-Z0-9_\-]{1,64}$/;
 
 /** Longest key the server accepts. */
-export const CASE_KEY_MAX_LENGTH = 64;
+const CASE_KEY_MAX_LENGTH = 64;
 
 export interface CaseOpResult {
   graph: Graph;
-  /** A message to render inline, or null when the op applied. */
+  /** For the person who tried it. Null when it worked, or when there is nothing to do. */
   error: string | null;
 }
 
@@ -47,14 +32,9 @@ export function isValidCaseKey(key: unknown): boolean {
   return typeof key === 'string' && CASE_KEY_PATTERN.test(key);
 }
 
-/**
- * Drop everything the server would reject and cap the length, so a key typed
- * into the panel is always either valid or empty. Sanitizing (rather than
- * rejecting) keeps the rename input honest: what the operator sees is what is
- * committed.
- */
-export function sanitizeCaseKey(raw: unknown): string {
-  return String(raw ?? '')
+/** The server only takes plain letters: "Größe" becomes "Groesse", "déjà vu" "dejavu". */
+export function sanitizeCaseKey(raw: string): string {
+  return plainLetters(raw)
     .replace(/[^a-zA-Z0-9_-]/g, '')
     .slice(0, CASE_KEY_MAX_LENGTH);
 }
@@ -74,11 +54,7 @@ export function nextCaseKey(cases: readonly SwitchCase[]): string {
   return `case_${n}`;
 }
 
-/**
- * A new, empty case. `conditions_serialized: null` is "always matches" and
- * `next: null` an unwired edge — both explicit, both accepted by the schema,
- * so a freshly added case is immediately saveable.
- */
+/** Without conditions it always fits. */
 export function blankCase(key: string): SwitchCase {
   return { key, conditions_serialized: null, next: null };
 }
@@ -87,43 +63,37 @@ export function blankCase(key: string): SwitchCase {
 export function addCase(
   graph: Graph,
   stepKey: string,
-  actions: MountConfig['actions'],
 ): CaseOpResult {
   const step = stepOf(graph, stepKey);
   if (!step || step.type !== 'switch') {
-    return { graph, error: t('Not a switch step.') };
+    return { graph, error: null };
   }
   const cases = casesOf(step);
   return {
-    graph: withCases(graph, stepKey, step, [...cases, blankCase(nextCaseKey(cases))], actions),
+    graph: withCases(graph, stepKey, step, [...cases, blankCase(nextCaseKey(cases))]),
     error: null,
   };
 }
 
-/**
- * Remove a case and the `case:<key>` edge it owned. The last case cannot be
- * removed: `switchStep.cases` declares minItems 1, so an empty switch is a step
- * that can never be saved.
- */
+/** The last one stays: the server takes no step without paths. */
 export function removeCase(
   graph: Graph,
   stepKey: string,
   index: number,
-  actions: MountConfig['actions'],
 ): CaseOpResult {
   const step = stepOf(graph, stepKey);
   if (!step || step.type !== 'switch') {
-    return { graph, error: t('Not a switch step.') };
+    return { graph, error: null };
   }
   const cases = casesOf(step);
   if (!inRange(cases, index)) {
     return { graph, error: null };
   }
   if (cases.length === 1) {
-    return { graph, error: t('A switch needs at least one case.') };
+    return { graph, error: t('One path has to stay.') };
   }
   const removedKey = String(cases[index]?.key ?? '');
-  const next = withCases(graph, stepKey, step, removeAt(cases, index), actions);
+  const next = withCases(graph, stepKey, step, removeAt(cases, index));
   return {
     graph: {
       ...next,
@@ -136,69 +106,44 @@ export function removeCase(
 }
 
 /**
- * Rename a case, carrying its conditions and its target with it. The stored
- * key is the SANITIZED input, so the control can never commit something the
- * server would bounce; an emptied or duplicate key is refused with a message
- * instead.
+ * Any text is a name. The key follows as far as it can, for texts that only know
+ * the key. Conditions, and where the path leads to, go along.
  */
-export function renameCase(
-  graph: Graph,
-  stepKey: string,
-  index: number,
-  rawKey: string,
-  actions: MountConfig['actions'],
-): CaseOpResult {
+export function renameCase(graph: Graph, stepKey: string, index: number, name: string): Graph {
   const step = stepOf(graph, stepKey);
-  if (!step || step.type !== 'switch') {
-    return { graph, error: t('Not a switch step.') };
-  }
   const cases = casesOf(step);
-  if (!inRange(cases, index)) {
-    return { graph, error: null };
+  const old = cases[index];
+  if (step?.type !== 'switch' || !old) {
+    return graph;
   }
-  const key = sanitizeCaseKey(rawKey);
-  if (key === '') {
-    return { graph, error: t('A case key is required.') };
+  const wanted = sanitizeCaseKey(name.replace(/\s+/g, '_'));
+  const key = isValidCaseKey(wanted) && !cases.some((c, i) => i !== index && c.key === wanted) ? wanted : old.key;
+  const { label, ...others } = old;
+  const named = caseName(key) === name ? { ...others, key } : { ...others, key, label: name };
+  if (key === old.key && (named as SwitchCase).label === label) {
+    return graph;
   }
-  if (!isValidCaseKey(key)) {
-    return { graph, error: t('Use letters, numbers, "_" or "-" (max 64 characters).') };
-  }
-  const previous = String(cases[index]?.key ?? '');
-  if (key === previous) {
-    return { graph, error: null };
-  }
-  if (cases.some((c, i) => i !== index && String(c?.key ?? '') === key)) {
-    return { graph, error: `${t('This case key is already used by this switch:')} "${key}"` };
-  }
-
-  // Spread the existing case: its conditions_serialized, its `next` target and
-  // anything else it carries survive the rename untouched.
-  const renamed = replaceAt(cases, index, { ...cases[index], key });
-  const next = withCases(graph, stepKey, step, renamed, actions);
-  return { graph: { ...next, edges: rehandle(next.edges, stepKey, previous, key) }, error: null };
+  const next = withCases(graph, stepKey, step, replaceAt(cases, index, named));
+  return { ...next, edges: rehandle(next.edges, stepKey, old.key, key) };
 }
 
-/**
- * Move a case by `delta` positions. Cases are first-match-wins, so order is
- * semantics; edges are keyed by case key and so are unaffected.
- */
+/** The first path that fits is taken, so the order matters. */
 export function moveCase(
   graph: Graph,
   stepKey: string,
   index: number,
   delta: number,
-  actions: MountConfig['actions'],
 ): CaseOpResult {
   const step = stepOf(graph, stepKey);
   if (!step || step.type !== 'switch') {
-    return { graph, error: t('Not a switch step.') };
+    return { graph, error: null };
   }
   const cases = casesOf(step);
   const moved = moveItem(cases, index, delta);
   if (moved === cases) {
     return { graph, error: null };
   }
-  return { graph: withCases(graph, stepKey, step, moved, actions), error: null };
+  return { graph: withCases(graph, stepKey, step, moved), error: null };
 }
 
 // ---- internals ----------------------------------------------------------
@@ -216,14 +161,13 @@ function withCases(
   stepKey: string,
   step: StepNode,
   cases: SwitchCase[],
-  actions: MountConfig['actions'],
 ): Graph {
   const next: StepNode = { ...step, cases };
   return {
     ...graph,
     nodes: graph.nodes.map((n) =>
       n.id === stepKey
-        ? { ...n, data: { ...n.data, step: next, summary: nodeSummary(next, actions) } }
+        ? { ...n, data: { ...n.data, step: next } }
         : n,
     ),
   };
@@ -240,7 +184,7 @@ function rehandle(
   const to = `case:${newKey}`;
   return edges.map((e) =>
     e.source === stepKey && e.sourceHandle === from
-      ? { ...e, id: `${stepKey}::${to}`, sourceHandle: to, label: edgeLabel(to) }
+      ? { ...e, id: `${stepKey}::${to}`, sourceHandle: to }
       : e,
   );
 }

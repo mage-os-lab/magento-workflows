@@ -1,0 +1,1166 @@
+{
+ "aiDraft": {
+  "ok": true,
+  "messages": [
+   {
+    "severity": "warning",
+    "code": "CONDITION_VALUE_UNKNOWN",
+    "message": "The condition \"Order Status is\" uses \"nothing…",
+    "step_key": null,
+    "edge": null,
+    "field": null
+   }
+  ],
+  "workflow": {
+   "name": "Answers",
+   "trigger_type": "event",
+   "trigger_ref": "sales.order.created",
+   "entity_type": "sales_order",
+   "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\…",
+   "definition": "{\n    \"schema\": 5,\n    \"steps\": {\n        \"h\"…",
+   "fan_out_relation": "",
+   "fan_out_cap": "",
+   "loop_guard_depth": 1
+  },
+  "summary": "Says good morning.",
+  "open_points": [
+   "Check the comment."
+  ],
+  "error": "That didn’t work."
+ },
+ "apply": {
+  "ok": true,
+  "workflow": {
+   "id": 194,
+   "name": "Answers",
+   "status": 0,
+   "version": 1,
+   "hasDraft": false,
+   "updatedAt": "2026-12-25T05:55:32Z",
+   "updatedBy": "admin"
+  },
+  "messages": [
+   {
+    "severity": "warning",
+    "code": "CONDITION_VALUE_UNKNOWN",
+    "message": "The condition \"Order Status is\" uses \"nothing…",
+    "step_key": null,
+    "edge": null,
+    "field": null
+   }
+  ],
+  "openRuns": {
+   "going": 0,
+   "retrying": 0,
+   "failed": 0
+  }
+ },
+ "cancelOpen": {
+  "ok": true,
+  "cancelled": 1
+ },
+ "cancelRun": {
+  "ok": true
+ },
+ "conditionMeta": {
+  "success": true,
+  "root": "MageOS\\WorkflowsSales\\Model\\Rule\\Condition\\Or…",
+  "node": {
+   "type": "MageOS\\WorkflowsSales\\Model\\Rule\\Condition\\Or…",
+   "kind": "combine",
+   "label": "Conditions",
+   "new_children": [
+    {
+     "label": "Order",
+     "options": [
+      {
+       "value": "MageOS\\WorkflowsSales\\Model\\Rule\\Condition\\Or…",
+       "label": "Order Status"
+      }
+     ]
+    }
+   ],
+   "attributes": {
+    "*": {
+     "label": "Order Status",
+     "input_type": "select",
+     "value_element": "select",
+     "operators": [
+      {
+       "value": "==",
+       "label": "is"
+      }
+     ],
+     "value_options": [
+      {
+       "value": "canceled",
+       "label": "Canceled",
+       "group": "    Main Website Store"
+      }
+     ],
+     "help": "What you see in the list of orders. Your shop…",
+     "kind": "money"
+    }
+   },
+   "relations": [],
+   "aggregators": [
+    {
+     "value": "all",
+     "label": "ALL"
+    }
+   ],
+   "value_options": [],
+   "match_modes": [],
+   "input_type": "string",
+   "value_element": "text",
+   "operators": [
+    {
+     "value": "==",
+     "label": "is"
+    }
+   ],
+   "compares_variable": false,
+   "operators_by_kind": {
+    "*": [
+     {
+      "value": "==",
+      "label": "is"
+     }
+    ]
+   },
+   "operators_without_value": [
+    "empty"
+   ]
+  }
+ },
+ "config": {
+  "workflowId": 182,
+  "executionId": 81,
+  "template": {
+   "code": "abandoned-cart-recovery-coupon",
+   "version": "2.0.0",
+   "title": "Win back abandoned carts",
+   "description": "When a customer leaves products in the cart, …",
+   "questions": [
+    {
+     "name": "hours",
+     "label": "Hours until the reminder",
+     "type": "number",
+     "required": true,
+     "default": "3",
+     "help": "Counts from the last change of the cart.",
+     "min": 1,
+     "max": 720,
+     "step": 1,
+     "options_search": {
+      "source": "coupon_rules",
+      "min_chars": 0
+     },
+     "create": {
+      "label": "Create a discount",
+      "endpoint": "/mageos_workflows/data/createOption/source/co…",
+      "fields": [
+       {
+        "name": "amount",
+        "label": "Discount",
+        "type": "number",
+        "required": true,
+        "min": 0,
+        "default": "10",
+        "options": [
+         {
+          "value": "by_percent",
+          "label": "Percent"
+         }
+        ],
+        "help": "Each code works once, on all websites and for…",
+        "placeholder": "Thank you for five orders",
+        "step": 1
+       }
+      ]
+     }
+    }
+   ],
+   "needs": [],
+   "workflow": {
+    "name": "Win back abandoned carts",
+    "entity_type": "quote",
+    "trigger_type": "event",
+    "trigger_ref": "quote.abandoned",
+    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\…",
+    "definition": {
+     "schema": 5,
+     "entry": "s1",
+     "steps": {
+      "*": null
+     },
+     "ui": {
+      "*": null
+     },
+     "trigger_config": {
+      "*": null
+     }
+    },
+    "loop_guard_depth": 1
+   }
+  },
+  "knownSchemaVersion": 5,
+  "grants": {
+   "manage": true,
+   "dryRun": true,
+   "enable": true,
+   "run": true,
+   "secrets": true
+  },
+  "endpoints": {
+   "executionSteps": "/mageos_workflows_canvas/data/executionSteps/",
+   "options": "/mageos_workflows/data/options/",
+   "variables": "/mageos_workflows/data/variables/",
+   "conditionMeta": "/mageos_workflows/data/conditionMeta/",
+   "saveJson": "/mageos_workflows/workflow/saveJson/",
+   "apply": "/mageos_workflows/workflow/apply/",
+   "toggle": "/mageos_workflows/workflow/toggle/",
+   "discardDraft": "/mageos_workflows/workflow/discardDraft/",
+   "versions": "/mageos_workflows/workflow/versions/",
+   "version": "/mageos_workflows/workflow/version/",
+   "restore": "/mageos_workflows/workflow/restoreVersion/",
+   "test": "/mageos_workflows/data/test/workflow_id/182/",
+   "entitySearch": "/mageos_workflows/data/entitySearch/",
+   "schedulePreview": "/mageos_workflows/data/schedulePreview/",
+   "secretSave": "/mageos_workflows/secret/save/",
+   "matchCount": "/mageos_workflows/data/matchCount/",
+   "list": "/mageos_workflows/workflow/index/",
+   "templates": "/mageos_workflows/template/index/",
+   "edit": "/mageos_workflows_canvas/canvas/edit/",
+   "runs": "/mageos_workflows/execution/index/?filters%5B…",
+   "runDetails": "/mageos_workflows/execution/view/execution_id…",
+   "runNow": "/mageos_workflows_canvas/run/start/",
+   "cancelRun": "/mageos_workflows_canvas/run/cancel/",
+   "cancelOpen": "/mageos_workflows/execution/cancelOpen/",
+   "retryNow": "/mageos_workflows/execution/retryNow/",
+   "pauseAll": "/mageos_workflows/workflow/pauseAll/",
+   "delete": "/mageos_workflows/workflow/delete/",
+   "duplicate": "/mageos_workflows/workflow/duplicate/",
+   "emailPreview": "/mageos_workflows/data/emailPreview/",
+   "emailTest": "/mageos_workflows/data/emailTest/",
+   "help": "/mageos_workflows/help/index/",
+   "import": "/mageos_workflows/workflow/import/",
+   "aiSetup": "/admin/system_config/edit/section/mageos_ai/",
+   "suggest:order.add_tags/tags": "/mageos_tags/record/suggest/type/order/",
+   "suggest:order.remove_tags/tags": "/mageos_tags/record/suggest/type/order/",
+   "suggest:data.find_orders/tags": "/mageos_tags/record/suggest/type/order/",
+   "suggest:MageOS\\WorkflowsSales\\Model\\Rule\\Condition\\Order\\Attribute/tags": "/mageos_tags/record/suggest/type/order/",
+   "suggest:customer.add_tags/tags": "/mageos_tags/record/suggest/type/customer/",
+   "suggest:customer.remove_tags/tags": "/mageos_tags/record/suggest/type/customer/",
+   "suggest:data.find_customers/tags": "/mageos_tags/record/suggest/type/customer/",
+   "suggest:MageOS\\WorkflowsCustomer\\Model\\Rule\\Condition\\Customer\\Attribute/tags": "/mageos_tags/record/suggest/type/customer/",
+   "suggest:product.add_tags/tags": "/mageos_tags/record/suggest/type/product/",
+   "suggest:product.remove_tags/tags": "/mageos_tags/record/suggest/type/product/",
+   "suggest:data.find_products/tags": "/mageos_tags/record/suggest/type/product/",
+   "suggest:MageOS\\WorkflowsCatalog\\Model\\Rule\\Condition\\Product\\Attribute/tags": "/mageos_tags/record/suggest/type/product/",
+   "aiDraft": "/mageos_workflows_ai/workflow/draft/"
+  },
+  "formKey": "abc",
+  "shop": {
+   "locale": "en-US",
+   "timezone": "America/Los_Angeles",
+   "currency": "USD",
+   "oneCurrency": false
+  },
+  "user": "admin",
+  "workflow": {
+   "id": 182,
+   "name": "Answers",
+   "status": 0,
+   "version": 1,
+   "hasDraft": false,
+   "updatedAt": "2026-12-25T05:01:16Z",
+   "updatedBy": "System",
+   "entityType": "sales_order",
+   "triggerType": "event",
+   "triggerRef": "sales.order.created",
+   "conditionsSerialized": "{\"type\": \"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule…",
+   "loopGuardDepth": 1,
+   "websiteIds": [],
+   "fanOutRelation": "",
+   "fanOutCap": "",
+   "definition": {
+    "schema": 5,
+    "entry": "s1",
+    "steps": {
+     "*": null
+    },
+    "ui": {
+     "nodes": {
+      "*": {
+       "x": 0,
+       "y": 0,
+       "title": "Over 500?"
+      }
+     }
+    }
+   },
+   "aggregation": null,
+   "openRuns": {
+    "going": 0,
+    "retrying": 0,
+    "failed": 0
+   }
+  },
+  "workflowOptions": {
+   "entityTypes": [
+    {
+     "value": "none",
+     "label": "No record"
+    }
+   ],
+   "websites": [
+    {
+     "value": "1",
+     "label": "Main Website"
+    }
+   ]
+  },
+  "i18n": {
+   "*": "Ein"
+  },
+  "actions": {
+   "*": {
+    "label": "Send Email",
+    "group": "Notify"
+   }
+  },
+  "actionsMeta": [
+   {
+    "code": "notify.email",
+    "label": "Send Email",
+    "group": "Notify",
+    "applicableEntities": [
+     "customer"
+    ],
+    "configForm": [
+     {
+      "name": "to",
+      "label": "To",
+      "type": "text",
+      "format": "emails",
+      "required": true,
+      "placeholder": "name@example.com",
+      "notice": "Enter a recipient",
+      "help": "Separate several addresses with commas. Every…",
+      "default": "text",
+      "default_if_set": {
+       "template_id": "template",
+       "body": false,
+       "body_html": false
+      },
+      "options": [
+       {
+        "value": "text",
+        "label": "Text",
+        "step_title": "Enable Product"
+       }
+      ],
+      "depends": {
+       "*": [
+        "text"
+       ]
+      },
+      "content": "message",
+      "options_search": {
+       "source": "email_templates",
+       "min_chars": 0
+      },
+      "secrets": true,
+      "advanced": true,
+      "stores": "name",
+      "accepts": "list",
+      "list": "list",
+      "entity": "data.find_cms_pages",
+      "min": 1,
+      "max": 1000,
+      "step_title": "Change Customer Group to %1",
+      "kind": "money",
+      "connection": "google_sheets",
+      "columns": {
+       "source": "google_sheet_columns",
+       "of": "sheet"
+      },
+      "record": "catalog_product",
+      "without_record": "Enter a product SKU. This step doesn't run on…",
+      "create": {
+       "label": "Create a discount",
+       "endpoint": "/mageos_workflows/data/createOption/source/co…",
+       "fields": [
+        {
+         "name": "amount",
+         "label": "Discount",
+         "type": "number",
+         "required": true,
+         "min": 0,
+         "default": "10",
+         "options": [
+          {
+           "value": "by_percent",
+           "label": "Percent"
+          }
+         ],
+         "help": "Each code works once, on all websites and for…",
+         "placeholder": "Thank you for five orders",
+         "step": 1
+        }
+       ]
+      }
+     }
+    ],
+    "outputFields": {
+     "to": "Recipients",
+     "subject": "Subject",
+     "sent": "Number of emails",
+     "status_code": "Status code. 200 is fine, 0 means no answer",
+     "response": "Answer (JSON)",
+     "text": "Answer, if it is plain text",
+     "title": "Title",
+     "code": "Code of the variable",
+     "value": "New value",
+     "previous_value": "Value before the change",
+     "count": "Number of entries",
+     "sum": "Sum",
+     "items": "CMS Pages",
+     "answer": "Answer of the AI",
+     "group_code": "New group",
+     "previous_group_code": "Previous group",
+     "note": "Note after the change",
+     "previous_note": "Note before the change",
+     "email": "Placeholder email",
+     "customer_id": "Customer ID",
+     "gift_card_id": "Gift card ID",
+     "code_end": "Last 4 characters of the code",
+     "amount": "Amount",
+     "recipient_email": "Email address",
+     "url": "Link to the sheet",
+     "sku": "Product SKU",
+     "name": "Name of the deleted product",
+     "url_path": "Its former address, for a redirect",
+     "deleted_variants": "Number of deleted variants",
+     "status": "New status",
+     "previous_status": "Previous status",
+     "category_ids": "IDs of the categories the product is in now",
+     "special_price": "Special price",
+     "special_from_date": "First day",
+     "special_to_date": "Last day",
+     "product_count": "Number of changed products",
+     "website_ids": "IDs of the websites the product is on now",
+     "category_id": "Category ID",
+     "attribute_code": "Attribute code",
+     "created": "Created now (1) or already there (0)",
+     "linked_skus": "SKUs that are linked now",
+     "warnings": "SKUs that were left out",
+     "qty": "New quantity",
+     "previous_qty": "Quantity before the change",
+     "is_in_stock": "Whether it is in stock now",
+     "points": "Points added or removed",
+     "balance": "New balance",
+     "comment_id": "Comment ID",
+     "is_visible_on_front": "The customer can see the comment",
+     "state": "Order state",
+     "invoice_increment_id": "Invoice number",
+     "grand_total": "Invoice total",
+     "invoice_id": "Invoice ID",
+     "shipment_id": "Shipment ID",
+     "source_code": "Source it ships from",
+     "creditmemo_increment_id": "Credit memo number",
+     "refund_amount": "Refunded amount",
+     "creditmemo_id": "Credit memo ID",
+     "tracking_number": "Tracking number",
+     "track_number": "Tracking number",
+     "amount_due": "Open amount",
+     "coupon_code": "New coupon code",
+     "cart_url": "Link to the cart, with the new code",
+     "orders": "Number of orders",
+     "revenue": "Turnover",
+     "average": "Average order value",
+     "tax": "Tax",
+     "shipping": "Shipping costs",
+     "discounts": "Discounts",
+     "refunded": "Refunded",
+     "currency": "Currency",
+     "from": "First day",
+     "review_id": "Review ID",
+     "return_number": "Return number",
+     "tags": "All tags after the change",
+     "member_id": "Member ID",
+     "saved": "Number of store views it was saved for",
+     "deleted": "Number of deleted redirects"
+    },
+    "description": "Sends an email to a customer, your team or an…",
+    "itemFields": {
+     "entity_id": "ID",
+     "title": "Title",
+     "identifier": "URL Key",
+     "is_active": "Enabled",
+     "content_heading": "Content Heading",
+     "meta_title": "Meta Title",
+     "meta_description": "Meta Description",
+     "created_at": "Created",
+     "updated_at": "Last Change",
+     "website_id": "Website ID",
+     "code": "Code",
+     "name": "Name",
+     "is_default": "Default",
+     "sort_order": "Sort Order",
+     "store_id": "Store View ID",
+     "website_name": "Website Name",
+     "store_name": "Store Name",
+     "url": "Link to the Post",
+     "url_key": "URL Key",
+     "short_content": "Summary",
+     "status": "Status",
+     "publish_date": "Publishing Date",
+     "author": "Author",
+     "views_count": "Views",
+     "email": "Email",
+     "firstname": "First Name",
+     "lastname": "Last Name",
+     "group_id": "Customer Group",
+     "dob": "Date of Birth",
+     "gender": "Gender",
+     "taxvat": "Tax/VAT Number",
+     "company": "Company",
+     "country_id": "Country",
+     "city": "City",
+     "postcode": "Postcode",
+     "orders_count": "Number of Orders",
+     "lifetime_sales": "Total Spent",
+     "last_order_at": "Last Order",
+     "tags": "Tags",
+     "is_newsletter_subscribed": "Is Newsletter Subscribed",
+     "unsubscribe_url": "Unsubscribe link",
+     "code_end": "Last 4 Characters of the Code",
+     "balance": "Balance",
+     "initial_balance": "Balance When Issued",
+     "holder_email": "Email of the Holder",
+     "recipient_name": "Name of the Recipient",
+     "recipient_email": "Email of the Recipient",
+     "sender_name": "Name of the Sender",
+     "order_number": "Order the Card Was Bought In",
+     "customer_id": "Customer ID of the Owner",
+     "sent_at": "Emailed At",
+     "expires_at": "Expires At",
+     "sku": "SKU",
+     "type_id": "Product Type",
+     "attribute_set_id": "Attribute Set",
+     "qty": "Stock Quantity",
+     "is_in_stock": "In Stock",
+     "image_url": "Picture",
+     "price": "Price",
+     "special_price": "Special Price",
+     "special_from_date": "Special Price From Date",
+     "special_to_date": "Special Price To Date",
+     "cost": "Cost",
+     "weight": "Weight",
+     "manufacturer": "Manufacturer",
+     "color": "Color",
+     "news_from_date": "Set Product as New from Date",
+     "news_to_date": "Set Product as New to Date",
+     "visibility": "Visibility",
+     "mageos_shopping_feed_skip_submit": "Skip from Being Submitted",
+     "activity": "Activity",
+     "style_bags": "Style Bags",
+     "material": "Material",
+     "strap_bags": "Strap/Handle",
+     "features_bags": "Features",
+     "category_gear": "Category Gear",
+     "size": "Size",
+     "eco_collection": "Eco Collection",
+     "performance_fabric": "Performance Fabric",
+     "erin_recommends": "Erin Recommends",
+     "new": "New",
+     "sale": "Sale",
+     "format": "Format",
+     "style_bottom": "Style Bottom",
+     "style_general": "Style General",
+     "sleeve": "Sleeve",
+     "collar": "Collar",
+     "pattern": "Pattern",
+     "climate": "Climate",
+     "parent_id": "Parent Category",
+     "level": "Level",
+     "position": "Position",
+     "path": "Path",
+     "children_count": "Number of Subcategories",
+     "product_count": "Number of Products",
+     "display_mode": "Display Mode",
+     "include_in_menu": "Include in Navigation Menu",
+     "quantity": "Quantity",
+     "product_id": "Product ID",
+     "product_name": "Product Name",
+     "source_code": "Inventory Source",
+     "enabled": "Enabled",
+     "description": "Description",
+     "contact_name": "Contact Name",
+     "phone": "Phone",
+     "region": "State or Province",
+     "street": "Street",
+     "increment_id": "Order Number",
+     "state": "Order State",
+     "grand_total": "Order Total",
+     "base_grand_total": "Order Total (Base Currency)",
+     "subtotal": "Subtotal",
+     "discount_amount": "Discount",
+     "shipping_amount": "Shipping Cost",
+     "tax_amount": "Tax Amount",
+     "total_paid": "Amount Paid",
+     "total_due": "Amount Due",
+     "total_refunded": "Total Refunded",
+     "is_paid": "Fully Paid",
+     "order_currency_code": "Currency",
+     "products": "Ordered Products",
+     "total_qty_ordered": "Number of Items",
+     "customer_email": "Customer Email",
+     "customer_firstname": "Customer First Name",
+     "customer_lastname": "Customer Last Name",
+     "customer_group_id": "Customer Group",
+     "customer_is_guest": "Is Guest Order",
+     "coupon_code": "Coupon Code",
+     "applied_rule_ids": "Applied Cart Price Rules",
+     "payment_method": "Payment Method",
+     "shipping_method": "Shipping Method",
+     "billing_country": "Billing Country",
+     "billing_region": "Billing State or Province",
+     "billing_postcode": "Billing Postcode",
+     "billing_city": "Billing City",
+     "shipping_country": "Shipping Country",
+     "shipping_region": "Shipping State or Province",
+     "shipping_postcode": "Shipping Postcode",
+     "shipping_city": "Shipping City",
+     "quote_currency_code": "Currency",
+     "items_count": "Number of Products",
+     "items_qty": "Number of Items",
+     "total_qty": "Number of Items",
+     "order_id": "Order ID",
+     "order_increment_id": "Order Number",
+     "order_status": "Order Status",
+     "total_weight": "Total Weight",
+     "from_date": "Start",
+     "to_date": "End",
+     "coupon_type": "Coupon",
+     "times_used": "Times Used",
+     "uses_per_coupon": "Uses per Coupon",
+     "uses_per_customer": "Uses per Customer",
+     "simple_action": "Kind of Discount",
+     "status_label": "Status",
+     "reason_label": "Reason",
+     "resolution_label": "Wanted Solution",
+     "customer_name": "Customer Name",
+     "items": "Returned Items",
+     "payment_terms": "Payment Terms",
+     "customer_group": "Customer Group",
+     "members_count": "Number of Active Members",
+     "po_reference": "Po Reference",
+     "internal_rating": "Internal Rating",
+     "role": "Role",
+     "job_title": "Job Title",
+     "invited_at": "Invited At",
+     "company_id": "Company ID",
+     "company_name": "Company Name",
+     "type": "Kind of Address",
+     "telephone": "Phone"
+    }
+   }
+  ],
+  "actionsToRead": [],
+  "triggers": [
+   {
+    "event": "workflow.failed",
+    "entity": "none",
+    "label": "Workflow Failed",
+    "group": "Workflows",
+    "available": true,
+    "description": "A run of another workflow ends with an error.…",
+    "note": {
+     "text": "Starts 7 days before the birthday.",
+     "url": "/admin/system_config/edit/section/mageos_work…",
+     "label": "Change"
+    },
+    "fields": [
+     {
+      "name": "threshold",
+      "label": "Pieces left",
+      "type": "integer",
+      "min": 1,
+      "max": 1000000,
+      "placeholder": "5",
+      "help": "Without a number, the setting of the shop cou…"
+     }
+    ],
+    "summary": "{threshold} or fewer left",
+    "summaryOne": "1 or fewer left"
+   }
+  ],
+  "secrets": [
+   "Erp_key"
+  ],
+  "approvalsAvailable": true,
+  "messages": [
+   {
+    "severity": "warning",
+    "code": "EMAIL_NOTE_EMPTY",
+    "message": "The email uses the note about the decision, a…",
+    "step_key": "s5",
+    "edge": "on_timeout",
+    "field": "body"
+   }
+  ],
+  "limits": {
+   "waitDays": 365
+  },
+  "searchWords": {
+   "*": {
+    "*": "error, problem, something went wrong, automation"
+   }
+  },
+  "numbers": {
+   "locale": "en-US",
+   "decimal": ".",
+   "group": ","
+  },
+  "emailActions": {
+   "*": true
+  },
+  "notices": {
+   "ai": "No AI provider is set up. Add one, or complet…",
+   "paused": "All workflows are paused since 10:00 AM by jane."
+  },
+  "suggestion": {
+   "prompt": "Hold orders over 500",
+   "source": "Mago",
+   "error": "This suggestion is no longer available."
+  },
+  "templates": [
+   {
+    "code": "abandoned-cart-recovery-coupon",
+    "title": "Win back abandoned carts",
+    "description": "When a customer leaves products in the cart, …",
+    "words": "left the cart, forgotten cart, basket, bag, d…",
+    "needs": [
+     {
+      "text": "Needs an AI provider. None is set up yet.",
+      "url": "/admin/system_config/edit/section/mageos_work…"
+     }
+    ],
+    "triggers": [
+     "quote.abandoned"
+    ]
+   }
+  ],
+  "run": {
+   "id": 81,
+   "record": {
+    "label": "Order #000000028, Jane Doe, $1,288.00",
+    "url": "/sales/order/view/order_id/28/"
+   },
+   "status": "Done",
+   "startedAt": "Dec 24, 2026, 9:41:56 PM"
+  },
+  "todo": [
+   "Choose the discount."
+  ]
+ },
+ "createOption": {
+  "value": "15",
+  "label": "Answers (10% off)"
+ },
+ "discardDraft": {
+  "ok": true,
+  "workflow": {
+   "id": 194,
+   "name": "Answers",
+   "status": 1,
+   "version": 2,
+   "hasDraft": false,
+   "updatedAt": "2026-12-25T05:55:33Z",
+   "updatedBy": "admin"
+  },
+  "messages": [
+   {
+    "severity": "warning",
+    "code": "CONDITION_VALUE_UNKNOWN",
+    "message": "The condition \"Order Status is\" uses \"nothing…",
+    "step_key": null,
+    "edge": null,
+    "field": null
+   }
+  ]
+ },
+ "emailPreview": {
+  "to": "jane@example.com",
+  "subject": "Order 000000028",
+  "html": "Hello [Note about the decision]",
+  "notes": [],
+  "testTo": "admin@example.com"
+ },
+ "emailTest": {
+  "ok": true,
+  "to": "admin@example.com"
+ },
+ "entitySearch": {
+  "items": [
+   {
+    "id": 28,
+    "label": "#000000028, Jane Doe, $1,288.00",
+    "hint": "4 items, last change Dec 24, 2026, 6:38 PM",
+    "payload": {
+     "*": null
+    }
+   }
+  ]
+ },
+ "executionSteps": {
+  "status": "cancelled",
+  "waiting_for": null,
+  "result": {
+   "level": "canceled",
+   "text": "Canceled by Demo Admin."
+  },
+  "conditions": [
+   {
+    "path": "0",
+    "label": "Order Total",
+    "operator": "is more than",
+    "expected": "$1,000.00",
+    "actual": "$1,288.00",
+    "matched": true,
+    "checked": true
+   }
+  ],
+  "steps": [
+   {
+    "step_key": "s1",
+    "status": "complete",
+    "started_at": "2026-12-25T05:41:57Z",
+    "finished_at": "2026-12-25T05:41:57Z",
+    "edge_taken": "on_rejected",
+    "error_summary": null,
+    "resume_at": null,
+    "note": "Rejected by Demo Admin: \"We can’t deliver to …",
+    "checks": [],
+    "attempts": []
+   }
+  ]
+ },
+ "import": {
+  "ok": true,
+  "workflow_id": 195,
+  "url": "/mageos_workflows_canvas/canvas/edit/workflow…",
+  "messages": []
+ },
+ "matchCount": {
+  "count": 1,
+  "more": false,
+  "message": null,
+  "warning": null
+ },
+ "options": {
+  "options": [
+   {
+    "value": "Administrators",
+    "label": "Administrators"
+   }
+  ]
+ },
+ "pauseAll": {
+  "ok": true,
+  "paused": true,
+  "by": "admin",
+  "at": "2026-12-25T05:55:35Z",
+  "until": null,
+  "openRuns": {
+   "going": 0,
+   "retrying": 0
+  },
+  "message": "All workflows are paused. What happens in the…"
+ },
+ "refused": {
+  "ok": false,
+  "error": "Someone else changed this workflow.",
+  "conflict": {
+   "updatedAt": "2026-12-25T05:55:33Z",
+   "updatedBy": "admin"
+  },
+  "messages": [
+   {
+    "severity": "warning",
+    "code": "CONDITION_VALUE_UNKNOWN",
+    "message": "The condition \"Order Status is\" uses \"nothing…",
+    "step_key": null,
+    "edge": null,
+    "field": null
+   }
+  ]
+ },
+ "restore": {
+  "ok": true,
+  "workflow": {
+   "id": 194,
+   "name": "Answers",
+   "status": 0,
+   "version": 2,
+   "hasDraft": true,
+   "updatedAt": "2026-12-25T05:55:34Z",
+   "updatedBy": "admin"
+  },
+  "messages": [
+   {
+    "severity": "warning",
+    "code": "CONDITION_VALUE_UNKNOWN",
+    "message": "The condition \"Order Status is\" uses \"nothing…",
+    "step_key": null,
+    "edge": null,
+    "field": null
+   }
+  ]
+ },
+ "retryNow": {
+  "ok": true,
+  "started": 0,
+  "message": "No run waits after an error."
+ },
+ "runNow": {
+  "ok": true,
+  "run": {
+   "id": 87,
+   "url": "/mageos_workflows/execution/view/execution_id…"
+  }
+ },
+ "saveJson": {
+  "ok": true,
+  "workflow": {
+   "id": 194,
+   "name": "Answers",
+   "status": 0,
+   "version": 0,
+   "hasDraft": true,
+   "updatedAt": "2026-12-25T05:55:32Z",
+   "updatedBy": "admin"
+  },
+  "messages": [
+   {
+    "severity": "warning",
+    "code": "CONDITION_VALUE_UNKNOWN",
+    "message": "The condition \"Order Status is\" uses \"nothing…",
+    "step_key": null,
+    "edge": null,
+    "field": null
+   }
+  ]
+ },
+ "schedulePreview": {
+  "valid": true,
+  "error": "\"x\" is not a valid cron expression.",
+  "description": "Every day at 9:00 AM",
+  "next": [
+   "2026-12-25 09:00"
+  ],
+  "timezone": "America/Los_Angeles",
+  "recordTypes": [
+   "customer"
+  ]
+ },
+ "secretSave": {
+  "name": "Erp_key"
+ },
+ "suggest": {
+  "tags": []
+ },
+ "test": {
+  "result": "runs",
+  "headline": "This would happen: Add Order Comment, Add Ord…",
+  "messages": [],
+  "matched": true,
+  "conditions": [
+   {
+    "path": "0",
+    "label": "Order Total",
+    "operator": "is more than",
+    "expected": "$1.00",
+    "actual": "$1,288.00",
+    "matched": true,
+    "checked": true
+   }
+  ],
+  "entity": {
+   "id": 28,
+   "label": "#000000028, Jane Doe, $1,288.00"
+  },
+  "steps": [
+   {
+    "step_key": "h",
+    "type": "action",
+    "status": "would_run",
+    "would": "Add \"Hello 000000028\" to order 000000028",
+    "notes": [
+     "A test changes nothing, so this step looked a…"
+    ],
+    "stale": false,
+    "edge_taken": "next",
+    "path_ids": [
+     "p1"
+    ],
+    "input": {
+     "*": "Hello 000000028"
+    },
+    "output": {
+     "*": "[Comment ID]"
+    },
+    "details": {
+     "input": {
+      "*": "Hello 000000028"
+     },
+     "output": {
+      "*": null
+     }
+    },
+    "iteration": 0
+   }
+  ],
+  "truncated": false
+ },
+ "toggle": {
+  "ok": true,
+  "workflow": {
+   "id": 194,
+   "name": "Answers",
+   "status": 1,
+   "version": 1,
+   "hasDraft": false,
+   "updatedAt": "2026-12-25T05:55:32Z",
+   "updatedBy": "admin"
+  },
+  "messages": [
+   {
+    "severity": "warning",
+    "code": "CONDITION_VALUE_UNKNOWN",
+    "message": "The condition \"Order Status is\" uses \"nothing…",
+    "step_key": null,
+    "edge": null,
+    "field": null
+   }
+  ],
+  "openRuns": {
+   "going": 0,
+   "retrying": 0,
+   "failed": 0
+  }
+ },
+ "variables": {
+  "variables": [
+   {
+    "path": "trigger.increment_id",
+    "label": "Order number",
+    "group": "Order",
+    "common": true,
+    "named": true,
+    "type": "text",
+    "often": true,
+    "kind": "text",
+    "sample": "000000028",
+    "raw": "000000028",
+    "columns": [
+     "item_id"
+    ],
+    "column_labels": {
+     "*": "Item id"
+    },
+    "usual_line": "[qty_ordered] × [name] ([sku])",
+    "usual_columns": "name: Name, sku: SKU, qty_ordered: Quantity, …",
+    "record_types": [
+     "sales_order"
+    ],
+    "format": "button: \"Open in the admin\"",
+    "options": [
+     {
+      "value": "1",
+      "label": "Default Store View"
+     }
+    ]
+   }
+  ],
+  "entity_id": 28,
+  "recent": [
+   {
+    "id": 28,
+    "label": "#000000028, Jane Doe, $1,288.00"
+   }
+  ]
+ },
+ "version": {
+  "workflow": {
+   "id": 194,
+   "name": "Answers",
+   "status": 1,
+   "version": 2,
+   "hasDraft": false,
+   "updatedAt": "2026-12-25T05:55:33Z",
+   "updatedBy": "admin"
+  },
+  "name": "Answers",
+  "trigger_type": "event",
+  "trigger_ref": "sales.order.created",
+  "entity_type": "sales_order",
+  "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\…",
+  "definition": "{\n    \"schema\": 5,\n    \"steps\": {\n        \"h\"…",
+  "fan_out_relation": "",
+  "fan_out_cap": "",
+  "loop_guard_depth": 1,
+  "website_ids": [],
+  "workflow_id": 194,
+  "version": 1
+ },
+ "versions": {
+  "versions": [
+   {
+    "version": 2,
+    "createdAt": "2026-12-25T05:55:33Z",
+    "author": "admin",
+    "current": true,
+    "live": true,
+    "summary": "Add Order Comment: Comment",
+    "changes": [
+     {
+      "part": "step",
+      "step": "Add Order Comment",
+      "step_key": "h",
+      "fields": [
+       "Comment"
+      ],
+      "kind": "changed",
+      "values": [
+       {
+        "field": "Comment",
+        "from": "Hello [Order number]",
+        "to": "Three"
+       }
+      ]
+     }
+    ],
+    "sameAs": null
+   }
+  ],
+  "drafts": [
+   {
+    "id": 10,
+    "createdAt": "2026-12-25T05:55:33Z",
+    "author": "admin",
+    "summary": "Add Order Comment: Comment"
+   }
+  ],
+  "events": [
+   {
+    "type": "enabled",
+    "at": "2026-12-25T05:55:32Z",
+    "author": "admin"
+   }
+  ]
+ }
+}

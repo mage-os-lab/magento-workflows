@@ -16,8 +16,7 @@ import {
   serializePayloadFields,
 } from '../src/approvalFields';
 import { moveItem, removeAt, replaceAt } from '../src/listEdit';
-import { writeValue } from '../src/configPanel';
-import type { ApprovalPayloadField, StepNode } from '../src/types';
+import type { ApprovalPayloadField } from '../src/types';
 
 /**
  * The approval gate's two list-shaped config fields, now row editors instead of
@@ -68,14 +67,6 @@ describe('payload_fields — serialize', () => {
     ).toEqual([{ key: 'k', label: 'L', type: 'string' }]);
   });
 
-  it('removes the config key for an empty list (minItems 1 server-side)', () => {
-    expect(serializePayloadFields([])).toBeUndefined();
-    const step: StepNode = { type: 'approval', config: { title: 'T', payload_fields: rows } };
-    expect(writeValue(step, 'payload_fields', serializePayloadFields([])).config).toEqual({
-      title: 'T',
-    });
-  });
-
   it('round-trips read -> serialize unchanged', () => {
     const stored = serializePayloadFields(rows);
     expect(serializePayloadFields(readPayloadFields(stored))).toEqual(stored);
@@ -108,25 +99,16 @@ describe('payload_fields — row editing commits every change', () => {
 });
 
 describe('payload_fields — inline validation (the server checks, restated)', () => {
-  it('reports a missing, malformed or duplicate key and a missing label', () => {
+  it('asks for a name, and for different ones', () => {
+    const errorOf = (key: string, label: string): string | null => payloadFieldError([{ key, label, type: 'string' }], 0);
     expect(payloadFieldError(rows, 0)).toBeNull();
-    expect(payloadFieldError([{ key: '', label: 'L', type: 'string' }], 0)).toBe(
-      'A key is required.',
-    );
-    expect(payloadFieldError([{ key: 'not ok', label: 'L', type: 'string' }], 0)).toBe(
-      'Use letters, numbers or "_" (max 64 characters).',
-    );
-    expect(payloadFieldError([{ key: 'a-b', label: 'L', type: 'string' }], 0)).toBe(
-      'Use letters, numbers or "_" (max 64 characters).',
-    );
-    expect(payloadFieldError([{ key: 'k', label: '', type: 'string' }], 0)).toBe(
-      'A label is required.',
-    );
-    const dupes: ApprovalPayloadField[] = [
+    expect(errorOf('k', '')).toBe('Enter a name.');
+    expect(errorOf('not ok', 'L')).toBe('Enter a name.');
+    const twice: ApprovalPayloadField[] = [
       { key: 'k', label: 'A', type: 'string' },
-      { key: 'k', label: 'B', type: 'string' },
+      { key: 'k', label: 'a', type: 'string' },
     ];
-    expect(payloadFieldError(dupes, 1)).toBe('This key is used more than once: "k"');
+    expect(payloadFieldError(twice, 1)).toBe('Two details have the same name.');
     expect(payloadFieldError(rows, 9)).toBeNull();
   });
 });
@@ -157,20 +139,14 @@ describe('notify_emails', () => {
     expect(serializeNotifyEmails([...stored, 'new@example.com'])).toHaveLength(3);
   });
 
-  it('removes the config key for an empty list (minItems 1 server-side)', () => {
-    expect(serializeNotifyEmails([])).toBeUndefined();
-    const step: StepNode = { type: 'approval', config: { notify_emails: ['a@b.co'] } };
-    expect(writeValue(step, 'notify_emails', serializeNotifyEmails([])).config).toEqual({});
-  });
-
   it('validates the address format inline', () => {
     expect(notifyEmailError('ops@example.com')).toBeNull();
     expect(notifyEmailError('first.last+tag@sub.example.co.uk')).toBeNull();
-    expect(notifyEmailError('')).toBe('An email address is required.');
-    expect(notifyEmailError('   ')).toBe('An email address is required.');
-    expect(notifyEmailError('ops@example')).toBe('That does not look like an email address.');
-    expect(notifyEmailError('a@b.co, c@d.co')).toBe('That does not look like an email address.');
-    expect(notifyEmailError('nope')).toBe('That does not look like an email address.');
+    expect(notifyEmailError('')).toBe('Enter an email address.');
+    expect(notifyEmailError('   ')).toBe('Enter an email address.');
+    expect(notifyEmailError('ops@example')).toBe('This isn’t an email address.');
+    expect(notifyEmailError('a@b.co, c@d.co')).toBe('This isn’t an email address.');
+    expect(notifyEmailError('nope')).toBe('This isn’t an email address.');
   });
 });
 
