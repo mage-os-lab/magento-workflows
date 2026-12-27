@@ -28,6 +28,26 @@ class ScriptPermissionTest extends AbstractBackendController
     protected $resource = 'MageOS_Workflows::dry_run';
     protected $httpMethod = 'POST';
 
+    /**
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     */
+    public function testTheTestPanelShowsTheCalculatedValueWithoutTheSource(): void
+    {
+        if (!getenv('WORKFLOWS_TEST_NODE')) {
+            self::markTestSkipped('Enable the optional JavaScript runner in this test shop.');
+        }
+        $order = $this->_objectManager->create(\Magento\Sales\Model\Order::class)->loadByIncrementId('100000001');
+        $params = $this->fields() + ['entity_id' => (string) $order->getId()];
+        $this->getRequest()->setParams($params)->setMethod('POST')->setPostValue($params);
+        $this->dispatch($this->uri);
+        $answer = json_decode((string) $this->getResponse()->getBody(), true);
+        self::assertTrue($answer['matched'], json_encode($answer['messages'] ?? []));
+        $step = $answer['steps'][0];
+        self::assertSame(['result' => 'computed result'], $step['details']['output']);
+        self::assertSame([], $step['details']['input']);
+        self::assertStringNotContainsString('export default', json_encode($step));
+    }
+
     public function testTestingOtherActionsDoesNotGrantCodeExecution(): void
     {
         $this->denyCode();

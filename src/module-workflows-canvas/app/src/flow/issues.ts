@@ -3,6 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
+import { codeProblems } from './code';
 import { isEmail, notifyEmailError, payloadFieldError, readNotifyEmails, readPayloadFields } from '../approvalFields';
 import { isShorter, isTooLong, timeSpan } from '../duration';
 import { numberLabel, t } from '../i18n';
@@ -12,7 +13,7 @@ import { isNumber, notANumber, type NumberKind } from '../numbers';
 import { actionOf, formOf, isTurnedOn } from '../steps';
 import type { ConfigField, Graph, MountConfig, StepNode, ValidationMessage } from '../types';
 import type { Doc } from './doc';
-import { connectedOutputs, findStep, isConnected, misplacedInLoops, NOT_IN_LOOPS, targetAt } from './flow';
+import { connectedOutputs, findStep, isConnected, misplacedInLoops, NOT_IN_LOOPS, stepChoice, targetAt } from './flow';
 import { caseName } from '../edges';
 import { upperFirst } from './describe';
 import { VALUE } from './pieces';
@@ -104,7 +105,7 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
       add(t('Only two levels of loops are allowed. Move this loop out one level.'));
     } else if (misplaced.includes(node.id)) {
       add(
-        NOT_IN_LOOPS.includes(node.data.step.type)
+        NOT_IN_LOOPS.includes(stepChoice(node.data.step))
           ? t('This step can’t be inside a loop.')
           : t('This step is used inside and outside a loop. Separate the two paths.'),
       );
@@ -117,6 +118,11 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
     const settings = step.config ?? {};
     if (step.type === 'foreach' && step.list === 'item.lines' && orderLines(graph, enclosingLoops(graph, node.id)[0]) === false) {
       issues.push({ step: node.id, field: 'list', text: t('Choose “Records with line items and total count” in Get Orders before using this list.'), blocking: true });
+    }
+    if (step.action === 'flow.run_code') {
+      for (const [field, text] of Object.entries(codeProblems(settings))) {
+        if (settings[field]) issues.push({ step: node.id, field, text, blocking: true });
+      }
     }
     if (isInLoop && step.action === 'notify.webhook' && settings.retry_window === 'day') {
       issues.push({ step: node.id, field: 'retry_window', text: t('A loop can only retry an item once, right away. Choose the standard setting or move this step outside.'), blocking: true });
@@ -138,6 +144,7 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
       }
     }
     for (const [field, value] of Object.entries(settings)) {
+      if (step.action === 'flow.run_code' || form.some((f) => f.name === field && f.content === 'literal')) continue;
       const broken = typeof value === 'string' && !conditions.some(([name]) => name === field) ? brokenValue(value) : null;
       if (broken !== null) {
         issues.push({ step: node.id, field, text: t('“%1” isn’t a complete value. Delete it, or pick the value with “+”.').replace('%1', broken), blocking: true });

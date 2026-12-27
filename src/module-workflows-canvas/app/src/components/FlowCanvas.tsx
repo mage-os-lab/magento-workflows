@@ -3,6 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
+import { mayUse } from '../steps';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
@@ -197,6 +198,7 @@ export function FlowCanvas(props: Props): JSX.Element {
         problems.set(id, group);
       }
     }
+    const restricted = new Set(graph.nodes.filter(({ data }) => !mayUse(config, data.step)).map(({ id }) => id));
     const selectedIds = new Set(selected);
     const matches = new Set(found);
     const card = (id: string, hasOutput: boolean, position: number): Node => ({
@@ -219,6 +221,7 @@ export function FlowCanvas(props: Props): JSX.Element {
         isFound: matches.has(id),
         isHome: loose?.step === id,
         dimmed: overlay !== null && id !== START && overlay.marks[id] === undefined,
+        canDuplicate: !restricted.has(id),
         isTrigger: id === START,
       } satisfies CardData,
     });
@@ -291,7 +294,7 @@ export function FlowCanvas(props: Props): JSX.Element {
       }
     }
     return list;
-  }, [graph, doc, notes, noteBoxes, noteSizes, boxes, described, heights, positions, dragged, layout, order, issues, selected, found, overlay, readOnly]));
+  }, [graph, doc, notes, noteBoxes, noteSizes, boxes, described, heights, positions, dragged, layout, order, issues, selected, found, overlay, readOnly, config]));
 
   const isLoop = (id: string): boolean => findStep(graph, id)?.data.step.type === 'foreach';
   const belowLoop = (id: string): XY | undefined => {

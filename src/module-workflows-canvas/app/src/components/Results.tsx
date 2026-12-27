@@ -118,9 +118,11 @@ function Rows({ rows, isTop = false, ...props }: { rows: OutlineRow<TestStep>[];
 function StepOutcome({ row, ...props }: { row: OutlineRow<TestStep> } & Omit<Props, 'result'>): JSX.Element {
   const { describe, onSelect } = props;
   const { step } = row;
-  const { checks, cases } = (step.output ?? {}) as { checks?: Check[]; cases?: Array<{ key: string; result: boolean | null; checks: Check[] }> };
+  const decisions = step.type === 'branch' || step.type === 'switch' ? step.output : undefined;
+  const { checks, cases } = (decisions ?? {}) as { checks?: Check[]; cases?: Array<{ key: string; result: boolean | null; checks: Check[] }> };
   const described = describe(step.step_key);
   const mark = testMark(step.status);
+  const calculated = findStep(props.doc.graph, step.step_key)?.data.step.action === 'flow.run_code';
   const details = [...Object.entries(step.details?.input ?? {}), ...Object.entries(step.details?.output ?? {})];
   // What the paths are for is said by their headings
   const notes = row.paths.length > 0 && step.type !== 'foreach' ? [] : (step.notes ?? []);
@@ -146,7 +148,7 @@ function StepOutcome({ row, ...props }: { row: OutlineRow<TestStep> } & Omit<Pro
       {cases?.map((c) => (
         <Checks key={c.key} title={edgeLabel(`case:${c.key}`, findStep(props.doc.graph, step.step_key)?.data.step)} checks={c.checks} />
       ))}
-      {details.length > 0 && <Details rows={details} />}
+      {details.length > 0 && <Details rows={details} expanded={calculated} />}
       {/* A split says it in its own sentence */}
       {row.way !== undefined && step.type !== 'switch' && (
         <p className="wfe-way">
@@ -204,10 +206,10 @@ export function Checks({ checks, title }: { checks: Check[]; title?: string }): 
   );
 }
 
-function Details({ rows }: { rows: Array<[string, ReactNode]> }): JSX.Element {
+function Details({ rows, expanded }: { rows: Array<[string, ReactNode]>; expanded: boolean }): JSX.Element {
   return (
-    <details className="wfe-details" onToggle={showOpened}>
-      <summary>{t('Details')}</summary>
+    <details className="wfe-details" open={expanded} onToggle={showOpened}>
+      <summary>{expanded ? t('Results') : t('Details')}</summary>
       <dl>
         {rows.map(([name, value]) => (
           <div key={name}>

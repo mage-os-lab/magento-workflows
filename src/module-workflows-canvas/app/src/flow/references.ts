@@ -71,12 +71,13 @@ function search(step: Partial<StepNode>): string[] {
       Object.values(value).forEach(walk);
     }
   };
-  walk([step.config, step.conditions_serialized, step.cases]);
+  walk(step.action === 'flow.run_code' ? step.config?.inputs : [step.config, step.conditions_serialized, step.cases]);
   return [...new Set(found)];
 }
 
 /** The setting that uses a value: the name of a field, "conditions", "case0" or "list". */
 export function fieldWith(step: Partial<StepNode>, path: string): string | undefined {
+  if (step.action === 'flow.run_code') return 'inputs';
   const places: Array<[string, Partial<StepNode>]> = [
     ['list', { list: step.list }],
     ['conditions', { conditions_serialized: step.conditions_serialized }],

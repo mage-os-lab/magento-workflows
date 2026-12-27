@@ -44,6 +44,12 @@ class TransformationTest extends TestCase
         self::assertSame(['quote', 'each', 'label', 'label', 'done'], $this->stepKeys($id));
         $steps = $this->stepRows($id);
         $output = static fn (int $i): array => json_decode($steps[$i]['result'], true, 512, JSON_THROW_ON_ERROR)['output'];
+        $details = $this->om()->get(\MageOS\WorkflowsAdminUi\Model\Execution\StepDescriber::class)
+            ->describe($steps[0], $this->graph()['steps']['quote']);
+        self::assertSame([], $details['input']);
+        self::assertSame('Yes', $details['output']['eligible']);
+        self::assertStringContainsString('Gift wrap', $details['output']['parcels']);
+        self::assertSame('Order {{ trigger.increment_id }}', $details['output']['Console log']);
         self::assertTrue($output(0)['eligible']);
         self::assertSame(2, $output(1)['count']);
         self::assertSame('Packing slip × 1', $output(2)['message']);

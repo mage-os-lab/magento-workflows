@@ -15,6 +15,17 @@ use PHPUnit\Framework\TestCase;
 
 class ValueFormatterTest extends TestCase
 {
+    public function testDeclaredRowsKeepEveryColumnAndLimitTheSample(): void
+    {
+        $formatter = $this->formatter();
+        $row = ['sku' => 'EX-1', 'qty' => 3, 'wrap' => false];
+        $line = 'sku = EX-1 · qty = 3 · wrap = No';
+        $this->assertSame("Yes\nNo", $formatter->formatDeclared([true, false]));
+        $this->assertSame('[]', $formatter->formatDeclared([]));
+        $this->assertSame('0', $formatter->formatDeclared(0));
+        $this->assertSame(str_repeat($line . "\n", 10) . 'and 2 more', $formatter->formatDeclared(array_fill(0, 12, $row)));
+    }
+
     private function formatter(): ValueFormatter
     {
         $groups = new class () extends AbstractOptionSource {

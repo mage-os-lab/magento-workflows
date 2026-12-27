@@ -3,6 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
+import { columns, results } from './code';
 import { readPayloadFields } from '../approvalFields';
 import { t } from '../i18n';
 import { groupBy } from '../listEdit';
@@ -227,6 +228,17 @@ function itemsOf(graph: Graph, loop: string, config: MountConfig, variables: Var
 function resultsOf(graph: Graph, id: string, config: MountConfig, titleOf: (stepId: string) => string, record: Variable[]): Variable[] {
   const step = findStep(graph, id)?.data.step;
   const action = actionOf(config, step?.action);
+  if (step?.action === 'flow.run_code' && action) {
+    const prefix = 'steps.' + id + '.';
+    const fields = results(step.config?.outputs) ?? [];
+    return [
+      ...fields.map(([name, type]): Variable => {
+        const list = columns(type);
+        return { ...variable(prefix + name, humanize(name), titleOf(id)), ...(list ? { type: 'list', columns: list } : {}) };
+      }),
+      variable(prefix + 'console', t('Console log'), titleOf(id)),
+    ];
+  }
   // The same names the server has, or the cards would change with the step that is open
   const own: Array<[string, string]> =
     step?.type === 'foreach'
@@ -331,6 +343,12 @@ function listVariable(
   const known = variables.find((v) => v.path === path);
   if (known) {
     return known;
+  }
+  const result = /^steps\.([^.]+)\.(\w+)$/.exec(path);
+  const from = result && findStep(graph, result[1])?.data.step;
+  if (from && from.action === 'flow.run_code') {
+    const field = results(from.config?.outputs)?.find(([name]) => name === result[2]);
+    return field ? { columns: columns(field[1]) } : undefined;
   }
   const match = /^steps\.([^.]+)\.items$/.exec(path);
   const step = match && findStep(graph, match[1])?.data.step;

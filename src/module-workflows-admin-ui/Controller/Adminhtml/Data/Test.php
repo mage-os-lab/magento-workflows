@@ -122,7 +122,10 @@ class Test extends AbstractTestAction implements HttpPostActionInterface
             'stale' => $data['stale'],
             'edge_taken' => $data['edge_taken'],
             'path_ids' => $data['path_ids'],
-            'input' => (object) array_map([$this, 'fieldToText'], $data['config']),
+            'input' => (object) array_map(
+                [$this, 'fieldToText'],
+                $this->stepDescriber->visibleInput($stored, $data['config'])
+            ),
             'output' => (object) ($data['output'] + ($timing !== null
                 ? ['resume_at' => WorkflowLifecycle::isoDate($timing['resume_at'])]
                 : [])),

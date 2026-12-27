@@ -623,6 +623,12 @@ function withTargets(step: StepNode, graph: Graph, id: string): StepNode {
 }
 
 function renameReferences(step: StepNode, names: Map<string, string>): StepNode {
+  // A copied function is literal source. Only its named inputs refer to the copied steps.
+  if (step.action === 'flow.run_code') {
+    if (typeof step.config?.inputs !== 'string') return step;
+    const inputs = step.config.inputs.replace(/\bsteps\.([\w-]+)\./g, (original, key: string) => names.has(key) ? 'steps.' + names.get(key) + '.' : original);
+    return { ...step, config: { ...step.config, inputs } };
+  }
   let json = JSON.stringify(step);
   for (const [from, to] of names) {
     json = json.replace(new RegExp(`\\bsteps\\.${from}\\b`, 'g'), `steps.@${to}`);
@@ -630,8 +636,9 @@ function renameReferences(step: StepNode, names: Map<string, string>): StepNode 
   return JSON.parse(json.replace(/steps\.@/g, 'steps.')) as StepNode;
 }
 
-/** Steps that pause a run can't be inside either level of a loop. */
-export const NOT_IN_LOOPS: readonly string[] = ['delay', 'wait', 'approval'];
+/** Match the same keys that the step menu uses when moving and pasting. */
+export const stepChoice = (step: StepNode): string => step.type === 'action' ? 'action:' + step.action : step.type;
+export const NOT_IN_LOOPS: readonly string[] = ['delay', 'wait', 'approval', 'action:flow.run_code'];
 
 function loopBody(graph: Graph, loop: string): Set<string> {
   return reachableFrom(graph, targetAt(graph, { source: loop, handle: 'body' }));
@@ -646,7 +653,8 @@ export function misplacedInLoops(graph: Graph): string[] {
     for (const id of body) {
       const outside = (p: Point): boolean =>
         !body.has(p.source) && !(p.source === loop.id && p.handle === 'body');
-      const type = findStep(graph, id)?.data.step.type ?? '';
+      const step = findStep(graph, id)?.data.step;
+      const type = step ? stepChoice(step) : '';
       if (NOT_IN_LOOPS.includes(type) || nested.has(id) || incomingPoints(graph, id).some(outside)) {
         wrong.add(id);
       }

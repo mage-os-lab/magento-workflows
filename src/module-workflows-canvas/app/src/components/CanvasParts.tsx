@@ -54,6 +54,7 @@ export interface CardData extends Record<string, unknown> {
   isFound: boolean;
   /** The note that is dragged would belong to it. */
   isHome: boolean;
+  canDuplicate: boolean;
   isTrigger: boolean;
 }
 
@@ -121,9 +122,11 @@ export const Card = memo(function Card({ id, data }: NodeProps & { data: CardDat
       </div>
       {!data.isTrigger && !actions.readOnly && (near || data.selected) && (
         <span className="wfe-card__tools nodrag">
-          <button type="button" data-once tabIndex={-1} title={t('Duplicate')} aria-label={`${t('Duplicate')}: ${described.title}`} onClick={stop(() => actions.duplicate(id))}>
-            <Icon name="copy" size={15} />
-          </button>
+          {data.canDuplicate && (
+            <button type="button" data-once tabIndex={-1} title={t('Duplicate')} aria-label={`${t('Duplicate')}: ${described.title}`} onClick={stop(() => actions.duplicate(id))}>
+              <Icon name="copy" size={15} />
+            </button>
+          )}
           <button type="button" tabIndex={-1} title={t('Delete')} aria-label={`${t('Delete')}: ${described.title}`} onClick={stop(() => actions.remove(id))}>
             <Icon name="trash" size={15} />
           </button>

@@ -5,16 +5,17 @@ The calculation step still works without this package. The optional action is `f
 
 ## Calculate how many cartons to prepare
 
-Start with **Order Created**. Add **Run Code**, give the order's total quantity the input name
-`units`, and declare an integer result named `cartons`. If six units fit in one carton, use this function.
+Start with **Order Created**, add **Run Code** and click **Use this example**. It picks
+**Number of items** as the input named **units** and adds a **Whole number** result called
+**cartons**. The function assumes six items per carton.
 
 ```js
 export default function main(input) {
-    const units = Number(input.units);
-    if (!Number.isInteger(units) || units < 1) {
+    const qty = Number(input.units);
+    if (qty < 1 || !Number.isInteger(qty)) {
         throw new Error();
     }
-    return { cartons: Math.ceil(units / 6) };
+    return { cartons: Math.ceil(qty / 6) };
 }
 ```
 
@@ -22,6 +23,15 @@ Test with an order for seven units. The result should be two. Add **Write to Run
 **Cartons** from the previous step. Review the result before turning the workflow on.
 
 ## Choose inputs and results
+
+Click **Add input**, enter a short name and pick a value from the workflow. The names above the
+function show how to read those values. Click **Add result** for each field the function returns.
+For a list of parcels, choose **List of rows** and add columns for the label and quantity. Click
+**Test** to see a sample of the returned rows. The sample shows up to ten rows per list.
+
+### Saved workflow format
+
+The editor writes these declarations for you. When building an import file, use the following formats.
 
 - **Inputs** maps names to individual values, for example `{"units":"trigger.total_qty_ordered"}`.
   Use `{}` if no data is needed. You can pick trigger values, earlier step results and the workflow's

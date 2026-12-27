@@ -522,6 +522,16 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
 .wfe-field__label .wfe-my-email small { line-height: 1.35; }
 .wfe-toggle small.is-error { margin-left: 8px; }
 .wfe-entries { display: flex; flex-direction: column; gap: 8px; }
+.wfe-code-example { background: #f0f6ff; border: 1px solid #d5e7ff; border-radius: 10px; display: grid; gap: 5px; justify-items: start; padding: 14px; }
+.wfe-code-example .wfe-link { margin-top: 5px; }
+.wfe-script { background: #172539; border-radius: 9px; color: #f3f7ff; }
+.wfe-script__inputs { border-bottom: 1px solid #3c4859; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
+.wfe-script__inputs code { background: #2e435e; border-radius: 5px; color: #bfdefa; font: 12px/1.5 monospace; overflow-wrap: anywhere; padding: 2px 6px; }
+.wfe .wfe-script textarea { background: transparent; border: 0; color: inherit; display: block; field-sizing: content; font: 13px/1.55 ui-monospace, monospace; height: auto; max-height: min(460px, 45vh); min-height: 150px; padding: 12px; tab-size: 2; }
+.wfe .wfe-script textarea::placeholder { color: #b1c2db; }
+.wfe-script__row { align-items: center; display: grid; gap: 6px; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) auto; }
+.wfe-script__row .wfe-pick { min-width: 0; }
+.wfe-script__columns { border-inline-start: 2px solid #d5e7ff; margin: 8px 0 0 6px; padding-inline-start: 10px; }
 .wfe-columns { display: flex; flex-direction: column; gap: 10px; }
 .wfe-columns__row > span { align-items: center; display: flex; font-size: 12px; gap: 6px; margin-bottom: 3px; }
 .wfe-columns__row small { background: var(--warn-soft); border-radius: 20px; color: var(--warn); padding: 0 7px; }
@@ -850,6 +860,8 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
 }
 @media (min-height: 600px) {
     @container wfe-page (max-width: 820px) {
+        /* Scrolling to a field must move the panel contents, never the canvas behind it. */
+        .wfe-main { overflow: clip; }
         .wfe-panel { border-left: 0; border-radius: 14px 14px 0 0; box-shadow: 0 -4px 16px rgb(0 0 0 / 14%); height: 55%; max-width: none; top: auto; width: 100%; }
         .wfe-editor.has-panel { --right: 0px; }
         .has-panel .wfe-notice { bottom: calc(55% + 3px); }

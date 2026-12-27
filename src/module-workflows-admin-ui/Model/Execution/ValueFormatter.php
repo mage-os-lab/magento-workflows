@@ -73,6 +73,32 @@ class ValueFormatter
     }
 
     /**
+     * User-defined columns carry no shop record semantics. Keep the names and all values in each sample row.
+     */
+    public function formatDeclared(mixed $value): string
+    {
+        if (!is_array($value)) {
+            return $this->format($value);
+        }
+        if ($value === []) {
+            return '[]';
+        }
+        $rows = [];
+        foreach (array_slice($value, 0, self::LIST_LENGTH) as $row) {
+            if (!is_array($row)) {
+                $rows[] = $this->format($row);
+                continue;
+            }
+            $fields = [];
+            foreach ($row as $name => $item) {
+                $fields[] = $name . ' = ' . $this->format($item);
+            }
+            $rows[] = implode(' · ', $fields);
+        }
+        return $this->addRest(implode("\n", $rows), count($value));
+    }
+
+    /**
      * Records that a step found, with what people want to know about them: "5 × Mug (24-MB01)"
      *
      * @param array<int, mixed> $records

@@ -22,6 +22,7 @@ import { isLocked, lockedText } from '../flow/secrets';
 import { findStep } from '../flow/flow';
 import { enclosingLoops, variableLabel, type Variable } from '../flow/variables';
 import { ActionSetup } from './ActionSetup';
+import { CodeFields } from './CodeFields';
 import { ApprovalFields } from './ApprovalFields';
 import { ConditionsField } from './ConditionsField';
 import { EmailPreview, type EmailData } from './EmailPreview';
@@ -129,7 +130,7 @@ function StepForm(props: Props): JSX.Element {
           </button>
         )
       }
-      footer={props.readOnly ? undefined : <RemoveFooter {...props} />}
+      footer={props.readOnly ? undefined : <RemoveFooter {...props} showDuplicate={!forbidden} />}
     >
       {previewing && <EmailPreview {...props.email} doc={doc} step={node.id} canSend={config.endpoints.emailTest !== undefined} onClose={() => setPreviewing(false)} />}
       {props.outcome}
@@ -141,7 +142,9 @@ function StepForm(props: Props): JSX.Element {
         <ActionSetup key={node.id + ':' + action.code} step={action.code} url={config.endpoints.actionSetup} formKey={config.formKey} />
       )}
 
-      {fields.filter((field) => !field.advanced).map(setting)}
+      {step.action === 'flow.run_code' && action && !node.data.degraded ? (
+        <CodeFields key={node.id} settings={settings} variables={variables} readOnly={readOnly} onChange={change} />
+      ) : fields.filter((field) => !field.advanced).map(setting)}
       {advanced.length > 0 && (
         <MoreSettings names={advanced.map((field) => field.name)} isUsed={advanced.some((field) => String(settings[field.name] ?? '') !== String(field.default ?? ''))}>
           {advanced.map(setting)}
@@ -288,17 +291,19 @@ function dailyList({ endpoints }: MountConfig, entityType: string): string | und
   return entityType === 'sales_order' && endpoints.edit && endpoints.schedulePreview ? `${endpoints.edit.replace(/\/?$/, '/')}template/new-orders-list/` : endpoints.templates;
 }
 
-function RemoveFooter({ onRemove, onDuplicate }: Props): JSX.Element {
+function RemoveFooter({ onRemove, onDuplicate, showDuplicate }: Props & { showDuplicate: boolean }): JSX.Element {
   return (
     <>
       <button type="button" className="wfe-link is-danger" onClick={onRemove}>
         <Icon name="trash" size={16} />
         {t('Delete step')}
       </button>
-      <button type="button" className="wfe-link" onClick={onDuplicate}>
-        <Icon name="copy" size={16} />
-        {t('Duplicate')}
-      </button>
+      {showDuplicate && (
+        <button type="button" className="wfe-link" onClick={onDuplicate}>
+          <Icon name="copy" size={16} />
+          {t('Duplicate')}
+        </button>
+      )}
     </>
   );
 }

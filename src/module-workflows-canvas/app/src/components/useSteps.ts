@@ -15,6 +15,7 @@ import {
   insertStep,
   keepingLoops,
   moving,
+  stepChoice,
   NOT_IN_LOOPS,
   parseClip,
   pasteSteps,
@@ -42,7 +43,7 @@ import type { DocHistory } from '../flow/useDocHistory';
 import type { Shop } from '../flow/useShop';
 import { EMPTY_CATALOG, enclosingLoops, loopsAt, withLikelyList } from '../flow/variables';
 import { plural, t } from '../i18n';
-import { actionOf } from '../steps';
+import { actionOf, mayUse } from '../steps';
 import type { Graph } from '../types';
 import type { Command } from './Menu';
 import type { Notice } from './Notice';
@@ -103,7 +104,11 @@ export interface Steps {
   paste: (clip: Clip | null, place: Place) => void;
 }
 
-const notInLoops = (type: string): string => (type === 'foreach' ? t('Only two levels of loops are allowed. Move this loop out one level.') : t('Waiting steps aren’t possible inside a loop.'));
+function notInLoops(key: string): string {
+  if (key === 'foreach') return t('Only two levels of loops are allowed. Move this loop out one level.');
+  if (key === 'action:flow.run_code') return t('Run the function before the loop and use its results inside.');
+  return t('Waiting steps aren’t possible inside a loop.');
+}
 
 /** Adding, deleting, copying and moving steps, with everything that is said about it. */
 export function useSteps({ doc, shop, selected, isFormOpen, locked, change, select, focusNext, say, askAt, choose }: Page): Steps {
@@ -151,12 +156,12 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
     const parts = [...steps].flatMap((id) => findStep(graph, id) ?? []);
     /** Says which one it is when there are several. */
     const about = (id: string, alone: string, among: string): string => (steps.size === 1 ? alone : among.replace('%1', titleOf(id)));
-    const pausing = parts.find(({ data }) => NOT_IN_LOOPS.includes(data.step.type));
+    const pausing = parts.find(({ data }) => NOT_IN_LOOPS.includes(stepChoice(data.step)));
     const texts: Record<Obstacle, string> = {
       here: '',
       itself: t('It can’t come after itself.'),
       end: t('Only possible at the end of a path.'),
-      loop: pausing ? about(pausing.id, notInLoops(pausing.data.step.type), t('“%1” isn’t possible inside a loop.')) : t('Not possible inside a loop.'),
+      loop: pausing ? about(pausing.id, notInLoops(stepChoice(pausing.data.step)), t('“%1” isn’t possible inside a loop.')) : t('Not possible inside a loop.'),
     };
     // Steps for the item of a loop stay inside it
     const bound = parts.flatMap(({ id, data }) => {
@@ -300,9 +305,15 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
     say({ text: plural(Object.keys(clip.steps).length, t('Step copied.'), t('%1 steps copied.')) });
     return store(clip);
   };
+  const unavailable = (): void => say({ text: t('You can only view this step. Ask someone with permission to add it.'), error: true });
+  const canInsert = (clip: Clip): boolean => Object.values(clip.steps).every((step) => mayUse(config, step));
   const cut = (ids: string[]): Clip | null => {
     const taken = locked ? null : cutSteps(graph, inOrder(ids), meta.entityType);
     if (taken === null) {
+      return null;
+    }
+    if (!canInsert(taken.clip)) {
+      unavailable();
       return null;
     }
     focusNext(above(ids));
@@ -314,7 +325,7 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
 
   const whyNotPaste = (clip: Clip): WhyNot => {
     const steps = Object.entries(clip.steps);
-    const pausing = steps.find(([, step]) => NOT_IN_LOOPS.includes(step.type));
+    const pausing = steps.find(([, step]) => NOT_IN_LOOPS.includes(stepChoice(step)));
     const hasLoop = steps.some(([, step]) => step.type === 'foreach');
     const title = pausing && (clip.labels?.[pausing[0]]?.title || describeStep(pausing[1], config).title);
     const isEnd = (clip.ends ?? edgeHandles(clip.steps[clip.entry])).length === 0;
@@ -322,7 +333,7 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
       const depth = loopsAt(graph, point).length;
       if (hasLoop && depth >= 2) return notInLoops('foreach');
       if (pausing && depth > 0) {
-        return steps.length === 1 ? notInLoops(pausing[1].type) : t('“%1” isn’t possible inside a loop.').replace('%1', title as string);
+        return steps.length === 1 ? notInLoops(stepChoice(pausing[1])) : t('“%1” isn’t possible inside a loop.').replace('%1', title as string);
       }
       return isEnd && targetAt(graph, point) !== null ? t('Only possible at the end of a path.') : null;
     };
@@ -355,6 +366,10 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
     say({ text: placed(pasted.ids.length, place[0], isCopy), undo: true });
   };
   const put = (clip: Clip, place: Place, isCopy: boolean): void => {
+    if (!canInsert(clip)) {
+      unavailable();
+      return;
+    }
     const places = place === null ? [] : 'after' in place ? placesAfter(graph, place.after) : [[place]];
     const whyNot = whyNotPaste(clip);
     const possible = outline(graph).filter((p) => whyNot(p) === null);
@@ -384,16 +399,23 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
       put(named(clip), { after: chosen[chosen.length - 1] }, true);
     }
   };
-  const duplicateChoices = (ids: string[]): Command[] =>
-    ids.length === 1 && hasPaths(ids[0])
+  const duplicateChoices = (ids: string[]): Command[] => {
+    if (ids.some((id) => {
+      const step = findStep(graph, id)?.data.step;
+      return step && !mayUse(config, step);
+    })) return [];
+    return ids.length === 1 && hasPaths(ids[0])
       ? [
           { label: t('Duplicate only this step'), icon: 'copy', run: () => duplicateNow(ids, true) },
           { label: t('Duplicate with its paths'), icon: 'copy', run: () => duplicateNow(ids, false) },
         ]
       : [{ label: t('Duplicate'), icon: 'copy', keys: 'Ctrl+D', run: () => duplicateNow(ids) }];
+  };
   const duplicate = (ids: string[]): void => {
     const choices = duplicateChoices(ids);
-    if (choices.length > 1) {
+    if (!choices.length) {
+      unavailable();
+    } else if (choices.length > 1) {
       askAt(ids[0], titleOf(ids[0]), choices);
     } else {
       choices[0].run();
