@@ -12,6 +12,7 @@ use MageOS\Workflows\Api\Data\WorkflowExecutionInterface as Run;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Definition\Definition;
+use MageOS\Workflows\Model\Definition\WaitResults;
 use MageOS\Workflows\Model\Lifecycle\WorkflowFields;
 use MageOS\Workflows\Model\ResourceModel\Workflow as WorkflowResource;
 use MageOS\Workflows\Model\ResourceModel\WorkflowRevision;
@@ -50,7 +51,19 @@ class PublishedDelay
         if (!in_array($workflow->getStatus(), [WorkflowInterface::STATUS_ENABLED, WorkflowInterface::STATUS_SHADOW], true)) {
             return $this->cancel($run, (string) __('The workflow was turned off.'));
         }
+        $context = json_decode((string) $run->getContext(), true);
+        if (!is_array($context) || !is_array($context['workflow'] ?? null)) {
+            return $this->cancel($run, (string) __('The saved run could not be read.'));
+        }
+        if (is_array($context['steps'] ?? null)) {
+            foreach (array_keys($context['steps']) as $source) {
+                if ($original->hasStep((string) $source) && WaitResults::expires($original->getStep((string) $source))) {
+                    unset($context['steps'][$source]);
+                }
+            }
+        }
         if ($workflow->getVersion() === $run->getWorkflowVersion()) {
+            $this->saveContext($run, $context);
             return true;
         }
 
@@ -70,17 +83,24 @@ class PublishedDelay
             ));
         }
 
-        $context = json_decode((string) $run->getContext(), true);
-        if (!is_array($context) || !is_array($context['workflow'] ?? null)) {
-            return $this->cancel($run, (string) __('The saved run could not be read.'));
-        }
         $context['workflow']['name'] = $workflow->getName();
         $context['workflow']['version'] = $workflow->getVersion();
-        $run->setContext(json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        $this->saveContext($run, $context);
         $run->setWorkflowVersion($workflow->getVersion());
         $run->setDefinitionSnapshot($workflow->getDefinition());
         $run->setCurrentStep($published->getStepEdges($key)['next']);
         return true;
+    }
+
+    /** @param array<string, mixed> $context */
+    private function saveContext(Run $run, array $context): void
+    {
+        foreach (['steps', 'trigger'] as $map) {
+            if (($context[$map] ?? null) === []) {
+                $context[$map] = new \stdClass();
+            }
+        }
+        $run->setContext(json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
     }
 
     private function cancel(Run $run, string $reason): bool

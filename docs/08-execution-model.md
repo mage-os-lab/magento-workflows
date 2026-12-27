@@ -35,6 +35,8 @@ The wake-up time stays fixed. At resume, the worker locks the workflow and verif
 
 A compatible publication can add, replace or remove the steps after the wait. The worker commits the new version, snapshot, next step and completed wait together. Run details show both versions. Completed actions are never replayed by the switch.
 
+The same option also retires the results of Get steps, reports, Count and Sum when a run wakes up, even on the same version. The history keeps them. For example, to check tomorrow’s open orders, put **Get Orders** after the wait and use the new list or count. The editor hides expired values, and testing or publishing points out any fields that still use them. A result that could cross a wait on the way to a shared step must be refreshed there. A separate branch that never waits can still use its own results.
+
 ### Total timed wait per path
 
 When any timed wait on a path uses published changes, the shop checks the sum of **all timed

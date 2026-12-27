@@ -104,7 +104,8 @@ The identified primary risk is hydration cost per event. Mitigation is structura
 After a delay, the world has moved. When a run goes on after a `delay`, a `wait` or an `approval`, or is tried again after an error, `FreshData` loads the record again. Everything after that sees it as it is now: conditions, texts and actions alike.
 
 - What only the event knows stays: `trigger.from_price`, `trigger.comment`, `trigger.shipment`. The run notes these fields when it starts (`workflow.event_fields`). A value the record no longer has, such as a special price that ended, is empty.
-- Records that a "Get data" step found and the records of a digest are loaded again, too. Those that were deleted are left out.
+- By default a list keeps its membership. The shop reloads the records that a Get step found and those of a digest, leaving out deleted records.
+- When a timed delay [uses published changes](08-execution-model.md#published-changes-during-a-delay), earlier lookups, reports and list totals expire. Repeat the lookup or calculation after the wait to use current figures.
 - If the record of the run was deleted, the run ends there.
 
 `revalidate_entity` on `branch` and `switch` (default `true`) also loads the record for that one check. It matters if an earlier step of the same stretch has changed it.

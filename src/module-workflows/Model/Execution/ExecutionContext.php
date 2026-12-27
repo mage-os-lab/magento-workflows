@@ -23,6 +23,9 @@ class ExecutionContext implements ExecutionContextInterface
     private ?int $parentIteration = null;
     private mixed $parentItem = null;
 
+    /** @var array<string|int, true> Hidden for just this branch of a test walk. */
+    private array $hiddenResults = [];
+
     private mixed $item = null;
 
     /** The record the current item stands for, while a step works on it */
@@ -126,7 +129,7 @@ class ExecutionContext implements ExecutionContextInterface
 
     public function getSteps(): array
     {
-        return $this->steps;
+        return $this->hiddenResults === [] ? $this->steps : array_diff_key($this->steps, $this->hiddenResults);
     }
 
     public function getWorkflow(): array
@@ -137,6 +140,12 @@ class ExecutionContext implements ExecutionContextInterface
     public function setStepOutput(string $stepKey, array $output): void
     {
         $this->steps[$stepKey] = $output;
+    }
+
+    /** @param array<string|int, true> $expired */
+    public function hideResults(array $expired): void
+    {
+        $this->hiddenResults = $expired;
     }
 
     public function enterItem(int $iteration, mixed $item): void
@@ -191,15 +200,16 @@ class ExecutionContext implements ExecutionContextInterface
     {
         $segments = explode('.', $path);
         $root = array_shift($segments);
+        $steps = $root === 'steps' ? $this->getSteps() : [];
         // steps.find.first.email: the first record that "Get Customers" found
         if ($root === 'steps' && ($segments[1] ?? '') === 'first'
-            && is_array($this->steps[$segments[0]]['items'] ?? null)
+            && is_array($steps[$segments[0]]['items'] ?? null)
         ) {
             array_splice($segments, 1, 1, ['items', '0']);
         }
         $value = match ($root) {
             'trigger' => $this->trigger,
-            'steps' => $this->steps,
+            'steps' => $steps,
             'workflow' => $this->workflow,
             'item' => $this->item,
             'loop' => $this->iteration === null ? null : ['index' => $this->iteration + 1]
@@ -235,7 +245,7 @@ class ExecutionContext implements ExecutionContextInterface
     {
         return [
             'trigger' => $this->trigger,
-            'steps' => $this->steps,
+            'steps' => $this->getSteps(),
             'workflow' => $this->workflow,
         ];
     }

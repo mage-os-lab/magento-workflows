@@ -186,13 +186,14 @@ class VariableCatalog
         if (!$definition->hasStep($stepKey)) {
             return [];
         }
-        $examples = $withRecords ? $this->findExamples($definition, $stepKey) : [];
+        $available = array_diff($definition->getStepsBefore($stepKey), array_keys($definition->getExpiredResults($stepKey)));
+        $examples = $withRecords ? $this->findExamples($definition, $available) : [];
         $this->reader = $this->createReader(['trigger' => $payload, 'steps' => $examples], $entityType);
         $loops = $definition->getEnclosingLoops($stepKey);
         $names = $this->getStepNames($definition);
         $variables = [];
         $emails = [];
-        foreach ($definition->getStepsBefore($stepKey) as $key) {
+        foreach ($available as $key) {
             // The results of another loop's steps are gone once it is done
             if (!in_array($key, $loops, true) && in_array($definition->getLoopOf($key), [null, ...$loops], true)) {
                 if ($this->getAction($definition, $key) instanceof PreviewsEmailInterface) {
@@ -449,12 +450,13 @@ class VariableCatalog
     /**
      * One record per "Get …" step before this one
      *
+     * @param string[] $available
      * @return array<string, array{items: array<int, array<string, mixed>>}> by step
      */
-    private function findExamples(Definition $definition, string $stepKey): array
+    private function findExamples(Definition $definition, array $available): array
     {
         $examples = [];
-        foreach ($definition->getStepsBefore($stepKey) as $key) {
+        foreach ($available as $key) {
             $action = $this->getAction($definition, $key);
             $record = $action instanceof FindRecords
                 ? $action->getExample((array) ($definition->getStep($key)['config'] ?? []))

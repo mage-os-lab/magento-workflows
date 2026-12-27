@@ -55,6 +55,9 @@ class Definition
     /** @var array<string, string[]>|null computed once for the immutable graph */
     private ?array $loopsByStep = null;
 
+    /** @var array<string|int, array<string|int, true>>|null */
+    private ?array $expiredByStep = null;
+
     private const MAX_LABEL_LENGTH = 100;
 
     public const EDGE_FIELDS = [
@@ -547,6 +550,17 @@ class Definition
             array_push($queue, ...array_values($this->getStepEdges($key)));
         }
         return array_map('strval', array_keys($found));
+    }
+
+    /**
+     * Results that may have crossed a wait on the way here.
+     *
+     * @return array<string|int, true>
+     */
+    public function getExpiredResults(string $stepKey): array
+    {
+        $this->expiredByStep ??= WaitResults::expiredByStep($this);
+        return $this->expiredByStep[$stepKey] ?? [];
     }
 
     /**

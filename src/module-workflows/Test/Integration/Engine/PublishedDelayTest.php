@@ -31,6 +31,40 @@ class PublishedDelayTest extends TestCase
 {
     use WorkflowEngineTestTrait;
 
+    public function testOnlyFollowingDelaysRetireLookupsAndTotalsEvenOnTheSameVersion(): void
+    {
+        foreach ([true, false] as $follow) {
+            $graph = $this->definition('finish', $follow);
+            $lookup = ['type' => 'action', 'action' => 'data.find_orders', 'config' => ['limit' => 1]];
+            $graph['steps']['start']['next'] = 'old';
+            $graph['steps']['old'] = $lookup + ['next' => 'count'];
+            $graph['steps']['count'] = [
+                'type' => 'action', 'action' => 'flow.count', 'config' => ['list' => 'steps.old.items'], 'next' => 'hold',
+            ];
+            $graph['steps']['hold']['next'] = 'fresh';
+            $graph['steps']['fresh'] = $lookup + ['next' => 'finish'];
+            $graph['steps']['finish']['config']['message'] = 'Now {{ steps.fresh.count }}';
+            $workflow = $this->createWorkflow(['definition' => $graph]);
+            $id = $this->start($workflow);
+            $before = json_decode($this->reloadExecution($id)->getContext(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame(1, $before['steps']['count']['count']);
+            self::assertCount(1, $before['steps']['old']['items']);
+            $this->claim($id);
+            $this->deliver($id);
+            $this->deliver($id);
+            $run = $this->reloadExecution($id);
+            self::assertSame(Run::STATUS_COMPLETE, $run->getStatus());
+            $after = json_decode($run->getContext(), true, 512, JSON_THROW_ON_ERROR)['steps'];
+            self::assertSame(!$follow, isset($after['old']));
+            self::assertSame(!$follow, isset($after['count']));
+            self::assertSame('once', $after['start']['message']);
+            self::assertSame('Now ' . $after['fresh']['count'], $after['finish']['message']);
+            self::assertSame(['start', 'old', 'count', 'hold', 'fresh', 'finish'], $this->stepKeys($id));
+            $history = json_decode($this->stepRows($id)[2]['result'], true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame(1, $history['output']['count']);
+        }
+    }
+
     public function testTheLastPublicationWinsWithoutRepeatingEarlierStepsOrUsingTheDraft(): void
     {
         [$workflow, $id] = $this->park();

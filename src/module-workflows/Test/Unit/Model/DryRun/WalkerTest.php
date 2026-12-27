@@ -255,6 +255,24 @@ class WalkerTest extends TestCase
         $this->assertSame('5 [Invoice number]', $steps['s3']->getConfig()['text']);
     }
 
+    public function testATestWalkHidesTheOldCountOnlyOnTheWaitingBranch(): void
+    {
+        $log = ['type' => 'action', 'action' => 'note', 'config' => ['text' => 'Count {{ steps.get.count }}'], 'next' => null];
+        $result = $this->walk([
+            'get' => ['type' => 'action', 'action' => 'data.find_orders', 'next' => 'branch'],
+            'branch' => ['type' => 'branch', 'conditions_serialized' => 'yes', 'on_true' => 'hold', 'on_false' => 'now'],
+            'hold' => ['type' => 'delay', 'config' => ['duration' => 'P1D', 'follow_changes' => true], 'next' => 'then'],
+            'then' => $log,
+            'now' => $log,
+        ], 'get', [
+            'data.find_orders' => new StubSimulateableAction('data.find_orders', ActionResult::success(['count' => 9])),
+            'note' => new StubSimulateableAction('note'),
+        ], ['yes' => true]);
+        $steps = $this->byKey($result['steps']);
+        self::assertSame('Count 9', $steps['now']->getConfig()['text']);
+        self::assertFalse(str_contains($steps['then']->getConfig()['text'], '9'));
+    }
+
     public function testATextNamesTheValueOfAStepThatIsNotSetUpYet(): void
     {
         $coupon = new class ('coupon', ActionResult::failure('No rule')) extends StubSimulateableAction implements

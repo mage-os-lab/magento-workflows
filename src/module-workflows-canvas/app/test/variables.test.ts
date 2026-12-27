@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { makeGraph } from './support';
 import { outputSettings } from '../src/steps';
 import { allVariables, EMPTY_CATALOG, eventValues, setVariableLabels, variableLabel, variablesFor, withLikelyList, type Variable } from '../src/flow/variables';
 import type { Graph, MountConfig } from '../src/types';
@@ -27,6 +28,21 @@ describe('values a step can use', () => {
     }
     expect(outputSettings({ type: 'action', action: 'notify.email', config: { result: 'count', to: 'omit this' } })).toEqual({});
     expect(outputSettings({ type: 'action', action: 'data.find_orders', config: { result: 'count', conditions: 'omit this' } })).toEqual({ result: 'count' });
+  });
+
+  it('removes expired results from cached picks, local suggestions and automatic loop sources', () => {
+    const action = 'data.find_orders';
+    const shop = { ...config, secrets: [], actionsMeta: [{ code: action, outputFields: { items: 'Orders' }, itemFields: { id: 'ID' } }] } as unknown as MountConfig;
+    const flow = makeGraph({ schema: 5, entry: 'old', steps: {
+      old: { type: 'action', action, next: 'hold' },
+      hold: { type: 'delay', config: { duration: 'P1D', follow_changes: true }, next: 'loop' },
+      loop: { type: 'foreach', body: null, next: null },
+    } });
+    const earlier = variablesFor(EMPTY_CATALOG, flow, 'hold', shop, String);
+    expect(earlier.map((v) => v.path)).toEqual(['steps.old.items']);
+    expect(variablesFor(EMPTY_CATALOG, flow, 'loop', shop, String)).toEqual([]);
+    expect(variablesFor(EMPTY_CATALOG, flow, 'loop', shop, String, earlier)).toEqual([]);
+    expect(withLikelyList(flow, 'loop', shop, earlier)).toBe(flow);
   });
 
   it('only offers the count and does not suggest looping over it', () => {

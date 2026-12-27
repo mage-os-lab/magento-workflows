@@ -20,7 +20,8 @@ import { websiteFields } from '../flow/productWebsites';
 import { isShown, withDefaults, type Issue } from '../flow/issues';
 import { isLocked, lockedText } from '../flow/secrets';
 import { findStep } from '../flow/flow';
-import { enclosingLoops, variableLabel, type Variable } from '../flow/variables';
+import { expiredAt, expires } from '../flow/waitPaths';
+import { enclosingLoops, stepsBefore, variableLabel, type Variable } from '../flow/variables';
 import { ActionSetup } from './ActionSetup';
 import { CodeFields } from './CodeFields';
 import { ApprovalFields } from './ApprovalFields';
@@ -204,6 +205,10 @@ function StepForm(props: Props): JSX.Element {
             readOnly={readOnly}
             onChange={(v) => set('follow_changes', v || undefined)}
           />
+          {settings.follow_changes === true && stepsBefore(doc.graph, node.id).some((id) =>
+            expires(findStep(doc.graph, id)?.data.step.action) && !expiredAt(doc.graph, node.id).has(id)) && (
+            <p className="wfe-hint">{t('Need a list or total again? Add a fresh lookup or calculation after this wait.')}</p>
+          )}
           {settings.follow_changes === true && config.limits?.pathWaitDays && (
             <p className="wfe-hint">
               {t('Timed waits on this path can add up to %1 days. Other branches count separately.').replace('%1', String(config.limits.pathWaitDays))}

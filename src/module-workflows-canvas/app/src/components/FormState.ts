@@ -87,7 +87,13 @@ export function focusField(name: string): boolean {
   const box = document.querySelector<HTMLElement>(`.wfe-panel__body [data-field="${CSS.escape(name)}"]`);
   const wrong = box?.querySelector<HTMLElement>('.wfe-cond__row:has([aria-invalid=true], .is-missing, .is-invalid)');
   focusIn(wrong ? (wrong.querySelector<HTMLElement>('.wfe-cond__value') ?? wrong) : box?.matches('.wfe-conditions') ? box.querySelector<HTMLElement>('.wfe-cond__add') : box);
-  return box !== null && box.contains(document.activeElement);
+  if (!box?.contains(document.activeElement)) return false;
+  // Focusing the input alone can leave its error hidden behind the footer on a phone.
+  const panel = box.closest('.wfe-panel__body');
+  if (panel && box.matches('.is-invalid') && box.offsetHeight <= panel.clientHeight) {
+    box.scrollIntoView({ block: 'nearest' });
+  }
+  return true;
 }
 
 export function focusIn(place: HTMLElement | null | undefined): void {

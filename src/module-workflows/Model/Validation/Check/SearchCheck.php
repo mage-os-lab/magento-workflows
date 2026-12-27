@@ -10,6 +10,7 @@ namespace MageOS\Workflows\Model\Validation\Check;
 use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Action\FindRecords;
+use MageOS\Workflows\Model\Definition\StepReferences;
 use MageOS\Workflows\Model\Search\LineItemSourceInterface;
 use MageOS\Workflows\Model\Search\RecordSearch;
 use MageOS\Workflows\Model\Search\SearchConditionMeta;
@@ -146,20 +147,13 @@ class SearchCheck implements CheckInterface
     private function recordReferences(array $step): array
     {
         $references = [];
-        array_walk_recursive($step, static function (mixed $value, mixed $key) use (&$references): void {
-            if (!is_string($value) || !str_contains($value, 'steps.')) {
-                return;
+        foreach (StepReferences::byField($step) as $paths) {
+            foreach ($paths as $path) {
+                if (preg_match('/^steps\.([\w-]+)\.(?:items|first)\b/', $path, $match)) {
+                    $references[] = $match[1];
+                }
             }
-            $paths = [];
-            if (in_array($key, ['list', 'attribute'], true)) {
-                $paths[] = $value;
-            }
-            preg_match_all('/\{\{[^}]*}}|\{%[^%]*%}|"attribute"\s*:\s*"[^"]+"/', $value, $tags);
-            foreach (array_merge($paths, $tags[0]) as $tag) {
-                preg_match_all('/\bsteps\.([\w-]+)\.(?:items|first)\b/', $tag, $matches);
-                array_push($references, ...$matches[1]);
-            }
-        });
+        }
         return array_unique($references);
     }
 }
