@@ -19,10 +19,11 @@ export default defineConfig({
   workers: 1,
   reporter: 'line',
   reportSlowTests: null,
-  webServer: {
-    command: process.env.SHOP_SERVER ?? `bash ../../../../dev/tests/shop/serve.sh "${process.env.SHOP}"`,
+  webServer: process.env.SHOP_SERVER === 'false' ? undefined : {
+    command: 'bash ../../../../dev/tests/shop/serve.sh "$SHOP"',
     url: `${url}rest/default/V1/directory/currency`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
     timeout: 180_000,
   },
   use: {

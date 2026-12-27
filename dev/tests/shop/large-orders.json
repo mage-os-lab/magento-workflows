@@ -1,0 +1,20 @@
+{
+    "format": "mageos-workflow-export/1",
+    "name": "Mark large orders",
+    "entity_type": "sales_order",
+    "trigger_type": "event",
+    "trigger_ref": "sales.order.created",
+    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"100\"}]}",
+    "definition": {
+        "schema": 5,
+        "entry": "comment",
+        "steps": {
+            "comment": {
+                "type": "action",
+                "action": "order.add_comment",
+                "config": {"comment": "A large order: {{ trigger.increment_id }}"},
+                "next": null
+            }
+        }
+    }
+}
