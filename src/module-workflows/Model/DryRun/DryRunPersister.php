@@ -78,6 +78,7 @@ class DryRunPersister
             $connection->insert($table, [
                 'execution_id' => $executionId,
                 'step_key' => $step->getStepKey(),
+                'parent_iteration' => $step->getParentIteration(),
                 'iteration' => $step->getIteration(),
                 'status' => $this->mapStatus($step->getStatus()),
                 'result' => $this->encodeJson($step->toArray()),

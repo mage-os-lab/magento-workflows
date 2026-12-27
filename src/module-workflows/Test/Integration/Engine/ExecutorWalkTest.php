@@ -8,8 +8,10 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Test\Integration\Engine;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\MessageQueue\PublisherInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Model\Engine\Executor;
+use MageOS\Workflows\Model\Engine\LoopRunner;
 use MageOS\Workflows\Test\Integration\_files\ProgrammableAction;
 use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use PHPUnit\Framework\TestCase;
@@ -308,6 +310,88 @@ class ExecutorWalkTest extends TestCase
             WorkflowExecutionInterface::STATUS_COMPLETE,
             $this->reloadExecution($executionId)->getStatus()
         );
+    }
+
+    public function testNestedLoopHandsOffInsideTheSecondOrderWithoutRepeatingACompletedLine(): void
+    {
+        $workflow = $this->createWorkflow(['name' => 'Order lines', 'definition' => [
+            'schema' => 5,
+            'entry' => 'orders',
+            'steps' => [
+                'lines' => ['type' => 'foreach', 'list' => 'item.items', 'body' => 'line', 'next' => 'receipt'],
+                'orders' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'lines', 'next' => 'done'],
+                'line' => $this->actionStep('success', null),
+                'receipt' => $this->actionStep('success', null),
+                'done' => $this->actionStep('success', null),
+            ],
+        ]]);
+        $execution = $this->seedExecution((int) $workflow->getWorkflowId(), $workflow->getDefinition(), 125, 1, [
+            'entity_id' => 125,
+            'items' => [
+                ['items' => [['sku' => 'one']]],
+                ['items' => [['sku' => 'two'], ['sku' => 'three']]],
+            ],
+        ]);
+        $id = (int) $execution->getExecutionId();
+        $publisher = $this->createMock(PublisherInterface::class);
+        $publisher->expects(self::exactly(2))->method('publish');
+        $worker = $this->om()->create(Executor::class, [
+            'actionPool' => $this->actionPoolWith(['order.add_comment' => $this->action]),
+            'loopRunner' => $this->om()->create(LoopRunner::class, ['secondsPerMessage' => 0, 'publisher' => $publisher]),
+        ]);
+        $worker->execute($id);
+        self::assertSame(['line', 'receipt'], $this->action->ranSteps());
+        $worker->execute($id);
+        self::assertSame(['line', 'receipt', 'line'], $this->action->ranSteps());
+        self::assertSame('orders', $this->reloadExecution($id)->getCurrentStep());
+        $this->executor()->execute($id);
+        $this->executor()->execute($id);
+        self::assertSame(['line', 'receipt', 'line', 'line', 'receipt', 'done'], $this->action->ranSteps());
+        $rows = $this->stepRows($id);
+        $positions = [];
+        foreach ($rows as $row) {
+            self::assertSame('complete', $row['status']);
+            if ($row['step_key'] === 'line') {
+                $positions[] = [(int) $row['parent_iteration'], (int) $row['iteration']];
+            }
+        }
+        self::assertSame([[0, 0], [1, 0], [1, 1]], $positions);
+        self::assertCount(9, $rows);
+        self::assertSame('complete', $this->reloadExecution($id)->getStatus());
+    }
+
+    /**
+     * @magentoConfigFixture mageos_workflows/guards/loop_limit 2
+     */
+    public function testHandoverDoesNotResetTheSharedLimitOrPartiallyProcessTheSecondList(): void
+    {
+        $workflow = $this->createWorkflow(['name' => 'Bounded order lines', 'definition' => [
+            'schema' => 5,
+            'entry' => 'orders',
+            'steps' => [
+                'orders' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'lines', 'next' => 'done'],
+                'lines' => ['type' => 'foreach', 'list' => 'item.items', 'body' => 'line', 'next' => null],
+                'line' => $this->actionStep('success', null),
+                'done' => $this->actionStep('success', null),
+            ],
+        ]]);
+        $execution = $this->seedExecution((int) $workflow->getWorkflowId(), $workflow->getDefinition(), 125, 1, [
+            'entity_id' => 125,
+            'items' => [['items' => [['sku' => 'one']]], ['items' => [['sku' => 'two'], ['sku' => 'three']]]],
+        ]);
+        $id = (int) $execution->getExecutionId();
+        $publisher = $this->createMock(PublisherInterface::class);
+        $publisher->expects(self::once())->method('publish');
+        $worker = $this->om()->create(Executor::class, [
+            'actionPool' => $this->actionPoolWith(['order.add_comment' => $this->action]),
+            'loopRunner' => $this->om()->create(LoopRunner::class, ['secondsPerMessage' => 0, 'publisher' => $publisher]),
+        ]);
+        $worker->execute($id);
+        self::assertSame(['line'], $this->action->ranSteps());
+        $this->executor()->execute($id);
+        self::assertSame(['line'], $this->action->ranSteps());
+        self::assertSame('failed', $this->reloadExecution($id)->getStatus());
+        self::assertStringContainsString('2', (string) $this->stepRows($id)[0]['error']);
     }
 
     public function testIterationCapHaltsACyclicDefinition(): void

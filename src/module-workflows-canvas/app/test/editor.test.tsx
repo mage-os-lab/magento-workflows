@@ -305,6 +305,16 @@ describe('loops', () => {
     expect(loopsAt(loop, START_POINT)).toEqual([]);
   });
 
+  it('allows one inner loop and blocks a third level even after pasting', () => {
+    const each = { type: 'foreach' as const, list: 'item.lines', body: null, next: null };
+    const inner = insertStep(loop, each, { source: 's1', handle: 'body' }, config);
+    expect(misplacedInLoops(inner.graph)).toEqual([]);
+    const third = insertStep(inner.graph, each, { source: inner.id, handle: 'body' }, config);
+    expect(misplacedInLoops(third.graph)).toEqual([third.id]);
+    expect(keepingLoops(inner.graph, third.graph)).toBeNull();
+    expect(withLikelyList(inner.graph, inner.id, config, []).nodes.find((n) => n.id === inner.id)?.data.step.list).toBe('item.lines');
+  });
+
   it('refuses to move a waiting step inside, or to share a step with the outside', () => {
     expect(misplacedInLoops(loop)).toEqual([]);
     expect(keepingLoops(loop, moveSteps(loop, ['s3'], { source: 's2', handle: 'next' }))).toBeNull();

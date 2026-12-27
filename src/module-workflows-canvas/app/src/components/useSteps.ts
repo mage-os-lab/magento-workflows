@@ -103,7 +103,7 @@ export interface Steps {
   paste: (clip: Clip | null, place: Place) => void;
 }
 
-const notInLoops = (type: string): string => (type === 'foreach' ? t('A loop can’t be inside another loop.') : t('Waiting steps aren’t possible inside a loop.'));
+const notInLoops = (type: string): string => (type === 'foreach' ? t('Only two levels of loops are allowed. Move this loop out one level.') : t('Waiting steps aren’t possible inside a loop.'));
 
 /** Adding, deleting, copying and moving steps, with everything that is said about it. */
 export function useSteps({ doc, shop, selected, isFormOpen, locked, change, select, focusNext, say, askAt, choose }: Page): Steps {
@@ -133,11 +133,12 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
       if (key === 'stop' && targetAt(graph, point) !== null) {
         return t('Only possible at the end of a path.');
       }
-      if (NOT_IN_LOOPS.includes(key) && loopsAt(graph, point).length > 0) {
+      const loops = loopsAt(graph, point);
+      if ((NOT_IN_LOOPS.includes(key) && loops.length > 0) || (key === 'foreach' && loops.length >= 2)) {
         return notInLoops(key);
       }
       const needed = actionOf(config, key.replace(/^action:/, ''))?.applicableEntities ?? [];
-      return needed.length === 0 || needed.some((e) => recordTypes(loopsAt(graph, point)).includes(e))
+      return needed.length === 0 || needed.some((e) => recordTypes(loops).includes(e))
         ? undefined
         : t('Only possible inside the loop.');
     },
@@ -314,10 +315,13 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
   const whyNotPaste = (clip: Clip): WhyNot => {
     const steps = Object.entries(clip.steps);
     const pausing = steps.find(([, step]) => NOT_IN_LOOPS.includes(step.type));
+    const hasLoop = steps.some(([, step]) => step.type === 'foreach');
     const title = pausing && (clip.labels?.[pausing[0]]?.title || describeStep(pausing[1], config).title);
     const isEnd = (clip.ends ?? edgeHandles(clip.steps[clip.entry])).length === 0;
     return (point) => {
-      if (pausing && loopsAt(graph, point).length > 0) {
+      const depth = loopsAt(graph, point).length;
+      if (hasLoop && depth >= 2) return notInLoops('foreach');
+      if (pausing && depth > 0) {
         return steps.length === 1 ? notInLoops(pausing[1].type) : t('“%1” isn’t possible inside a loop.').replace('%1', title as string);
       }
       return isEnd && targetAt(graph, point) !== null ? t('Only possible at the end of a path.') : null;

@@ -26,6 +26,7 @@ use MageOS\Workflows\Model\Definition\Definition;
 use MageOS\Workflows\Model\Definition\StepNames;
 use MageOS\Workflows\Model\Engine\DelayCalculator;
 use MageOS\Workflows\Model\Engine\Executor;
+use MageOS\Workflows\Model\Engine\LoopBudget;
 use MageOS\Workflows\Model\Engine\LoopItems;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Lookup\RecordAccess;
@@ -93,12 +94,12 @@ class Walker
      */
     public function walkTo(string $stepKey, Definition $definition, ExecutionContext $ctx, string $entityType): void
     {
-        $loopKey = $definition->getLoopOf($stepKey);
+        $loops = $definition->getEnclosingLoops($stepKey);
         foreach ($definition->getStepsBefore($stepKey) as $key) {
-            if ($key === $loopKey) {
+            if (in_array($key, $loops, true)) {
                 $items = $this->loopItems->getItems($definition->getStep($key), $ctx, $entityType)['items'];
                 $ctx->enterItem(0, $items[0] ?? []);
-            } elseif (in_array($definition->getLoopOf($key), [null, $loopKey], true)) {
+            } elseif (in_array($definition->getLoopOf($key), [null, ...$loops], true)) {
                 $this->evaluate(new Visit($key, '', false), $definition, $ctx, $entityType, $definition->getStep($key));
             }
         }
@@ -121,7 +122,7 @@ class Walker
         string $entityType
     ): void {
         $types = $action instanceof ActionMetadataInterface ? $action->getApplicableEntities() : [];
-        $item = $ctx->getIteration() === null ? null : $ctx->getItem();
+        $item = $ctx->getIteration() === null ? null : $this->loopItems->itemFor($types, $ctx);
         $itemTypes = is_array($item) ? array_intersect($types, $this->loopItems->getRecordTypes($item)) : [];
         $isOwn = $itemTypes === [] && in_array($entityType, $types, true);
         foreach ($isOwn ? [$entityType] : ($itemTypes ?: $types) as $type) {
@@ -139,11 +140,12 @@ class Walker
         PathExplorer $explorer,
         Definition $definition,
         ExecutionContext $ctx,
-        string $entityType
+        string $entityType,
+        ?LoopBudget $budget = null
     ): array {
         while (($visit = $explorer->next()) !== null) {
             $step = $definition->getStep($visit->getStepKey());
-            $evaluation = $this->evaluate($visit, $definition, $ctx, $entityType, $step);
+            $evaluation = $this->evaluate($visit, $definition, $ctx, $entityType, $step, $budget);
             $explorer->place(
                 $visit,
                 $evaluation['step'],
@@ -165,7 +167,8 @@ class Walker
         Definition $definition,
         ExecutionContext $ctx,
         string $entityType,
-        array $step
+        array $step,
+        ?LoopBudget $budget = null
     ): array {
         $edges = $definition->getStepEdges($visit->getStepKey());
         $this->simulatedChanges->enter(
@@ -181,7 +184,7 @@ class Walker
             Definition::STEP_APPROVAL => $this->evaluateApproval($visit, $ctx, $step, $edges),
             Definition::STEP_BRANCH => $this->evaluateBranch($visit, $ctx, $entityType, $step, $edges),
             Definition::STEP_SWITCH => $this->evaluateSwitch($visit, $ctx, $entityType, $step, $edges),
-            Definition::STEP_FOREACH => $this->evaluateLoop($visit, $definition, $ctx, $entityType, $step, $edges),
+            Definition::STEP_FOREACH => $this->evaluateLoop($visit, $definition, $ctx, $entityType, $step, $edges, $budget),
             default => $this->evaluateStop($visit, $step),
         };
 
@@ -700,11 +703,21 @@ class Walker
         ExecutionContext $ctx,
         string $entityType,
         array $step,
-        array $edges
+        array $edges,
+        ?LoopBudget $budget = null
     ): array {
         $list = $this->loopItems->getItems($step, $ctx, $entityType);
         $count = count($list['items']);
         $body = $edges['body'] ?? null;
+        $parent = $ctx->getIteration();
+        $problem = $ctx->getParentIteration() !== null
+            ? (string) __('Only two levels of loops are allowed. Move this loop out one level.')
+            : ($body !== null ? $budget?->reserve($list['total']) : null);
+        if ($problem !== null) {
+            $trace = new TraceStep($visit->getStepKey(), Definition::STEP_FOREACH, TraceStepStatus::WOULD_FAIL, $problem);
+            return ['step' => $trace->setError($problem), 'edges' => [], 'production_stops' => true, 'item_steps' => []];
+        }
+        $budget ??= new LoopBudget($this->loopItems->limit());
         $notes = array_filter([$list['message']]);
         if ($body !== null && $count > self::LOOP_ITEMS_SHOWN) {
             $notes[] = (string) __('The first %1 items are shown here.', self::LOOP_ITEMS_SHOWN);
@@ -717,11 +730,16 @@ class Walker
             $ctx->enterItem($index, $item);
             $explorer = new PathExplorer(count($loopSteps));
             $explorer->seed($body, $visit);
-            $steps = $this->explore($explorer, $definition, $ctx, $entityType)['steps'];
-            $ctx->leaveItem($loopSteps);
+            try {
+                $steps = $this->explore($explorer, $definition, $ctx, $entityType, $budget)['steps'];
+            } finally {
+                $ctx->leaveItem($loopSteps);
+            }
 
             foreach ($steps as $itemStep) {
-                $itemStep->setIteration($index);
+                if ($itemStep->getIteration() === null) {
+                    $itemStep->setIteration($index, $parent);
+                }
                 if ($itemStep->getStatus() === TraceStepStatus::WOULD_FAIL) {
                     $errors[$index] ??= [
                         'item' => $index + 1,
@@ -730,7 +748,8 @@ class Walker
                     ];
                 }
                 $runFails = $runFails || ($itemStep->getStatus() === TraceStepStatus::WOULD_FAIL
-                    && $this->endsRun($definition->getStep($itemStep->getStepKey())));
+                    && ($itemStep->getType() === Definition::STEP_FOREACH
+                        || $this->endsRun($definition->getStep($itemStep->getStepKey()))));
                 $runEnds = $runEnds || ($itemStep->getType() === Definition::STEP_STOP
                     && $itemStep->getStatus() === TraceStepStatus::WOULD_RUN);
             }

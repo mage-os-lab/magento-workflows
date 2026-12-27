@@ -25,7 +25,7 @@ class LoopCheck implements CheckInterface
     public const CODE_STEP_FORBIDDEN = 'LOOP_STEP_FORBIDDEN';
     public const CODE_STEP_SHARED = 'LOOP_STEP_SHARED';
 
-    private const LIST_PATTERN = '/^(?:trigger|steps\.(?<step>[a-zA-Z0-9_\-]+))(?:\.[a-zA-Z0-9_\-]+)+$/';
+    private const LIST_PATTERN = '/^(?:trigger|item|steps\.(?<step>[a-zA-Z0-9_\-]+))(?:\.[a-zA-Z0-9_\-]+)+$/';
 
     /**
      * @inheritDoc
@@ -58,7 +58,9 @@ class LoopCheck implements CheckInterface
                 $loopKey
             )];
         }
-        if (!preg_match(self::LIST_PATTERN, $list, $match)) {
+        if (!preg_match(self::LIST_PATTERN, $list, $match)
+            || (str_starts_with($list, 'item.') && $definition->getLoopOf($loopKey) === null)
+        ) {
             return [ValidationMessage::error(
                 self::CODE_LIST_UNAVAILABLE,
                 (string) __('"%1" isn\'t a list, so this loop can\'t go through it. Choose another one.', $list),
@@ -81,6 +83,13 @@ class LoopCheck implements CheckInterface
      */
     private function checkBody(Definition $definition, string $loopKey): array
     {
+        if (count($definition->getEnclosingLoops($loopKey)) >= 2) {
+            return [ValidationMessage::error(
+                self::CODE_STEP_FORBIDDEN,
+                (string) __('Only two levels of loops are allowed. Move this loop out one level.'),
+                $loopKey
+            )];
+        }
         $inside = $definition->getLoopSteps($loopKey);
         if ($inside === []) {
             return [ValidationMessage::warning(
@@ -97,7 +106,6 @@ class LoopCheck implements CheckInterface
                 $messages[] = ValidationMessage::error(
                     self::CODE_STEP_FORBIDDEN,
                     (string) match ($type) {
-                        Definition::STEP_FOREACH => __('A loop can\'t contain another loop.'),
                         Definition::STEP_APPROVAL => __(
                             'Approvals can\'t be inside a loop. Move this step before or after the loop.'
                         ),

@@ -88,6 +88,9 @@ class InMemoryStepTable extends ResourceConnection
 
     public function fetchOne($select): mixed
     {
+        if ($select->columns === ['COUNT(*)']) {
+            return count($this->fetchAll($select));
+        }
         $row = $this->fetchAll($select)[0] ?? null;
         return $row === null ? false : reset($row);
     }
@@ -140,7 +143,7 @@ class InMemoryStepTable extends ResourceConnection
             [$column, $operator] = explode(' ', $condition, 2);
             $actual = $row[$column] ?? null;
             $matches = match ($operator) {
-                '= ?' => $actual == $value,
+                '= ?' => $actual !== null && $actual == $value,
                 'IN (?)' => in_array($actual, $value, true),
                 'IS NULL' => $actual === null,
                 'IS NOT NULL' => $actual !== null,
@@ -155,10 +158,12 @@ class InMemoryStepTable extends ResourceConnection
     /**
      * @return array<string, mixed>|null
      */
-    public function row(string $stepKey, ?int $iteration = null): ?array
+    public function row(string $stepKey, ?int $iteration = null, ?int $parent = null): ?array
     {
         foreach ($this->rows as $row) {
-            if ($row['step_key'] === $stepKey && $row['iteration'] === $iteration) {
+            if ($row['step_key'] === $stepKey && $row['iteration'] === $iteration
+                && ($row['parent_iteration'] ?? null) === $parent
+            ) {
                 return $row;
             }
         }

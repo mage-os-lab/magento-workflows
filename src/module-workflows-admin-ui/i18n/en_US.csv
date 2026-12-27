@@ -235,6 +235,7 @@
 "It has changes that aren't live yet. Ask someone who may edit workflows to apply or discard them first.","It has changes that aren't live yet. Ask someone who may edit workflows to apply or discard them first."
 "It ran for: %record","It ran for: %record"
 "Item %1","Item %1"
+"Item %1.%2 · %3","Item %1.%2 · %3"
 "Item %1: %2","Item %1: %2"
 "Its remaining steps won't run. What is done already stays.","Its remaining steps won't run. What is done already stays."
 "Its versions are deleted, too, and runs that aren't over are canceled. What it did stays in the list of runs. You can't undo this.","Its versions are deleted, too, and runs that aren't over are canceled. What it did stays in the list of runs. You can't undo this."

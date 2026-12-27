@@ -20,6 +20,9 @@ class ExecutionContext implements ExecutionContextInterface
     /** Position of the current item inside a loop, counted from 0; null outside of one */
     private ?int $iteration = null;
 
+    private ?int $parentIteration = null;
+    private mixed $parentItem = null;
+
     private mixed $item = null;
 
     /** The record the current item stands for, while a step works on it */
@@ -138,8 +141,14 @@ class ExecutionContext implements ExecutionContextInterface
 
     public function enterItem(int $iteration, mixed $item): void
     {
+        if ($this->parentIteration !== null) {
+            throw new \LogicException('A workflow can only have two loop levels.');
+        }
+        $this->parentIteration = $this->iteration;
+        $this->parentItem = $this->item;
         $this->iteration = $iteration;
         $this->item = $item;
+        $this->itemEntityId = null;
     }
 
     /**
@@ -147,8 +156,10 @@ class ExecutionContext implements ExecutionContextInterface
      */
     public function leaveItem(array $loopSteps): void
     {
-        $this->iteration = null;
-        $this->item = null;
+        $this->iteration = $this->parentIteration;
+        $this->item = $this->parentItem;
+        $this->parentIteration = null;
+        $this->parentItem = null;
         $this->itemEntityId = null;
         $this->steps = array_diff_key($this->steps, array_flip($loopSteps));
     }
@@ -156,6 +167,11 @@ class ExecutionContext implements ExecutionContextInterface
     public function getIteration(): ?int
     {
         return $this->iteration;
+    }
+
+    public function getParentIteration(): ?int
+    {
+        return $this->parentIteration;
     }
 
     public function getItem(): mixed
@@ -186,7 +202,11 @@ class ExecutionContext implements ExecutionContextInterface
             'steps' => $this->steps,
             'workflow' => $this->workflow,
             'item' => $this->item,
-            'loop' => $this->iteration === null ? null : ['index' => $this->iteration + 1],
+            'loop' => $this->iteration === null ? null : ['index' => $this->iteration + 1]
+                + ($this->parentIteration === null ? [] : [
+                    'parent' => $this->parentItem,
+                    'parent_index' => $this->parentIteration + 1,
+                ]),
             default => null,
         };
         foreach ($segments as $segment) {
@@ -204,6 +224,7 @@ class ExecutionContext implements ExecutionContextInterface
     public function getDedupeKey(string $stepKey): string
     {
         return $this->execution->getUuid() . ':' . $stepKey
+            . ($this->parentIteration === null ? '' : ':' . $this->parentIteration)
             . ($this->iteration === null ? '' : ':' . $this->iteration);
     }
 

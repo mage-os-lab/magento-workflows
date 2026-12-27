@@ -364,6 +364,20 @@ describe('tidy', () => {
     expect(nodes.z.y).toBeGreaterThan(loops.l.y + loops.l.height);
   });
 
+  it('fits a complete inner frame and its last card inside the outer frame', () => {
+    const { nodes, loops } = tidy(graphOf('outer', {
+      outer: { type: 'foreach', list: 'trigger.orders', body: 'inner', next: 'z' },
+      inner: { type: 'foreach', list: 'item.lines', body: 'x', next: 'after' },
+      x: act(null), after: act(null), z: act(null),
+    }));
+    expect(loops.inner.x).toBeGreaterThan(loops.outer.x);
+    expect(loops.inner.x + loops.inner.width).toBeLessThan(loops.outer.x + loops.outer.width);
+    expect(nodes.x.y + CARD_H).toBeLessThan(loops.inner.y + loops.inner.height);
+    expect(nodes.after.y).toBeGreaterThan(loops.inner.y + loops.inner.height);
+    expect(nodes.after.y + CARD_H).toBeLessThan(loops.outer.y + loops.outer.height);
+    expect(nodes.z.y).toBeGreaterThan(loops.outer.y + loops.outer.height);
+  });
+
   it('never puts two cards on top of each other', () => {
     // Every shape of up to seven steps built from random edits
     let seed = 7;

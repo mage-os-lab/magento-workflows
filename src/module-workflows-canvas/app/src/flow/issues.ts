@@ -99,19 +99,25 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
     if (!isConnected(graph, node.id)) {
       add(t('This step isn’t connected and never runs. Drag it onto a line.'), false);
     }
-    if (misplaced.includes(node.id)) {
+    const depth = enclosingLoops(graph, node.id).length;
+    if (depth >= 2 && node.data.step.type === 'foreach') {
+      add(t('Only two levels of loops are allowed. Move this loop out one level.'));
+    } else if (misplaced.includes(node.id)) {
       add(
         NOT_IN_LOOPS.includes(node.data.step.type)
           ? t('This step can’t be inside a loop.')
           : t('This step is used inside and outside a loop. Separate the two paths.'),
       );
     }
-    const isInLoop = enclosingLoops(graph, node.id).length > 0;
+    const isInLoop = depth > 0;
     for (const issue of missing(node.data.step, config, recordTypes(node.id), isInLoop ? null : doc.meta.entityType, targetAt(graph, { source: node.id, handle: 'body' }) !== null)) {
       issues.push({ step: node.id, blocking: true, ...issue });
     }
     const { step } = node.data;
     const settings = step.config ?? {};
+    if (isInLoop && step.action === 'notify.webhook' && settings.retry_window === 'day') {
+      issues.push({ step: node.id, field: 'retry_window', text: t('A loop can only retry an item once, right away. Choose the standard setting or move this step outside.'), blocking: true });
+    }
     if (step.action === 'product.assign_websites') {
       const problem = websiteTargetProblem(meta, settings);
       if (problem) issues.push({ step: node.id, field: 'target', text: problem, blocking: true });
@@ -139,6 +145,10 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
       const field = fieldWith(step, path);
       if (source !== undefined && !stepsBefore(graph, node.id).includes(source)) {
         issues.push({ step: node.id, field, text: t('“%1” comes from a step that doesn’t run before this one.').replace('%1', variableLabel(path)), blocking: true });
+        break;
+      }
+      if ((path === 'loop.parent_index' || path.startsWith('loop.parent.')) && depth < 2) {
+        issues.push({ step: node.id, field, text: t('“Outer item” is only available in the second loop.'), blocking: true });
         break;
       }
       if (path.startsWith('item.') && !isInLoop) {

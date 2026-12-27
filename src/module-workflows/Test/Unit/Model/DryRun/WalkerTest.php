@@ -717,6 +717,25 @@ class WalkerTest extends TestCase
         $this->assertSame(['p1'], $steps[2]->getPathIds());
     }
 
+    public function testPreviewKeepsBothPositionsAndRestoresTheOrderAfterItsLines(): void
+    {
+        $items = [
+            ['number' => 'A', 'lines' => [['sku' => 'cup'], ['sku' => 'pen']]],
+            ['number' => 'B', 'lines' => [['sku' => 'hat']]],
+        ];
+        $result = $this->walk([
+            'find' => ['type' => 'action', 'action' => 'data.find_orders', 'next' => 'orders'],
+            'orders' => ['type' => 'foreach', 'list' => 'steps.find.items', 'body' => 'lines', 'next' => null],
+            'lines' => ['type' => 'foreach', 'list' => 'item.lines', 'body' => 'line', 'next' => 'done'],
+            'line' => ['type' => 'action', 'action' => 'a.b', 'config' => ['s' => '{{ loop.parent.number }} {{ item.sku }}']],
+            'done' => ['type' => 'action', 'action' => 'a.b', 'config' => ['s' => '{{ item.number }} {{ steps.lines.count }}']],
+        ], 'find', ['a.b' => new StubSimulateableAction('a.b'), 'data.find_orders' => new StubRecordsAction($items)]);
+        $steps = array_map(static fn (TraceStep $s): array => $s->toArray(), $result['steps']);
+        self::assertSame(['A cup', 'A pen', 'A 2', 'B hat', 'B 1'], array_column(array_column($steps, 'config'), 's'));
+        self::assertSame([0, 0, 1], array_column($steps, 'parent_iteration'));
+        self::assertSame([null, null, 0, 0, 1, 0, 1, 0, 1], array_column($steps, 'iteration'));
+    }
+
     public function testStopInALoopEndsTheRun(): void
     {
         $result = $this->walk(

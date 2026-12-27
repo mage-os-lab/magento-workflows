@@ -84,7 +84,9 @@ class PathExplorer
                 continue;
             }
 
-            if (count($this->steps) >= $this->maxDistinctSteps) {
+            // Item previews are appended to the trace. They do not consume the
+            // slots for distinct steps such as the branch after the inner loop.
+            if (count($this->index) >= $this->maxDistinctSteps) {
                 $this->truncated = true;
                 return null;
             }

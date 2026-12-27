@@ -292,6 +292,24 @@ test('a step let go over the list or the form isn’t added', async ({ page }) =
 const wait = (next: string | null = null): object => ({ type: 'delay', config: { duration: 'PT1H' }, next });
 const loop = (body: string | null, next: string | null = null): object => ({ type: 'foreach', list: 'trigger.items', body, next });
 
+test('the picker adds one inner loop and explains the two-level limit on a third', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 980 });
+  await editor.openSteps({ s1: loop(null) });
+  await page.locator('[data-wf-card="s1"]').click();
+  const repeat = page.locator('.wfe-library').getByRole('button', { name: 'Repeat for each item' });
+  await repeat.click();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-wf-loop="s2"]')).toContainText('For each inner item');
+  await expect(page.locator('.wfe-hint').filter({ hasText: 'Outer item' })).toBeVisible();
+  expect(await editor.lines()).toEqual(['^>s1', 's1.body>s2']);
+  const target = page.locator('[data-wf-point="s2|body"]');
+  const box = (await target.boundingBox())!;
+  await editor.dragTo(repeat, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  await expect(page.locator('.wfe-ghost')).toContainText('Only two levels of loops are allowed.');
+  await page.mouse.up();
+  expect(await editor.lines()).toEqual(['^>s1', 's1.body>s2']);
+});
+
 test('a loop that can’t take a step says why, and the step lands nowhere', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
   await editor.openSteps({ s1: check('s2', 's4'), s2: loop('s3'), s3: comment('inside'), s4: wait() });

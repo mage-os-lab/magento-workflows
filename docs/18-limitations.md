@@ -6,7 +6,7 @@ See [how to test a workflow](22-merchant-automation.md) with records that should
 ## Five limits behind most of the others
 
 1. **It works after the event, never during it.** A workflow starts when an order was placed, not while a customer is in the checkout. It can't block, price or show anything in the storefront.
-2. **One path at a time.** Steps run one after another. There are no parallel paths that meet again, and a workflow can't call another one. A loop can't contain another loop, a delay, a wait or an approval ([08 — Loops](08-execution-model.md#loops)).
+2. **One path at a time.** Steps run one after another. There are no parallel paths that meet again, and a workflow can't call another one. Loops can have two levels. Delays, waits and approvals belong outside both levels ([08 — Loops](08-execution-model.md#loops)).
 3. **It knows certain records.** Conditions work on orders, carts, customers, products, categories, newsletter subscribers, cart price rules, coupons, CMS pages and blocks, and on returns, companies, gift cards and blog posts with their packages. Other packages can add more ([05 — Triggers](05-triggers.md), [06 — Conditions](06-conditions.md)).
 4. **Texts have a fixed set of filters.** `{% if %}`, `{% for %}`, filters and the calculator cover a lot ([07 — Variable resolution](07-actions.md#variable-resolution)), but there is no custom code. Anything beyond that needs an own action or an HTTP request.
 5. **Choose a starting point.** Use a shop event, a schedule or a manual start. The optional [incoming webhook](23-incoming-webhooks.md) can start a workflow from a signed message. It requires a configured connection and carries a limited set of fields. External systems can also answer an [approval](discovery/approval-gate.md).

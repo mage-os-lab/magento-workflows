@@ -282,8 +282,17 @@ class View extends Template
                     $loopOf[$inner] = $key;
                 }
             } elseif (isset($loopOf[$key])) {
-                $item = &$steps[$loopOf[$key]]['items'][(int) $row['iteration'] + 1];
-                $item['name'] ??= $this->getItemName($definition->getStep($loopOf[$key]), (int) $row['iteration']);
+                $index = (int) ($row['parent_iteration'] ?? $row['iteration']);
+                $item = &$steps[$loopOf[$key]]['items'][$index + 1];
+                $item['name'] ??= $this->getItemName($definition->getStep($loopOf[$key]), $index);
+                if (isset($row['parent_iteration'])) {
+                    $described['name'] = (string) __(
+                        'Item %1.%2 · %3',
+                        $index + 1,
+                        (int) $row['iteration'] + 1,
+                        $described['name'] ?: $described['title']
+                    );
+                }
                 $item['steps'][] = $described;
                 $item['failed'] = ($item['failed'] ?? false) || $row['status'] === 'failed';
                 unset($item);
@@ -442,7 +451,8 @@ class View extends Template
         $itemSelect = (clone $select)
             ->where('iteration IS NOT NULL')
             ->where(
-                $connection->quoteInto('iteration < ?', StepRows::LOOP_ITEMS_SHOWN)
+                '(' . $connection->quoteInto('iteration < ?', StepRows::LOOP_ITEMS_SHOWN)
+                . $connection->quoteInto(' AND (parent_iteration IS NULL OR parent_iteration < ?))', StepRows::LOOP_ITEMS_SHOWN)
                 . ' OR ' . $connection->quoteInto('status = ?', WorkflowExecutionStepInterface::STATUS_FAILED)
             )
             ->limit(self::MAX_ITEM_STEPS);

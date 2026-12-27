@@ -69,8 +69,7 @@ class LoopItems
             );
         }
 
-        $limit = (int) $this->scopeConfig->getValue(self::CONFIG_LIMIT);
-        $limit = $limit > 0 ? $limit : self::DEFAULT_LIMIT;
+        $limit = $this->limit();
         if ($total <= $limit) {
             return ['items' => $items, 'total' => $total, 'message' => null];
         }
@@ -83,6 +82,30 @@ class LoopItems
                 $limit
             ),
         ];
+    }
+
+    public function limit(): int
+    {
+        $limit = (int) $this->scopeConfig->getValue(self::CONFIG_LIMIT);
+        return $limit > 0 ? $limit : self::DEFAULT_LIMIT;
+    }
+
+    /**
+     * Prefer the innermost matching item. A missing ID on that item still
+     * skips the action, even when the parent has an ID for the same type.
+     *
+     * @param string[] $types
+     */
+    public function itemFor(array $types, ExecutionContextInterface $ctx): mixed
+    {
+        $item = $ctx->resolvePath('item');
+        $parent = $ctx->resolvePath('loop.parent');
+        if (is_array($parent) && array_intersect($types, $this->getRecordTypes($parent))
+            && (!is_array($item) || !array_intersect($types, $this->getRecordTypes($item)))
+        ) {
+            return $parent;
+        }
+        return $item;
     }
 
     /**
@@ -134,7 +157,7 @@ class LoopItems
     public function findRecordId(string $entityType, ExecutionContextInterface $ctx): ?int
     {
         $workflowEntity = (string) ($ctx->getWorkflow()['entity_type'] ?? '');
-        $item = $ctx->resolvePath('item');
+        $item = $this->itemFor([$entityType], $ctx);
         if ($workflowEntity !== $entityType && (!is_array($item) || $this->getIdField($item, $entityType) === null)) {
             return null;
         }

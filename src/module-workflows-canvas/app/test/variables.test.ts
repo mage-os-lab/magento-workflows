@@ -49,6 +49,24 @@ describe('values a step can use', () => {
     }
   });
 
+  it('names both levels in any node order and does not auto-select the outer list again', () => {
+    const orders = value('trigger.orders', 'Event', { type: 'list', columns: ['number'] });
+    const lines = value('item.lines', 'Current item', { type: 'list', columns: ['sku'] });
+    const flow = {
+      entry: 'outer',
+      nodes: [
+        { id: 'inner', data: { step: { type: 'foreach', list: 'item.lines' } } },
+        { id: 'outer', data: { step: { type: 'foreach', list: 'trigger.orders' } } },
+        { id: 'write', data: { step: { type: 'action' } } },
+      ],
+      edges: [{ source: 'outer', sourceHandle: 'body', target: 'inner' }, { source: 'inner', sourceHandle: 'body', target: 'write' }],
+    } as unknown as Graph;
+    expect(withLikelyList(flow, 'inner', config, [orders])).toBe(flow);
+    const values = variablesFor({ ...EMPTY_CATALOG, variables: [orders, lines] }, flow, 'write', config, String);
+    expect(values.slice(0, 4).map((v) => v.path)).toEqual(['item.sku', 'loop.index', 'loop.parent.number', 'loop.parent_index']);
+    expect(values.filter((v) => v.path.startsWith('steps.'))).toEqual([]);
+  });
+
   it('starts with what is closest', () => {
     const catalog = { ...EMPTY_CATALOG, variables: [value('trigger.coupon_code', 'Cart')] };
     const known = [value('steps.c.coupon_code', ''), value('item.sku', 'Current item')];

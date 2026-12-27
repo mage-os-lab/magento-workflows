@@ -630,8 +630,8 @@ function renameReferences(step: StepNode, names: Map<string, string>): StepNode 
   return JSON.parse(json.replace(/steps\.@/g, 'steps.')) as StepNode;
 }
 
-/** Steps that can't be inside a loop: a loop never pauses and never nests. */
-export const NOT_IN_LOOPS: readonly string[] = ['foreach', 'delay', 'wait', 'approval'];
+/** Steps that pause a run can't be inside either level of a loop. */
+export const NOT_IN_LOOPS: readonly string[] = ['delay', 'wait', 'approval'];
 
 function loopBody(graph: Graph, loop: string): Set<string> {
   return reachableFrom(graph, targetAt(graph, { source: loop, handle: 'body' }));
@@ -640,14 +640,17 @@ function loopBody(graph: Graph, loop: string): Set<string> {
 /** Steps that can't be where they are: pausing inside a loop, or shared by a loop and the steps around it. */
 export function misplacedInLoops(graph: Graph): string[] {
   const wrong = new Set<string>();
+  const nested = new Set<string>();
   for (const loop of graph.nodes.filter((n) => n.data.step.type === 'foreach')) {
     const body = loopBody(graph, loop.id);
     for (const id of body) {
       const outside = (p: Point): boolean =>
         !body.has(p.source) && !(p.source === loop.id && p.handle === 'body');
-      if (NOT_IN_LOOPS.includes(findStep(graph, id)?.data.step.type ?? '') || incomingPoints(graph, id).some(outside)) {
+      const type = findStep(graph, id)?.data.step.type ?? '';
+      if (NOT_IN_LOOPS.includes(type) || nested.has(id) || incomingPoints(graph, id).some(outside)) {
         wrong.add(id);
       }
+      if (type === 'foreach') nested.add(id);
     }
   }
   return [...wrong];

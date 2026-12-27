@@ -46,9 +46,14 @@ class Definition
     ];
 
     /**
-     * What may run once per item. Nothing that parks the run, and no loop in a loop.
+     * A loop cannot park a run. LoopCheck also enforces a maximum depth of two.
      */
-    public const LOOP_STEP_TYPES = [self::STEP_ACTION, self::STEP_BRANCH, self::STEP_SWITCH, self::STEP_STOP];
+    public const LOOP_STEP_TYPES = [
+        self::STEP_ACTION, self::STEP_BRANCH, self::STEP_SWITCH, self::STEP_STOP, self::STEP_FOREACH,
+    ];
+
+    /** @var array<string, string[]>|null computed once for the immutable graph */
+    private ?array $loopsByStep = null;
 
     private const MAX_LABEL_LENGTH = 100;
 
@@ -588,18 +593,38 @@ class Definition
     }
 
     /**
-     * The loop a step belongs to, or null
+     * Outermost first, regardless of the order of steps in the saved document.
+     *
+     * @return string[]
+     */
+    public function getEnclosingLoops(string $stepKey): array
+    {
+        if ($this->loopsByStep === null) {
+            $this->loopsByStep = [];
+            $sizes = [];
+            foreach ($this->steps as $key => $step) {
+                if (($step['type'] ?? null) === self::STEP_FOREACH) {
+                    $body = $this->getLoopSteps((string) $key);
+                    foreach ($body as $inside) {
+                        $sizes[$inside][$key] = count($body);
+                    }
+                }
+            }
+            foreach ($sizes as $inside => $parents) {
+                arsort($parents);
+                $this->loopsByStep[$inside] = array_map('strval', array_keys($parents));
+            }
+        }
+        return $this->loopsByStep[$stepKey] ?? [];
+    }
+
+    /**
+     * The innermost loop a step belongs to, or null
      */
     public function getLoopOf(string $stepKey): ?string
     {
-        foreach ($this->steps as $key => $step) {
-            if (($step['type'] ?? null) === self::STEP_FOREACH
-                && in_array($stepKey, $this->getLoopSteps((string) $key), true)
-            ) {
-                return (string) $key;
-            }
-        }
-        return null;
+        $loops = $this->getEnclosingLoops($stepKey);
+        return $loops[array_key_last($loops)] ?? null;
     }
 
     /**
