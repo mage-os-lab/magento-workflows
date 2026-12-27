@@ -3,9 +3,9 @@
     "template": {
         "code": "weekly-sales-report",
         "title": "Get a weekly sales report by email",
-        "description": "Every Monday morning, you get the sales of the last seven days next to the week before, and the number of new customers.",
+        "description": "Every Monday, see what changed in sales and refunds from one week to the next, how many customers joined and how many orders still need a first shipment.",
         "category": "See your numbers",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "requires": {
             "schema": 5,
             "actions": [
@@ -45,15 +45,8 @@
                     "type": "action",
                     "action": "data.sales_figures",
                     "config": {
-                        "period": "last_7_days"
-                    },
-                    "next": "week_before"
-                },
-                "week_before": {
-                    "type": "action",
-                    "action": "data.sales_figures",
-                    "config": {
-                        "period": "previous_7_days"
+                        "period": "last_7_days",
+                        "comparison": "previous_period"
                     },
                     "next": "new_customers"
                 },
@@ -61,7 +54,7 @@
                     "type": "action",
                     "action": "data.find_customers",
                     "config": {
-                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"-7 days\"}]}",
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ steps.this_week.from }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\"<=\",\"value\":\"{{ steps.this_week.to }}\"}]}",
                         "limit": 1
                     },
                     "next": "open_orders"
@@ -70,7 +63,7 @@
                     "type": "action",
                     "action": "data.find_orders",
                     "config": {
-                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"processing\"}]}",
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"state\",\"operator\":\"==\",\"value\":\"processing\"},{\"type\":\"search.field\",\"attribute\":\"awaiting_first_shipment\",\"operator\":\"==\",\"value\":\"1\"}]}",
                         "limit": 1
                     },
                     "next": "send_report"
@@ -82,7 +75,7 @@
                         "to": "%param.email%",
                         "content": "text",
                         "subject": "Your week: {{ steps.this_week.revenue }}",
-                        "body": "Good morning,\n\nThis was your week from {{ steps.this_week.from }} to {{ steps.this_week.to }}. The numbers in brackets are from the week before.\n\nOrders: {{ steps.this_week.orders }} ({{ steps.week_before.orders }})\nRevenue: {{ steps.this_week.revenue }} ({{ steps.week_before.revenue }})\nAverage order: {{ steps.this_week.average }} ({{ steps.week_before.average }})\nDiscounts: {{ steps.this_week.discounts }} ({{ steps.week_before.discounts }})\nRefunds: {{ steps.this_week.refunded }} ({{ steps.week_before.refunded }})\n\nNew customers: {{ steps.new_customers.count }}\nOrders to ship: {{ steps.open_orders.count }}",
+                        "body": "Good morning,\n\nHere are your sales from {{ steps.this_week.from }} to {{ steps.this_week.to }}. Figures in brackets are for {{ steps.this_week.comparison_from }} to {{ steps.this_week.comparison_to }}.\n\nOrders: {{ steps.this_week.orders }} ({{ steps.this_week.comparison_orders }})\nRevenue: {{ steps.this_week.revenue }} ({{ steps.this_week.comparison_revenue }})\nAverage order: {{ steps.this_week.average }} ({{ steps.this_week.comparison_average }})\nDiscounts: {{ steps.this_week.discounts }} ({{ steps.this_week.comparison_discounts }})\nRefunds: {{ steps.this_week.refunded }} ({{ steps.this_week.comparison_refunded }})\nAfter refunds: {{ steps.this_week.after_refunds }} ({{ steps.this_week.comparison_after_refunds }})\n\nRevenue change: {{ steps.this_week.revenue_change }}\nChange after refunds: {{ steps.this_week.after_refunds_change }}\nNew customers: {{ steps.new_customers.count }}\n\nProcessing orders awaiting their first shipment right now: {{ steps.open_orders.count }}",
                         "with_layout": true
                     },
                     "next": null
@@ -91,16 +84,13 @@
             "ui": {
                 "nodes": {
                     "this_week": {
-                        "title": "Add up the last seven days"
-                    },
-                    "week_before": {
-                        "title": "Add up the seven days before"
+                        "title": "Compare the last two weeks"
                     },
                     "new_customers": {
                         "title": "Get the new customers"
                     },
                     "open_orders": {
-                        "title": "Get the orders to ship"
+                        "title": "Count processing orders awaiting their first shipment"
                     },
                     "send_report": {
                         "title": "Email the report"

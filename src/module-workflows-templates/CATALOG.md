@@ -120,7 +120,7 @@ records, or [how to write a template](templates/README.md).
 
 | Template | What it does | Starts | Questions | Needs |
 |---|---|---|---|---|
-| **Get a weekly sales report by email**<br>`weekly-sales-report` | Every Monday morning, you get the sales of the last seven days next to the week before, and the number of new customers. | Every Monday at 07:00 | Who gets the email? | `workflows-customer`<br>`workflows-sales`<br>`workflows-scheduler` |
+| **Get a weekly sales report by email**<br>`weekly-sales-report` | Every Monday, see what changed in sales and refunds from one week to the next, how many customers joined and how many orders still need a first shipment. | Every Monday at 07:00 | Who gets the email? | `workflows-customer`<br>`workflows-sales`<br>`workflows-scheduler` |
 | **Get yesterday's sales on Slack**<br>`slack-daily-sales` | Every morning, your team sees on Slack how many orders came in yesterday and what they were worth. | Every day at 08:00 | Slack channel | `workflows-sales`<br>`workflows-scheduler`<br>`workflows-slack` |
 | **Get your daily sales by email**<br>`daily-sales-report` | Every morning, you get yesterday's number of orders and revenue, and the five largest orders. | Every day at 07:00 | Who gets the email? | `workflows-sales`<br>`workflows-scheduler` |
 | **Keep a list of your orders in Google Sheets**<br>`google-sheet-orders` | Every new order becomes a row in your sheet, with date, country, total and coupon code. | Order Created | Google Sheet | `workflows-google-sheets`<br>`workflows-sales` |
