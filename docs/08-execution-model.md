@@ -1,29 +1,32 @@
 # 08 — Execution Model & Queue Topology
 
 ```
-async-events event.trigger.consumer ──> WorkflowNotifier ──> workflow.dispatch (topic)
-                                                                   │
-                                          workflow.execute.consumer (N instances, horizontal)
-                                                                   │
-                     ┌─ evaluate root conditions (two-phase) ── false ─> log, complete(skipped)
-                     └─ true: walk step graph
-                            action  -> execute inline, persist step result
-                            branch  -> evaluate, follow edge
-                            switch  -> evaluate cases top-down, follow first match (or default)
-                            delay   -> persist state=waiting, resume_at; RELEASE message
-                            wait    -> persist state=waiting + waiting_event; park until event or timeout
-                            approval-> persist state=waiting + open approval task; park until decision or timeout
-                            stop    -> complete
+Order event
+  → event.trigger.consumer (Async Events)
+  → WorkflowNotifier dispatches the run
+  → mageos.workflow.execute (topic and consumer)
+      ├─ Root conditions fail → record a skipped run
+      └─ Root conditions pass → follow the steps
+           action    → perform the action and record the result
+           branch    → choose a path
+           switch    → take the first matching case or the default
+           delay     → wait until the stored time
+           wait      → wait for an event or a timeout
+           approval  → wait for a decision or a timeout
+           stop      → finish the run
+
+Wake up a waiting run
+  → publish the run ID to mageos.workflow.resume
+  → mageos.workflow.resume (consumer) continues the run
 ```
 
 ## Resumption after delays
 
-| Queue backend | Mechanism |
-|---|---|
-| RabbitMQ | Per-delay message via DLX+TTL parking queue (the same pattern async-events uses for retry backoff) |
-| DB queue | Cron sweeper (1 min) on `INDEX(status, resume_at)` |
-
-Both paths converge on a `workflow.resume` consumer. It continues with the record as it is then ([Conditions §Delay semantics](06-conditions.md#delay-semantics)). RabbitMQ is documented as recommended, and required for sub-minute delay precision — the identical stance async-events takes for retry backoff.
+On both RabbitMQ and the database queue, the `mageos_workflows_resume_sweeper` cron job
+checks due steps every minute. It claims each waiting run with a conditional update and
+publishes the run ID to `mageos.workflow.resume`. If publishing fails, it releases the claim
+for the next sweep. The consumer continues with the
+[current record](06-conditions.md#delay-semantics). Allow for cron and queue latency.
 
 `resume_at` — for delays and wait timeouts alike — is ceiling-clamped to `mageos_workflows/guards/max_delay_days` (default 365) with a logged warning when the clamp fires, so a mistyped duration cannot park an execution silently for a year.
 
@@ -62,7 +65,7 @@ A `wait` step parks the execution (`status = waiting`) with the awaited event na
 - **Event match** — the hidden wait subscription (`workflow:<id>:wait:<event>`, see [Triggers](05-triggers.md)) delivers the event to `Dispatcher::resumeWaiting()`, which selects parked executions matching `(workflow_id, waiting_event, entity_id)` and claims each with an atomic `waiting → pending` conditional UPDATE — a concurrent timeout sweep or duplicate event delivery loses the race cleanly. The event payload is written into the wait step row's result *before* the resume is published.
 - **Timeout** — the resume sweeper claims the execution once the timeout deadline passes (computed like any delay and subject to the same max-delay ceiling); wait timeouts ride the sweeper on both queue backends.
 
-Both converge on the same `workflow.resume` consumer, which routes `on_event` or `on_timeout` depending on whether the step row carries an event result, and injects `{resolution: "event"|"timeout", event: <payload>}` as the wait step's output — available to downstream branches and interpolation as `steps.<key>.*`.
+Both converge on the same `mageos.workflow.resume` consumer, which routes `on_event` or `on_timeout` depending on whether the step row carries an event result, and injects `{resolution: "event"|"timeout", event: <payload>}` as the wait step's output — available to downstream branches and interpolation as `steps.<key>.*`.
 
 ## Switch steps (schema 3)
 
@@ -74,7 +77,7 @@ A `switch` step is a multi-way `branch`: `Executor::runSwitchStep()` hydrates th
 
 An `approval` step is a `wait` whose "event" is a human decision instead of a Magento event, and whose timeout **is** the SLA clock ([Approval Gate discovery](discovery/approval-gate.md)). It parks exactly like `wait`: `status = waiting`, `resume_at = now + config.timeout` (same `DelayCalculator`, same max-delay ceiling), with **`current_step` left on the gate itself**. The park path additionally opens one approval task through the core `ApprovalTaskManagerInterface` seam — idempotent on `(execution_id, step_key)`, so a redelivered park after a crash re-attaches to the existing open task rather than creating a second.
 
-Where `wait` has two wake paths, an approval gate has three, all converging on the existing `workflow.resume` consumer:
+Where `wait` has two wake paths, an approval gate has three, all converging on the existing `mageos.workflow.resume` consumer:
 
 - **Decision** (admin UI or the optional addon's REST API) — `ApprovalService::decide()` races through the same two atomic claims `resumeWaiting()` uses: a task claim (`UPDATE … WHERE uuid=? AND status='open'` — the decision-vs-decision arbiter, first click wins) and an execution claim (the same conditional `waiting → pending` UPDATE — the decision-vs-timeout arbiter: if the sweeper already claimed the execution, the task claim rolls back to `open` and the caller is told the gate already expired). Result is written to the parked step row **before** the resume is published; a publish failure rolls both claims back.
 - **Timeout** — the existing resume sweeper claims the execution once `resume_at` passes; zero new sweep code, the sweep *is* the SLA breach. `ResumeConsumer` marks the task `expired`.
@@ -157,9 +160,9 @@ The state is a flag (`flag` table) and not a setting, so consumers that run for 
 
 ## Scaling and sizing
 
-Consumers scale horizontally and off-box exactly like async-events consumers — the same ops story clients already run.
-
-Sizing reality: a single `workflow.execute` consumer comfortably handles **hundreds of executions/min** when Phase-1 evaluation dominates ([Conditions §Two-phase evaluation](06-conditions.md#two-phase-evaluation-the-eav-at-scale-answer)); the ceiling is action side effects (order save ≈ 100–300ms), which parallelize across consumers.
+Measure queue depth, time to completion and memory with the actions your shop actually runs.
+Sending mail and changing orders take different amounts of work. See the
+[example measurements](15-operations.md#how-much-it-can-hold) before adjusting the worker count.
 
 For day-to-day running — required consumers, cron, the `workflow:health` and `workflow:stats` commands, and remediation for each health check — see the [Operations Guide](15-operations.md).
 

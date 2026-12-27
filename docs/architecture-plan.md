@@ -13,7 +13,7 @@ A merchant-facing, admin-native trigger → condition → action workflow engine
 | Decision | Rationale |
 |---|---|
 | Build native; do not embed n8n | Licensing (Sustainable Use / embed license), payload-JSON impedance vs. EAV/scopes/B2B, wrong user (ops vs. merchant) |
-| `mageos-async-events` is the event bus | Inherits queue transport, quadratic-backoff retry, UUID trace logging, ES/Lucene search, subscription model |
+| `mageos-async-events` is the event bus | Inherits queue transport, quadratic-backoff retry, UUID trace logging, delivery log search, subscription model |
 | Conditions extend `Magento\Rule\Model` | Free EAV introspection, merchant-familiar UI widget, battle-tested evaluation |
 | Actions = DI-registered pool | Standard Magento pattern (payment methods, totals collectors); third-party extensible by `di.xml` |
 | v1 UI is adminhtml forms, not a canvas | ~20% of the cost of React Flow; AutomateWoo proves the model. Canvas is v2 (since implemented as the optional `workflows-canvas` module — pending live-install verification) |
@@ -146,9 +146,9 @@ class WorkflowNotifier implements NotifierInterface   // metadata: "workflow"
 }
 ```
 
-Enabling a workflow programmatically creates a hidden async-event subscription (`event_name` = trigger ref, `metadata` = `workflow`, recipient = workflow ID). Disabling deactivates it. Consequences, all favorable:
+Turning on an event workflow creates a hidden Async Events subscription. Its `event_name` is the trigger reference, `metadata` is `workflow` and `recipient_url` is `workflow:<id>`. Turning off the workflow deactivates its subscription.
 
-- The engine inherits async-events' **queue transport, quadratic backoff retry, dead-lettering, UUID tracing, replay, and ES-indexed searchability** with zero code. A failed workflow dispatch is just a failed delivery — replayable from the existing admin grid.
+- Async Events delivers the trigger and tracks delivery attempts. Check its event log if no workflow run appears. Once dispatch succeeds, use the [run history](09-scope-acl-observability.md#observability) to investigate individual steps.
 - The **payload arrives pre-hydrated** by the event's declared service class (`OrderRepositoryInterface::get` etc.) — the same snapshot an HTTP subscriber would get. This is the trigger snapshot placed into execution `context.trigger`.
 - Trigger coverage = `async_events.xml` definitions. `mageos-common-async-events` covers customer/order/invoice/shipment basics; `workflows-triggers-core` fills gaps (order status change w/ from→to in payload, stock threshold crossed, review submitted, cart abandoned¹, customer group changed, credit memo, RMA if present).
 
@@ -278,25 +278,30 @@ Actions mutate entities; mutations fire events; events trigger workflows. Guards
 ## 7. Execution Model & Queue Topology
 
 ```
-async-events event.trigger.consumer ──> WorkflowNotifier ──> workflow.dispatch (topic)
-                                                                   │
-                                          workflow.execute.consumer (N instances, horizontal)
-                                                                   │
-                     ┌─ evaluate root conditions (two-phase) ── false ─> log, complete(skipped)
-                     └─ true: walk step graph
-                            action  -> execute inline, persist step result
-                            branch  -> evaluate, follow edge
-                            delay   -> persist state=waiting, resume_at; RELEASE message
-                            stop    -> complete
+Order event
+  → event.trigger.consumer (Async Events)
+  → WorkflowNotifier dispatches the run
+  → mageos.workflow.execute (topic and consumer)
+      ├─ Root conditions fail → record a skipped run
+      └─ Root conditions pass → follow the steps
+           action    → perform the action and record the result
+           branch    → choose a path
+           switch    → take the first matching case or the default
+           delay     → wait until the stored time
+           wait      → wait for an event or a timeout
+           approval  → wait for a decision or a timeout
+           stop      → finish the run
 
-Resumption: RabbitMQ -> per-delay message via DLX+TTL parking queue (same pattern
-async-events uses for retry backoff). DB queue -> cron sweeper (1 min) on
-INDEX(status, resume_at). Both paths converge on workflow.resume consumer.
+Wake up a waiting run
+  → publish the run ID to mageos.workflow.resume
+  → mageos.workflow.resume (consumer) continues the run
 ```
 
-Properties worth stating: executions are **resumable and crash-safe** (state is in DB before any side effect; consumer death mid-step = redelivery; steps are marked `running` with a claim timestamp so a sweeper can fail-or-retry zombies). Actions should be idempotent where cheap (add-comment dedupes on execution UUID); where not, at-least-once is documented per action. Consumers scale horizontally and off-box exactly like async-events consumers — same ops story your clients already run.
+The database tracks the current step. See [recovery after an interruption](15-operations.md#health-checks-reference) for retry limits and the precautions for external actions.
 
-Sizing reality: a single `workflow.execute` consumer comfortably handles hundreds of executions/min when Phase-1 evaluation dominates; the ceiling is action side effects (order save ≈ 100–300ms), which parallelize across consumers.
+Measure queue depth, time to completion and memory with the actions your shop actually runs.
+Sending mail and changing orders take different amounts of work. See the
+[example measurements](15-operations.md#how-much-it-can-hold) before adjusting the worker count.
 
 ---
 
@@ -309,13 +314,13 @@ Sizing reality: a single `workflow.execute` consumer comfortably handles hundred
 **Security hardening (adversarial pass):**
 
 - **Deferred privilege escalation is the core threat model.** Workflows are stored intent executed later with system privileges — the same class of problem as cron-injected code. Mitigations beyond authoring ACL: attribute allowlists per action (the set-customer-attribute action refuses system attributes — `password_hash`, `is_active`, ACL-relevant fields — via a deny-by-default list of attribute codes shipped in config); scope-check at *execution* time, not just authoring time (a workflow scoped to website 1 whose author lost website-1 access gets suspended, not silently escalated).
-- **Secrets:** dedicated ACL resource for secret CRUD, values encrypted via `EncryptorInterface`, write-only in the UI (never re-displayed), redacted in execution logs and ES documents by key prefix. Definitions reference secrets by name only — exports never contain values.
+- **Secrets:** dedicated ACL resource for secret CRUD, values encrypted via `EncryptorInterface`, write-only in the UI (never re-displayed), masked in run details. Definitions reference secrets by name only — exports never contain values.
 - **Import is untrusted input:** validate against the published JSON Schema, reject unknown action codes, and **re-authorize against the importing admin's ACL** — an imported definition containing actions the importer can't author fails loudly. Same check on programmatic creation via data patches (documented: patches run as system, agencies own that risk).
 - **Subscription ownership:** the hidden async-events subscriptions carry an `owner=workflow:<id>` marker; the async-events admin UI and REST API refuse mutation of owned subscriptions, preventing an out-of-band edit from redirecting a workflow's event stream.
-- **PII containment:** execution `context` holds entity snapshots (names, emails, addresses). Three controls: TTL pruning cron (default 90 days, configurable to hours), field-level redaction config applied before ES indexing (index metadata + IDs by default, full payload opt-in), and a hook into `CustomerRepository::delete` / GDPR erasure flows that scrubs matching execution contexts. Decide defaults *before* GA — retrofitting redaction into an existing ES index is miserable.
+- Limit retention of completed runs and scrub customer details after deletion. See [current behavior and limits](10-security.md#pii-containment).
 - **Manual mass-run:** confirmation modal with matched-count preview, per-run cap (default 1k, config), dedicated ACL resource, and full audit log entry (admin, workflow, entity ID list hash).
 
-**Observability:** execution grid (filterable by workflow/status/entity), drill-down timeline per execution showing each step's status/duration/result/error, linked to the async-events trace UUID so the full path event→delivery→execution is one correlated view. Reuse the ES indexing hook to index execution records for the same Lucene querying. Emit `workflow_execution_complete/failed` as ordinary Magento events for monitoring integrations. Counters via a `workflow:stats` CLI for quick prod triage.
+**Observability:** execution grid (filterable by workflow/status/entity), drill-down timeline per execution showing each step's status/duration/result/error, linked to the async-events trace UUID so the full path event→delivery→execution is one correlated view. The grid reads run history from the database. Emit `workflow_execution_complete/failed` as ordinary Magento events for monitoring integrations. Counters via a `workflow:stats` CLI for quick prod triage.
 
 ---
 
@@ -351,7 +356,7 @@ Triggers: negotiable quote created/updated/expired, PO submitted/approved/reject
 |---|---|---|
 | 0 — Spike | WorkflowNotifier E2E: subscription→dispatch→hardcoded condition→add-comment action. Validates the notifier seam and two-phase evaluation on a real payload | 2–3 wks |
 | 1 — MVP | Core engine (linear + delays), rule-model condition pool for order/customer/product, 12–15 core actions, form UI, execution logging, import/export CLI, loop guards, docs | 3.5–4.5 eng-months |
-| 2 — Depth | Scheduler + abandoned-cart trigger, branching in UI, webhook response capture, revalidation semantics, B2B pack, ES indexing of executions | 2–3 eng-months |
+| 2 — Depth | Scheduler + abandoned-cart trigger, branching in UI, webhook response capture, revalidation semantics, B2B pack | 2–3 eng-months |
 | 3 — Polish | Canvas, template gallery, dry-run, connectors program | 2–3 eng-months |
 
 Phase 1 is a shippable, sellable product. Test strategy: engine is highly unit-testable (condition eval, graph walker, variable resolver are pure-ish); integration tests per action against the standard M2 integration framework; one E2E per trigger via the manual-run CLI. Reuse async-events' CI shape (it already runs integration + API-functional suites in GH Actions).
@@ -361,7 +366,7 @@ Phase 1 is a shippable, sellable product. Test strategy: engine is highly unit-t
 | Risk | Mitigation |
 |---|---|
 | EAV hydration at scale | Two-phase evaluation (§5.2); static attribute classification at save time; workflow index cache; batch caps on scheduler |
-| DB-queue installs (no RabbitMQ) lack delayed delivery | Cron sweeper path (§7); document RabbitMQ as recommended, required for sub-minute delay precision — identical stance to async-events' retry backoff |
+| A wait continues late | Check the minute-by-minute sweep, the queue backlog and the resume consumer on both backends. See [delay resumption](08-execution-model.md#resumption-after-delays). |
 | Event loops from action side effects | Chain-depth guard + debounce (§6.5) |
 | `Magento\Rule` widget UX debt | Accept for v1; canvas replaces the *layout*, rule widget remains the condition editor even in v2 (it's the only EAV-aware editor that exists) |
 | Adobe pushes App Builder as the answer | Different market: on-prem/OS merchants and agencies who won't take a SaaS dependency; engine also runs on Adobe Commerce PaaS untouched |
@@ -373,7 +378,7 @@ Phase 1 is a shippable, sellable product. Test strategy: engine is highly unit-t
 | Duplicate side effects on at-least-once redelivery | Step claim timestamps + per-step dedupe key (execution UUID + step key) checked by non-idempotent actions (email send logs the key before SMTP) |
 | Entity deleted during a delay | Resume path treats missing-entity as `skipped` with explicit log status, never as error retry |
 | Timezone ambiguity (delays, schedules) | Delays are absolute durations (UTC arithmetic); schedules evaluate in *store* timezone with the store recorded on the execution — document loudly, it's the #1 support ticket generator in every scheduler ever shipped |
-| PII sprawl into ES / retained contexts | Redaction-by-default indexing, TTL pruning, GDPR erasure hook (§8) — GA blockers, not fast-follows |
+| Customer information in run history | Limit retention and scrub matching customer details after deletion. See [Security](10-security.md#pii-containment). |
 | Open: multi-source inventory semantics for stock actions | `product.set_stock` now takes an optional `source_code` (MSI-aware via `SourceItemsSave` when MSI is present — pending live-install verification); full MSI-aware config (per-stock salability, multi-source strategies) remains open |
 
 ---

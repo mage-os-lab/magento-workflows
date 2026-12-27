@@ -36,7 +36,7 @@
 - **Correlated tracing:** executions link to the async-events trace UUID, so the full path *event → delivery → execution* is one correlated view.
 - **Fan-out lineage:** fanned-out child executions carry an indexed `origin_uuid`; the execution grid's "Caused by" filter returns every child dispatched from one source event.
 - **Dry-run rows:** admin dry-runs persist as `mode = 'dry_run'` execution rows (a marker only — never a side-effect predicate), feeding the same execution grid and trace panel as live runs.
-- **No search index of runs.** Runs stay in the database, where the grid filters them and where they are cleaned up and anonymized. Async Events indexes its own event log, which only has the event's name and the IDs of the workflow and the run ([Security §PII containment](10-security.md#pii-containment)).
+- The grid filters run records in the shop database. Async Events can index its own delivery log separately. Review both when setting retention rules. See [run data and customer deletion](10-security.md#pii-containment).
 - **Monitoring events:** emit `workflow_execution_complete` / `workflow_execution_failed` as ordinary Magento events for monitoring integrations.
 - **CLI counters:** a `workflow:stats` command for quick prod triage.
 

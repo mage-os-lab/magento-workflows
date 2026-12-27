@@ -109,8 +109,8 @@ through, so the existing debounce mechanism cannot dedupe flushes.
 
 ### B3 — Post-hoc digests over execution history (query the log, not the stream)
 
-"Summarize what workflows did" is reporting, not workflow execution — served better by the ES
-indexing + `workflow:stats` surfaces ([09 — Observability](../09-scope-acl-observability.md#observability)).
+Use the run grid and `workflow:stats` to summarize past executions
+([Observability](../09-scope-acl-observability.md#observability)).
 Rejected as out of scope here.
 
 **Recommendation: B1 now, B2 as the follow-on** sharing all of §4–5. B1 validates the context
