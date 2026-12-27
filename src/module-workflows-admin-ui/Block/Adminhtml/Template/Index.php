@@ -123,9 +123,7 @@ class Index extends Template
      */
     public function getUseUrl(TemplateSummary $summary): string
     {
-        return $this->editorUrl->hasVisualEditor() && $this->isCompatible($summary)
-            ? $this->getUrl('mageos_workflows_canvas/canvas/edit', ['template' => $summary->getCode()])
-            : $this->getUrl('mageos_workflows/template/view', ['code' => $summary->getCode()]);
+        return $this->editorUrl->getTemplate($summary->getCode(), $this->isCompatible($summary));
     }
 
     public function getCreateUrl(): string

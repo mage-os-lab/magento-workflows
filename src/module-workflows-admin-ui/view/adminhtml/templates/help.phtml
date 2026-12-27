@@ -1,0 +1,176 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ *
+ * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Help $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$topics = $block->getTopics();
+$templatesUrl = $block->getTemplatesUrl();
+$exampleUrl = $block->getExampleUrl();
+$limit = $block->formatExampleAmount(500);
+$large = $block->formatExampleAmount(650);
+$small = $block->formatExampleAmount(250);
+$steps = [
+    [
+        'picture' => $block->getViewFileUrl('MageOS_WorkflowsAdminUi::images/guide/order.webp'),
+        'type' => __('Start'),
+        'label' => __('Order placed'),
+        'large' => __('Order for %1', $large),
+        'small' => __('Order for %1', $small),
+    ],
+    [
+        'picture' => $block->getViewFileUrl('MageOS_WorkflowsAdminUi::images/guide/condition.webp'),
+        'type' => __('Condition'),
+        'label' => __('Total over %1?', $limit),
+        'large' => __('Yes, over %1', $limit),
+        'small' => __('No, below %1', $limit),
+    ],
+    [
+        'picture' => $block->getViewFileUrl('MageOS_WorkflowsAdminUi::images/guide/hold.webp'),
+        'type' => __('Action'),
+        'label' => __('Put order on hold'),
+        'large' => __('Order on hold'),
+        'small' => __('Hold skipped'),
+    ],
+];
+?>
+<div class="wf-guide" data-mage-init='{"MageOS_WorkflowsAdminUi/js/help":{}}'>
+    <button class="wf-guide-menu" type="button" aria-expanded="false" hidden
+            aria-label="<?= $escaper->escapeHtmlAttr(__('Main menu')) ?>">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M3 6h18M3 12h18M3 18h18"/>
+        </svg>
+    </button>
+    <section class="wf-guide__hero" aria-labelledby="wf-example-title">
+        <div class="wf-guide__intro">
+            <div class="wf-guide__eyebrow">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+                    <rect x="3" y="3" width="7" height="7" rx="2"/>
+                    <rect x="14" y="14" width="7" height="7" rx="2"/>
+                    <path d="M6.5 10v4a3.5 3.5 0 0 0 3.5 3.5h4M11 14.5l3 3-3 3"/>
+                </svg>
+                <?= $escaper->escapeHtml(__('Quick start')) ?>
+            </div>
+            <h2 id="wf-example-title"><?= $escaper->escapeHtml(
+                $templatesUrl ? __('Build your first workflow') : __('See a workflow in action')
+            ) ?></h2>
+            <p><?= $escaper->escapeHtml(__(
+                'Choose a start, a condition and an action. Try holding large orders for review without changing your shop.'
+            )) ?></p>
+            <div class="wf-guide__actions">
+                <?php if ($templatesUrl): ?>
+                    <a class="wf-guide__primary" href="<?= $escaper->escapeUrl($exampleUrl ?? $templatesUrl) ?>">
+                        <?= $escaper->escapeHtml($exampleUrl ? __('Set up this example') : __('Start from a template')) ?>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17">
+                            <path d="M4 12h16m-7-7 7 7-7 7"/>
+                        </svg>
+                    </a>
+                <?php endif; ?>
+                <button class="wf-guide__play" type="button" data-guide-play hidden
+                        data-large="<?= $escaper->escapeHtmlAttr(__('Try a %1 order', $large)) ?>"
+                        data-small="<?= $escaper->escapeHtmlAttr(__('Try a %1 order', $small)) ?>">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16">
+                        <path d="M7 4.7v14.6L19 12Z" fill="currentColor"/>
+                    </svg>
+                    <span><?= $escaper->escapeHtml(__('Play example')) ?></span>
+                </button>
+            </div>
+        </div>
+        <figure class="wf-guide__example">
+            <ol class="wf-guide__steps">
+                <?php foreach ($steps as $index => $step): ?>
+                    <li>
+                        <div class="wf-guide__art">
+                            <img alt="" width="148" height="148" src="<?= $escaper->escapeUrl($step['picture']) ?>">
+                            <?php if ($index < count($steps) - 1): ?>
+                                <svg aria-hidden="true" viewBox="0 0 90 40" class="wf-guide__connector">
+                                    <path d="M4 29C28 4 58 4 84 26" stroke-dasharray="3 6"/>
+                                    <path d="M81 15l4 12-13 1"/>
+                                </svg>
+                            <?php endif; ?>
+                        </div>
+                        <span class="wf-guide__kind"><?= $escaper->escapeHtml($step['type']) ?></span>
+                        <strong data-large="<?= $escaper->escapeHtmlAttr($step['large']) ?>"
+                                data-small="<?= $escaper->escapeHtmlAttr($step['small']) ?>"><?=
+                            $escaper->escapeHtml($step['label']) ?></strong>
+                    </li>
+                <?php endforeach; ?>
+            </ol>
+            <figcaption class="wf-guide__outcome" role="status" aria-atomic="true"
+                        data-large="<?= $escaper->escapeHtmlAttr(__(
+                            'The %1 order would go on hold for review.', $large
+                        )) ?>"
+                        data-small="<?= $escaper->escapeHtmlAttr(__(
+                            'The %1 order would continue as usual.', $small
+                        )) ?>"></figcaption>
+        </figure>
+    </section>
+    <div class="wf-guide__reference">
+        <nav class="wf-guide__topics" aria-labelledby="wf-topics-title">
+            <h2 id="wf-topics-title"><?= $escaper->escapeHtml(__('Help topics')) ?></h2>
+            <?php foreach ($topics as $topic): ?>
+                <a href="#wf-topic-<?= $escaper->escapeHtmlAttr($topic['id']) ?>" data-guide-topic>
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                        <?php if ($topic['id'] === 'start'): ?>
+                            <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/>
+                        <?php elseif ($topic['id'] === 'manage'): ?>
+                            <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/>
+                            <circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+                        <?php elseif ($topic['id'] === 'fix'): ?>
+                            <circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.2"/>
+                        <?php else: ?>
+                            <path d="M8 19 3 22v-6a9 9 0 1 1 5 3Z"/><path d="M8 11h.2M12 11h.2M16 11h.2"/>
+                        <?php endif; ?>
+                    </svg>
+                    <span><?= $escaper->escapeHtml($topic['title']) ?></span>
+                    <span class="wf-guide__count"><?= (int) count($topic['items']) ?></span>
+                </a>
+            <?php endforeach; ?>
+            <?= $block->getChildHtml('guide_actions') ?>
+        </nav>
+        <div class="wf-guide__questions">
+            <div class="wf-guide__search" hidden>
+                <label for="wf-help-query">
+                    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24">
+                        <circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>
+                    </svg>
+                    <span class="wf-guide__sr"><?= $escaper->escapeHtml(__('Search all help topics')) ?></span>
+                </label>
+                <input type="search" autocomplete="off" id="wf-help-query"
+                       placeholder="<?= $escaper->escapeHtmlAttr(__('Search all questions')) ?>">
+            </div>
+            <div class="wf-guide__results" role="status" data-results="<?= $escaper->escapeHtmlAttr(
+                __('Search results (%1)')
+            ) ?>"></div>
+            <?php foreach ($topics as $topic): ?>
+                <section class="wf-guide__topic" id="wf-topic-<?= $escaper->escapeHtmlAttr($topic['id']) ?>">
+                    <h2><?= $escaper->escapeHtml($topic['title']) ?></h2>
+                    <?php foreach ($topic['items'] as $item): ?>
+                        <details>
+                            <summary>
+                                <?= $escaper->escapeHtml($item['question']) ?>
+                                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
+                                    <path d="m6 9 6 6 6-6"/>
+                                </svg>
+                            </summary>
+                            <p>
+                                <?= $escaper->escapeHtml($item['answer']) ?>
+                                <?php if (isset($item['link'])): ?>
+                                    <a href="<?= $escaper->escapeUrl($item['link']['url']) ?>"><?=
+                                        $escaper->escapeHtml($item['link']['label']) ?></a>
+                                <?php endif; ?>
+                            </p>
+                        </details>
+                    <?php endforeach; ?>
+                </section>
+            <?php endforeach; ?>
+            <div class="wf-guide__empty" hidden>
+                <p><?= $escaper->escapeHtml(__('No matching questions. Try a different word or browse the topics.')) ?></p>
+                <button type="button"><?= $escaper->escapeHtml(__('Clear search')) ?></button>
+            </div>
+        </div>
+    </div>
+</div>
