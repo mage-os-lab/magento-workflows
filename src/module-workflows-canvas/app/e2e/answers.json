@@ -1,4 +1,10 @@
 {
+ "actionSetup": {
+  "missing": {
+   "text": "Needs a Slack workspace. None is connected yet.",
+   "url": "/mageos_workflows/connection/index/"
+  }
+ },
  "aiDraft": {
   "ok": true,
   "trigger_suggestion": {
@@ -230,6 +236,7 @@
   "endpoints": {
    "executionSteps": "/mageos_workflows_canvas/data/executionSteps/",
    "options": "/mageos_workflows/data/options/",
+   "actionSetup": "/mageos_workflows/data/actionSetup/",
    "variables": "/mageos_workflows/data/variables/",
    "conditionMeta": "/mageos_workflows/data/conditionMeta/",
    "saveJson": "/mageos_workflows/workflow/saveJson/",
@@ -351,6 +358,7 @@
   "actionsMeta": [
    {
     "code": "notify.email",
+    "checkSetup": false,
     "label": "Send Email",
     "group": "Notify",
     "applicableEntities": [

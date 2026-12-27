@@ -94,10 +94,13 @@ function OptionMenu({ field, config, hidden, chosen, onPick, onClear, onCreate, 
   const source = field.options_search?.source ?? '';
   const [query, setQuery] = useState(list.typed);
   const { found, failed, again } = useOptions(config, source, query);
-  const offered = (found ?? []).filter((o) => !hidden.includes(String(o.value)));
+  // Connection sources can send advice alongside real channels or sheets. A hint has no ID.
+  const isHint = (o: ConfigFieldOption): boolean => Boolean(field.connection) && o.value === '';
+  const advice = (found ?? []).filter(isHint).map((o) => o.label).join(' ');
+  const offered = (found ?? []).filter((o) => !isHint(o) && !hidden.includes(String(o.value)));
   const isShort = query.length < (field.options_search?.min_chars ?? 0);
   // Nothing there: creating it is the only entry, so that Enter takes it
-  const isMissing = found !== null && offered.length === 0 && !isShort && onCreate !== undefined;
+  const isMissing = found !== null && offered.length === 0 && !isShort && !advice && onCreate !== undefined;
   const groups = useMemo<MenuGroup[]>(
     () => [
       { label: '', items: onClear && query === '' ? [{ key: '', label: t('None') }] : [] },
@@ -118,6 +121,7 @@ function OptionMenu({ field, config, hidden, chosen, onPick, onClear, onCreate, 
       label={field.label}
       placeholder={field.placeholder ?? t('Search')}
       groups={groups}
+      header={advice && groups.some((group) => group.items.length > 0) ? <p role="status" className="wfe-menu__advice">{advice}</p> : undefined}
       chosen={chosen}
       onQuery={setQuery}
       wayOn={() =>
@@ -127,7 +131,7 @@ function OptionMenu({ field, config, hidden, chosen, onPick, onClear, onCreate, 
           </button>
         )
       }
-      empty={failed ? t('The list couldn’t be loaded.') : found === null ? t('Searching…') : isShort ? t('Type a few letters to search.') : query === '' ? `${t('There is nothing to choose from yet.')} ${field.help ?? ''}` : undefined}
+      empty={failed ? t('The list couldn’t be loaded.') : found === null ? t('Searching…') : isShort ? t('Type a few letters to search.') : advice || (query === '' ? `${t('There is nothing to choose from yet.')} ${field.help ?? ''}` : undefined)}
       footer={
         onCreate && field.create && (offered.length > 0 || (found === null && query !== '')) ? (
           <button type="button" className="wfe-menu__item wfe-menu__extra is-last" onClick={create}>
@@ -142,7 +146,7 @@ function OptionMenu({ field, config, hidden, chosen, onPick, onClear, onCreate, 
           return;
         }
         onClose();
-        const option = found?.find((o) => String(o.value) === key);
+        const option = offered.find((o) => String(o.value) === key);
         if (option) {
           onPick(option);
         } else {

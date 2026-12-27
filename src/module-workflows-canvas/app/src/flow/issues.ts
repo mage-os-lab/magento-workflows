@@ -93,7 +93,7 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
   for (const node of graph.nodes) {
     const add = (text: string, blocking = true): number => issues.push({ step: node.id, text, blocking });
     if (node.data.degraded) {
-      add(t('This step isn’t available in your shop any more. Delete it or install its extension.'));
+      add(t('The extension for this step is off or missing. Ask your administrator to restore it before turning on the workflow.'));
       continue;
     }
     if (!isConnected(graph, node.id)) {

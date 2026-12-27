@@ -161,6 +161,50 @@ test('a workflow built with the mouse is saved, turned on and runs', async ({ pa
   expect(await comments(page, small)).not.toContain('Built with the mouse');
 });
 
+test('checking Slack setup preserves a saved draft and the last line of its message', async ({ page }) => {
+  await page.goto('backend/mageos_workflows/workflow/index');
+  await expect(page.locator('.admin__control-support-text').filter({ hasText: /\d+ records? found/ }).first()).toBeVisible();
+  await page.getByRole('link', { name: 'Create workflow' }).click();
+  const editor = new EditorPage(page);
+  await editor.startWith('Order Created');
+  const response = page.waitForResponse((r) => r.url().includes('/data/actionSetup/'));
+  await editor.add('Send Slack Message');
+  const result = await response;
+  expect(result.status()).toBe(200);
+  expect(result.request().method()).toBe('POST');
+  expect(result.headers()['cache-control']).toContain('no-store');
+  const panel = page.locator('.wfe-panel');
+  const message = panel.getByRole('textbox', { name: 'Message' });
+  const text = 'Please prepare this order for pickup.';
+  await message.press('Control+a');
+  await page.keyboard.type(text);
+  await expect(page.getByRole('status').filter({ hasText: /^Saved/ })).toBeVisible();
+
+  // The template scenarios can leave a synthetic workspace in a disposable shop.
+  const setup = panel.locator('.wfe-service-setup');
+  if ((await result.json()).missing === null) {
+    await expect(setup).toHaveCount(0);
+  } else {
+    await expect(setup.getByRole('link')).toHaveAttribute('href', /\/mageos_workflows\/connection\/index\//);
+    const recheck = page.waitForResponse((r) => r.url().includes('/data/actionSetup/'));
+    await setup.getByRole('button', { name: 'Check again' }).click();
+    expect((await recheck).status()).toBe(200);
+    await expect(message).toHaveText(text);
+  }
+  await page.reload();
+  const card = editor.card('Send Slack Message');
+  await expect(card).toContainText(text);
+  await card.click();
+  await expect(message).toHaveText(text);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(card).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(() => card.evaluate((el) =>
+    el.getBoundingClientRect().bottom - el.querySelector('.wfe-card__text')!.getBoundingClientRect().bottom,
+  )).toBeGreaterThan(0);
+  await expect(page.locator('.wfe-state')).toHaveText('Off');
+  await page.screenshot({ path: test.info().outputPath('step-setup-390.png') });
+});
+
 test('a merchant can filter templates on a phone and preview one without saving', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('backend/mageos_workflows/template/index');

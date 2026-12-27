@@ -20,6 +20,7 @@ use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DescribesActionInterface;
 use MageOS\Workflows\Api\DescribesOutputInterface;
+use MageOS\Workflows\Api\NeedsSetupInterface;
 use MageOS\Workflows\Api\ReturnsRecordsInterface;
 use MageOS\Workflows\Api\SecretMetadataProviderInterface;
 use MageOS\Workflows\Api\TriggerMetadataProviderInterface;
@@ -190,6 +191,9 @@ class Mount extends Template
         return [
             'executionSteps' => $this->getUrl('mageos_workflows_canvas/data/executionSteps'),
             'options' => $this->getUrl('mageos_workflows/data/options'),
+            'actionSetup' => !$executionId && $this->authorization->isAllowed('MageOS_Workflows::manage')
+                ? $this->getUrl('mageos_workflows/data/actionSetup')
+                : '',
             'variables' => $this->getUrl('mageos_workflows/data/variables'),
             'conditionMeta' => $this->getUrl('mageos_workflows/data/conditionMeta'),
             'saveJson' => $this->getUrl('mageos_workflows/workflow/saveJson'),
@@ -366,16 +370,22 @@ class Mount extends Template
         $meta = [];
         foreach ($this->actionMetadataProvider->getActions() as $action) {
             /** @var ActionMetadataItemInterface $action */
-            $meta[] = [
-                'code' => $action->getCode(),
+            $code = $action->getCode();
+            $item = [
+                'code' => $code,
                 'label' => $action->getLabel(),
                 'group' => $action->getGroup(),
                 'applicableEntities' => array_values($action->getApplicableEntities()),
                 'configForm' => $this->decodeConfigForm($action->getConfigForm()),
                 'outputFields' => (object) json_decode($action->getOutputFields(), true),
                 'description' => $action->getDescription(),
-                'itemFields' => $this->itemFields($action->getCode()),
+                'itemFields' => $this->itemFields($code),
             ];
+            // Only ask about a service when somebody opens its step.
+            if ($this->actionPool->has($code) && $this->actionPool->get($code) instanceof NeedsSetupInterface) {
+                $item['checkSetup'] = true;
+            }
+            $meta[] = $item;
         }
         return $meta;
     }

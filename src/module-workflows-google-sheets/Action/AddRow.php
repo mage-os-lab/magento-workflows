@@ -87,7 +87,7 @@ class AddRow extends AbstractAction implements
             $addresses[] = $connection->details['email'] ?? $connection->name;
         }
         $help = $addresses === []
-            ? __('Connect Google Sheets first, under Marketing > Automation > Connections.')
+            ? __('Share the spreadsheet with the connected Google account and give it edit access.')
             : __('First share the file in Google with %1 as an editor.', implode(__(' or ')->render(), array_unique($addresses)));
         return [
             [

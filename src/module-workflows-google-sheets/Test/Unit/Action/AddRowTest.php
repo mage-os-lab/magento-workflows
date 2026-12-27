@@ -38,6 +38,7 @@ class AddRowTest extends TestCase
         $store->save('Team', 'chat', 'fixture');
         $action = new AddRow(new SheetsApi($this->google), $store, new FakeOnceGuard());
         $this->assertNotNull($action->getMissingSetup());
+        $this->assertStringContainsString('edit access', $action->getConfigForm()[0]['help']);
         $store->save('Reports', SheetsConnection::CODE, GoogleStub::key());
         $this->assertNull($action->getMissingSetup());
     }

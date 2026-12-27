@@ -34,6 +34,7 @@
 "Open the account, then ""Keys"" > ""Add key"" > ""Create new key"" > ""JSON"". Google downloads the key file. Choose it here.","Open the account, then ""Keys"" > ""Add key"" > ""Create new key"" > ""JSON"". Google downloads the key file. Choose it here."
 "Paste the link of a Google Sheet here.","Paste the link of a Google Sheet here."
 "Paste the link of your Google Sheet","Paste the link of your Google Sheet"
+"Share the spreadsheet with the connected Google account and give it edit access.","Share the spreadsheet with the connected Google account and give it edit access."
 "Share your spreadsheets with %1 as an editor.","Share your spreadsheets with %1 as an editor."
 "Spreadsheet","Spreadsheet"
 "The column ""%1"" has two values.","The column ""%1"" has two values."

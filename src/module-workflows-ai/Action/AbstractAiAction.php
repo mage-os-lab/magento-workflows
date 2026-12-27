@@ -123,11 +123,11 @@ abstract class AbstractAiAction extends AbstractAction implements
     }
 
     /**
-     * What happens to the data, or what is missing
+     * The form stays open during setup. Keep the privacy advice visible in either state.
      */
     protected function getPrivacyHelp(): string
     {
-        return $this->provider->getSetupHint() ?: (string) __(
+        return (string) __(
             'This text and the values in it are sent to your AI provider, also in a test. Insert only what it needs to '
             . 'know.'
         );

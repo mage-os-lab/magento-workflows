@@ -220,3 +220,19 @@ npm run build && npm run notices && npm run phrases
   additional editor actions. Test the draft, compare it with the live version and decide when to apply it.
 - Every package has a phrase list in `i18n/en_US.csv`. Translate the phrases in a language package or
   a module dictionary. Include the editor and transactional emails when checking a translation.
+
+## When a step needs a connection
+
+Open the step. If Slack, Google Sheets or an AI provider needs setup, choose **Set it up**.
+The settings open in another tab so you can keep your place in the draft. If only an administrator
+can open the settings, ask them to connect the service.
+
+Return to the editor and choose **Check again** if the message is still there. This checks only
+the settings saved in your shop. It sends nothing to the service. For Slack or Google Sheets,
+use **Test** in **Connections** to verify access. Then choose a channel or paste the spreadsheet
+link in your step. Give the connected Google account edit access to that spreadsheet.
+
+**Unavailable step** means the shop can no longer load that step. Keep it in the draft to save its
+settings. You can still edit other steps. Show **Details for your administrator** to the person
+who manages your extensions. After they restore the extension, reopen the saved draft and check
+the settings before turning the workflow on. Delete the step only if you no longer need it.
