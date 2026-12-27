@@ -52,6 +52,7 @@ class WorkflowNotifier implements NotifierInterface
      * dispatching new ones.
      */
     public const WAIT_INFIX = ':wait:';
+    public const RECORDING_PREFIX = 'workflow:record:';
 
     public function __construct(
         private readonly DispatcherInterface $dispatcher,
@@ -60,7 +61,8 @@ class WorkflowNotifier implements NotifierInterface
         private readonly TriggerPayload $triggerPayload,
         private readonly LoggerInterface $logger,
         private readonly TriggerSettings $triggerSettings,
-        private readonly WorkflowRepositoryInterface $workflowRepository
+        private readonly WorkflowRepositoryInterface $workflowRepository,
+        private readonly ?EventRecorder $recorder = null
     ) {
     }
 
@@ -69,6 +71,16 @@ class WorkflowNotifier implements NotifierInterface
      */
     public function notify(AsyncEventInterface $asyncEvent, CloudEventImmutable $event): NotifierResult
     {
+        $name = (string) $asyncEvent->getEventName();
+        if ((string) $asyncEvent->getRecipientUrl() === self::RECORDING_PREFIX . $name) {
+            try {
+                $this->recorder?->capture($name, $this->triggerPayload->identify($name, $this->extractPayload($event)));
+            } catch (\Throwable) {
+                // A failed preview must never retry, block another subscriber or log the payload.
+                $this->logger->warning('Unable to capture an event for a workflow test.');
+            }
+            return $this->buildResult($asyncEvent, true, ['status' => 'preview']);
+        }
         if (!$this->isMeantFor($asyncEvent, $this->extractPayload($event))) {
             return $this->buildResult($asyncEvent, true, [
                 'status' => 'skipped',

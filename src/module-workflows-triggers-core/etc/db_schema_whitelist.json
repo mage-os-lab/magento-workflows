@@ -1,0 +1,20 @@
+{
+    "mageos_workflow_recording": {
+        "column": {
+            "user_id": true,
+            "workflow_id": true,
+            "request_id": true,
+            "event_name": true,
+            "website_ids": true,
+            "expires_at": true,
+            "sample": true
+        },
+        "index": {
+            "MAGEOS_WORKFLOW_RECORDING_EVENT_NAME": true,
+            "MAGEOS_WORKFLOW_RECORDING_EXPIRES_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    }
+}

@@ -110,6 +110,20 @@ class SubscriptionManager
         ));
     }
 
+    /**
+     * One reusable, hidden subscriber per event, independent of all live
+     * starts and waits. Keep the row for Async Events' delivery log.
+     */
+    public function record(string $event, bool $listen): void
+    {
+        $recipient = WorkflowNotifier::RECORDING_PREFIX . $event;
+        if ($listen) {
+            $this->listenTo($recipient, $event);
+        } else {
+            $this->disable($this->find($recipient));
+        }
+    }
+
     private function recipientFor(int $workflowId): string
     {
         return WorkflowNotifier::RECIPIENT_PREFIX . $workflowId;
