@@ -1,0 +1,50 @@
+# Copyright (c) Mage-OS. Licensed under OSL-3.0.
+# See LICENSE.txt for license details.
+
+type Query {
+    adminRecordTags(record_type: AdminTagRecordType!, record_id: Int!): [String!]
+        @doc(description: "Read a record's tags by entity ID. Requires access to tags and the record.")
+        @resolver(class: "MageOS\\TagsGraphQl\\Model\\Resolver\\AdminData")
+        @cache(cacheable: false)
+    adminOrderFields(order_id: Int!): [AdminOrderField!]
+        @doc(description: "Read the team's custom fields by order entity ID.")
+        @resolver(class: "MageOS\\TagsGraphQl\\Model\\Resolver\\AdminData")
+        @cache(cacheable: false)
+    adminCustomerNote(customer_id: Int!): String
+        @doc(description: "Read the team's note by customer entity ID. Requires the customer note permission.")
+        @resolver(class: "MageOS\\TagsGraphQl\\Model\\Resolver\\AdminData")
+        @cache(cacheable: false)
+}
+
+type Mutation {
+    updateAdminRecordTags(record_type: AdminTagRecordType!, record_id: Int!, operation: AdminTagOperation!, tags: [String!]!): [String!]
+        @doc(description: "Add, remove or replace up to 100 tags and return the current tags. An empty replacement clears them.")
+        @resolver(class: "MageOS\\TagsGraphQl\\Model\\Resolver\\AdminData")
+    setAdminOrderField(order_id: Int!, name: String!, value: String!): AdminOrderField
+        @doc(description: "Create or update a custom field by name on an order.")
+        @resolver(class: "MageOS\\TagsGraphQl\\Model\\Resolver\\AdminData")
+    removeAdminOrderField(order_id: Int!, name: String!): Boolean
+        @doc(description: "Remove a custom field from an order. Returns false if the field was absent.")
+        @resolver(class: "MageOS\\TagsGraphQl\\Model\\Resolver\\AdminData")
+    saveAdminCustomerNote(customer_id: Int!, note: String!): String
+        @doc(description: "Replace the team's note. Pass an empty string to clear it.")
+        @resolver(class: "MageOS\\TagsGraphQl\\Model\\Resolver\\AdminData")
+}
+
+enum AdminTagRecordType {
+    ORDER
+    CUSTOMER
+    PRODUCT
+}
+
+enum AdminTagOperation {
+    ADD
+    REMOVE
+    REPLACE
+}
+
+type AdminOrderField {
+    code: String!
+    name: String!
+    value: String!
+}
