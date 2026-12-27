@@ -12,10 +12,12 @@ it.
 
 **5**
 
-- The step type `foreach` repeats steps for every entry of a list. Inside, `{{ item.* }}` is the entry and
-  `{{ loop.index }}` its position. A second loop can use `item.lines` and reach the outer entry through
-  `loop.parent` and `loop.parent_index`. An outer loop with `config.stop_on_overflow` set to `true`
+- The step type `foreach` repeats steps for every entry of a list. Inside, `{{ item }}` gives a simple value,
+  `{{ item.* }}` a field and `{{ loop.index }}` its position. A second loop can use `item.lines`
+  and reach the outer entry through `loop.parent` and `loop.parent_index`. An outer loop with `config.stop_on_overflow` set to `true`
   fails before processing an oversized list. Omitting it keeps the original behavior.
+- Timed delays can use `config.follow_changes` to pick up compatible published edits after the wait.
+  Leaving it out keeps the starting version. See the [order item example](fixtures/follow-published-order-items.json).
 - `trigger_config` next to `steps` holds the workflow's own numbers for its trigger, such as `{"hours": 3}`.
 - `delay` with `at`: "P3D at 09:00" is the third day at 9. Up to schema 4, three full days had to be over first. Such
   steps keep their meaning: the engine adds `"full_days": true` when it reads them.

@@ -67,7 +67,7 @@
                 },
                 "config": {
                     "type": "object",
-                    "description": "Action config. String values may contain {{ trigger.* }}, {{ steps.* }}, {{ workflow.* }}, {{ secrets.* }} placeholders, and inside a loop {{ item.* }} and {{ loop.index }} (values only, never keys), optionally with filters, e.g. {{ trigger.grand_total|number:2 }}, {% if %} and {% for %}."
+                    "description": "Action config. String values may contain {{ trigger.* }}, {{ steps.* }}, {{ workflow.* }}, {{ secrets.* }} placeholders, and inside a loop {{ item }} for a simple value, {{ item.* }} for record fields and {{ loop.index }} for its position (values only, never keys), optionally with filters, e.g. {{ trigger.grand_total|number:2 }}, {% if %} and {% for %}. Run Code source, its input and result declarations, and analytics queries are literal settings."
                 },
                 "next": {"$ref": "#/$defs/stepKeyOrNull"}
             }
@@ -96,6 +96,11 @@
                             "type": "string",
                             "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                             "description": "Store-local time (24h HH:MM) to go on at. With whole days in the duration it is that time on the last of them (P3D at 09:00: the third day at 9). With hours in it, the next time it is this late after them."
+                        },
+                        "follow_changes": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "On resuming this timed delay, use the latest compatible publication. Repeat data lookups and totals after the delay when their results are needed again."
                         },
                         "full_days": {
                             "type": "boolean",
@@ -302,7 +307,7 @@
             "type": "object",
             "required": ["type", "list"],
             "additionalProperties": false,
-            "description": "Runs the steps from body once per item of a list, one item after the other, then continues at next. A path of the body that ends (null) finishes one item. An item that fails is skipped and counted; the others still run. Steps in the body read the current item as {{ item.<field> }} and its position as {{ loop.index }} (starts at 1). A loop may contain one inner level. Both levels exclude delays, waits and approvals. An inner body can read the outer item as {{ loop.parent.<field> }} and its position as {{ loop.parent_index }}. The step output exposes {count, succeeded, failed, total, errors, message}.",
+            "description": "Runs the steps from body once per item of a list, one item after the other, then continues at next. A path of the body that ends (null) finishes one item. An item that fails is skipped and counted; the others still run. Steps in the body read the current value as {{ item }}, a field as {{ item.<field> }} and its position as {{ loop.index }} (starts at 1). A loop may contain one inner level. Both levels exclude delays, waits and approvals. An inner body can read the outer value as {{ loop.parent }}, a field as {{ loop.parent.<field> }} and its position as {{ loop.parent_index }}. The step output exposes {count, succeeded, failed, total, errors, message}.",
             "properties": {
                 "type": {"const": "foreach"},
                 "list": {
