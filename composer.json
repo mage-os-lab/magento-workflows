@@ -34,6 +34,7 @@
             "src/module-workflows-google-sheets",
             "src/module-workflows-import-suppression",
             "src/module-workflows-inventory",
+            "src/module-workflows-mago",
             "src/module-workflows-msi",
             "src/module-workflows-newsletter",
             "src/module-workflows-review",

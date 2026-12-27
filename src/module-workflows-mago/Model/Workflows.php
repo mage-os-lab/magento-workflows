@@ -1,0 +1,276 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+declare(strict_types=1);
+
+namespace MageOS\WorkflowsMago\Model;
+
+use Magento\Framework\AuthorizationInterface;
+use MageOS\Workflows\Api\Data\WorkflowExecutionInterface as Run;
+use MagoAssistant\Mago\Api\Tool\ActionAclAwareToolInterface;
+use MagoAssistant\Mago\Api\Tool\CategorisedToolInterface;
+use MagoAssistant\Mago\Api\Tool\PresentableToolInterface;
+use MagoAssistant\Mago\Api\Tool\UpfrontGuidanceToolInterface;
+use MagoAssistant\Mago\Service\Privacy\PiiClass;
+
+/**
+ * The chat can point at a workflow or hand a request to the editor. It has no write or run path.
+ */
+class Workflows implements
+    ActionAclAwareToolInterface,
+    CategorisedToolInterface,
+    PresentableToolInterface,
+    UpfrontGuidanceToolInterface
+{
+    public const VIEW = 'MageOS_Workflows::view';
+    public const MANAGE = 'MageOS_Workflows::manage';
+    public const ASSISTANT = 'MagoAssistant_Mago::assistant_read';
+
+    private const RUN_STATES = [
+        Run::STATUS_PENDING, Run::STATUS_RUNNING, Run::STATUS_WAITING,
+        Run::STATUS_COMPLETE, Run::STATUS_SKIPPED, Run::STATUS_FAILED, Run::STATUS_CANCELLED,
+    ];
+    private const RUN_MODES = [Run::MODE_LIVE, Run::MODE_DRY_RUN, 'all'];
+
+    /**
+     * @param AuthorizationInterface $authorization
+     * @param Catalog $catalog
+     * @param DraftRequest $requests
+     */
+    public function __construct(
+        private readonly AuthorizationInterface $authorization,
+        private readonly Catalog $catalog,
+        private readonly DraftRequest $requests
+    ) {
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getName(): string
+    {
+        return 'workflows';
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getDisplayName(): string
+    {
+        return (string) __('Workflows');
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getCategory(): string
+    {
+        return (string) __('Marketing');
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getStatusMessage(string $action, array $input): string
+    {
+        return (string) match ($action) {
+            'templates' => __('Finding templates for this shop…'),
+            'runs' => __('Checking recent workflow runs…'),
+            'draft' => __('Preparing your request for the editor…'),
+            default => __('Finding workflows…'),
+        };
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getDescription(): string
+    {
+        return 'Find store workflows, check recent runs, discover automation templates or prepare a new or changed '
+            . 'workflow in the visual editor. For requests to automate something use draft, even without a template. '
+            . 'Never saves, activates or runs anything.';
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getUpfrontGuidance(): string
+    {
+        return 'To create a new automation for future events (including putting orders on hold), use workflows draft '
+            . 'alone. Do not fetch records or change shop settings. Pass only the requested business rules, in '
+            . 'the merchant’s own words. Do not invent status codes, prices, currencies or extra actions.';
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getInstructions(): string
+    {
+        return 'Answer in the merchant’s language. For find, templates and runs use the workflowResults widget, '
+            . 'one row per requested match. Copy each matching admin_url once as href. Omit missing links. '
+            . 'Use the workflow name, template title or "Run #N" as title. For runs include the workflow name, '
+            . 'status, local start time and label any dry run as a test. Default to live runs. '
+            . 'Apply the requested period and report the returned dates. '
+            . 'Do not claim a time filter without a returned period. Results are a sample if more is true. '
+            . 'Do not guess why a run failed. A skipped run is not a failure. '
+            . 'For a change use workflow_id from find, asking which workflow if unclear. '
+            . 'For draft with expires_in_minutes, show workflowRequest with the requested rule and exact admin_url '
+            . 'as href, then explain next_step. Otherwise link to the suggested alternative if provided. '
+            . 'Nothing is saved or activated in chat. Never submit forms.';
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function isReadOnly(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function isReadOnlyAction(array $input): bool
+    {
+        return true;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getMagentoAcl(array $input = []): string
+    {
+        return self::VIEW;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getActionAcl(array $input): ?string
+    {
+        return in_array($input['action'] ?? null, ['find', 'runs'], true) ? null : self::MANAGE;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getParameterSchema(): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => [
+                'action' => [
+                    'type' => 'string',
+                    'enum' => ['find', 'runs', 'templates', 'draft'],
+                    'description' => 'find existing workflows, runs for recent activity, templates for ideas, '
+                        . 'draft to set up or change an automation.',
+                ],
+                'query' => [
+                    'type' => 'string',
+                    'description' => 'For find, part of a name. For templates, a few search words such as low stock.',
+                ],
+                'workflow_id' => [
+                    'type' => 'integer',
+                    'minimum' => 1,
+                    'description' => 'Existing workflow for find, runs or draft. Omit for a new automation.',
+                ],
+                'status' => [
+                    'type' => 'string',
+                    'enum' => self::RUN_STATES,
+                    'description' => 'Optional filter for runs only. Omit for all statuses.',
+                ],
+                'mode' => [
+                    'type' => 'string',
+                    'enum' => self::RUN_MODES,
+                    'description' => 'For runs. Defaults to live. Use dry_run for tests or all for both.',
+                ],
+                'period' => [
+                    'type' => 'string',
+                    'enum' => RunPeriod::OPTIONS,
+                    'description' => 'For runs only. Calendar days in the store time zone. Weeks start on Monday. '
+                        . 'Use last_7_days for the past seven days, last_week for the previous calendar week.',
+                ],
+                'request' => [
+                    'type' => 'string',
+                    'description' => 'For draft only. A complete instruction in the merchant’s language, including '
+                        . 'their conditions. No credentials, personal data or invented recipients.',
+                    'maxLength' => DraftRequest::MAX_LENGTH,
+                ],
+            ],
+            'required' => ['action'],
+            'additionalProperties' => false,
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getFieldClassification(string $action = ''): array
+    {
+        // Never send a merchant's workflow names or backend URLs to the model. The panel resolves the tokens.
+        return [
+            'admin_url' => [PiiClass::TOKENISE, 'url'],
+            'name' => [PiiClass::TOKENISE, 'name'],
+            'workflow_id' => [PiiClass::PUBLIC],
+            'state' => [PiiClass::PUBLIC],
+            'start' => [PiiClass::PUBLIC],
+            'run_id' => [PiiClass::PUBLIC],
+            'status' => [PiiClass::PUBLIC],
+            'mode' => [PiiClass::PUBLIC],
+            'started_local' => [PiiClass::PUBLIC],
+            'period' => [PiiClass::PUBLIC],
+            'more' => [PiiClass::PUBLIC],
+            // From installed packages, never from a saved workflow or an order.
+            'template' => [PiiClass::PUBLIC],
+            'description' => [PiiClass::PUBLIC],
+            'expires_in_minutes' => [PiiClass::PUBLIC],
+            'new_workflow' => [PiiClass::PUBLIC],
+            'next_step' => [PiiClass::PUBLIC],
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function execute(array $params): array
+    {
+        $extra = $this->getActionAcl($params);
+        if (!$this->authorization->isAllowed(self::VIEW)
+            || ($extra !== null && !$this->authorization->isAllowed($extra))
+        ) {
+            return ['error' => 'You do not have permission for this workflow action.'];
+        }
+        $id = null;
+        if (isset($params['workflow_id'])) {
+            $id = filter_var($params['workflow_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id === false || is_bool($params['workflow_id'])) {
+                return ['error' => 'Use an existing workflow ID.'];
+            }
+        }
+        $query = is_string($params['query'] ?? null) ? trim($params['query']) : '';
+        $status = $params['status'] ?? null;
+        $period = $params['period'] ?? null;
+        $mode = $params['mode'] ?? Run::MODE_LIVE;
+        if (!in_array($mode, self::RUN_MODES, true)) {
+            return ['error' => 'Unknown run mode.'];
+        }
+        if ($period !== null && !in_array($period, RunPeriod::OPTIONS, true)) {
+            return ['error' => 'Unknown run period.'];
+        }
+        return match ($params['action'] ?? null) {
+            'find' => $this->catalog->find($id, mb_substr($query, 0, 100)),
+            'runs' => $status === null || in_array($status, self::RUN_STATES, true)
+                ? $this->catalog->runs($id, $status, $period, $mode)
+                : ['error' => 'Unknown run status.'],
+            'templates' => $this->catalog->templates(mb_substr($query, 0, 100)),
+            'draft' => $this->requests->prepare(
+                is_string($params['request'] ?? null) ? trim($params['request']) : '',
+                $id,
+                (int) ($params['_admin_user_id'] ?? 0)
+            ),
+            default => ['error' => 'Unknown workflow action.'],
+        };
+    }
+}

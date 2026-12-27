@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
+    <module name="MageOS_WorkflowsMago">
+        <sequence>
+            <module name="MageOS_Workflows"/>
+            <module name="MageOS_WorkflowsAdminUi"/>
+            <module name="MageOS_WorkflowsAi"/>
+            <module name="Magento_Backend"/>
+            <module name="MagoAssistant_Mago"/>
+        </sequence>
+    </module>
+</config>

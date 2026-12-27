@@ -1,0 +1,23 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+declare(strict_types=1);
+
+/** @var \Magento\Framework\View\Element\Template $block */
+/** @var \Magento\Framework\Escaper $escaper */
+/** @var \MageOS\WorkflowsMago\ViewModel\Guide $guide */
+$guide = $block->getViewModel();
+$name = $guide->getAssistantName();
+?>
+<?php if ($name !== null): ?>
+    <button type="button" class="wf-guide-mago" hidden aria-controls="mago-chat"
+            data-mage-init='{"MageOS_WorkflowsMago/js/guide":{}}'
+            data-prompt="<?= $escaper->escapeHtmlAttr(__('Create a workflow to hold orders over 500 for review.')) ?>">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+            <path d="m10 4 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 2v5m-2.5-2.5h5M19 17v4m-2-2h4"/>
+        </svg>
+        <span><?= $escaper->escapeHtml(__('Build with %1', $name)) ?></span>
+    </button>
+<?php endif; ?>

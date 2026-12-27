@@ -1,0 +1,145 @@
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+.wf-guide__topics .wf-guide-mago:not([hidden]) {
+    align-items: center;
+    background: #f0edff;
+    border: 0;
+    border-radius: 10px;
+    box-shadow: none;
+    color: #4a3da0;
+    display: flex;
+    font-size: 14px;
+    font-weight: 600;
+    gap: 12px;
+    grid-column: 1 / -1;
+    justify-content: center;
+    line-height: 1.4;
+    margin-top: 12px;
+    min-height: 46px;
+    overflow-wrap: anywhere;
+    padding: 10px 12px;
+    width: 100%;
+
+    &:hover,
+    &:focus-visible {
+        background: #e6e1ff;
+        color: #372b85;
+    }
+
+    &:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 3px;
+    }
+}
+
+.mago-widget.wf-answer {
+    .wf-answer-row,
+    .wf-answer-step,
+    .wf-answer-link {
+        align-items: center;
+        display: flex;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    .wf-answer-content {
+        display: block;
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .wf-answer-symbol {
+        align-items: center;
+        background: var(--mago-accent-bg, #fff1e9);
+        border-radius: 9px;
+        color: var(--mago-accent, #b83b06);
+        display: inline-flex;
+        flex: 0 0 32px;
+        height: 32px;
+        justify-content: center;
+        position: relative;
+    }
+
+    .wf-answer-row {
+        color: var(--mago-ink, #373330);
+        padding: 14px;
+        text-decoration: none;
+
+        + .wf-answer-row {
+            border-top: 1px solid var(--mago-hairline, #e9e5e1);
+        }
+    }
+
+    a.wf-answer-row:before,
+    a.wf-answer-link:before {
+        display: none;
+    }
+
+    a.wf-answer-row:hover,
+    a.wf-answer-row:focus-visible {
+        background: var(--mago-accent-bg, #fff1e9);
+        text-decoration: none;
+    }
+
+    a:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: -3px;
+    }
+
+    .wf-answer-help {
+        color: var(--mago-ink-muted, #625c58);
+        display: block;
+        font-size: .95em;
+        margin-top: 2px;
+    }
+
+    .wf-answer-title {
+        font-size: 1.12em;
+        font-weight: 600;
+    }
+
+    .wf-answer-steps {
+        display: grid;
+        gap: 16px;
+        margin: 16px 0;
+        position: relative;
+
+        &:before {
+            background: var(--mago-hairline, #e9e5e1);
+            bottom: 17px;
+            content: '';
+            left: 15px;
+            position: absolute;
+            top: 17px;
+            width: 2px;
+        }
+    }
+
+    .wf-answer-start {
+        background: #e2f4dc;
+        color: #295f22;
+    }
+
+    .wf-answer-condition {
+        background: #fdf2d9;
+        color: #855800;
+    }
+
+    .wf-answer-action {
+        background: #e8e7ff;
+        color: #4641a8;
+    }
+
+    .wf-answer-link {
+        border-top: 1px solid var(--mago-hairline, #e9e5e1);
+        color: var(--mago-ink, #373330);
+        font-weight: 600;
+        justify-content: space-between;
+        margin-top: 12px;
+        min-height: 36px;
+        padding-top: 10px;
+    }
+}

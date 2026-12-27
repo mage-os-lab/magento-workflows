@@ -1,0 +1,32 @@
+{
+    "name": "mage-os/workflows-mago",
+    "description": "Workflows in the Mago admin assistant. Find templates, check runs and prepare changes in the visual editor.",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "homepage": "https://github.com/mage-os-lab/magento-workflows",
+    "support": {
+        "issues": "https://github.com/mage-os-lab/magento-workflows/issues",
+        "source": "https://github.com/mage-os-lab/magento-workflows"
+    },
+    "require": {
+        "php": "~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "mage-os/workflows": "*",
+        "mage-os/workflows-admin-ui": "*",
+        "mage-os/workflows-ai": "*",
+        "magento/framework": ">=103.0.8",
+        "magento/module-backend": "*",
+        "mago-assistant/magento2-mago": "^1.2"
+    },
+    "suggest": {
+        "mage-os/workflows-canvas": "Review a request from Mago in the visual editor",
+        "mage-os/workflows-templates": "Find ready-made workflows in the chat"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageOS\\WorkflowsMago\\": ""
+        }
+    }
+}

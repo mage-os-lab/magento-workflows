@@ -42,7 +42,10 @@ class QueueConnectionContractTest extends TestCase
     {
         foreach (PackageLocator::packageRoots() as $module => $root) {
             $composer = json_decode((string) file_get_contents($root . '/composer.json'), true);
-            $minimum = $composer['name'] === 'mage-os/workflows-ai' ? '>=103.0.8' : '>=103.0.5';
+            $minimum = match ($composer['name']) {
+                'mage-os/workflows-ai', 'mage-os/workflows-mago' => '>=103.0.8',
+                default => '>=103.0.5',
+            };
             $this->assertSame($minimum, $composer['require']['magento/framework'] ?? null, $module);
         }
     }
