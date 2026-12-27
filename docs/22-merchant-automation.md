@@ -46,6 +46,11 @@ Choose a threshold of five and a buyer's inbox. Try two enabled simple products,
 one with five units and one with six. Only the first belongs in Monday's email.
 The lowest quantities come first. The buyer still decides how much to order.
 
+To carry a new size in a second shop, use
+[Set Product Websites](07-actions.md#list-products-on-a-website) for the changed variant.
+Check the parent is listed there too. Verify that a sibling size keeps its current
+websites. A listing alone cannot make an out-of-stock size available.
+
 ## Who is still waiting for a reply?
 
 - **Returns desk.** With the returns package, set **Days without an answer** in

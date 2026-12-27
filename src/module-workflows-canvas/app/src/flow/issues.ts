@@ -18,6 +18,7 @@ import { upperFirst } from './describe';
 import { VALUE } from './pieces';
 import { brokenValue, fieldWith, references } from './references';
 import { isSegmentStart, segmentProblem } from './segmentRules';
+import { websiteTargetProblem } from './productWebsites';
 import { enclosingLoops, stepsBefore, variableLabel } from './variables';
 
 /** Something the merchant still has to do before the workflow can run. */
@@ -111,6 +112,10 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
     }
     const { step } = node.data;
     const settings = step.config ?? {};
+    if (step.action === 'product.assign_websites') {
+      const problem = websiteTargetProblem(meta, settings);
+      if (problem) issues.push({ step: node.id, field: 'target', text: problem, blocking: true });
+    }
     const form = formOf(config, step.action);
     const conditions: Array<[string, unknown, string]> = [
       ['conditions', step.conditions_serialized, ''],

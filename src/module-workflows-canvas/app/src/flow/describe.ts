@@ -362,6 +362,14 @@ function summarizeSettings(action: PaletteAction, settings: Record<string, unkno
     return shortConditions(settings.conditions as string | undefined, action.code, summary) ?? { text: count ? result : summary(t('All of them')) };
   }
   const all = withDefaults(action.configForm, settings);
+  if (action.code === 'product.assign_websites') {
+    const sites = action.configForm.find((f) => f.name === 'website_ids');
+    const target = action.configForm.find((f) => f.name === 'target');
+    const label = target && all.target !== 'product' ? optionLabels(target, String(all.target)) : '';
+    const sku = all.target !== 'variant' && all.sku ? plain(String(all.sku)) : '';
+    const names = sites && all.website_ids ? optionLabels(sites, String(all.website_ids)) : '';
+    return { text: [[label, sku].filter(Boolean).join(' · '), names].filter(Boolean).join('\n') };
+  }
   // A choice that only decides which fields there are, such as "HTML", tells less than these fields
   const decides = (name: string): boolean => action.configForm.some((f) => name in (f.depends ?? {}));
   for (const field of action.configForm.filter((f) => isShown(f.depends, all) && f.name !== said && !decides(f.name))) {
