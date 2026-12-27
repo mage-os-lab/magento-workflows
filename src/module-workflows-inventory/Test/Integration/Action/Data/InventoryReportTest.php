@@ -68,6 +68,12 @@ class InventoryReportTest extends TestCase
         self::assertSame(1, $item['stock_rows']);
         self::assertSame('3.125', $item['quantity']);
         self::assertSame(0, $item['out_of_stock']);
+        $summary = $report->execute($this->context, [
+            'report_mode' => 'query',
+            'query' => "FROM inventory SHOW quantity_on_hand, products WHERE sku = 'simple_10'",
+        ]);
+        self::assertFalse($summary->isFailure(), (string) $summary->getError());
+        self::assertSame([['quantity_on_hand' => '3.125', 'products' => 1]], $summary->getOutput()['items']);
 
         $this->context->setPreviewWebsites([]);
         $bySource = $report->simulate($this->context, [
@@ -109,10 +115,16 @@ class InventoryReportTest extends TestCase
         self::assertSame('4.25', $result->getOutput()['items'][0]['quantity']);
         self::assertSame(1, $result->getOutput()['items'][0]['out_of_stock']);
         self::assertSame(0, $result->getOutput()['items'][0]['depleted']);
+        $summary = $report->simulate($this->context, $config + [
+            'report_mode' => 'query', 'query' => 'FROM inventory SHOW quantity, out_of_stock WHERE quantity > 4',
+        ]);
+        self::assertSame([['quantity' => '4.25', 'out_of_stock' => 1]], $summary->getOutput()['items']);
         $types = $report->execute($this->context, ['group_by' => 'type_id'])->getOutput()['items'];
         self::assertContains('simple', array_column($types, 'key'));
         self::assertNotContains('configurable', array_column($types, 'key'));
         foreach ([
+            ['report_mode' => 'query', 'query' => 'FROM inventory SHOW quantity GROUP BY source_code'],
+            ['report_mode' => 'query', 'query' => 'FROM inventory SHOW quantity SINCE today'],
             ['group_by' => 'source_code'], ['sort' => 'price'], ['conditions' => 'bad'],
             ['conditions' => '{"conditions":[{"attribute":"absent","operator":"==","value":"1"}]}'],
         ] as $invalid) {

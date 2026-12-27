@@ -16,7 +16,9 @@ class ProductVisitsPreview extends AbstractReportPreview
     public const ACTION = 'data.product_visits';
     protected const READ_PERMISSION = 'Magento_Reports::viewed';
     protected const REPORTS = [
-        'visits' => [self::ACTION, ['group_by', 'sort', 'direction', 'limit', 'period', 'from', 'to', 'audience']],
+        'visits' => [self::ACTION, [
+            'report_mode', 'query', 'group_by', 'sort', 'direction', 'limit', 'period', 'from', 'to', 'audience',
+        ]],
     ];
 
     /**
