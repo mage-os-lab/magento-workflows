@@ -15,10 +15,8 @@ use MageOS\WorkflowsSales\Action\Order\Cancel;
 use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 
 /**
- * Plan #18 (docs/20-integration-test-plan.md §5) — order.cancel cancels a
- * cancellable order and, once canceled, canX() is false so a redelivery is
- * SKIPPED (not failed) per docs/07 as amended in docs/19: at-least-once
- * safety returns skipped for "already done".
+ * order.cancel cancels a cancellable order and, once canceled, canX() is false
+ * so a redelivery is SKIPPED (not failed), because it is already done.
  *
  * @magentoDbIsolation enabled
  */

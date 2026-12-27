@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- When somebody signs in, Magento adds up the two carts -->
+    <event name="sales_quote_merge_before">
+        <observer name="mageos_workflows_cart_link" instance="MageOS\WorkflowsSales\Observer\MergeCartOnceObserver"/>
+    </event>
+</config>

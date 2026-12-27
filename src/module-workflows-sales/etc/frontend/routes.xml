@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:App/etc/routes.xsd">
+    <router id="standard">
+        <!-- The link to a cart in emails, see Model\Cart\CartLink -->
+        <route id="mageos_workflows_cart" frontName="open-cart">
+            <module name="MageOS_WorkflowsSales"/>
+        </route>
+    </router>
+</config>

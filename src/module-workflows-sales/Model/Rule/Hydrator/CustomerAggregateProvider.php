@@ -9,38 +9,32 @@ namespace MageOS\WorkflowsSales\Model\Rule\Hydrator;
 
 use Magento\Framework\App\ResourceConnection;
 use Magento\Sales\Model\Order;
-use MageOS\Workflows\Model\Rule\AggregateProviderInterface;
+use MageOS\Workflows\Model\Rule\GuestAggregateProviderInterface;
 
 /**
- * Customer order-history aggregates in ONE sales_order query (canceled
- * orders excluded): orders_count, lifetime_sales, avg_order_value,
- * last_order_at and days_since_last_order (whole days from last_order_at to
- * now UTC — sales timestamps are stored UTC).
- *
- * last_order_at / days_since_last_order are ABSENT (not null-set) when the
- * customer has no orders: absent attributes only match the negative
- * operators (fail-toward-false, AbstractWorkflowCondition::validateAttribute()).
- *
- * The first-registered aggregate provider (E2): contributed to the customer
- * condition root via AggregateProviderPool under entity type 'customer'.
- * Domain-packs S1 relocates this class and its pool entry to the sales pack
- * (order history is sales-owned data). Merged into hydrated customer data by
- * CustomerHydrator through the pool — hydration-time only, never part of
- * trigger snapshots.
+ * Conditions on the orders of a customer, without canceled ones. Without orders there is no last
+ * one, so conditions on its date only match "is not". The orders of a guest are those with the same
+ * email address.
  */
-class CustomerAggregateProvider implements AggregateProviderInterface
+class CustomerAggregateProvider implements GuestAggregateProviderInterface
 {
     /**
-     * Attribute code => [label, workflow input type]. last_order_at is a date;
-     * the rest are numeric. Labels are raw strings ( __()-wrapped by the
-     * consuming condition root).
+     * Labels and help are raw strings, the condition translates them
      */
     private const ATTRIBUTE_METADATA = [
-        'orders_count' => ['label' => 'Order History: Number of Orders', 'input_type' => 'numeric'],
-        'lifetime_sales' => ['label' => 'Order History: Lifetime Sales', 'input_type' => 'numeric'],
-        'avg_order_value' => ['label' => 'Order History: Average Order Value', 'input_type' => 'numeric'],
-        'last_order_at' => ['label' => 'Order History: Last Order Date', 'input_type' => 'date'],
-        'days_since_last_order' => ['label' => 'Order History: Days Since Last Order', 'input_type' => 'numeric'],
+        'orders_count' => [
+            'label' => 'Number of Orders So Far',
+            'input_type' => 'numeric',
+            'help' => 'With the newest, without canceled ones. Guests are recognized by their email address.',
+        ],
+        'lifetime_sales' => [
+            'label' => 'Total Spent',
+            'input_type' => 'numeric',
+            'help' => 'All orders of the customer together, without canceled ones.',
+        ],
+        'avg_order_value' => ['label' => 'Average Order Value', 'input_type' => 'numeric'],
+        'last_order_at' => ['label' => 'Last Order', 'input_type' => 'date'],
+        'days_since_last_order' => ['label' => 'Days Since Last Order', 'input_type' => 'numeric'],
     ];
 
     public function __construct(
@@ -62,6 +56,24 @@ class CustomerAggregateProvider implements AggregateProviderInterface
      */
     public function getAggregates(int $customerId): array
     {
+        return $this->load('customer_id = ?', $customerId);
+    }
+
+    /**
+     * @return array{orders_count: int, lifetime_sales: float, avg_order_value: float,
+     *               last_order_at?: string, days_since_last_order?: int}
+     */
+    public function getGuestAggregates(string $email, int $storeId): array
+    {
+        return $this->load('customer_email = ?', $email);
+    }
+
+    /**
+     * @return array{orders_count: int, lifetime_sales: float, avg_order_value: float,
+     *               last_order_at?: string, days_since_last_order?: int}
+     */
+    private function load(string $condition, int|string $value): array
+    {
         $connection = $this->resourceConnection->getConnection('sales');
         $select = $connection->select()
             ->from(
@@ -72,7 +84,7 @@ class CustomerAggregateProvider implements AggregateProviderInterface
                     'last_order_at' => new \Zend_Db_Expr('MAX(created_at)'),
                 ]
             )
-            ->where('customer_id = ?', $customerId)
+            ->where($condition, $value)
             ->where('state <> ?', Order::STATE_CANCELED);
         $row = $connection->fetchRow($select) ?: [];
 

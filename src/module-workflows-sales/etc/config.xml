@@ -10,10 +10,10 @@
     <default>
         <mageos_workflows>
             <scheduler>
-                <!-- AbandonedCartDetector: quotes idle at least this many hours are candidates.
-                     Path preserved (mageos_workflows/scheduler/abandoned_hours); relocated with
-                     the detector from mage-os/workflows-scheduler (domain-packs S1). -->
+                <!-- A cart counts as abandoned after this many hours -->
                 <abandoned_hours>4</abandoned_hours>
+                <!-- For the Invoice Unpaid trigger. 0 or empty turns it off. -->
+                <invoice_unpaid_days>14</invoice_unpaid_days>
             </scheduler>
         </mageos_workflows>
     </default>

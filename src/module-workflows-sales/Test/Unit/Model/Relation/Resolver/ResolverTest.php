@@ -10,23 +10,17 @@ namespace MageOS\WorkflowsSales\Test\Unit\Model\Relation\Resolver;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\DataObject;
-use Magento\Sales\Api\OrderRepositoryInterface;
 use MageOS\WorkflowsSales\Model\Relation\Resolver\OrderCustomer;
 use MageOS\WorkflowsSales\Model\Relation\Resolver\OrderCustomerByEmail;
-use MageOS\WorkflowsSales\Model\Relation\Resolver\OrderOrdersByEmail;
 use MageOS\WorkflowsSales\Model\Relation\Resolver\QuoteCustomerByEmail;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Sales seed relation resolvers (docs/discovery/entity-cross-referencing.md
- * §4–5): order.customer, order.customer_by_email, quote.customer_by_email and
- * order.orders_by_email. Split out of the engine's ResolverTest when these
- * resolvers moved to mage-os/workflows-sales (domain-packs S1); the
- * customer.open_orders resolver keeps its coverage in the engine suite.
+ * The relations order.customer, order.customer_by_email and quote.customer_by_email.
  *
  * Resolvers are pure repository wrappers, so these run against recording
  * SearchCriteriaBuilder + repository doubles — asserting both the ids they
- * return and the filters they build (website scoping, self-exclusion, states).
+ * return and the filters they build (website scoping).
  */
 class ResolverTest extends TestCase
 {
@@ -153,55 +147,6 @@ class ResolverTest extends TestCase
         };
     }
 
-    /**
-     * @param object[] $items
-     */
-    private function orderRepo(array $items): OrderRepositoryInterface
-    {
-        return new class ($items) implements OrderRepositoryInterface {
-            /** @param object[] $items */
-            public function __construct(private readonly array $items)
-            {
-            }
-
-            public function get($orderId)
-            {
-                throw new \RuntimeException('unused');
-            }
-
-            public function delete($entity)
-            {
-                throw new \BadMethodCallException(__METHOD__);
-            }
-
-            public function save($entity)
-            {
-                throw new \BadMethodCallException(__METHOD__);
-            }
-
-            public function deleteById($id)
-            {
-                throw new \BadMethodCallException(__METHOD__);
-            }
-
-            public function getList($searchCriteria)
-            {
-                $items = $this->items;
-                return new class ($items) {
-                    /** @param object[] $items */
-                    public function __construct(private readonly array $items)
-                    {
-                    }
-
-                    public function getItems(): array
-                    {
-                        return $this->items;
-                    }
-                };
-            }
-        };
-    }
-
     private function entity(int $id, string $createdAt = ''): object
     {
         return new class ($id, $createdAt) {
@@ -271,25 +216,5 @@ class ResolverTest extends TestCase
     {
         $resolver = new QuoteCustomerByEmail($this->customerRepo([]), $this->criteriaBuilder());
         $this->assertSame('quote', $resolver->getSourceEntityType());
-    }
-
-    // ---- order.orders_by_email (self + canceled excluded, newest-first) ----
-
-    public function testOrdersByEmailExcludesSelfAndCanceledNewestFirst(): void
-    {
-        $items = [
-            $this->entity(11, '2026-01-01 00:00:00'),
-            $this->entity(33, '2026-03-01 00:00:00'),
-            $this->entity(22, '2026-02-01 00:00:00'),
-        ];
-        $resolver = new OrderOrdersByEmail($this->orderRepo($items), $this->criteriaBuilder());
-
-        $ids = $resolver->resolveIds(new DataObject(['customer_email' => 'x@y.com', 'entity_id' => 99]), null);
-
-        $this->assertSame([33, 22, 11], $ids, 'newest-first by created_at');
-        $this->assertSame(['canceled'], $this->filterFor('state')['value']);
-        $this->assertSame('nin', $this->filterFor('state')['type']);
-        $this->assertSame(99, $this->filterFor('entity_id')['value']);
-        $this->assertSame('neq', $this->filterFor('entity_id')['type']);
     }
 }

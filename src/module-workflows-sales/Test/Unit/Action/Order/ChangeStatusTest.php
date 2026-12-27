@@ -7,218 +7,115 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsSales\Test\Unit\Action\Order;
 
-use Magento\Sales\Api\OrderRepositoryInterface;
-use Magento\Sales\Model\Order;
-use Magento\Sales\Model\Order\Config as OrderConfig;
+use Magento\Sales\Model\Order\Config;
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
-use MageOS\WorkflowsSales\Model\Option\OrderStatusOptionSource;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsSales\Action\Order\ChangeStatus;
+use MageOS\WorkflowsSales\Model\Option\OrderStatusOptionSource;
+use MageOS\WorkflowsSales\Test\Unit\Stub\FakeOrder;
+use MageOS\WorkflowsSales\Test\Unit\Stub\FakeOrderRepository;
 use PHPUnit\Framework\TestCase;
 
-/**
- * Behaviour coverage for order.change_status. Pins docs/07-actions.md
- * footnote 2: "Status transitions are validated against the state machine
- * ... an invalid transition = step failure, not silent corruption" — i.e.
- * an illegal target status must produce a TERMINAL failure and the order
- * must never be saved.
- */
 class ChangeStatusTest extends TestCase
 {
-    public function testExecuteMissingStatusConfigIsTerminalFailure(): void
+    private FakeOrder $order;
+    private FakeOrderRepository $repository;
+    private ChangeStatus $action;
+
+    public function setUp(): void
     {
-        $fixture = $this->createFixture(currentStatus: 'processing', state: 'processing');
-
-        $result = $fixture['action']->execute($this->createContext(), []);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable());
-        $this->assertStringContainsString('Target Status', (string)$result->getError());
-        $this->assertSame(0, $fixture['repository']->saveCalls);
-    }
-
-    public function testExecuteSkipsWhenOrderAlreadyHasTargetStatus(): void
-    {
-        $fixture = $this->createFixture(currentStatus: 'processing', state: 'processing');
-
-        $result = $fixture['action']->execute($this->createContext(), ['status' => 'processing']);
-
-        $this->assertSame(ActionResultInterface::STATUS_SKIPPED, $result->getStatus());
-        $this->assertFalse($result->isFailure());
-        $this->assertSame(0, $fixture['repository']->saveCalls, 'Already-at-target must be a no-op (redelivery safety)');
-        $this->assertCount(0, $fixture['order']->addedComments);
-        $this->assertStringContainsString('already has status', (string)($result->getOutput()['reason'] ?? ''));
-    }
-
-    public function testExecuteInvalidTransitionIsTerminalFailureAndOrderIsNotSaved(): void
-    {
-        $fixture = $this->createFixture(
-            currentStatus: 'processing',
-            state: 'processing',
-            stateStatuses: ['processing' => 'Processing', 'fraud' => 'Suspected Fraud']
-        );
-
-        $result = $fixture['action']->execute($this->createContext(), ['status' => 'complete']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertFalse($result->isRetryable(), 'An illegal state-machine transition never resolves on retry');
-        $this->assertStringContainsString('not valid for order state', (string)$result->getError());
-        $this->assertStringContainsString('complete', (string)$result->getError());
-        $this->assertStringContainsString('processing', (string)$result->getError());
-        $this->assertSame(0, $fixture['repository']->saveCalls, 'Order must NOT be saved on an invalid transition');
-        $this->assertCount(0, $fixture['order']->addedComments, 'No status history for a rejected transition');
-    }
-
-    public function testExecuteValidTransitionAddsStatusHistoryAndSavesOnce(): void
-    {
-        $fixture = $this->createFixture(
-            currentStatus: 'processing',
-            state: 'processing',
-            stateStatuses: ['processing' => 'Processing', 'fraud' => 'Suspected Fraud']
-        );
-
-        $result = $fixture['action']->execute($this->createContext(), ['status' => 'fraud']);
-
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame(1, $fixture['repository']->saveCalls);
-        $this->assertCount(1, $fixture['order']->addedComments);
-        $this->assertSame('fraud', $fixture['order']->addedComments[0]['status']);
-        $this->assertFalse($fixture['order']->addedComments[0]['visible'], 'Workflow bookkeeping is not storefront-visible');
-        $this->assertStringContainsString('Fraud Screening', (string)$fixture['order']->addedComments[0]['comment']);
-        $this->assertStringContainsString('Status changed by workflow', (string)$fixture['order']->addedComments[0]['comment']);
-        $this->assertSame('processing', $result->getOutput()['previous_status']);
-        $this->assertSame('fraud', $result->getOutput()['status']);
-    }
-
-    public function testExecuteSaveFailureIsRetryable(): void
-    {
-        $fixture = $this->createFixture(
-            currentStatus: 'processing',
-            state: 'processing',
-            stateStatuses: ['processing' => 'Processing', 'fraud' => 'Suspected Fraud']
-        );
-        $fixture['repository']->throwOnSave = new \RuntimeException('Deadlock found when trying to get lock');
-
-        $result = $fixture['action']->execute($this->createContext(), ['status' => 'fraud']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertTrue($result->isRetryable(), 'A failed save may succeed on queue redelivery');
-        $this->assertStringContainsString('Deadlock', (string)$result->getError());
-    }
-
-    public function testSimulateInvalidTransitionFailsWithoutSaving(): void
-    {
-        $fixture = $this->createFixture(
-            currentStatus: 'processing',
-            state: 'processing',
-            stateStatuses: ['processing' => 'Processing']
-        );
-
-        $result = $fixture['action']->simulate($this->createContext(), ['status' => 'complete']);
-
-        $this->assertTrue($result->isFailure());
-        $this->assertStringContainsString('not valid for order state', (string)$result->getError());
-        $this->assertSame(0, $fixture['repository']->saveCalls);
-        $this->assertCount(0, $fixture['order']->addedComments);
-    }
-
-    private function createContext(): ExecutionContext
-    {
-        return new ExecutionContext(
-            new WorkflowExecutionStub(entityId: 42),
-            workflow: ['id' => 7, 'name' => 'Fraud Screening', 'version' => 1]
-        );
-    }
-
-    /**
-     * @param array<string, string> $stateStatuses allowed status => label for the order's state
-     * @return array{action: ChangeStatus, repository: object, order: object}
-     */
-    private function createFixture(string $currentStatus, string $state, array $stateStatuses = []): array
-    {
-        $order = new class extends Order {
-            public string $status = '';
-            public string $stateValue = '';
-            public array $addedComments = [];
+        $this->order = new FakeOrder(['state' => 'processing', 'status' => 'processing']);
+        $this->repository = new FakeOrderRepository($this->order);
+        $config = new class extends Config {
             public function __construct()
             {
             }
-            public function getEntityId(): int
-            {
-                return 42;
-            }
-            public function getIncrementId(): string
-            {
-                return '100000042';
-            }
-            public function getState(): string
-            {
-                return $this->stateValue;
-            }
-            public function getStatus(): string
-            {
-                return $this->status;
-            }
-            public function addCommentToStatusHistory($comment, $status = false, $isVisibleOnFront = false)
-            {
-                $this->addedComments[] = [
-                    'comment' => (string)$comment,
-                    'status' => $status,
-                    'visible' => $isVisibleOnFront,
-                ];
-                return new class {
-                    public function getEntityId()
-                    {
-                        return 1;
-                    }
-                };
-            }
-        };
-        $order->status = $currentStatus;
-        $order->stateValue = $state;
 
-        $repository = new class($order) implements OrderRepositoryInterface {
-            public int $saveCalls = 0;
-            public ?\Throwable $throwOnSave = null;
-            public function __construct(private readonly Order $order)
-            {
-            }
-            public function get($id)
-            {
-                return $this->order;
-            }
-            public function save($entity)
-            {
-                $this->saveCalls++;
-                if ($this->throwOnSave !== null) {
-                    throw $this->throwOnSave;
-                }
-                return $entity;
-            }
-            public function getList($searchCriteria) { throw new \BadMethodCallException(__METHOD__); }
-            public function delete($entity) { throw new \BadMethodCallException(__METHOD__); }
-            public function deleteById($id) { throw new \BadMethodCallException(__METHOD__); }
-        };
-
-        $orderConfig = new class($stateStatuses) extends OrderConfig {
-            public function __construct(private readonly array $allowedStateStatuses)
-            {
-            }
             public function getStateStatuses($state, $addLabels = true)
             {
-                return $this->allowedStateStatuses;
+                return $state === 'processing' ? ['processing' => 'Processing', 'packing' => 'Packing'] : [];
             }
-            public function getStatuses()
+
+            public function getStatusLabel($code)
             {
-                return [];
+                // Magento has no name for a status that was deleted
+                return $code === 'packed' ? '' : ucfirst((string)$code);
             }
         };
+        $source = new class extends OrderStatusOptionSource {
+            public function __construct()
+            {
+            }
 
-        return [
-            'action' => new ChangeStatus($repository, $orderConfig, new OrderStatusOptionSource($orderConfig)),
-            'repository' => $repository,
-            'order' => $order,
-        ];
+            public function fetch(?string $query = null): array
+            {
+                return [['value' => 'packing', 'label' => 'Packing']];
+            }
+        };
+        $this->action = new ChangeStatus($this->repository, $config, $source);
+    }
+
+    public function testChangesTheStatusAndSaysWhichWorkflowDidIt(): void
+    {
+        $result = $this->action->execute($this->ctx(), ['status' => 'packing']);
+
+        $this->assertSame(['previous_status' => 'processing', 'status' => 'packing'], $result->getOutput());
+        $this->assertSame('packing', $this->order->getStatus());
+        $this->assertSame('processing', $this->order->getState());
+        $this->assertStringContainsString('Status changed by the workflow', $this->order->comments[0]);
+        $this->assertSame(1, $this->repository->saves);
+    }
+
+    public function testTheSameStatusIsSkipped(): void
+    {
+        foreach (['execute', 'simulate'] as $method) {
+            $result = $this->action->$method($this->ctx(), ['status' => 'processing']);
+            $this->assertSame(ActionResultInterface::STATUS_SKIPPED, $result->getStatus());
+        }
+        $this->assertSame(0, $this->repository->saves);
+    }
+
+    public function testAStatusOfAnotherStateFailsAndNamesThePossibleOnes(): void
+    {
+        foreach (['execute', 'simulate'] as $method) {
+            $result = $this->action->$method($this->ctx(), ['status' => 'complete']);
+            $this->assertTrue($result->isFailure());
+            $this->assertFalse($result->isRetryable());
+            $this->assertStringContainsString('Processing, Packing', (string)$result->getError());
+        }
+        $this->assertSame('processing', $this->order->getStatus());
+    }
+
+    public function testAStatusThatWasDeletedIsStillNamed(): void
+    {
+        $result = $this->action->execute($this->ctx(), ['status' => 'packed']);
+
+        $this->assertStringContainsString('"packed"', (string)$result->getError());
+        $this->assertSame('Status changed to "packed"', $this->action->summarizeResult(['status' => 'packed']));
+    }
+
+    public function testADatabaseProblemIsRetried(): void
+    {
+        $this->repository->throwOnSave = new \RuntimeException('Lock wait timeout');
+
+        $this->assertTrue($this->action->execute($this->ctx(), ['status' => 'packing'])->isRetryable());
+    }
+
+    public function testMissingStatusFailsAndSimulatingChangesNothing(): void
+    {
+        $this->assertTrue($this->action->execute($this->ctx(), [])->isFailure());
+        $this->assertTrue($this->action->simulate($this->ctx(), ['status' => 'packing'])->isSuccess());
+        $this->assertSame('processing', $this->order->getStatus());
+    }
+
+    public function testOffersTheStatusesOfTheShop(): void
+    {
+        $this->assertSame([['value' => 'packing', 'label' => 'Packing']], $this->action->getConfigForm()[0]['options']);
+    }
+
+    private function ctx(array $trigger = []): ExecutionContext
+    {
+        return new ExecutionContext(new WorkflowExecutionStub(entityId: 42), $trigger);
     }
 }

@@ -8,8 +8,8 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsSales\Model\Rule\Condition\Quote;
 
 use Magento\Rule\Model\Condition\Context;
-use Magento\Store\Model\System\Store as SystemStore;
 use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCondition;
+use MageOS\WorkflowsSales\Model\Search\SalesOptions;
 
 /**
  * Quote (cart) attribute condition over common flat quote columns.
@@ -24,23 +24,23 @@ class Attribute extends AbstractWorkflowCondition
      * attribute code => label (flat quote columns)
      */
     private const ATTRIBUTES = [
-        'grand_total' => 'Grand Total',
-        'base_grand_total' => 'Base Grand Total',
+        'grand_total' => 'Cart Total',
+        'base_grand_total' => 'Cart Total (Base Currency)',
         'subtotal' => 'Subtotal',
-        'items_count' => 'Items Count',
-        'items_qty' => 'Items Quantity',
+        'items_count' => 'Number of Products',
+        'items_qty' => 'Number of Items',
         'customer_email' => 'Customer Email',
-        'customer_is_guest' => 'Customer Is Guest',
+        'customer_is_guest' => 'Is Guest',
         'store_id' => 'Store View',
         'coupon_code' => 'Coupon Code',
-        'created_at' => 'Created At',
-        'updated_at' => 'Updated At',
+        'created_at' => 'Created',
+        'updated_at' => 'Last Change',
         'quote_currency_code' => 'Currency',
     ];
 
     public function __construct(
         Context $context,
-        private readonly SystemStore $systemStore,
+        private readonly SalesOptions $salesOptions,
         array $data = []
     ) {
         parent::__construct($context, $data);
@@ -69,7 +69,7 @@ class Attribute extends AbstractWorkflowCondition
             'grand_total', 'base_grand_total', 'subtotal', 'items_count', 'items_qty' => 'numeric',
             'created_at', 'updated_at' => 'date',
             'customer_is_guest' => 'boolean',
-            'store_id' => 'select',
+            'store_id', 'quote_currency_code' => 'select',
             default => 'string',
         };
     }
@@ -93,7 +93,8 @@ class Attribute extends AbstractWorkflowCondition
     {
         if (!$this->hasData('value_select_options')) {
             $options = match ((string)$this->getAttribute()) {
-                'store_id' => $this->systemStore->getStoreValuesForForm(),
+                'store_id' => $this->salesOptions->getStores(),
+                'quote_currency_code' => $this->salesOptions->getCurrencies(),
                 'customer_is_guest' => [
                     ['value' => 1, 'label' => __('Yes')],
                     ['value' => 0, 'label' => __('No')],

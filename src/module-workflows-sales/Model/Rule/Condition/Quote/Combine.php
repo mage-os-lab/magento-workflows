@@ -11,21 +11,11 @@ use Magento\Rule\Model\Condition\Context;
 use MageOS\Workflows\Model\Relation\RelationPool;
 use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCombine;
 use MageOS\Workflows\Model\Rule\ConditionCombinePool;
-use MageOS\Workflows\Model\Rule\Condition\TriggerData;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 
 /**
- * Root combine for quote workflow condition trees.
- *
- * Child choices:
- *  - Quote Attribute leaves (flat quote columns);
- *  - Cart Items subtree (ItemsFound: ANY/ALL product conditions over items,
- *    QTE-C1);
- *  - Customer subtree (the customer pack's root combine, resolved through ConditionCombinePool: traverses quote.customer_id →
- *    CustomerRepository through the hydration provider; guest quotes with no
- *    customer_id never match);
- *  - Trigger Data leaves (raw payload dot-path, advanced);
- *  - nested combinations of this combine.
+ * The conditions of workflows that run for carts: fields of the cart, its items and its
+ * customer. A guest's cart has no customer, so conditions on one don't match.
  */
 class Combine extends AbstractWorkflowCombine
 {
@@ -61,11 +51,10 @@ class Combine extends AbstractWorkflowCombine
         return array_merge_recursive(
             parent::getNewChildSelectOptions(),
             [
-                ['value' => self::class, 'label' => __('Conditions Combination')],
-                ['value' => ItemsFound::class, 'label' => __('Cart Items')],
+                ['value' => self::class, 'label' => __('Group of conditions')],
+                ['value' => ItemsFound::class, 'label' => __('Products in the cart')],
                 ...$customerOptions,
-                ['value' => TriggerData::class, 'label' => __('Trigger Data (advanced)')],
-                ['label' => __('Quote Attribute'), 'value' => $attributeOptions],
+                ['label' => __('Cart'), 'value' => $attributeOptions],
             ],
             $this->relatedEntityChildOptions($this->relationPool, HydrationProviderInterface::TYPE_QUOTE)
         );

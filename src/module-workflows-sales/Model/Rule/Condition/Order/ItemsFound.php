@@ -41,7 +41,7 @@ class ItemsFound extends AbstractWorkflowCombine
      */
     public function loadValueOptions()
     {
-        $this->setValueOption([1 => __('FOUND'), 0 => __('NOT FOUND')]);
+        $this->setValueOption([1 => __('At least one is like this'), 0 => __('None is like this')]);
         return $this;
     }
 
@@ -74,7 +74,7 @@ class ItemsFound extends AbstractWorkflowCombine
         return array_merge_recursive(
             parent::getNewChildSelectOptions(),
             [
-                ['label' => __('Product Attribute'), 'value' => $attributeOptions],
+                ['label' => __('Product'), 'value' => $attributeOptions],
             ]
         );
     }
@@ -96,7 +96,12 @@ class ItemsFound extends AbstractWorkflowCombine
                 break;
             }
         }
-        return $matched === $expected;
+        return $this->setCheckResult($matched === $expected);
+    }
+
+    public function getCheckLabel(): ?string
+    {
+        return (string)__('An order item with these properties');
     }
 
     /**
@@ -105,8 +110,8 @@ class ItemsFound extends AbstractWorkflowCombine
      */
     private function validateItem(DataObject $item): bool
     {
-        $conditions = $this->getConditions();
-        if (!is_array($conditions) || $conditions === []) {
+        $conditions = $this->getFilledConditions();
+        if ($conditions === []) {
             return true;
         }
         $all = $this->getAggregator() === 'all';

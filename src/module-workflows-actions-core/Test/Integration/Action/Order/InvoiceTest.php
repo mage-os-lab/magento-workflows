@@ -15,9 +15,9 @@ use MageOS\WorkflowsSales\Action\Order\CreateInvoice;
 use MageOS\WorkflowsActionsCore\Test\Integration\Action\ActionTestCase;
 
 /**
- * Plan #18 (docs/20-integration-test-plan.md §5) — order.create_invoice
- * creates a real invoice with the correct total, and a redelivery is SKIPPED
- * once the order is fully invoiced (canInvoice() false => skipped).
+ * order.create_invoice creates a real invoice with the correct total, and a
+ * redelivery is SKIPPED once the order is fully invoiced (canInvoice() false =>
+ * skipped).
  *
  * @magentoDbIsolation enabled
  */

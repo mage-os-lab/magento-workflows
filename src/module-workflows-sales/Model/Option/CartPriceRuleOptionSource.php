@@ -11,7 +11,7 @@ use Magento\SalesRule\Model\ResourceModel\Rule\CollectionFactory;
 use MageOS\Workflows\Model\Option\AbstractOptionSource;
 
 /**
- * Search-typed option source: cart price rule id => name (F6). Potentially
+ * Search-typed option source: cart price rule id => name. Potentially
  * large, so a field references it with min_chars: 2 and the client queries as
  * the user types (AbstractOptionSource applies the substring filter + cap).
  */
