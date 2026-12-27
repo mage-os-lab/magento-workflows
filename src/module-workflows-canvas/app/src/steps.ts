@@ -59,6 +59,7 @@ export function countsOnly(code?: string, settings?: Record<string, unknown>): b
 /** Only the choices that affect available outputs. Exclude filters, recipients and other user input. */
 export function outputSettings(step: StepNode): Record<string, string> {
   if (countsOnly(step.action, step.config)) return { result: 'count' };
+  if (step.action === 'data.find_orders' && step.config?.result === 'with_lines') return { result: 'with_lines' };
   const comparison = step.config?.comparison;
   if (step.action === 'data.sales_figures' && typeof comparison === 'string'
     && ['previous_period', 'previous_month', 'previous_year', 'custom'].includes(comparison)) {

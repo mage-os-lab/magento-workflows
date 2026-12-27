@@ -161,6 +161,10 @@ For a table, a loop or the first record, keep **Records and total count**.
 
 The result is `{"items": [...], "count": n}`. `count` also counts the matches above `limit`. Each item has `record_type`, `entity_id` and a fixed set of fields. A [loop](08-execution-model.md#loops) can go through the items, and actions inside it work on the item's record: Get Orders → For each → Hold Order. Attributes that the merchant created for products, categories and customers are part of the items, with the value for all store views.
 
+**Order lines.** In Get Orders, choose **Records with line items and total count** (`result=with_lines`). Repeat over the orders (`steps.get.items`), then add a second loop. It selects **Line items** (`item.lines`) automatically. A message such as `{{ loop.parent.increment_id }} · {{ item.qty_ordered }} × {{ item.sku }}` identifies both the order and product. Each line also supplies `order_id`, `item_id`, `product_id`, `name`, `price` and `row_total` in the order currency.
+
+The same batched product lookup reads only the visible rows for the selected orders. A configurable product or bundle appears once. If more than 1,000 lines match across the selected orders, the step stops and asks for a smaller selection. The loop limit also applies. Existing results and count-only searches stay unchanged.
+
 **Conditions** use their own two node types, because they are never evaluated on a loaded record:
 
 ```json

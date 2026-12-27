@@ -19,7 +19,7 @@ import { VALUE } from './pieces';
 import { brokenValue, fieldWith, references } from './references';
 import { isSegmentStart, segmentProblem } from './segmentRules';
 import { websiteTargetProblem } from './productWebsites';
-import { enclosingLoops, stepsBefore, variableLabel } from './variables';
+import { enclosingLoops, orderLines, stepsBefore, variableLabel } from './variables';
 
 /** Something the merchant still has to do before the workflow can run. */
 export interface Issue {
@@ -115,6 +115,9 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
     }
     const { step } = node.data;
     const settings = step.config ?? {};
+    if (step.type === 'foreach' && step.list === 'item.lines' && orderLines(graph, enclosingLoops(graph, node.id)[0]) === false) {
+      issues.push({ step: node.id, field: 'list', text: t('Choose “Records with line items and total count” in Get Orders before using this list.'), blocking: true });
+    }
     if (isInLoop && step.action === 'notify.webhook' && settings.retry_window === 'day') {
       issues.push({ step: node.id, field: 'retry_window', text: t('A loop can only retry an item once, right away. Choose the standard setting or move this step outside.'), blocking: true });
     }

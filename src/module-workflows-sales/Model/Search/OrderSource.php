@@ -10,10 +10,17 @@ namespace MageOS\WorkflowsSales\Model\Search;
 use Magento\Framework\App\ResourceConnection;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 use MageOS\Workflows\Model\Search\Field;
+use MageOS\Workflows\Model\Search\LineItemSourceInterface;
 use MageOS\Workflows\Model\Search\RecordSource;
+use MageOS\Workflows\Model\Search\SearchException;
 
-class OrderSource extends RecordSource
+class OrderSource extends RecordSource implements LineItemSourceInterface
 {
+    /** Across all selected orders. Never put a partial line list into a run. */
+    private const MAX_LINES = 1000;
+
+    private bool $includeLines = false;
+
     /** Products of one order in a text */
     private const PRODUCTS_SHOWN = 20;
 
@@ -155,6 +162,27 @@ class OrderSource extends RecordSource
         ];
     }
 
+    public function withLineItems(): RecordSource
+    {
+        $source = clone $this;
+        $source->includeLines = true;
+        return $source;
+    }
+
+    public function getLineItemFields(): array
+    {
+        return [
+            'item_id' => (string) __('Order Item ID'),
+            'order_id' => (string) __('Order ID'),
+            'product_id' => (string) __('Product ID'),
+            'sku' => (string) __('SKU'),
+            'name' => (string) __('Product Name'),
+            'qty_ordered' => (string) __('Quantity Ordered'),
+            'price' => (string) __('Unit Price'),
+            'row_total' => (string) __('Row Total'),
+        ];
+    }
+
     /**
      * What was ordered, as a text: "2 × Joust Duffle Bag, 1 × Strive Shoulder Pack"
      */
@@ -164,19 +192,32 @@ class OrderSource extends RecordSource
             return [];
         }
         $connection = $this->resourceConnection->getConnection($this->getConnectionName());
-        $rows = $connection->fetchAll(
-            $connection->select()
-                ->from(
-                    $this->resourceConnection->getTableName('sales_order_item', $this->getConnectionName()),
-                    ['order_id', 'name', 'qty_ordered']
-                )
-                ->where('order_id IN (?)', array_keys($records))
-                // The products behind a configurable product or a bundle have rows of their own
-                ->where('parent_item_id IS NULL')
-                ->order('item_id')
-        );
+        $select = $connection->select()
+            ->from(
+                $this->resourceConnection->getTableName('sales_order_item', $this->getConnectionName()),
+                $this->includeLines ? array_keys($this->getLineItemFields()) : ['order_id', 'name', 'qty_ordered']
+            )
+            ->where('order_id IN (?)', array_keys($records))
+            ->where('parent_item_id IS NULL')
+            ->order('item_id');
+        if ($this->includeLines) {
+            $select->limit(self::MAX_LINES + 1);
+            foreach (array_keys($records) as $orderId) {
+                $records[$orderId]['lines'] = [];
+            }
+        }
+        $rows = $connection->fetchAll($select);
+        if ($this->includeLines && count($rows) > self::MAX_LINES) {
+            throw new SearchException((string) __(
+                'More than %1 order lines matched. Reduce the number of orders or narrow the conditions.',
+                self::MAX_LINES
+            ));
+        }
         $products = array_fill_keys(array_keys($records), []);
         foreach ($rows as $row) {
+            if ($this->includeLines) {
+                $records[$row['order_id']]['lines'][] = $row;
+            }
             $products[$row['order_id']][] = (float) $row['qty_ordered'] . ' × ' . $row['name'];
         }
         foreach ($products as $orderId => $names) {

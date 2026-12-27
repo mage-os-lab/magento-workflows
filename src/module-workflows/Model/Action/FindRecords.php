@@ -15,6 +15,7 @@ use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Api\ReturnsRecordsInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Search\Field;
+use MageOS\Workflows\Model\Search\LineItemSourceInterface;
 use MageOS\Workflows\Model\Search\RecordSearch;
 use MageOS\Workflows\Model\Search\RecordSource;
 use MageOS\Workflows\Model\Search\SearchException;
@@ -78,6 +79,14 @@ class FindRecords extends AbstractAction implements
     public function getConfigForm(): array
     {
         $withRecords = ['result' => ['records', '']];
+        $options = [['value' => 'records', 'label' => (string) __('Records and total count')]];
+        $help = (string) __('Count only gives later steps the total without loading individual records.');
+        if ($this->source instanceof LineItemSourceInterface) {
+            $withRecords['result'][] = 'with_lines';
+            $help = (string) __('Choose line items to repeat steps for each product in each order. Count only skips the records.');
+            $options[] = ['value' => 'with_lines', 'label' => (string) __('Records with line items and total count')];
+        }
+        $options[] = ['value' => 'count', 'label' => (string) __('Count only')];
         $sortable = [['value' => '', 'label' => (string) __('Newest')]];
         foreach ($this->source->getFields() as $code => $field) {
             if ($field->isSortable()) {
@@ -86,11 +95,8 @@ class FindRecords extends AbstractAction implements
         }
         return [
             ['name' => 'result', 'label' => (string) __('What do you need?'), 'type' => 'select',
-                'required' => false, 'default' => 'records', 'options' => [
-                    ['value' => 'records', 'label' => (string) __('Records and total count')],
-                    ['value' => 'count', 'label' => (string) __('Count only')],
-                ],
-                'help' => (string) __('Count only gives later steps the total without loading individual records.')],
+                'required' => false, 'default' => 'records', 'options' => $options,
+                'help' => $help],
             ['name' => 'conditions', 'label' => (string) __('Conditions'), 'type' => 'conditions', 'entity' => $this->code,
                 'required' => false, 'help' => (string) __('Without conditions every record matches.')],
             ['name' => 'sort', 'label' => (string) __('Sort by'), 'type' => 'select', 'required' => false, 'default' => '',
@@ -143,6 +149,22 @@ class FindRecords extends AbstractAction implements
         return ($config['result'] ?? null) === 'count';
     }
 
+    /** @param array<string, mixed> $config */
+    public function supportsResult(array $config): bool
+    {
+        $result = $config['result'] ?? 'records';
+        return in_array($result, ['records', '', 'count'], true)
+            || ($result === 'with_lines' && $this->source instanceof LineItemSourceInterface);
+    }
+
+    /** @param array<string, mixed> $config */
+    private function sourceFor(array $config): RecordSource
+    {
+        return ($config['result'] ?? null) === 'with_lines' && $this->source instanceof LineItemSourceInterface
+            ? $this->source->withLineItems()
+            : $this->source;
+    }
+
     public function getRecordFields(): array
     {
         $fields = array_filter($this->source->getFields(), static fn (Field $field): bool => $field->isInResult);
@@ -163,15 +185,16 @@ class FindRecords extends AbstractAction implements
         }
         $conditions = $this->stringConfig($config, 'conditions') ?? '';
         try {
+            $source = $this->sourceFor($config);
             // What a placeholder will contain is only known in a run
             $found = str_contains($conditions, '{{') ? [] : $this->search->find(
-                $this->source,
+                $source,
                 $conditions,
                 $this->stringConfig($config, 'sort') ?? '',
                 $this->stringConfig($config, 'direction') !== 'asc',
                 1
             );
-            return ($found ?: $this->search->find($this->source, '', '', true, 1))[0] ?? [];
+            return ($found ?: $this->search->find($source, '', '', true, 1))[0] ?? [];
         } catch (SearchException) {
             return [];
         }
@@ -190,12 +213,12 @@ class FindRecords extends AbstractAction implements
                     'count' => $this->search->count($this->source, $conditions, $websiteIds, true),
                 ]);
             }
-            if (!in_array($config['result'] ?? 'records', ['records', ''], true)) {
+            if (!$this->supportsResult($config)) {
                 return ActionResult::failure((string) __('Choose records and total count or count only.'));
             }
             $limit = min($this->intConfig($config, 'limit', RecordSearch::DEFAULT_RECORDS), RecordSearch::MAX_RECORDS);
             $items = $this->search->find(
-                $this->source,
+                $this->sourceFor($config),
                 $conditions,
                 $this->stringConfig($config, 'sort') ?? '',
                 $this->stringConfig($config, 'direction') !== 'asc',
@@ -221,7 +244,10 @@ class FindRecords extends AbstractAction implements
     public function refresh(array $items): array
     {
         $ids = array_filter(array_map(static fn (mixed $item): int => (int) ($item['entity_id'] ?? 0), $items));
-        $records = $this->source->isAvailable() ? $this->search->reload($this->source, $ids) : [];
+        $source = isset($items[0]['lines']) && $this->source instanceof LineItemSourceInterface
+            ? $this->source->withLineItems()
+            : $this->source;
+        $records = $source->isAvailable() ? $this->search->reload($source, $ids) : [];
 
         return array_values(array_filter(array_map(
             static fn (mixed $item): mixed => $records[(int) ($item['entity_id'] ?? 0)] ?? null,
