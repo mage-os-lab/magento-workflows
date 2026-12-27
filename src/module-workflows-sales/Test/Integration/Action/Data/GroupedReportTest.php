@@ -425,6 +425,18 @@ class GroupedReportTest extends TestCase
         $rows = $get->simulate($this->context, $config)->getOutput()['items'];
         self::assertSame(['2024-03-30', '2024-03-31', '2024-04-01'], array_column($rows, 'key'));
         self::assertSame([1, 1, 2], array_column($rows, 'orders'));
+        foreach ([
+            'week' => ['2024-03-25', '2024-04-01'],
+            'quarter' => ['2024-Q1', '2024-Q2'],
+            'year' => ['2024'],
+        ] as $group => $keys) {
+            $query = "FROM sales SHOW orders TIMESERIES $group SINCE 2024-03-30 UNTIL 2024-04-01";
+            $result = $get->execute($this->context, ['report_mode' => 'query', 'query' => $query]);
+            self::assertFalse($result->isFailure(), (string) $result->getError());
+            $rows = $result->getOutput()['items'];
+            self::assertSame($keys, array_column($rows, $group));
+            self::assertSame($group === 'year' ? [4] : [2, 2], array_column($rows, 'orders'));
+        }
     }
 
     public function testVisibleOrderLinesGiveAccurateQuantitiesAndFeedTheNextLoop(): void

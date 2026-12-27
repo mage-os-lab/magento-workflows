@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsSales\Action\Data;
 
 use Magento\Framework\DB\Select;
+use MageOS\Workflows\Model\Report\CalendarGroup;
 use MageOS\Workflows\Model\Report\ReportQuery;
 
 class ProductReport extends OrderReport
@@ -43,7 +44,7 @@ class ProductReport extends OrderReport
         return [
             'sku' => (string) __('SKU'),
             'product_type' => (string) __('Product Type'),
-            'day' => (string) __('Day'),
+            ...CalendarGroup::labels(),
             'store' => (string) __('Store View'),
         ];
     }
@@ -73,9 +74,8 @@ class ProductReport extends OrderReport
                 'all' => "'all'",
                 'sku' => "COALESCE(line.sku, '')",
                 'product_type' => "COALESCE(line.product_type, '')",
-                'day' => $day,
                 'store' => 'COALESCE(main.store_id, 0)',
-                default => throw new \InvalidArgumentException('Unknown report group'),
+                default => CalendarGroup::expression($group, $day),
             },
             'orders' => 'COUNT(DISTINCT main.entity_id)',
             'customers' => 'COUNT(DISTINCT main.customer_id)',

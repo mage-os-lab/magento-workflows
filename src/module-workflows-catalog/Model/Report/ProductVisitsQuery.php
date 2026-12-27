@@ -10,6 +10,7 @@ namespace MageOS\WorkflowsCatalog\Model\Report;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Select;
 use Magento\Store\Model\StoreManagerInterface;
+use MageOS\Workflows\Model\Report\CalendarGroup;
 use MageOS\Workflows\Model\Report\Period;
 use MageOS\Workflows\Model\Report\Ranking;
 use MageOS\Workflows\Model\Search\SearchException;
@@ -56,11 +57,9 @@ class ProductVisitsQuery
         $day = Period::localDate('v.logged_at', $from, $to, $zone);
         $key = match ($group) {
             'all' => "'all'",
-            'day' => $day,
-            'month' => "LEFT($day, 7)",
             'store' => 'v.store_id',
             'audience' => 'v.subtype',
-            default => throw new \InvalidArgumentException('Unknown report group'),
+            default => CalendarGroup::expression($group, $day),
         };
         $first = '(v.prior_view IS NULL OR v.logged_at >= TIMESTAMPADD(MINUTE, 30, v.prior_view))';
         $groups = $connection->select()->from(['v' => $activity], [

@@ -91,22 +91,13 @@ class QueryPlan
     private function fillDates(array $report): array
     {
         $byDate = array_column($report['items'], null, 'key');
-        $month = $this->dimension === 'month';
-        $zone = new \DateTimeZone('UTC');
-        $date = new \DateTimeImmutable($report['from'], $zone);
-        $last = new \DateTimeImmutable($report['to'], $zone);
-        if ($month) {
-            $date = $date->modify('first day of this month');
-        }
         $empty = [];
         foreach ($this->columns as $metric) {
             $empty[$metric] = $this->zero($metric);
         }
         $dates = [];
-        while ($date <= $last && count($dates) < 366) {
-            $code = $date->format($month ? 'Y-m' : 'Y-m-d');
+        foreach (CalendarGroup::keys((string) $this->dimension, $report['from'], $report['to']) as $code) {
             $dates[] = $byDate[$code] ?? (['key' => $code, 'label' => $code] + $empty);
-            $date = $date->modify($month ? '+1 month' : '+1 day');
         }
         $page = $this->settings['result_page'] ?? null;
         if ($page instanceof GroupPage) {

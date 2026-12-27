@@ -104,7 +104,8 @@ class Ranking
         }
         // A time series needs all its dates before filling gaps, sorting and taking the requested page.
         // This is at most 366 grouped rows, regardless of the number of source records.
-        $series = ($config['time_series'] ?? false) === true && in_array($config['group_by'] ?? '', ['day', 'month'], true);
+        $series = ($config['time_series'] ?? false) === true
+            && in_array($config['group_by'] ?? '', CalendarGroup::NAMES, true);
         $limit = max(1, min(self::MAX_ROWS, (int) ($config['limit'] ?? self::DEFAULT_ROWS)));
         $page = $config['result_page'] ?? null;
         if (!$series && $page instanceof GroupPage) {

@@ -48,10 +48,14 @@ class QueryPeriod
         if (in_array($word, ['today', 'yesterday'], true)) {
             return ($word === 'today' ? $today : $today->modify('-1 day'))->format('Y-m-d');
         }
-        if (preg_match('/^-(\d{1,3})([dm])$/D', $word, $match)) {
+        if (preg_match('/^-(\d{1,3})([dwmy])$/D', $word, $match)) {
             $n = (int) $match[1];
-            if ($match[2] === 'd') {
-                return $today->modify("-$n days")->format('Y-m-d');
+            if (in_array($match[2], ['d', 'w'], true)) {
+                $days = $match[2] === 'w' ? 7 * $n : $n;
+                return $today->modify("-$days days")->format('Y-m-d');
+            }
+            if ($match[2] === 'y') {
+                $n *= 12;
             }
             // Clamp the 29th to 31st to the last day of the target month.
             $first = $today->modify('first day of this month')->modify("-$n months");

@@ -83,6 +83,8 @@ class ReportQueryTest extends TestCase
         self::assertSame(100, $settings['limit']);
         self::assertSame('2024-12-31', $settings['to']);
         self::assertSame('2024-03-24', $this->parse('FROM sales SHOW orders SINCE -7d')->settings['from']);
+        self::assertSame('2024-03-17', $this->parse('FROM sales SHOW orders SINCE -2w')->settings['from']);
+        self::assertSame('2023-03-31', $this->parse('FROM sales SHOW orders SINCE -1y UNTIL yesterday')->settings['from']);
     }
 
     public function testTimeSeriesFillGapsBeforeRankingAndCounting(): void
@@ -144,6 +146,8 @@ class ReportQueryTest extends TestCase
             'FROM sales SHOW orders AS customers SINCE today',
             'FROM sales SHOW orders AS 99 SINCE today',
             'FROM sales SHOW orders AS check.name SINCE today',
+            'FROM sales SHOW orders SINCE -53w',
+            'FROM sales SHOW orders SINCE -2y',
             'FROM sales SHOW orders, orders SINCE today', 'FROM sales SHOW missing SINCE today',
             'FROM sales SHOW orders WHERE other = 1 SINCE today', 'FROM sales SHOW orders WHERE status = Open SINCE today',
             'FROM sales SHOW orders GROUP BY field SINCE today', 'FROM sales SHOW orders TIMESERIES status DURING today',

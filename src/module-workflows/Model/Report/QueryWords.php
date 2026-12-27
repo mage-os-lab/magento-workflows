@@ -24,7 +24,7 @@ class QueryWords
         }
         $input = new self();
         $position = 0;
-        $token = "/\\G(?:\\s+|[a-zA-Z][a-zA-Z_0-9]*|\\d{4}-\\d\\d-\\d\\d|-[1-9]\\d{0,2}[dm]|-?\\d+(?:\\.\\d+)?"
+        $token = "/\\G(?:\\s+|[a-zA-Z][a-zA-Z_0-9]*|\\d{4}-\\d\\d-\\d\\d|-[1-9]\\d{0,2}[dwmy]|-?\\d+(?:\\.\\d+)?"
             . "|'[^'\\r\\n\\x00-\\x1F{}]{0,120}'|>=|<=|!=|[=,<>])/";
         while ($position < strlen($text)) {
             if (!preg_match($token, $text, $match, 0, $position)) {

@@ -7,11 +7,34 @@ declare(strict_types=1);
 
 namespace MageOS\Workflows\Test\Unit\Model\Report;
 
+use MageOS\Workflows\Model\Report\CalendarGroup;
 use MageOS\Workflows\Model\Report\Period;
 use PHPUnit\Framework\TestCase;
 
 class PeriodTest extends TestCase
 {
+    public function testLocalWeeksAndFullCalendarYearsMayStartInAnotherYear(): void
+    {
+        $today = new \DateTimeImmutable('2025-01-01', new \DateTimeZone('Pacific/Auckland'));
+        self::assertSame(['2024-12-30', '2025-01-01'], Period::preset('this_week', $today));
+        self::assertSame(['2024-12-23', '2024-12-29'], Period::preset('last_week', $today));
+        self::assertSame(['2024-01-01', '2024-12-31'], Period::preset('last_year', $today));
+        self::assertSame(['2024-01-02', '2024-12-31'], Period::preset('last_365_days', $today));
+        self::assertSame(['2024-11-02', '2024-12-01'], Period::preset('previous_30_days', $today));
+        self::assertSame(['2024-10-03', '2024-12-31'], Period::preset('last_90_days', $today));
+        self::assertSame(['2024-03-25', '2024-03-31'], Period::preset('this_week', $today->modify('2024-03-31')));
+    }
+
+    public function testPartialPeriodsHaveTheSameKeysAsFullPeriods(): void
+    {
+        $weeks = CalendarGroup::keys('week', '2024-12-31', '2025-01-06');
+        self::assertSame(['2024-12-30', '2025-01-06'], iterator_to_array($weeks));
+        $quarters = CalendarGroup::keys('quarter', '2024-08-31', '2025-04-01');
+        self::assertSame(['2024-Q3', '2024-Q4', '2025-Q1', '2025-Q2'], iterator_to_array($quarters));
+        self::assertSame(['2024', '2025'], iterator_to_array(CalendarGroup::keys('year', '2024-12-31', '2025-01-01')));
+        self::assertSame(CalendarGroup::NAMES, array_keys(CalendarGroup::labels()));
+    }
+
     public function testCalendarDaysAndLeapYearsAreBoundedBeforeTheQuery(): void
     {
         $zone = new \DateTimeZone('Europe/Berlin');
