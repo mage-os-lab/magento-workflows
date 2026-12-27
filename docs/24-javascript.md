@@ -29,6 +29,10 @@ function show how to read those values. Click **Add result** for each field the 
 For a list of parcels, choose **List of rows** and add columns for the label and quantity. Click
 **Test** to see a sample of the returned rows. The sample shows up to ten rows per list.
 
+If you rename a result or remove a column, the editor points to later steps that
+still use it. If you replace a list with a single value, choose a new list for
+any loops or calculations that used the old one.
+
 ### Saved workflow format
 
 The editor writes these declarations for you. When building an import file, use the following formats.

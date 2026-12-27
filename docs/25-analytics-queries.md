@@ -98,6 +98,13 @@ It uses [recorded product views](07-actions.md#report-on-recorded-product-visits
 a new visit after 30 minutes without a product view. Visits that never reach a product page
 are outside this dataset. The step requires product view reporting and never enables it.
 
+## Change the columns of a saved report
+
+Later steps use the names after `SHOW`. If you remove `total_sales` from the weekly
+example, **Sum** and the message in the loop still need it. The editor marks each
+affected step. Add `total_sales` back to the query or choose another field in those
+steps. Use **Test** to confirm the new total.
+
 ## Check the report before going live
 
 Saving a draft checks the query text. When you turn the workflow on or apply changes
