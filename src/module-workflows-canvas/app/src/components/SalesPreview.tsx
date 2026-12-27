@@ -41,35 +41,38 @@ type PreviewData = Figures | (Ranked & { groupLabel: string; metricLabel: string
 
 /** A date the merchant has since hidden must not keep an old report on screen. */
 export function SalesPreview({ config, settings, action }: { config: MountConfig; settings: Record<string, unknown>; action: string }): JSX.Element | null {
-  if (!config.endpoints.salesPreview || !config.grants.manage || !config.grants.dryRun) return null;
+  const stock = action === 'data.inventory_report';
+  const endpoint = stock ? config.endpoints.inventoryPreview : config.endpoints.salesPreview;
+  if (!endpoint || !config.grants.manage || !config.grants.dryRun) return null;
   const dates: string[] = [];
   if (settings.period === 'custom') dates.push('from', 'to');
   if (settings.comparison === 'custom') dates.push('comparison_from', 'comparison_to');
-  const grouped = action === 'data.sales_report' ? 'sales' : action === 'data.product_report' ? 'products' : undefined;
+  const grouped = stock ? 'inventory' : action === 'data.sales_report' ? 'sales' : action === 'data.product_report' ? 'products' : undefined;
   const fields = grouped
-    ? ['period', 'group_by', 'sort', 'direction', 'limit', 'conditions', ...dates]
+    ? [...(stock ? [] : ['period']), 'group_by', 'sort', 'direction', 'limit', 'conditions', ...dates]
     : ['period', 'comparison', 'conditions', ...dates];
   const form = formOf(config, action);
   const current = Object.fromEntries(fields.map((key) => [
     key, String(settings[key] ?? (grouped ? form.find((f) => f.name === key)?.default : '') ?? ''),
   ]));
-  if (unfinished(current.conditions, 'data.find_orders') || dates.some((key) => !current[key].trim())) {
-    return <span className="wfe-hint">{t('Finish the dates and filters to preview sales.')}</span>;
+  if (unfinished(current.conditions, stock ? 'data.find_stock' : 'data.find_orders') || dates.some((key) => !current[key].trim())) {
+    return <span className="wfe-hint">{stock ? t('Finish the filters to preview inventory.') : t('Finish the dates and filters to preview sales.')}</span>;
   }
   if (Object.values(current).some((value) => /\{[{%]/.test(value))) {
-    return <span className="wfe-hint">{t('Use Test to preview sales with values from another step or record.')}</span>;
+    return <span className="wfe-hint">{stock ? t('Use Test to preview inventory with values from another step or record.') : t('Use Test to preview sales with values from another step or record.')}</span>;
   }
   const report = JSON.stringify({ settings: current, websites: config.workflow?.websiteIds ?? [], grouped });
   const label = (name: string, value: string): string =>
     form.find((field) => field.name === name)?.options?.find((option) => option.value === value)?.label ?? value;
-  const rank = current.sort === 'key' ? (grouped === 'products' ? 'quantity' : 'revenue') : current.sort;
-  return <Preview key={report} config={config} report={report}
+  const rank = current.sort === 'key' ? (grouped === 'sales' ? 'revenue' : 'quantity') : current.sort;
+  return <Preview key={report} config={config} endpoint={endpoint} report={report}
     labels={grouped ? { groupLabel: label('group_by', current.group_by), metricLabel: label('sort', rank) } : undefined} />;
 }
 
 /** Only a click requests figures. Replacing the period, scope or a filter disposes of that request. */
-function Preview({ config, report, labels }: {
+function Preview({ config, endpoint, report, labels }: {
   config: MountConfig;
+  endpoint: string;
   report: string;
   labels?: { groupLabel: string; metricLabel: string };
 }): JSX.Element {
@@ -93,9 +96,9 @@ function Preview({ config, report, labels }: {
     request.current = controller;
     setBusy(true);
     setError('');
-    const fallback = t('Couldn’t load the sales figures. Try again.');
+    const fallback = labels ? t('Couldn’t load the report. Try again.') : t('Couldn’t load the sales figures. Try again.');
     try {
-      const { ok, body } = await send<Figures | Ranked>(config, config.endpoints.salesPreview, { report }, controller.signal);
+      const { ok, body } = await send<Figures | Ranked>(config, endpoint, { report }, controller.signal);
       if (controller.signal.aborted) return;
       if (ok && labels && 'rows' in body && Array.isArray(body.rows)) setData({ ...body, ...labels });
       else if (ok && 'selected' in body && body.selected) setData(body);
@@ -139,12 +142,13 @@ function Preview({ config, report, labels }: {
 }
 
 function SalesDialog({ data, onClose }: { data: PreviewData; onClose: () => void }): JSX.Element {
+  const title = 'rows' in data && !data.from ? t('Inventory preview') : t('Sales preview');
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => dialog.current?.showModal(), []);
   return (
-    <dialog ref={dialog} className="wfe wfe-dialog wfe-sales-dialog" aria-label={t('Sales preview')} onClose={onClose}>
+    <dialog ref={dialog} className="wfe wfe-dialog wfe-sales-dialog" aria-label={title} onClose={onClose}>
       <header>
-        <h2>{t('Sales preview')}</h2>
+        <h2>{title}</h2>
         <button type="button" className="wfe-iconbutton" aria-label={t('Close')} onClick={() => dialog.current?.close()}>
           <Icon name="close" />
         </button>
@@ -163,7 +167,7 @@ function ReportTable({ data, enlarged = false }: { data: PreviewData; enlarged?:
   return (
     <div className="wfe-sales-figures wfe-ranking">
       <table>
-        <caption>{range}{data.currency ? ' · ' + data.currency : ''}</caption>
+        <caption>{range || t('Current inventory')}{data.currency ? ' · ' + data.currency : ''}</caption>
         <thead><tr><th scope="col">{data.groupLabel}</th><th scope="col">{data.metricLabel}</th></tr></thead>
         <tbody>
           {visible.map((row, i) => (

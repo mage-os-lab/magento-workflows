@@ -338,7 +338,7 @@ function summarizeSettings(action: PaletteAction, settings: Record<string, unkno
   if (action.code === 'notify.webhook') {
     return { text: httpSummary(settings) };
   }
-  if (['data.sales_report', 'data.product_report'].includes(action.code)) {
+  if (['data.sales_report', 'data.product_report', 'data.inventory_report'].includes(action.code)) {
     const all = withDefaults(action.configForm, settings);
     const option = (name: string): string => {
       const field = action.configForm.find((f) => f.name === name);

@@ -229,11 +229,11 @@ export function SettingField({ field, value, config, variables: all, settings = 
               readOnly={readOnly}
               onChange={(v) => onChange(v ?? '')}
             />
-            {!readOnly && field.entity?.startsWith('data.') && !['data.sales_figures', 'data.sales_report', 'data.product_report'].includes(place) && (
+            {!readOnly && field.entity?.startsWith('data.') && !['data.sales_figures', 'data.sales_report', 'data.product_report', 'data.inventory_report'].includes(place) && (
               <MatchCount key={countsOnly(place, settings) ? 'count' : 'records'} source={field.entity} conditions={unfinished(text, field.entity) ? null : text}
                 limit={countsOnly(place, settings) ? '' : String(settings.limit ?? '')} config={config} />
             )}
-            {!readOnly && ['data.sales_figures', 'data.sales_report', 'data.product_report'].includes(place) &&
+            {!readOnly && ['data.sales_figures', 'data.sales_report', 'data.product_report', 'data.inventory_report'].includes(place) &&
               <SalesPreview config={config} settings={settings} action={place} />}
           </>
         )}

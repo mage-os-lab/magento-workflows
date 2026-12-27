@@ -142,7 +142,7 @@ class StockSource extends RecordSource
         ];
     }
 
-    private function hasSources(): bool
+    public function hasSources(): bool
     {
         return $this->moduleManager->isEnabled('Magento_Inventory');
     }
@@ -150,7 +150,7 @@ class StockSource extends RecordSource
     /**
      * @return array<string, string>
      */
-    private function getSourceNames(): array
+    public function getSourceNames(): array
     {
         $connection = $this->resourceConnection->getConnection();
         return $this->sourceNames ??= $connection->fetchPairs($connection->select()->from(

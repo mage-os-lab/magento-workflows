@@ -290,6 +290,21 @@ date. An order with several payment methods belongs to one group called **Multip
 Guest orders form a single group when grouping by customer ID. Product reports include all
 top-level lines of matching orders. Child lines would count a configured product twice.
 
+### Find low stock by warehouse or SKU
+
+Choose **Group Inventory** (`data.inventory_report`), group by SKU, rank by quantity on hand
+and start with the lowest. **Preview report** shows current stock. Use **Report rows** in a
+table or a loop. The step also groups by product type, stock status and, on shops that use
+inventory sources, warehouse. A stock record can be marked out of stock even with a positive
+quantity. Use `out_of_stock` for the status and `depleted` for zero or negative quantities.
+
+The report needs permission to view products. It counts quantity-bearing products, including
+the variants of a configurable product. Quantities are on hand before reservations. Each source
+counts once per SKU. Limiting the workflow to websites restricts both the products and the
+sources that supply those websites. If the shop uses sources but cannot check their website
+assignments, a scoped report stops. With all websites selected implicitly, stock from unassigned
+sources also counts.
+
 **Another kind of record:** extend `MageOS\Workflows\Model\Search\RecordSource` (table, fields, permission) and register an action of the type `MageOS\Workflows\Model\Action\FindRecords` with it:
 
 ```xml
