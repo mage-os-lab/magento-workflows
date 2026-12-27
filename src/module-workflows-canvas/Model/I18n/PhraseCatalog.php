@@ -818,6 +818,7 @@ class PhraseCatalog
             'Unknown step' => (string) __('Unknown step'),
             'Until you decide, nothing of yours is saved.' => (string) __('Until you decide, nothing of yours is saved.'),
             'Up to %1 of them' => (string) __('Up to %1 of them'),
+            'Up to 24 hours' => (string) __('Up to 24 hours'),
             'Update the amount in matching names' => (string) __('Update the amount in matching names'),
             'Use Test to preview sales with values from another step or record.' => (string) __('Use Test to preview sales with values from another step or record.'),
             'Use a cron expression (for experts)' => (string) __('Use a cron expression (for experts)'),

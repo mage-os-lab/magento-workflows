@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Model\Validation\Check;
 
 use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Api\ChecksConfigInterface;
+use MageOS\Workflows\Api\ExtendedRetryInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Action\ConfigForm;
 use MageOS\Workflows\Model\Definition\Definition;
@@ -77,6 +78,13 @@ class StepConfigCheck implements CheckInterface
     {
         $action = $this->actionPool->has($code) ? $this->actionPool->get($code) : null;
         $problems = $action instanceof ChecksConfigInterface ? $action->findConfigProblems($config) : [];
+        if ($recordType === null && $action instanceof ExtendedRetryInterface
+            && ($config[ExtendedRetryInterface::RETRY_WINDOW] ?? null) === ExtendedRetryInterface::RETRY_DAY
+        ) {
+            $problems[ExtendedRetryInterface::RETRY_WINDOW] = (string) __(
+                'A loop can only retry an item once, right away. Choose the standard setting or move this step outside.'
+            );
+        }
         $form = $action instanceof ActionMetadataInterface ? $action->getConfigForm() : [];
         $config += array_column($form, 'default', 'name');
         foreach ($form as $field) {

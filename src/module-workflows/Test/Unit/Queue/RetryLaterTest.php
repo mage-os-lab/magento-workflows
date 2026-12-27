@@ -13,6 +13,7 @@ use Magento\Framework\Event\ManagerInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Api\WorkflowExecutionRepositoryInterface;
 use MageOS\Workflows\Model\Engine\Executor;
+use MageOS\Workflows\Model\Queue\RetryForDay;
 use MageOS\Workflows\Model\Queue\RetryLater;
 use MageOS\Workflows\Model\Secrets\SecretMask;
 use MageOS\Workflows\Test\Unit\Stub\RecordingResourceConnection;
@@ -105,6 +106,21 @@ class RetryLaterTest extends TestCase
             $events,
             new NullLogger()
         ))->handle(7, new \RuntimeException('no answer for s3cr3t-key'));
+    }
+
+    public function testTheDayHasABoundedNumberOfAttemptsAndOneLastChanceBeforeExpiry(): void
+    {
+        $day = new RetryForDay('Service unavailable', 86400);
+        $now = 0;
+        foreach ([5, 30, ...array_fill(0, 11, 120), 80] as $attempt => $minutes) {
+            $due = $day->nextAttempt($attempt, $now);
+            self::assertSame($now + $minutes * 60, $due);
+            $now = $due;
+        }
+        self::assertSame(86100, $now);
+        self::assertNull($day->nextAttempt(14, 1000));
+        self::assertNull($day->nextAttempt(3, 86100));
+        self::assertNull($day->nextAttempt(1, 90000));
     }
 
     public function testTheRunWaitsAndTheStepIsTriedAgain(): void

@@ -19,6 +19,7 @@ use MageOS\Workflows\Api\ChecksConfigInterface;
 use MageOS\Workflows\Api\ConfigFieldTypesInterface;
 use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
+use MageOS\Workflows\Api\ExtendedRetryInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Api\SummarizesResultInterface;
 use MageOS\Workflows\Model\Action\AbstractAction;
@@ -71,6 +72,7 @@ class Webhook extends AbstractAction implements
     BatchCapableActionInterface,
     ConfigFieldTypesInterface,
     ChecksConfigInterface,
+    ExtendedRetryInterface,
     DescribesOutputInterface
 {
     public const SIGNATURE_HEADER = 'X-MageOS-Webhook-Signature';
@@ -338,7 +340,7 @@ class Webhook extends AbstractAction implements
                 return ActionResult::failure('Webhook redirect blocked: ' . $blocked->getMessage());
             }
             // Timeouts and transport-level failures may succeed on redelivery
-            return ActionResult::failure('Webhook request failed: ' . $e->getMessage(), true);
+            return HttpErrorPolicy::result($config, 0, 'Webhook request failed: ' . $e->getMessage(), true);
         } catch (\Throwable $e) {
             $blocked = $this->findBlockedHostException($e);
             if ($blocked !== null) {

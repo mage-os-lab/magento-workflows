@@ -68,7 +68,12 @@ class RetryLater
         );
         $message = $this->secretMask->hide($error->getMessage());
         $minutes = $step ? self::WAIT_MINUTES[(int) $step['attempts']] ?? null : null;
-        if ($minutes === null) {
+        $now = time();
+        $resumeAt = $minutes === null ? null : $now + $minutes * 60;
+        if ($step && $error instanceof RetryForDay) {
+            $resumeAt = $error->nextAttempt((int) $step['attempts'], $now);
+        }
+        if ($resumeAt === null) {
             $this->executor->fail($executionId, (string) ($step['error'] ?? null) ?: $message);
             return;
         }
@@ -96,7 +101,7 @@ class RetryLater
                     'status' => WorkflowExecutionStepInterface::STATUS_WAITING,
                     'error' => $step['error'] ?: $message,
                     'attempts' => new Expression('attempts + 1'),
-                    'resume_at' => gmdate('Y-m-d H:i:s', time() + $minutes * 60),
+                    'resume_at' => gmdate('Y-m-d H:i:s', $resumeAt),
                 ] : [
                     // Someone cancelled the run in the meantime
                     'status' => WorkflowExecutionStepInterface::STATUS_SKIPPED,

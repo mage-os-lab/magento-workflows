@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Test\Unit\Model\Validation;
 
 use MageOS\Workflows\Api\ChecksConfigInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
+use MageOS\Workflows\Api\ExtendedRetryInterface;
 use MageOS\Workflows\Api\PreviewsEmailInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Editor\AdminNumbers;
@@ -59,6 +60,18 @@ class StepConfigCheckTest extends TestCase
             'loop' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'stock', 'next' => null],
             'stock' => $stock,
         ]), 'The items of a loop can be products');
+    }
+
+    public function testWaitingADayIsOnlyAvailableOutsideTheLoop(): void
+    {
+        $send = ['type' => 'action', 'action' => 'send', 'config' => ['retry_window' => 'day'], 'next' => null];
+        $loop = ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'http', 'next' => null];
+        self::assertSame([], $this->check(['http' => $send]));
+        $errors = $this->check(['loop' => $loop, 'http' => $send]);
+        self::assertCount(1, $errors);
+        self::assertSame(['http', 'retry_window'], array_slice($errors[0], 0, 2));
+        $send['config']['retry_window'] = 'standard';
+        self::assertSame([], $this->check(['loop' => $loop, 'http' => $send]));
     }
 
     public function testAnActionCanCheckItsSettingsItself(): void
@@ -209,6 +222,8 @@ class StepConfigCheckTest extends TestCase
                 ['name' => 'decimals', 'label' => 'Decimals', 'type' => 'integer'],
                 ['name' => 'note', 'label' => 'Note', 'type' => 'text'],
             ]),
+            'send' => new class ('send', 'Send') extends StubAction implements ExtendedRetryInterface {
+            },
             'call' => new class ('call', 'Call') extends StubAction implements ChecksConfigInterface {
                 public function findConfigProblems(array $config): array
                 {

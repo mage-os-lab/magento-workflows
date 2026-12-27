@@ -403,6 +403,10 @@ function httpSummary(settings: Record<string, unknown>): string {
     return choice ? group + ' → ' + choice : '';
   };
   const choices = [policy('4xx', settings.on_client_error), policy('5xx/429', settings.on_server_error)].filter(Boolean);
+  const retries = settings.on_client_error === 'retry' || !settings.on_server_error || ['auto', 'retry'].includes(String(settings.on_server_error));
+  if (settings.retry_window === 'day' && retries) {
+    choices.push(t('Up to 24 hours'));
+  }
   return [[method, destination].filter(Boolean).join(' '), choices.join(' · ')].filter(Boolean).join('\n');
 }
 

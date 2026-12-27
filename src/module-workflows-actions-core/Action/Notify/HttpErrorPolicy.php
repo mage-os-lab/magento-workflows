@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsActionsCore\Action\Notify;
 
+use MageOS\Workflows\Api\ExtendedRetryInterface;
 use MageOS\Workflows\Model\Action\ActionResult;
 
 /**
@@ -49,6 +50,20 @@ class HttpErrorPolicy
                     'The default retries timeouts and 5xx errors. Only retry if repeated requests are safe.'
                 ),
             ] + $select,
+            [
+                'name' => ExtendedRetryInterface::RETRY_WINDOW,
+                'label' => (string) __('How long to keep trying'),
+                'type' => 'select',
+                'required' => false,
+                'default' => 'standard',
+                'options' => [
+                    ['value' => 'standard', 'label' => (string) __('Standard retry schedule')],
+                    ['value' => ExtendedRetryInterface::RETRY_DAY, 'label' => (string) __('Up to 24 hours')],
+                ],
+                'help' => (string) __(
+                    'Standard retries after 5, 30 and 120 minutes. A loop can only retry once, right away.'
+                ),
+            ],
         ];
     }
 
@@ -73,6 +88,10 @@ class HttpErrorPolicy
             if (!in_array($value, ['', self::AUTO, self::RETRY, self::FAIL, self::CONTINUE], true)) {
                 $errors[$key] = (string) __('Choose how to handle HTTP errors in this step.');
             }
+        }
+        $window = $config[ExtendedRetryInterface::RETRY_WINDOW] ?? '';
+        if (!in_array($window, ['', 'standard', ExtendedRetryInterface::RETRY_DAY], true)) {
+            $errors[ExtendedRetryInterface::RETRY_WINDOW] = (string) __('Choose how long to retry this request.');
         }
         return $errors;
     }
