@@ -147,6 +147,7 @@ test('the guide asks before sending, preserving text the merchant already entere
     const elements = {'mago-toggle': toggle};
     const button = {
         dataset: {prompt: 'Hold high value orders'}, hidden: true,
+        setAttribute: (name, value) => { button[name] = value; },
         addEventListener: (event, handler) => { button[event] = handler; }
     };
     const init = () => runInNewContext(readFileSync(new URL('guide.js', source), 'utf8'), {
@@ -158,6 +159,12 @@ test('the guide asks before sending, preserving text the merchant already entere
     elements['mago-input'] = input;
     init();
     assert.equal(button.hidden, false);
+    assert.equal(button['aria-controls'], 'mago-chat');
+    input.disabled = true;
+    button.click();
+    assert.equal(events, 0);
+    assert.equal(focused, false);
+    input.disabled = false;
     button.click();
     assert.equal(focused, true);
     assert.equal(input.value, button.dataset.prompt);

@@ -114,6 +114,8 @@ $steps = [
                             <circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
                         <?php elseif ($topic['id'] === 'fix'): ?>
                             <circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.2"/>
+                        <?php elseif ($topic['id'] === 'assistant'): ?>
+                            <path d="m10 4 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 2v5m-2.5-2.5h5M19 17v4m-2-2h4"/>
                         <?php else: ?>
                             <path d="M8 19 3 22v-6a9 9 0 1 1 5 3Z"/><path d="M8 11h.2M12 11h.2M16 11h.2"/>
                         <?php endif; ?>
@@ -156,6 +158,18 @@ $steps = [
                                         $escaper->escapeHtml($item['link']['label']) ?></a>
                                 <?php endif; ?>
                             </p>
+                            <?php if (isset($item['prompt'])): ?>
+                                <button type="button" class="wf-guide__prompt" hidden
+                                        data-prompt="<?= $escaper->escapeHtmlAttr($item['prompt']) ?>">
+                                    <span>
+                                        <strong><?= $escaper->escapeHtml(__('Open in chat')) ?></strong>
+                                        <?= $escaper->escapeHtml($item['prompt']) ?>
+                                    </span>
+                                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                                        <path d="M6 18 18 6M6 6h12v12"/>
+                                    </svg>
+                                </button>
+                            <?php endif; ?>
                         </details>
                     <?php endforeach; ?>
                 </section>
