@@ -41,6 +41,7 @@
         "data.find_websites": "MageOS\\WorkflowsActionsCore\\Action\\Data\\FindWebsites",
         "data.inventory_report": "MageOS\\WorkflowsInventory\\Action\\Data\\InventoryReport",
         "data.product_report": "MageOS\\WorkflowsSales\\Action\\Data\\ProductReport",
+        "data.product_visits": "MageOS\\WorkflowsCatalog\\Action\\Data\\ProductVisits",
         "data.sales_figures": "MageOS\\WorkflowsSales\\Action\\Data\\SalesFigures",
         "data.sales_report": "MageOS\\WorkflowsSales\\Action\\Data\\SalesReport",
         "flow.calculate": "MageOS\\WorkflowsActionsCore\\Action\\Flow\\Calculate",

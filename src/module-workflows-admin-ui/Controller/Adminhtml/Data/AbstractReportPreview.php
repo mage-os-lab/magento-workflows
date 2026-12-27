@@ -12,6 +12,7 @@ use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Store\Model\StoreManagerInterface;
+use MageOS\Workflows\Api\ActionMetadataInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\DryRun\SimulationContextFactory;
@@ -76,12 +77,14 @@ abstract class AbstractReportPreview extends AbstractJsonAction implements HttpP
             return $this->failure(400, __('Check the report settings.'));
         }
         [$code, $permitted] = static::REPORTS[$kind];
-        $source = $this->sources->getSource(static::SOURCE);
+        $source = static::SOURCE === '' ? null : $this->sources->getSource(static::SOURCE);
         $action = $this->actions->has($code) ? $this->actions->get($code) : null;
-        if (!$source || !$source->isAvailable() || !$action instanceof SimulateableActionInterface) {
+        if (!$action instanceof SimulateableActionInterface || !$action instanceof ActionMetadataInterface
+            || (static::SOURCE !== '' && !$source?->isAvailable())
+        ) {
             return $this->failure(404, __('This report is not available in this shop.'));
         }
-        if (!$this->search->isAllowed($source)) {
+        if ($action->getAclResource() !== static::READ_PERMISSION || ($source && !$this->search->isAllowed($source))) {
             return $this->failure(403, __('You don\'t have permission to see this report.'));
         }
 
@@ -104,7 +107,7 @@ abstract class AbstractReportPreview extends AbstractJsonAction implements HttpP
                 return $this->failure(422, __('Use Test to preview a report with values from another step or record.'));
             }
         }
-        $problem = $this->search->getProblem($source, $config['conditions'] ?? '');
+        $problem = $source ? $this->search->getProblem($source, $config['conditions'] ?? '') : null;
         if ($problem !== null) {
             return $this->failure(422, $problem);
         }

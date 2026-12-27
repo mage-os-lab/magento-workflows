@@ -51,6 +51,7 @@
                 <item name="product.create_attribute" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\CreateAttribute</item>
                 <item name="product.set_product_links" xsi:type="object">MageOS\WorkflowsCatalog\Action\Product\SetProductLinks</item>
                 <!-- Get data -->
+                <item name="data.product_visits" xsi:type="object">MageOS\WorkflowsCatalog\Action\Data\ProductVisits</item>
                 <item name="data.find_products" xsi:type="object">MageOS\WorkflowsCatalog\Action\Data\FindProducts</item>
                 <item name="data.find_categories" xsi:type="object">MageOS\WorkflowsCatalog\Action\Data\FindCategories</item>
             </argument>
@@ -347,6 +348,7 @@
                 <item name="category.set_attribute" xsi:type="string" translate="true">edit category, change category</item>
                 <item name="product.create_attribute" xsi:type="string" translate="true">new field, new property</item>
                 <item name="product.set_product_links" xsi:type="string" translate="true">cross-selling, up-selling, recommend, similar products</item>
+                <item name="data.product_visits" xsi:type="string" translate="true">product views, sessions, visitors, visits, reports, analytics</item>
                 <item name="data.find_products" xsi:type="string" translate="true">list of products, articles, search products, catalog, report</item>
                 <item name="data.find_categories" xsi:type="string" translate="true">list of categories, collections, departments</item>
             </argument>

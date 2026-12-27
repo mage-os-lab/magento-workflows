@@ -17,6 +17,7 @@ use MageOS\Workflows\Model\ResourceModel\WorkflowDraft;
 use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 use MageOS\WorkflowsAi\Model\Provider;
 use MageOS\WorkflowsMago\Model\Assistant;
+use MageOS\WorkflowsMago\Model\Capabilities;
 use MageOS\WorkflowsMago\Model\Catalog;
 use MageOS\WorkflowsMago\Model\DraftRequest;
 use MageOS\WorkflowsMago\Model\EditorConfig;
@@ -171,6 +172,26 @@ class WorkflowsToolTest extends TestCase
         }
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'find', 'state' => 'anything']));
         self::assertArrayHasKey('error', $viewer->execute(['action' => 'runs', 'state' => 'off']));
+    }
+
+    /**
+     * @magentoConfigFixture default/reports/options/enabled 0
+     */
+    public function testProductVisitSetupOnlyOffersALinkToStaffWhoCanChangeReporting(): void
+    {
+        $base = [Workflows::VIEW, Workflows::MANAGE];
+        $input = ['action' => 'capabilities', 'query' => 'product visits', 'kind' => 'action'];
+        self::assertSame([], $this->tool($base)->execute($input)['items']);
+        $base[] = 'Magento_Reports::viewed';
+        $item = $this->tool($base)->execute($input)['items'][0];
+        self::assertSame('Group Product Visits', $item['capability']);
+        self::assertSame('ask_admin', $item['setup']);
+        self::assertArrayNotHasKey('admin_url', $item);
+        $base[] = 'Magento_Reports::reports';
+        $item = $this->tool($base)->execute($input)['items'][0];
+        self::assertSame('needs_setup', $item['setup']);
+        self::assertStringContainsString('system_config/edit/section/reports', $item['admin_url']);
+        self::assertSame(['kind', 'capability', 'description', 'setup', 'admin_url'], array_keys($item));
     }
 
     public function testCapabilitiesUseTheInstalledTriggersAndMaskSetupLinks(): void
@@ -595,6 +616,7 @@ class WorkflowsToolTest extends TestCase
         $editor = $om->create(EditorUrl::class, ['authorization' => $acl]);
         $arguments = [
             'authorization' => $acl,
+            'capabilities' => $om->create(Capabilities::class, ['authorization' => $acl]),
             'catalog' => $om->create(Catalog::class, ['editor' => $editor]),
             'overview' => $om->create(Overview::class, ['editor' => $editor]),
         ];

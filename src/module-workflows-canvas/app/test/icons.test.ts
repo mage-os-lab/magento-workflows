@@ -93,6 +93,7 @@ const ICONS = {
   'data.find_inventory_sources': 'database',
   'data.find_invoices': 'database',
   'data.find_orders': 'database',
+  'data.product_visits': 'database',
   'data.find_products': 'database',
   'data.find_returns': 'database',
   'data.find_shipments': 'database',

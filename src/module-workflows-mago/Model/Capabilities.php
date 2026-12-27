@@ -26,6 +26,7 @@ class Capabilities
     private const LIMIT = 8;
     private const SETUP_PAGES = [
         'mageos_workflows/connection/index',
+        'adminhtml/system_config/edit/section/reports',
         'adminhtml/system_config/edit/section/mageos_ai',
         'adminhtml/system_config/edit/section/mageos_ai/from_workflows/1',
     ];
