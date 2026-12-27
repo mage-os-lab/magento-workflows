@@ -1,0 +1,26 @@
+{
+    "name": "mage-os/workflows-code",
+    "description": "Optional isolated JavaScript transformations for Mage-OS Workflows",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "homepage": "https://github.com/mage-os-lab/magento-workflows",
+    "support": {
+        "issues": "https://github.com/mage-os-lab/magento-workflows/issues",
+        "source": "https://github.com/mage-os-lab/magento-workflows"
+    },
+    "require": {
+        "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
+        "mage-os/workflows": "*",
+        "magento/framework": ">=103.0.5",
+        "magento/module-backend": "*",
+        "symfony/process": "^5.4.47 || ^6.4.25 || ^7.1.10 || ^8.0"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageOS\\WorkflowsCode\\": ""
+        }
+    }
+}
