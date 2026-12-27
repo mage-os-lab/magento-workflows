@@ -41,6 +41,80 @@ define([
         });
     }
 
+    /** Filter the already loaded, visible-to-this-role metadata. */
+    function filters(root) {
+        var search = root.querySelector('[data-role="search"]'),
+            usage = root.querySelector('[data-role="usage"]'),
+            matches = root.querySelector('[data-role="matches"]'),
+            table = root.querySelector('.wf-connections__list'),
+            empty = root.querySelector('.wf-connections__empty'),
+            rows;
+
+        function update() {
+            var query = search.value.toLocaleLowerCase().trim(),
+                count = 0;
+
+            rows.forEach(function (item) {
+                item.row.hidden = (usage.value && item.row.dataset.usage !== usage.value) ||
+                    item.text.indexOf(query) === -1;
+                if (!item.row.hidden) {
+                    count++;
+                }
+            });
+            table.hidden = count === 0;
+            empty.hidden = count !== 0;
+            matches.hidden = !query && !usage.value;
+            matches.textContent = $t('Showing %1 of %2').replace('%1', count).replace('%2', rows.length);
+        }
+
+        if (!search) {
+            return;
+        }
+
+        rows = Array.from(table.tBodies[0].rows, function (row) {
+            return {
+                row: row,
+                text: [row.cells[0].textContent, row.cells[1].textContent].join(' ')
+                    .replace(/\s+/g, ' ').toLocaleLowerCase()
+            };
+        });
+        search.addEventListener('input', update);
+        usage.addEventListener('change', update);
+        root.querySelector('[data-role="clear"]').addEventListener('click', function () {
+            usage.value = search.value = '';
+            update();
+            search.focus();
+        });
+        root.querySelector('.wf-connections__filters').hidden = false;
+        update();
+    }
+
+    /** Only the public setup text next to this button can be copied. */
+    function copy(event) {
+        var box = event.currentTarget.parentElement,
+            source = box.querySelector('code'),
+            feedback = box.nextElementSibling;
+
+        function select() {
+            var range = document.createRange(),
+                selection = window.getSelection();
+
+            source.focus();
+            range.selectNodeContents(source);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            feedback.textContent = $t('Text selected. Use your device’s Copy command.');
+        }
+
+        if (!navigator.clipboard || !navigator.clipboard.writeText) {
+            select();
+            return;
+        }
+        navigator.clipboard.writeText(source.textContent).then(function () {
+            feedback.textContent = $t('Copied');
+        }, select);
+    }
+
     return function (settings, root) {
         var $root = $(root),
             $message = $root.find('[data-role="message"]');
@@ -60,50 +134,111 @@ define([
          * @param {Object} answer
          */
         function reload(answer) {
-            window.sessionStorage.setItem(MESSAGE, answer.message);
+            try {
+                window.sessionStorage.setItem(MESSAGE, answer.message);
+            } catch (ignore) {
+                // Reload the saved list even if we cannot persist the notification.
+            }
             window.location.reload();
         }
 
-        /**
-         * @param {String} type
-         * @param {String} [replacedName]
-         */
+        /** Give each task a fresh modal so the submit button always uses the current connection. */
         function openForm(type, replacedName) {
-            var $form = $root.add('.modals-wrapper').find('[data-form]').filter(function () {
-                    return $(this).data('form') === type;
+            var template = Array.from(root.querySelectorAll('template[data-connection-form]')).find(function (node) {
+                    return node.dataset.connectionForm === type;
                 }),
-                $error = $form.find('[data-role="error"]');
+                form = template.content.querySelector('form').cloneNode(true),
+                $form = $(form),
+                $error = $form.find('[data-role="error"]'),
+                setup = form.querySelector('details'),
+                file = form.querySelector('[data-role="file"]'),
+                value = form.elements.namedItem('value'),
+                name = form.elements.namedItem('name'),
+                saving = false;
 
-            function save() {
-                $error.prop('hidden', true);
-                post(settings.saveUrl, {
-                    type: type,
-                    name: replacedName || $form.find('[name="name"]').val(),
-                    value: $form.find('[name="value"]').val(),
-                    replace: replacedName ? 1 : 0
-                }).done(reload).fail(function (text) {
-                    $error.text(text).prop('hidden', false);
-                });
+            function busy(state) {
+                saving = state;
+                $form.attr('aria-busy', String(state)).closest('.wf-connections__modal')
+                    .find('.modal-footer .action-primary').prop('disabled', state);
             }
 
-            $form.find('[name="value"], [data-role="file"]').val('');
-            $form.find('[data-role="name"]').toggle(!replacedName);
-            $error.prop('hidden', true);
-            $form.off('submit').on('submit', function (event) {
+            function fail(text) {
+                busy(false);
+                $error.text(text).prop('hidden', false);
+                $error[0].scrollIntoView({block: 'nearest'});
+            }
+
+            function send(text) {
+                if (form.isConnected && $form.closest('._show').length) {
+                    post(settings.saveUrl, {
+                        type: type,
+                        name: replacedName || name.value,
+                        value: text,
+                        replace: replacedName ? 1 : 0
+                    }).done(reload).fail(fail);
+                }
+            }
+
+            function save() {
+                var selected = file && file.files[0];
+
+                if (saving || !form.reportValidity()) {
+                    return;
+                }
+                $error.prop('hidden', true);
+                busy(true);
+                if (selected) {
+                    if (selected.size > settings.maxFileBytes) {
+                        fail($t('Choose a smaller key file. The limit is %1 bytes.').replace('%1', settings.maxFileBytes));
+                        return;
+                    }
+                    selected.text().then(send, function () {
+                        fail($t('Could not read the file. Choose it again or paste its contents.'));
+                    });
+                } else if (value.value.trim()) {
+                    send(value.value);
+                } else {
+                    fail($t('Enter the value before saving.'));
+                    value.focus();
+                }
+            }
+
+            name.disabled = !!replacedName;
+            if (setup) {
+                setup.open = !replacedName && window.matchMedia('(min-width: 761px) and (min-height: 780px)').matches;
+            }
+            $form.find('[data-role="name"]').prop('hidden', name.disabled);
+            $form.find('[data-role="copy"]').on('click', copy);
+            if (file) {
+                file.addEventListener('change', function () {
+                    if (file.files.length) {
+                        value.value = '';
+                    }
+                });
+                value.addEventListener('input', function () {
+                    file.value = '';
+                });
+            }
+            $form.on('submit', function (event) {
                 event.preventDefault();
                 save();
-            });
-            $form.prop('hidden', false).modal({
+            }).modal({
                 type: 'popup',
                 modalClass: 'wf-connections__modal',
-                title: replacedName ? $form.data('titleReplace') + ': ' + replacedName : $form.data('title'),
+                title: replacedName ? form.dataset.titleReplace.replace('%1', replacedName) : form.dataset.title,
+                focus: setup && setup.open ? 'summary' : (file ? '[data-role="file"]' : '[name="value"]'),
+                closed: function () {
+                    form.reset();
+                    $form.closest('.wf-connections__modal').remove();
+                },
                 buttons: [{
                     text: $t('Cancel'),
+                    'class': 'action-secondary',
                     click: function () {
                         this.closeModal();
                     }
                 }, {
-                    text: replacedName ? $t('Replace') : $form.data('save'),
+                    text: replacedName ? $t('Replace') : form.dataset.save,
                     'class': 'action-primary',
                     click: save
                 }]
@@ -116,8 +251,10 @@ define([
          */
         function remove(name, warning) {
             confirm({
-                title: warning ? $t('Remove it although workflows use it?') : $t('Remove "%1"?').split('%1').join(name),
-                content: $('<div></div>').text(warning || $t('The stored access is deleted for good.')).html(),
+                modalClass: 'confirm wf-connections__modal wf-connections__remove',
+                focus: '.action-dismiss',
+                title: warning ? $t('Remove a connection in use?') : $t('Remove "%1"?').split('%1').join(name),
+                content: $('<div></div>').text(warning || $t('This permanently deletes the saved access.')).html(),
                 buttons: [{
                     text: $t('Cancel'),
                     'class': 'action-secondary action-dismiss',
@@ -150,10 +287,10 @@ define([
         }
 
         $root.on('click', '[data-connect]', function () {
-            openForm($(this).data('connect'));
+            openForm(this.dataset.connect);
         });
         $root.on('click', '[data-action]', function () {
-            var row = $(this).closest('tr').data(),
+            var row = this.closest('tr').dataset,
                 name = String(row.name);
 
             switch ($(this).data('action')) {
@@ -172,20 +309,16 @@ define([
                     break;
             }
         });
-        $root.find('[data-role="file"]').on('change', function () {
-            var $value = $(this).closest('form').find('[name="value"]'),
-                file = this.files[0];
 
-            if (file) {
-                file.text().then(function (text) {
-                    $value.val(text);
-                });
+        filters(root);
+        $root.addClass('is-ready');
+        try {
+            if (window.sessionStorage.getItem(MESSAGE)) {
+                show('success', window.sessionStorage.getItem(MESSAGE));
+                window.sessionStorage.removeItem(MESSAGE);
             }
-        });
-
-        if (window.sessionStorage.getItem(MESSAGE)) {
-            show('success', window.sessionStorage.getItem(MESSAGE));
-            window.sessionStorage.removeItem(MESSAGE);
+        } catch (ignore) {
+            // The page still works in browsers that block session storage.
         }
     };
 });

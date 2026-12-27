@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="40" viewBox="0 0 240 40"
+     fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#99501f">
+        <path d="M13 16h14v4a7 7 0 0 1-14 0zM17 11v5m6-5v5m-3 11v3"/>
+    </g>
+    <g stroke="#17614c" transform="translate(40)">
+        <rect x="11" y="10" width="18" height="20" rx="3"/>
+        <path d="M11 16h18m-18 7h18m-11-7v14"/>
+    </g>
+    <g stroke="#623f8a" transform="translate(80)">
+        <path d="M14 11h12a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-7l-6 4v-4a4 4 0 0 1-3-4v-7a4 4 0 0 1 4-4zM15 17h10m-10 4h6"/>
+    </g>
+    <g stroke="#24558b" transform="translate(120)">
+        <path d="M20 9v13m-5-5 5 5 5-5m-12 3-3 5v4h20v-4l-3-5M10 25h6l1.5 2h5l1.5-2h6"/>
+    </g>
+    <g stroke="#924019" transform="translate(160)">
+        <path d="M16.5 17.5A7 7 0 1 1 22 23l-3 3h-3v3h-6v-5z"/>
+        <circle cx="25" cy="15" r="1.3"/>
+    </g>
+    <g stroke="#355c8a" transform="translate(200)">
+        <path d="M19 11c0 6 3.5 9.5 9 10-5.5.5-9 4-9 10-1-6-4-9.5-10-10 6-.5 9-4 10-10zm9-2v6m-3-3h6"/>
+    </g>
+</svg>
