@@ -18,6 +18,8 @@ function widgets() {
     const ui = {
         register: (name, render) => { registered[name] = render; },
         safeHref: value => value,
+        sendAttr: 'data-mago-send',
+        button: (label, style) => ({label, style, setAttribute(key, value) { this[key] = value; }}),
         el: (tag, style, value) => ({tag, style, value}),
         icon: name => name,
         caption: value => value,
@@ -38,6 +40,55 @@ test('show distinct run IDs even when the name and time match', () => {
     const rows = widgets().workflowResults({kind: 'run', items});
     const titles = Array.from(rows, row => row.value[1].value[0].value);
     assert.deepEqual(titles, ['Run #1 · Order mail', 'Run #2 · Order mail', 'Run #3']);
+});
+
+test('preserve status and local start time when the assistant uses alternate detail labels', () => {
+    const meta = 'complete · 2026-12-24 10:11:20 PST';
+    const items = [{title: 'Run #66', meta}, {title: 'Run #65', subtitle: meta}, {title: 'Run #50', detail: 'Dry run', meta}];
+    const rows = widgets().workflowResults({kind: 'run', more: true, items});
+    assert.equal(rows[0].value[1].value[1].value, meta);
+    assert.equal(rows[1].value[1].value[1].value, meta);
+    assert.equal(rows[2].value[1].value[1].value, 'Dry run');
+    assert.equal(rows[3].value, 'More results match. Try a narrower search.');
+});
+
+test('distinguish a draft from a published rule and link only to that workflow', () => {
+    const render = widgets().workflowOverview;
+    const draft = 'mago://draft_1';
+    const href = editor + 'workflow_id/23/';
+    const draftOnly = render({state: 'off', title: 'Review', summaries: ['published_summary', draft], href});
+    assert.equal(draftOnly[1].value, '#23 · Off');
+    assert.equal(draftOnly[2].value[0], null);
+    assert.equal(draftOnly[2].value[1].value[1].value[0], 'Draft · Not live');
+    assert.equal(draftOnly[2].value[1].value[1].value[1].value, draft);
+    assert.equal(draftOnly[3].value[0].href, location.origin + href);
+    assert.equal(draftOnly[3].value[1]['data-mago-send'], 'Show recent live runs for workflow #23');
+    const both = render({summaries: [draft, 'mago://published_2'], href: href + 'suggestion/' + 'a'.repeat(32) + '/'});
+    assert.equal(both[2].value[0].value[1].value[0], 'Published version');
+    assert.equal(both[2].value[1].value[1].value[0], 'Draft · Not live');
+    assert.equal(both[3], null);
+    assert.equal(both[2].value[0].value[1].value[1].value, 'mago://published_2');
+    assert.equal(render({summaries: [draft], href: adminPath + 'mageos_workflows/template/view/code/one/'})[3], null);
+    assert.equal(render({summaries: [draft], href: 'https://other.example' + href})[3], null);
+    assert.equal(render({summaries: ['published_summary', 'draft_summary']}), null);
+    assert.equal(render({summaries: ['mago://url_1', 'unverified text']}), null);
+    assert.equal(render({summaries: ['[draft_1]']})[2].value[1].value[1].value[1].value, '[draft_1]');
+    assert.equal(render({title: 'No steps', href}), null);
+});
+
+test('explain uses only the workflow ID on a verified record link', () => {
+    const render = widgets().workflowResults;
+    const href = editor + 'workflow_id/13/';
+    const items = [href, adminPath + 'mageos_workflows_canvas/canvas/view/workflow_id/7/',
+        editor + 'workflow_id/not-a-number/', 'https://other.example' + href].map(url => ({
+        title: 'Private name', detail: 'Anything', href: url
+    }));
+    const rows = render({kind: 'workflow', items});
+    assert.equal(rows[0].value[1]['data-mago-send'], 'Explain workflow #13');
+    assert.equal(rows[1].value[1]['data-mago-send'], 'Explain workflow #7');
+    assert.equal(rows[1].value[0].value[1].value[1].value, '#7 · Anything');
+    assert.equal(rows[2].style, 'wf-answer-row');
+    assert.equal(rows[3].style, 'wf-answer-row');
 });
 
 test('accept a request for this admin and only show the steps supplied', () => {

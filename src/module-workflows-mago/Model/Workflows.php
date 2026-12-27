@@ -38,11 +38,13 @@ class Workflows implements
      * @param AuthorizationInterface $authorization
      * @param Catalog $catalog
      * @param DraftRequest $requests
+     * @param Overview $overview
      */
     public function __construct(
         private readonly AuthorizationInterface $authorization,
         private readonly Catalog $catalog,
-        private readonly DraftRequest $requests
+        private readonly DraftRequest $requests,
+        private readonly Overview $overview
     ) {
     }
 
@@ -78,6 +80,7 @@ class Workflows implements
         return (string) match ($action) {
             'templates' => __('Finding templates for this shop…'),
             'runs' => __('Checking recent workflow runs…'),
+            'explain' => __('Reading the workflow versions…'),
             'draft' => __('Preparing your request for the editor…'),
             default => __('Finding workflows…'),
         };
@@ -88,7 +91,7 @@ class Workflows implements
      */
     public function getDescription(): string
     {
-        return 'Find store workflows, check recent runs, discover automation templates or prepare a new or changed '
+        return 'Find and explain store workflows, check recent runs, discover templates or prepare a new or changed '
             . 'workflow in the visual editor. For requests to automate something use draft, even without a template. '
             . 'Never saves, activates or runs anything.';
     }
@@ -110,11 +113,15 @@ class Workflows implements
     {
         return 'Answer in the merchant’s language. For find, templates and runs use the workflowResults widget, '
             . 'one row per requested match. Copy each matching admin_url once as href. Omit missing links. '
-            . 'Use the workflow name, template title or "Run #N" as title. For runs include the workflow name, '
-            . 'status, local start time and label any dry run as a test. Default to live runs. '
+            . 'Use the workflow name, template title or "Run #N" as title. For runs put the workflow name, '
+            . 'status and started_local in detail. Label dry runs as tests. Default to live runs. '
             . 'Apply the requested period and report the returned dates. '
-            . 'Do not claim a time filter without a returned period. Results are a sample if more is true. '
+            . 'Do not claim a time filter without a returned period. Copy more when true. '
             . 'Do not guess why a run failed. A skipped run is not a failure. '
+            . 'For what a workflow does, use explain with its ID. Find by name first if needed. '
+            . 'For explain show workflowOverview with the exact returned tokens. Copy only fields that exist. '
+            . 'A draft is not live. An off workflow does not start, even with a published version. '
+            . 'Never infer steps or amounts from a name. '
             . 'For a change use workflow_id from find, asking which workflow if unclear. '
             . 'For draft with expires_in_minutes, show workflowRequest with the requested rule and exact admin_url '
             . 'as href, then explain next_step. Otherwise link to the suggested alternative if provided. '
@@ -150,7 +157,7 @@ class Workflows implements
      */
     public function getActionAcl(array $input): ?string
     {
-        return in_array($input['action'] ?? null, ['find', 'runs'], true) ? null : self::MANAGE;
+        return in_array($input['action'] ?? null, ['find', 'runs', 'explain'], true) ? null : self::MANAGE;
     }
 
     /**
@@ -163,18 +170,24 @@ class Workflows implements
             'properties' => [
                 'action' => [
                     'type' => 'string',
-                    'enum' => ['find', 'runs', 'templates', 'draft'],
-                    'description' => 'find existing workflows, runs for recent activity, templates for ideas, '
-                        . 'draft to set up or change an automation.',
+                    'enum' => ['find', 'explain', 'runs', 'templates', 'draft'],
+                    'description' => 'find existing workflows, explain what one workflow does, runs for recent '
+                        . 'activity, templates for ideas, draft to set up or change an automation.',
                 ],
                 'query' => [
                     'type' => 'string',
-                    'description' => 'For find, part of a name. For templates, a few search words such as low stock.',
+                    'description' => 'For find or runs, part of a workflow name. For templates, a few search words.',
+                    'maxLength' => 100,
+                ],
+                'state' => [
+                    'type' => 'string',
+                    'enum' => [...array_keys(Catalog::STATES), 'draft'],
+                    'description' => 'Only for find. Draft means unpublished changes. Suspended means off after errors.',
                 ],
                 'workflow_id' => [
                     'type' => 'integer',
                     'minimum' => 1,
-                    'description' => 'Existing workflow for find, runs or draft. Omit for a new automation.',
+                    'description' => 'Required for explain. Optional for find, runs or draft. Omit for a new automation.',
                 ],
                 'status' => [
                     'type' => 'string',
@@ -215,6 +228,10 @@ class Workflows implements
             'name' => [PiiClass::TOKENISE, 'name'],
             'workflow_id' => [PiiClass::PUBLIC],
             'state' => [PiiClass::PUBLIC],
+            'has_draft' => [PiiClass::PUBLIC],
+            'version' => [PiiClass::PUBLIC],
+            'published_summary' => [PiiClass::TOKENISE, 'published'],
+            'draft_summary' => [PiiClass::TOKENISE, 'draft'],
             'start' => [PiiClass::PUBLIC],
             'run_id' => [PiiClass::PUBLIC],
             'status' => [PiiClass::PUBLIC],
@@ -245,11 +262,15 @@ class Workflows implements
         $id = null;
         if (isset($params['workflow_id'])) {
             $id = filter_var($params['workflow_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($id === false || is_bool($params['workflow_id'])) {
+            if ($id === false || (!is_string($params['workflow_id']) && !is_int($params['workflow_id']))) {
                 return ['error' => 'Use an existing workflow ID.'];
             }
         }
-        $query = is_string($params['query'] ?? null) ? trim($params['query']) : '';
+        $query = is_string($params['query'] ?? null) ? mb_substr(trim($params['query']), 0, 100) : '';
+        $state = $params['state'] ?? null;
+        if ($state !== null && (!is_string($state) || ($params['action'] ?? null) !== 'find')) {
+            return ['error' => 'Use state only when finding workflows. Use status for runs.'];
+        }
         $status = $params['status'] ?? null;
         $period = $params['period'] ?? null;
         $mode = $params['mode'] ?? Run::MODE_LIVE;
@@ -260,11 +281,14 @@ class Workflows implements
             return ['error' => 'Unknown run period.'];
         }
         return match ($params['action'] ?? null) {
-            'find' => $this->catalog->find($id, mb_substr($query, 0, 100)),
+            'find' => $this->catalog->find($id, $query, $state),
+            'explain' => $id === null
+                ? ['error' => 'Find the workflow first and supply its workflow_id.']
+                : $this->overview->explain($id),
             'runs' => $status === null || in_array($status, self::RUN_STATES, true)
-                ? $this->catalog->runs($id, $status, $period, $mode)
+                ? $this->catalog->runs($id, $status, $period, $mode, $query)
                 : ['error' => 'Unknown run status.'],
-            'templates' => $this->catalog->templates(mb_substr($query, 0, 100)),
+            'templates' => $this->catalog->templates($query),
             'draft' => $this->requests->prepare(
                 is_string($params['request'] ?? null) ? trim($params['request']) : '',
                 $id,
