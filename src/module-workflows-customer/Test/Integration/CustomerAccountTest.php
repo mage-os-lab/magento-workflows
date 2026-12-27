@@ -13,7 +13,10 @@ use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Api\Data\GroupInterface;
 use Magento\Customer\Api\GroupRepositoryInterface;
 use Magento\Customer\Model\Address;
+use Magento\Customer\Model\Customer;
+use Magento\Customer\Model\ResourceModel\Customer as CustomerResource;
 use MageOS\CommonAsyncEvents\Model\ProcessedCustomerAddressesRegistry;
+use MageOS\Workflows\Model\Queue\EntityCacheCleaner;
 use MageOS\WorkflowsTriggersCore\Test\Integration\RunsWorkflows;
 use PHPUnit\Framework\TestCase;
 
@@ -51,6 +54,49 @@ class CustomerAccountTest extends TestCase
         self::assertSame([2, 1], [$this->getGroup($jane), $this->getGroup($other)]);
         self::assertSame([$jane, 'complete'], [$this->onlyRun($moved)['entity'], $this->onlyRun($moved)['status']]);
         self::assertSame('General to Wholesale', $this->onlyRun($moved)['output']['message']);
+    }
+
+    public function testARegistrationIsStillNewWhenTheSaveFinishesInAnotherSecond(): void
+    {
+        $created = $this->workflow('customer.created', 'customer', [['flow.log', ['message' => 'Welcome']]]);
+        $updated = $this->workflow('customer.updated', 'customer', [['flow.log', ['message' => 'Changed']]]);
+        $date = '2025-01-01 10:00:00';
+        $jane = $this->register('jane@example.com', $date);
+        $this->work();
+
+        self::assertSame($jane, $this->onlyRun($created)['entity']);
+        self::assertSame([], $this->runs($updated));
+        $customer = $this->om()->get(CustomerRepositoryInterface::class)->getById($jane);
+        self::assertSame($date, $customer->getCreatedAt());
+        self::assertNotSame($date, $customer->getUpdatedAt());
+    }
+
+    public function testEditingAnAccountInItsFirstSecondDoesNotWelcomeItAgain(): void
+    {
+        $created = $this->workflow('customer.created', 'customer', [['flow.log', ['message' => 'Welcome']]]);
+        $updated = $this->workflow('customer.updated', 'customer', [['flow.log', ['message' => 'Changed']]]);
+        $jane = $this->register('jane@example.com');
+        $this->work();
+        $this->om()->get(EntityCacheCleaner::class)->clean();
+
+        $resource = $this->om()->get(CustomerResource::class);
+        $customer = $this->om()->create(Customer::class);
+        $resource->load($customer, $jane);
+        // Saving store metadata alone must trigger neither event.
+        $customer->setCreatedIn('Test store');
+        $resource->save($customer);
+        // The commit observer receives equal timestamps, independently of the speed of this test.
+        $customer->setUpdatedAt($customer->getCreatedAt());
+        $this->work();
+        self::assertSame($jane, $this->onlyRun($created)['entity']);
+        self::assertSame([], $this->runs($updated));
+
+        $customer->setLastname('Smith');
+        $resource->save($customer);
+        $customer->setUpdatedAt($customer->getCreatedAt());
+        $this->work();
+        self::assertSame($jane, $this->onlyRun($created)['entity']);
+        self::assertSame($jane, $this->onlyRun($updated)['entity']);
     }
 
     /**
@@ -124,7 +170,7 @@ class CustomerAccountTest extends TestCase
         $customers->getById($jane);
     }
 
-    private function register(string $email): int
+    private function register(string $email, ?string $createdAt = null): int
     {
         $customer = $this->om()->create(CustomerInterface::class)
             ->setEmail($email)
@@ -132,15 +178,12 @@ class CustomerAccountTest extends TestCase
             ->setLastname('Doe')
             ->setStoreId(1)
             ->setWebsiteId(1);
+        if ($createdAt !== null) {
+            $customer->setCreatedAt($createdAt);
+        }
         $customerId = (int) $this->om()->get(AccountManagementInterface::class)
             ->createAccount($customer, 'Password1!')->getId();
         $this->commit();
-        // Common Async Events takes a change in the same second for part of the registration
-        $this->db()->update(
-            $this->table('customer_entity'),
-            ['created_at' => '2025-01-01 10:00:00'],
-            ['entity_id = ?' => $customerId]
-        );
         return $customerId;
     }
 

@@ -57,6 +57,16 @@
         </arguments>
     </type>
 
+    <!-- Track the same model from customer_save_before to customer_save_commit_after. -->
+    <type name="MageOS\CommonAsyncEvents\Model\ChangedCustomerDataRegistry">
+        <plugin name="mageos_workflows_customer_save_kind"
+                type="MageOS\WorkflowsCustomer\Plugin\CustomerSaveEvent"/>
+    </type>
+    <type name="MageOS\CommonAsyncEvents\Observer\CustomerSaveAfterObserver">
+        <plugin name="mageos_workflows_customer_save_event"
+                type="MageOS\WorkflowsCustomer\Plugin\CustomerSaveEvent"/>
+    </type>
+
     <type name="MageOS\CommonAsyncEvents\Model\ProcessedCustomerAddressesRegistry">
         <plugin name="mageos_workflows_customer_address_key"
                 type="MageOS\WorkflowsCustomer\Plugin\AddressRegistryKey"/>
