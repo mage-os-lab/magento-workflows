@@ -740,6 +740,10 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
 .wfe-sales-figures th:first-child { text-align: left; }
 .wfe-sales-figures thead th { font-size: 12px; }
 .wfe-sales-figures td:first-of-type { font-weight: 600; }
+.wfe-ranking td span { background: var(--soft); border-radius: 2px; display: block; height: 4px; margin-top: 5px; overflow: hidden; }
+.wfe-ranking td i { background: var(--accent); display: block; height: 100%; }
+.wfe-ranking td .is-negative i { background: var(--bad); }
+.wfe-ranking > p { background: var(--soft); color: var(--muted); font-size: 12px; margin: 0; padding: 7px 10px; }
 .wfe-sales-figures dl { background: var(--accent-soft); display: grid; gap: 5px 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 9px 8px; }
 .wfe-sales-figures dd { font-weight: 600; text-align: right; }
 @media (max-width: 360px) {

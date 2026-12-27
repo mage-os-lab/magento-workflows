@@ -441,6 +441,8 @@
      }
     ],
     "outputFields": {
+     "total": "Total number of groups",
+     "has_more": "More groups matched",
      "to": "Recipients",
      "subject": "Subject",
      "sent": "Number of emails",
@@ -542,6 +544,20 @@
     },
     "description": "Sends an email to a customer, your team or an…",
     "itemFields": {
+     "label": "Group name",
+     "key": "Group value",
+     "revenue": "Revenue",
+     "after_refunds": "Revenue after refunds",
+     "paid": "Amount paid",
+     "refunded": "Amount refunded",
+     "net_paid": "Payments after refunds",
+     "orders": "Orders",
+     "customers": "Distinct registered customers",
+     "average": "Average order value",
+     "currency": "Currency",
+     "shipped": "Quantity shipped",
+     "returned": "Quantity refunded",
+     "canceled": "Quantity canceled",
      "entity_id": "ID",
      "title": "Title",
      "identifier": "URL Key",
@@ -929,6 +945,11 @@
   "maxRules": 20
  },
  "salesPreview": {
+  "rows": [{ "label": "SKU-1", "value": "3", "number": 3 }],
+  "metric": "quantity",
+  "from": "Jun 7, 2024",
+  "to": "Jun 12, 2024",
+  "total": 1,
   "currency": "USD",
   "selected": { "from": "Jun 7, 2024", "to": "Jun 12, 2024", "orders": "2", "revenue": "$125.00", "average": "$62.50", "refunded": "$5.00", "afterRefunds": "$120.00" },
   "comparison": { "from": "Jun 1, 2024", "to": "Jun 6, 2024", "orders": "1", "revenue": "$100.00", "average": "$100.00", "refunded": "$0.00", "afterRefunds": "$100.00" },

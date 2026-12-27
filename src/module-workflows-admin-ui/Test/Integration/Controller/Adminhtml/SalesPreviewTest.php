@@ -31,6 +31,41 @@ class SalesPreviewTest extends AbstractBackendController
     /** @var string */
     protected $httpMethod = 'POST';
 
+    public function testPreviewRowsHaveNoRecordsAndHonorTheDraftScopeAndLimit(): void
+    {
+        $resource = $this->_objectManager->get(ResourceConnection::class);
+        $db = $resource->getConnection();
+        $store = $this->_objectManager->get(StoreManagerInterface::class)->getDefaultStoreView();
+        $currency = $this->_objectManager->get(ScopeConfigInterface::class)->getValue('currency/options/base');
+        foreach ([[(int) $store->getId(), 75], [(int) $store->getId(), 40], [0, 900]] as $i => [$id, $amount]) {
+            $db->insert($resource->getTableName('sales_order'), [
+                'increment_id' => 'Grouped-preview-' . $i, 'state' => 'processing', 'status' => 'grouped_' . $i,
+                'store_id' => $id, 'created_at' => '2024-06-08 12:00:00', 'base_currency_code' => $currency,
+                'base_total_paid' => $amount, 'customer_email' => 'hidden@example.com',
+            ]);
+        }
+        $answer = $this->ask([
+            'period' => 'custom', 'from' => '2024-06-07', 'to' => '2024-06-09', 'group_by' => 'status',
+            'sort' => 'paid', 'limit' => '1',
+        ], [(int) $store->getWebsiteId()], 'sales');
+        self::assertSame(200, $this->getResponse()->getHttpResponseCode());
+        self::assertSame('paid', $answer['metric']);
+        self::assertSame(2, $answer['total']);
+        self::assertCount(1, $answer['rows']);
+        self::assertSame(['label', 'value', 'number'], array_keys($answer['rows'][0]));
+        self::assertSame('grouped_0', $answer['rows'][0]['label']);
+        self::assertSame(75, $answer['rows'][0]['number']);
+        self::assertStringContainsString('no-store', $this->getResponse()->getHeader('Cache-Control')->getFieldValue());
+        self::assertStringNotContainsString('hidden@example.com', (string) $this->getResponse()->getBody());
+    }
+
+    public function testOnlyRegisteredReportKindsAreAccepted(): void
+    {
+        $response = $this->ask([], [], 'flow.log');
+        self::assertSame(400, $this->getResponse()->getHttpResponseCode());
+        self::assertSame(['error'], array_keys($response));
+    }
+
     public function testTheButtonReturnsOnlyScopedTotalsForBothPeriodsAndDoesNotSaveARun(): void
     {
         $resource = $this->_objectManager->get(ResourceConnection::class);
@@ -135,11 +170,11 @@ class SalesPreviewTest extends AbstractBackendController
      * @param mixed[] $websites
      * @return array<string,mixed>
      */
-    private function ask(array $settings, array $websites = []): array
+    private function ask(array $settings, array $websites = [], ?string $grouped = null): array
     {
         $this->getRequest()->setMethod('POST')->setPostValue([
             'form_key' => $this->_objectManager->get(FormKey::class)->getFormKey(),
-            'report' => json_encode(compact('settings', 'websites'), JSON_THROW_ON_ERROR),
+            'report' => json_encode(compact('settings', 'websites', 'grouped'), JSON_THROW_ON_ERROR),
         ]);
         $this->dispatch($this->uri);
         return (array) json_decode((string) $this->getResponse()->getBody(), true);

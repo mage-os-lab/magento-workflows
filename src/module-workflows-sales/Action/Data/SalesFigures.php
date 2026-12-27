@@ -22,6 +22,7 @@ use MageOS\Workflows\Api\SummarizesResultInterface;
 use MageOS\Workflows\Model\Action\AbstractAction;
 use MageOS\Workflows\Model\Action\ActionResult;
 use MageOS\Workflows\Model\Math\Decimal;
+use MageOS\Workflows\Model\Report\Period;
 use MageOS\Workflows\Model\Search\RecordSearch;
 use MageOS\Workflows\Model\Search\SearchException;
 use MageOS\Workflows\Model\Text\ShopFormat;
@@ -39,20 +40,6 @@ class SalesFigures extends AbstractAction implements
     ChecksConfigInterface,
     SummarizesResultInterface
 {
-    private const PERIOD_CUSTOM = 'custom';
-
-    /** period => first and last day */
-    private const PERIODS = [
-        'today' => ['today', 'today'],
-        'yesterday' => ['yesterday', 'yesterday'],
-        'last_7_days' => ['-7 days', 'yesterday'],
-        'previous_7_days' => ['-14 days', '-8 days'],
-        'last_30_days' => ['-30 days', 'yesterday'],
-        'this_month' => ['first day of this month', 'today'],
-        'last_month' => ['first day of last month', 'last day of last month'],
-        'this_year' => ['first day of january this year', 'today'],
-    ];
-
     public function __construct(
         private readonly RecordSearch $search,
         private readonly OrderSource $orders,
@@ -94,25 +81,8 @@ class SalesFigures extends AbstractAction implements
 
     public function getConfigForm(): array
     {
-        $isCustom = ['period' => [self::PERIOD_CUSTOM]];
         return [
-            ['name' => 'period', 'label' => (string) __('Period'), 'type' => 'select', 'required' => true,
-                'default' => 'yesterday',
-                'options' => [
-                    ['value' => 'today', 'label' => (string) __('Today')],
-                    ['value' => 'yesterday', 'label' => (string) __('Yesterday')],
-                    ['value' => 'last_7_days', 'label' => (string) __('Last 7 days, without today')],
-                    ['value' => 'previous_7_days', 'label' => (string) __('The 7 days before the last 7 days')],
-                    ['value' => 'last_30_days', 'label' => (string) __('Last 30 days, without today')],
-                    ['value' => 'this_month', 'label' => (string) __('This month')],
-                    ['value' => 'last_month', 'label' => (string) __('Last month')],
-                    ['value' => 'this_year', 'label' => (string) __('This year')],
-                    ['value' => self::PERIOD_CUSTOM, 'label' => (string) __('Other dates')],
-                ]],
-            ['name' => 'from', 'label' => (string) __('First Day'), 'type' => 'text', 'required' => true,
-                'placeholder' => '2026-12-01', 'depends' => $isCustom],
-            ['name' => 'to', 'label' => (string) __('Last Day'), 'type' => 'text', 'required' => true,
-                'placeholder' => '2026-12-24', 'depends' => $isCustom],
+            ...Period::fields(),
             ...SalesComparison::fields(),
             ['name' => 'conditions', 'label' => (string) __('Only Orders That Match'), 'type' => 'conditions',
                 'entity' => 'data.find_orders', 'required' => false,
@@ -172,7 +142,7 @@ class SalesFigures extends AbstractAction implements
     {
         try {
             $websiteIds = $this->search->websitesFor($ctx);
-            [$from, $to] = $this->getPeriod($config, $this->search->getTimezone($websiteIds));
+            [$from, $to] = Period::days($config, $this->search->getTimezone($websiteIds));
             $comparison = SalesComparison::dates($config, $from, $to);
             $currency = (string) $this->scopeConfig->getValue(Currency::XML_PATH_CURRENCY_BASE);
             $conditions = $this->stringConfig($config, 'conditions') ?? '';
@@ -297,32 +267,6 @@ class SalesFigures extends AbstractAction implements
         } catch (\Exception) {
             return $day; // Written by hand in the settings
         }
-    }
-
-    /**
-     * @return array{0: string, 1: string} first and last day
-     */
-    private function getPeriod(array $config, \DateTimeZone $zone): array
-    {
-        $period = $this->stringConfig($config, 'period') ?? 'yesterday';
-        if ($period === self::PERIOD_CUSTOM) {
-            $days = [$this->stringConfig($config, 'from'), $this->stringConfig($config, 'to')];
-            if (in_array(null, $days, true)) {
-                throw new SearchException((string) __('Enter the first and the last day.'));
-            }
-            if (preg_match('/^\d{4}-/', $days[0]) && preg_match('/^\d{4}-/', $days[1]) && $days[0] > $days[1]) {
-                throw new SearchException((string) __('The first day is after the last day.'));
-            }
-            return $days;
-        }
-        if (!isset(self::PERIODS[$period])) {
-            throw new SearchException((string) __('Choose a period.'));
-        }
-        $today = new \DateTimeImmutable('today', $zone);
-        return array_map(
-            static fn (string $day): string => $today->modify($day)->format('Y-m-d'),
-            self::PERIODS[$period]
-        );
     }
 
     /**

@@ -135,6 +135,44 @@ const sales = {
   change: { revenue: '$20.00', afterRefunds: '$25.00', percent: '25%' },
 };
 
+test('a grouped report shows the ranked rows, respects the draft scope and drops stale results', async ({ page }) => {
+  const report = { ...config.actionsMeta[1], code: 'data.product_report', label: 'Group Ordered Products', configForm: [
+    { name: 'group_by', label: 'One row per', type: 'select', default: 'sku', options: [{ value: 'sku', label: 'SKU' }] },
+    { name: 'sort', label: 'Rank by', type: 'select', default: 'quantity', options: [{ value: 'quantity', label: 'Quantity ordered' }, { value: 'orders', label: 'Orders' }] },
+    { name: 'direction', label: 'Start with', type: 'select', default: 'desc', options: [{ value: 'desc', label: 'Highest' }] },
+    { name: 'period', label: 'Period', type: 'select', default: 'yesterday', options: [{ value: 'yesterday', label: 'Yesterday' }] },
+    { name: 'limit', label: 'Maximum rows', type: 'integer', default: '10' },
+    { name: 'conditions', label: 'Only orders that match', type: 'conditions', entity: 'data.find_orders' },
+  ] };
+  const editor = await new EditorPage(page).open({
+    actionsMeta: [...config.actionsMeta, report],
+    actions: { ...config.actions, 'data.product_report': { label: 'Group Ordered Products', group: 'Sales' } },
+    workflow: { ...config.workflow, websiteIds: [2] },
+    endpoints: { ...config.endpoints, matchCount: '/__matchCount', salesPreview: '/__salesPreview' },
+  });
+  const posted: URLSearchParams[] = [];
+  await page.route('**/__salesPreview', (route) => {
+    posted.push(new URLSearchParams(route.request().postData() ?? ''));
+    return route.fulfill({ json: {
+      rows: Array.from({ length: 7 }, (_, i) => ({ label: 'SKU-' + i, value: String(20 - i), number: 20 - i })),
+      total: 14, from: 'Dec 5', to: 'Dec 5', currency: '', metric: 'quantity',
+    } });
+  });
+  await editor.startWith('Order Created');
+  await editor.add('group ordered products');
+  expect(posted).toHaveLength(0);
+  await page.getByRole('button', { name: 'Preview report' }).click();
+  await expect(page.getByText('Showing 5 of 14 groups')).toBeVisible();
+  expect(JSON.parse(posted[0].get('report')!)).toMatchObject({ grouped: 'products', websites: [2], settings: { limit: '10', group_by: 'sku', sort: 'quantity' } });
+  await page.getByRole('button', { name: 'Larger view' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('row', { name: 'SKU-6 14' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox', { name: 'Rank by' }).selectOption('orders');
+  await expect(page.getByRole('table', { name: 'Dec 5' })).toHaveCount(0);
+  expect(editor.posted.map((p) => p.kind)).not.toContain('matchCount');
+});
+
 test('a sales preview uses the draft websites, refreshes on request and clears an outdated result', async ({ page }) => {
   const editor = await salesEditor(page);
   const posted: URLSearchParams[] = [];

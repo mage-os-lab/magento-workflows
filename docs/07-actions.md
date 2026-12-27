@@ -266,6 +266,30 @@ For example, compare the last seven days with the previous period. With revenue 
 and 100 the week before, a step named `sales` returns `25.00` in
 `{{ steps.sales.revenue_change_percent }}`. Use **Test** to see both totals before sending a report.
 
+### Rank sales, payments and products
+
+For a weekly best-seller email, add **Group Ordered Products** (`data.product_report`).
+Choose SKU, quantity ordered, highest first and the last seven complete days. Set the number
+of rows to ten. **Preview report** shows the first five rows. **Larger view** shows all the
+rows the step will return. Changing the filters or websites clears the preview.
+
+Use **Report rows** in a loop and insert `{{ item.label }}` and `{{ item.quantity }}`. To send
+one table, use `{{ steps.report.items | table }}` for a step named `report`. The step ranks
+all matching groups and returns up to 100. Ties use the group value in ascending order.
+Check `total` for all matching groups, `count` for rows returned and `has_more` for a cutoff.
+An empty report returns an empty list. A row is a summary and has no target record to edit.
+
+| Step | Group by | Values |
+| --- | --- | --- |
+| **Group Sales and Payments** (`data.sales_report`) | Day, month, store view, payment method, shipping country, customer group, customer ID or order status | Revenue, revenue after refunds, amount paid, refunds, payments after refunds, order count, distinct registered customers, quantity and average order value |
+| **Group Ordered Products** (`data.product_report`) | SKU, product type, day or store view | Quantity ordered, shipped, refunded or canceled, subtotal before discounts and tax, order count and distinct registered customers |
+
+The same permissions, websites, order conditions, dates and currency rules as **Get Sales
+Figures** apply. Custom dates span at most 366 days. Refunds count against the original order
+date. An order with several payment methods belongs to one group called **Multiple methods**.
+Guest orders form a single group when grouping by customer ID. Product reports include all
+top-level lines of matching orders. Child lines would count a configured product twice.
+
 **Another kind of record:** extend `MageOS\Workflows\Model\Search\RecordSource` (table, fields, permission) and register an action of the type `MageOS\Workflows\Model\Action\FindRecords` with it:
 
 ```xml

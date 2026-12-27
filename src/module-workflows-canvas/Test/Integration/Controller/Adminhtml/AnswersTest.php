@@ -133,6 +133,11 @@ class AnswersTest extends AbstractBackendController
                 'POST mageos_workflows/data/salesPreview',
                 ['report' => '{"settings":{"period":"yesterday","comparison":"previous_period"},"websites":[]}'],
             ],
+            'grouped sales preview' => [
+                'salesPreview',
+                'POST mageos_workflows/data/salesPreview',
+                ['report' => '{"grouped":"products","websites":[],"settings":{"period":"today","group_by":"sku","sort":"quantity"}}'],
+            ],
             'number of matches' => [
                 'matchCount',
                 'POST mageos_workflows/data/matchCount',
