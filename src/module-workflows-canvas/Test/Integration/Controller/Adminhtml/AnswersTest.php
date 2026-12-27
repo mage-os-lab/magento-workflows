@@ -36,6 +36,34 @@ class AnswersTest extends AbstractBackendController
      */
     protected $resource = 'MageOS_Workflows::view';
 
+    public function testAnInnerStepKeepsBothPositionsInTheTestPanel(): void
+    {
+        $order = $this->_objectManager->create(Order::class)->loadByIncrementId('100000001');
+        $steps = [
+            'outer' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'inner', 'next' => null],
+            'inner' => ['type' => 'foreach', 'list' => 'trigger.items', 'body' => 'log', 'next' => null],
+            'log' => ['type' => 'action', 'action' => 'flow.log',
+                'config' => ['message' => '{{ loop.parent.sku }} {{ item.sku }}'], 'next' => null],
+        ];
+        $params = [
+            'name' => 'Test an inner step',
+            'entity_type' => 'sales_order',
+            'trigger_type' => 'event',
+            'trigger_ref' => 'sales.order.created',
+            'definition' => json_encode(['schema' => 5, 'entry' => 'outer', 'steps' => $steps]),
+            'entity_id' => (string) $order->getId(),
+        ];
+        $this->getRequest()->setParams($params)->setMethod(Http::METHOD_POST)->setPostValue($params);
+        $this->dispatch('backend/mageos_workflows/data/test');
+        $answer = json_decode((string) $this->getResponse()->getBody(), true);
+        self::assertTrue($answer['matched'], json_encode($answer['messages'] ?? []));
+        $byKey = array_column($answer['steps'], null, 'step_key');
+        self::assertSame(0, $byKey['inner']['iteration']);
+        self::assertSame(0, $byKey['log']['iteration']);
+        self::assertSame(0, $byKey['log']['parent_iteration'] ?? null);
+        self::assertSame([], $this->unknownNames($answer, $this->known('test'), 'test'));
+    }
+
     public function testThePageOfTheEditor(): void
     {
         $this->getRequest()->setParams(['workflow_id' => $this->find('mageos_workflow_execution', 'workflow_id')]);
