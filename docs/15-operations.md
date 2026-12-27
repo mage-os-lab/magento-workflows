@@ -135,14 +135,18 @@ On this path:
 | `overdue_resumes` | Count of `mageos_workflow_execution_step` rows `status = waiting` with `resume_at` older than 10 minutes. | FAIL. Neither the `mageos.workflow.resume` consumer nor the `mageos_workflows_resume_sweeper` cron job is draining delay steps. Check both: consumer process status, and `sweeper_scheduled` above. |
 | `async_events_module` | Whether `MageOS_AsyncEvents` is enabled (`Magento\Framework\Module\Manager::isEnabled`). | FAIL if disabled. Event-triggered workflows (the majority of workflows in practice) will never fire — this module is a hard dependency (`etc/module.xml` sequence), so a disabled dependency here means someone ran `module:disable` on it directly. Re-enable it: `bin/magento module:enable MageOS_AsyncEvents`. |
 
-**Lost queue messages.** When a broker breaks, a queue is purged or a consumer is killed, its
-runs would stay `pending` or `running` forever: Magento drops a message that comes back from a
-killed consumer. The resume sweeper sends their message again (`Model/Queue/LostRuns`)
-once they have waited for 10 minutes, then after 20, 40 and so on, for up to 24 hours. A
-message that wasn't lost after all does no harm: a lock per run (`Model/Queue/RunLock`)
-and its status make sure that no step runs twice. A step that was running when its consumer was
-killed runs again after 30 minutes. Runs that stopped more than a day ago never go on by
-themselves.
+**Lost queue messages.** A broker outage or an interrupted worker can leave a live run
+`pending` or `running`. The resume sweeper resends eligible messages after 10 minutes,
+then backs off to 20 minutes, 40 minutes and so on, for up to 24 hours. On older rows
+without a queue timestamp, recovery uses the trigger time. After a day, automatic
+resends stop. Review the run on the Workflows page before choosing **Run now** or **End**.
+See [orders left pending after an upgrade](../UPGRADE.md#recover-orders-left-pending-on-a-rabbitmq-shop).
+
+A lock per run and the recorded step status protect against duplicate deliveries.
+An interrupted step can run again after 30 minutes. If a third party already acted on a
+request and the worker stopped before recording the result, the receiver may see the
+request again. Use an idempotency key where the receiver supports one and check its
+records before restarting the run.
 
 All checks that touch the database catch their own exceptions and degrade to WARN rather
 than throwing — e.g. running `workflow:health` before `setup:upgrade` has created the
