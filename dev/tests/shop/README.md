@@ -9,7 +9,7 @@ shop you can throw away, they leave orders, customers and products behind.
 |---|---|
 | `install.sh <folder> <rabbitmq\|mysql>` | Installs a new Magento project, then the workflow packages, by the steps of the main README |
 | `templates.php --shop=<folder> [code ...]` | Installs every template like the gallery does, creates records that match and others that don't, and looks at what happened |
-| `performance.php --shop=<folder>` | Measures checkout, delivery, subscriptions and paginated collections in one process |
+| `performance.php --shop=<folder>` | Measures checkout, delivery, digest scheduling, subscriptions and paginated collections in one process |
 | `upgrade.php <folder> before\|after` | Carries pending orders, a delay, a pause and an approval through a real schema and queue upgrade |
 | `serve.sh <folder> [address:port]` | Runs the shop with web server and cron until you stop it |
 | `src/module-workflows-canvas/app/shop/` | Playwright: orders over the API and a workflow built with the mouse. Starts `serve.sh` itself |
@@ -164,6 +164,10 @@ Use the same PHP version, database and queue when comparing two revisions.
   separately and **includes two 100 ms idle checks**. Compare query counts or
   the difference from idle delivery. The final column counts SQL statements
   mentioning the subscription table or a workflow table on the default connection.
+- Each monthly digest sample starts with a fresh calculator. It checks which
+  digest should receive 25 events in one minute and when it is due, without
+  querying the database. A calculator remembers up to 32 pairs of dates by
+  UTC minute, cron expression and time zone. Each workflow keeps its own records.
 - Inside a transaction the script adds 1,000 subscriptions with three different
   cart ages and 20,000 runs. It checks the ages and the import opt-in, then reads
   the second page of each admin collection with 1, 20 and 100 rows, including

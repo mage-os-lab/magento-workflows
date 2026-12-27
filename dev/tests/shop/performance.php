@@ -14,6 +14,8 @@ declare(strict_types=1);
 use Magento\Framework\App\ResourceConnection;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Aggregation\AggregationConfig;
+use MageOS\Workflows\Model\Aggregation\WindowKeyCalculator;
 use MageOS\Workflows\Model\Suppression\WorkflowSuppression;
 use MageOS\WorkflowsAdminUi\Model\ResourceModel\Workflow\Grid\Collection as Workflows;
 use MageOS\WorkflowsAdminUi\Model\ResourceModel\WorkflowExecution\Grid\Collection as Runs;
@@ -115,6 +117,27 @@ try {
 } finally {
     $shop->remove();
 }
+
+// Each sample includes the first lookup in a fresh calculator and 24 more events in the same minute.
+$name = 'Monthly digest / 25 events';
+$minute = gmmktime(15, 43, 0, 7, 4, 2026);
+for ($i = 0; $i < 6; $i++) {
+    $calculator = $shop->om->create(WindowKeyCalculator::class);
+    $measure($name, static function () use ($calculator, $minute, $shop): void {
+        for ($second = 0; $second < 25; $second++) {
+            $config = AggregationConfig::fromJson(
+                '{"mode":"window","window":{"type":"schedule","cron":"0 9 1 * *","timezone":"Europe/London"}}'
+            );
+            $window = $calculator->resolve($config, $minute + $second);
+            $shop->assert(
+                $window['window_key'] === '2026-07-01T09:00:00+01:00'
+                && $window['flush_due_at'] === '2026-08-01 08:00:00',
+                'An imported record missed the July digest'
+            );
+        }
+    });
+}
+$shop->assert($report($name) === 0, 'Resolving a digest schedule queried the database');
 
 // Insert fixtures in batches without running business logic. Roll them back even on failure.
 $db->beginTransaction();

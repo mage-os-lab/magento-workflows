@@ -18,6 +18,11 @@ namespace MageOS\Workflows\Model\Aggregation;
  */
 class WindowKeyCalculator
 {
+    private const MAX_RECENT_WINDOWS = 32;
+
+    /** @var array<string, array{window_key: string, flush_due_at: string}> */
+    private array $recentWindows = [];
+
     public function __construct(
         private readonly CronSchedule $cronSchedule
     ) {
@@ -47,15 +52,29 @@ class WindowKeyCalculator
         if ($cron === null) {
             throw new \InvalidArgumentException('Schedule window policy requires a cron expression');
         }
-        $tz = new \DateTimeZone($config->getTimezone());
+        $timezone = $config->getTimezone();
+        $tz = new \DateTimeZone($timezone);
+
+        // CronSchedule starts both searches at the minute boundary. Use the absolute
+        // minute so the two occurrences of a local hour at the end of DST stay distinct.
+        $key = intdiv($nowTs, 60) . "\0" . $timezone . "\0" . $cron;
+        if (isset($this->recentWindows[$key])) {
+            return $this->recentWindows[$key];
+        }
 
         $windowStart = $this->cronSchedule->previous($nowTs, $cron, $tz);
         $flushDue = $this->cronSchedule->next($nowTs, $cron, $tz);
 
-        return [
+        $window = [
             'window_key' => (new \DateTimeImmutable('@' . $windowStart))->setTimezone($tz)->format('c'),
             'flush_due_at' => gmdate('Y-m-d H:i:s', $flushDue),
         ];
+        // Bound memory in a long-lived consumer. Only dates are shared, never batch state.
+        if (count($this->recentWindows) >= self::MAX_RECENT_WINDOWS) {
+            array_shift($this->recentWindows);
+        }
+        $this->recentWindows[$key] = $window;
+        return $window;
     }
 
     /**
