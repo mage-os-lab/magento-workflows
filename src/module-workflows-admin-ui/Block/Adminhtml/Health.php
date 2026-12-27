@@ -28,6 +28,9 @@ class Health extends Template
 {
     private const LOST_RUNS_SHOWN = 10;
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly HealthCheck $healthCheck,
@@ -190,6 +193,9 @@ class Health extends Template
                 $code === HealthCheck::CODE_QUEUE_BACKEND && $failed => __(
                     'Workflows don\'t start by themselves, because the installed version of Mage-OS Async Events '
                     . 'needs RabbitMQ. Ask your developer to set it up or to update the extension.'
+                ),
+                $code === HealthCheck::CODE_QUEUE_MISMATCH => __(
+                    'New orders and other events cannot start workflows. Ask your developer to check the queue settings.'
                 ),
                 $code === HealthCheck::CODE_QUEUE_UNREACHABLE => __(
                     'Workflows don\'t start by themselves, because the shop can\'t reach the program that delivers its '

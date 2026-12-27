@@ -33,6 +33,7 @@ class HealthCheck
     public const STATUS_FAIL = 'fail';
 
     public const CODE_QUEUE_BACKEND = 'queue_backend';
+    public const CODE_QUEUE_MISMATCH = 'queue_mismatch';
     public const CODE_QUEUE_UNREACHABLE = 'queue_unreachable';
     public const CODE_CRON_ALIVE = 'cron_alive';
     public const CODE_SWEEPER_SCHEDULED = 'sweeper_scheduled';
@@ -113,13 +114,25 @@ class HealthCheck
     private function checkQueueBackend(): array
     {
         $hasHost = $this->eventQueue->hasHost();
-        if ($this->eventQueue->usesRabbitMq()) {
-            return $hasHost ? $this->checkRabbitMq() : $this->result(
+        $usesRabbitMq = $this->eventQueue->usesRabbitMq();
+        if ($usesRabbitMq && !$hasHost) {
+            return $this->result(
                 self::CODE_QUEUE_BACKEND,
                 self::STATUS_FAIL,
                 'No RabbitMQ, but the installed mage-os/mageos-async-events needs it: event triggers will not fire. '
                 . 'Configure RabbitMQ or update that package'
             );
+        }
+        if (!$this->eventQueue->connectionsMatch()) {
+            return $this->result(
+                self::CODE_QUEUE_MISMATCH,
+                self::STATUS_FAIL,
+                'The event.trigger publisher and event.trigger.consumer use different connections. '
+                . 'Align queue settings for web, cron and consumers, clean the configuration cache and restart workers.'
+            );
+        }
+        if ($usesRabbitMq) {
+            return $this->checkRabbitMq();
         }
 
         $count = $this->countUnreadEvents();

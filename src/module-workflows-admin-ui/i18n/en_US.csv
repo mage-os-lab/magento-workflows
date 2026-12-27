@@ -270,6 +270,7 @@
 "Name and service","Name and service"
 "Names the secret. Enter a value to create it, or leave blank to reference an existing secret.","Names the secret. Enter a value to create it, or leave blank to reference an existing secret."
 "Needs a decision","Needs a decision"
+"New orders and other events cannot start workflows. Ask your developer to check the queue settings.","New orders and other events cannot start workflows. Ask your developer to check the queue settings."
 "new value (optional)","new value (optional)"
 "New Workflow","New Workflow"
 "Next attempt: %1","Next attempt: %1"
