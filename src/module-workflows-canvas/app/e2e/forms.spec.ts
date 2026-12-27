@@ -153,6 +153,51 @@ const sales = {
   change: { revenue: '$20.00', afterRefunds: '$25.00', percent: '25%' },
 };
 
+test('a sales query previews only the selected columns and keeps the filters when switching back', async ({ page }) => {
+  const report = { ...config.actionsMeta[1], code: 'data.sales_report', label: 'Group Sales and Payments', configForm: [
+    { name: 'report_mode', label: 'Build the report with', type: 'select', default: 'fields',
+      options: [{ value: 'fields', label: 'Report settings' }, { value: 'query', label: 'Analytics query' }] },
+    { name: 'query', label: 'Analytics query', type: 'textarea', depends: { report_mode: ['query'] }, content: 'literal',
+      placeholder: 'FROM sales SHOW total_sales, orders DURING last_month',
+      analytics: { datasets: ['sales', 'payments'], measures: ['orders', 'total_sales'], aliases: { total_sales: 'after_refunds' }, filters: ['status'], groups: ['day'], dated: true } },
+    { name: 'period', label: 'Period', type: 'select', default: 'last_month', depends: { report_mode: ['fields'] },
+      options: [{ value: 'last_month', label: 'Last month' }] },
+    { name: 'conditions', label: 'Only orders that match', type: 'conditions', entity: 'data.find_orders' },
+  ] };
+  const editor = await new EditorPage(page).open({
+    actionsMeta: [...config.actionsMeta, report],
+    actions: { ...config.actions, 'data.sales_report': { label: 'Group Sales and Payments', group: 'Sales' } },
+    workflow: { ...config.workflow, websiteIds: [2] },
+    endpoints: { ...config.endpoints, salesPreview: '/__salesPreview' },
+  });
+  const posted: URLSearchParams[] = [];
+  await page.route('**/__salesPreview', (route) => {
+    posted.push(new URLSearchParams(route.request().postData() ?? ''));
+    return route.fulfill({ json: { columns: ['Revenue after refunds', 'Orders'], rows: [{ cells: ['$58.00', '2'] }], total: 1,
+      currency: 'USD', from: 'Mar 1', to: 'Mar 31' } });
+  });
+  await editor.startWith('Order Created');
+  await editor.add('group sales and payments');
+  const mode = page.getByRole('combobox', { name: 'Build the report with' });
+  await mode.selectOption('query');
+  await expect(page.getByRole('combobox', { name: 'Period' })).toHaveCount(0);
+  await page.getByText('Available fields and examples').click();
+  await expect(page.locator('.wfe-query dl')).toContainText('sales, payments');
+  await page.getByRole('button', { name: 'Use this example' }).click();
+  const text = page.getByRole('textbox', { name: 'Analytics query' });
+  await expect(text).toHaveValue('FROM sales\nSHOW total_sales, orders\nDURING last_month');
+  expect(posted).toHaveLength(0);
+  await page.getByRole('button', { name: 'Preview report' }).click();
+  await expect(page.getByRole('row', { name: '58.00 2' }).first()).toBeVisible();
+  expect(JSON.parse(posted[0].get('report')!)).toEqual({ grouped: 'sales', websites: [2],
+    settings: { report_mode: 'query', query: await text.inputValue(), conditions: '' } });
+  await page.keyboard.press('Escape');
+  await text.fill('FROM sales SHOW orders SINCE today');
+  await expect(page.getByText('58.00')).toHaveCount(0);
+  await mode.selectOption('fields');
+  await expect(page.getByRole('combobox', { name: 'Period' })).toHaveValue('last_month');
+});
+
 test('a grouped report shows the ranked rows, respects the draft scope and drops stale results', async ({ page }) => {
   const report = { ...config.actionsMeta[1], code: 'data.product_report', label: 'Group Ordered Products', configForm: [
     { name: 'group_by', label: 'One row per', type: 'select', default: 'sku', options: [{ value: 'sku', label: 'SKU' }] },

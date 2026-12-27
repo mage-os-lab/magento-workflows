@@ -11,6 +11,7 @@ use Magento\Framework\Phrase;
 use MageOS\Workflows\Api\ActionInterface;
 use MageOS\Workflows\Api\ConfiguredListsInterface;
 use MageOS\Workflows\Api\ConfiguredOutputInterface;
+use MageOS\Workflows\Api\ConfiguredRecordsInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DescribesOutputInterface;
 use MageOS\Workflows\Api\PreviewsEmailInterface;
@@ -388,6 +389,9 @@ class VariableCatalog
         $lists = $action instanceof ConfiguredListsInterface
             ? $action->getConfiguredLists((array) ($step['config'] ?? []))
             : [];
+        $columns = $action instanceof ConfiguredRecordsInterface
+            ? $action->getConfiguredRecordFields((array) ($step['config'] ?? []))
+            : ($action instanceof ReturnsRecordsInterface ? $action->getRecordFields() : []);
         $isEmail = $action instanceof PreviewsEmailInterface;
         foreach ($fields as $field => $label) {
             $path = $prefix . $field;
@@ -398,14 +402,14 @@ class VariableCatalog
                 continue;
             }
             $variables[$path] = $field === 'items' && $action instanceof ReturnsRecordsInterface
-                ? $this->recordList($path, $label, $group, $action, $examples)
+                ? $this->recordList($path, $label, $group, $action, $examples, $columns)
                 : $this->variable($path, $label, $group, !$isEmail, '', $fields);
         }
         if (!$action instanceof ReturnsRecordsInterface || !isset($fields['items'])) {
             return;
         }
         $usual = array_keys(ListLayout::parseColumns($variables[$prefix . 'items']['usual_columns']));
-        foreach ($action->getRecordFields() as $field => $label) {
+        foreach ($columns as $field => $label) {
             $path = $prefix . 'first.' . $field;
             $variables[$path] = $this->variable(
                 $path,
@@ -422,6 +426,7 @@ class VariableCatalog
     /**
      * What a "Get …" step found
      *
+     * @param array<string, string> $fields
      * @param array<int, array<string, mixed>> $examples
      * @return array<string, mixed>
      */
@@ -430,9 +435,9 @@ class VariableCatalog
         string $label,
         string $group,
         ReturnsRecordsInterface $action,
-        array $examples
+        array $examples,
+        array $fields
     ): array {
-        $fields = $action->getRecordFields();
         $empty = array_fill_keys(array_keys($fields), '') + [LoopItems::RECORD_TYPE => $action->getRecordType()];
         $list = $this->variable($path, $label, $group, true, [$empty]);
 

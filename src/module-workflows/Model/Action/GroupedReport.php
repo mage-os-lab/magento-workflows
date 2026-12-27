@@ -12,11 +12,12 @@ use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Api\BatchCapableActionInterface;
 use MageOS\Workflows\Api\ChecksConfigInterface;
 use MageOS\Workflows\Api\ConfigFieldTypesInterface;
+use MageOS\Workflows\Api\ConfiguredRecordsInterface;
 use MageOS\Workflows\Api\ExecutionContextInterface;
-use MageOS\Workflows\Api\ReturnsRecordsInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Api\SummarizesResultInterface;
 use MageOS\Workflows\Model\Report\Ranking;
+use MageOS\Workflows\Model\Report\ReportQuery;
 use MageOS\Workflows\Model\Search\SearchException;
 
 /**
@@ -24,13 +25,29 @@ use MageOS\Workflows\Model\Search\SearchException;
  * an aggregate and has no entity ID that a write action could act on.
  */
 abstract class GroupedReport extends AbstractAction implements
-    ReturnsRecordsInterface,
+    ConfiguredRecordsInterface,
     SimulateableActionInterface,
     BatchCapableActionInterface,
     ConfigFieldTypesInterface,
     ChecksConfigInterface,
     SummarizesResultInterface
 {
+    protected function queryLanguage(): ?ReportQuery
+    {
+        return null;
+    }
+
+    protected function queryFilterProblem(string $conditions): ?string
+    {
+        return null;
+    }
+
+    /** @param array<string, mixed> $config */
+    protected function usesQuery(array $config): bool
+    {
+        return ($config['report_mode'] ?? '') === 'query';
+    }
+
     /** @return array<string, string> */
     abstract protected function groups(): array;
 
@@ -58,12 +75,22 @@ abstract class GroupedReport extends AbstractAction implements
 
     public function getConfigFieldTypes(): array
     {
-        return ['conditions' => self::CONDITIONS];
+        return ['conditions' => self::CONDITIONS, 'query' => self::LITERAL];
     }
 
     public function getConfigForm(): array
     {
-        return Ranking::fields($this->groups(), $this->metrics());
+        return $this->reportFields();
+    }
+
+    /**
+     * @param list<array<string, mixed>> $dates
+     * @return list<array<string, mixed>>
+     */
+    protected function reportFields(array $dates = []): array
+    {
+        $fields = [...Ranking::fields($this->groups(), $this->metrics()), ...$dates];
+        return $this->queryLanguage()?->form($fields) ?? $fields;
     }
 
     public function getOutputFields(): array
@@ -79,8 +106,37 @@ abstract class GroupedReport extends AbstractAction implements
         ] + $this->metrics();
     }
 
+    public function getConfiguredRecordFields(array $config): array
+    {
+        if (!$this->usesQuery($config)) {
+            return $this->getRecordFields();
+        }
+        try {
+            $plan = $this->queryLanguage()?->parse($config, new \DateTimeImmutable('today'));
+            return $plan?->fields($this->groups(), $this->metrics()) ?? [];
+        } catch (SearchException) {
+            return [];
+        }
+    }
+
     public function findConfigProblems(array $config): array
     {
+        if ($this->usesQuery($config)) {
+            $language = $this->queryLanguage();
+            if ($language === null) {
+                return ['report_mode' => (string) __('Use the settings for this report.')];
+            }
+            try {
+                $plan = $language->parse($config, new \DateTimeImmutable('today'));
+                $problem = $this->queryFilterProblem($plan->settings['conditions']);
+                return $problem !== null ? ['query' => $problem] : [];
+            } catch (SearchException $e) {
+                return ['query' => $e->getMessage()];
+            }
+        }
+        if (($config['report_mode'] ?? 'fields') !== 'fields') {
+            return ['report_mode' => (string) __('Choose how to build this report.')];
+        }
         $errors = Ranking::problems($config, $this->groups(), $this->metrics());
         if (isset($config['conditions']) && !is_string($config['conditions'])) {
             $errors['conditions'] = (string) __('Check the conditions for the report.');
@@ -98,12 +154,32 @@ abstract class GroupedReport extends AbstractAction implements
             return ActionResult::failure(reset($problems));
         }
         try {
-            return ActionResult::success($this->report($ctx, $config));
+            return ActionResult::success($this->report($ctx, ['time_series' => false] + $config));
         } catch (NoSuchEntityException) {
             return ActionResult::failure((string) __('A record needed by the report no longer exists. Check the websites.'));
         } catch (SearchException $e) {
             return ActionResult::failure($e->getMessage());
         }
+    }
+
+    /**
+     * Resolve dates and select columns with the same scope as the underlying report.
+     *
+     * @param array<string, mixed> $config
+     * @param \Closure(array<string, mixed>): array<string, mixed> $read
+     * @return array<string, mixed>
+     */
+    protected function selectColumns(array $config, \DateTimeZone $zone, \Closure $read): array
+    {
+        if (!$this->usesQuery($config)) {
+            return $read($config);
+        }
+        $language = $this->queryLanguage();
+        if ($language === null) {
+            throw new SearchException((string) __('Use the settings for this report.'));
+        }
+        $plan = $language->parse($config, new \DateTimeImmutable('today', $zone));
+        return $plan->project($read($plan->settings + $config));
     }
 
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface

@@ -13,9 +13,11 @@ use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\ActionMetadataInterface;
+use MageOS\Workflows\Api\ConfiguredRecordsInterface;
 use MageOS\Workflows\Api\SimulateableActionInterface;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\DryRun\SimulationContextFactory;
+use MageOS\Workflows\Model\Report\Ranking;
 use MageOS\Workflows\Model\Search\RecordSearch;
 use MageOS\Workflows\Model\Search\SearchConditionMeta;
 use MageOS\Workflows\Model\Text\ShopFormats;
@@ -117,7 +119,10 @@ abstract class AbstractReportPreview extends AbstractJsonAction implements HttpP
         if ($result->isFailure()) {
             return $this->failure(422, (string) $result->getError());
         }
-        $response = $this->json($this->present($result->getOutput(), $config, $kind));
+        $output = $result->getOutput();
+        $response = $this->json(($config['report_mode'] ?? '') === 'query' && $action instanceof ConfiguredRecordsInterface
+            ? $this->selectedColumns($output, $action->getConfiguredRecordFields($config))
+            : $this->present($output, $config, $kind));
         $response->setHeader('Cache-Control', 'private, no-store', true);
         return $response;
     }
@@ -128,6 +133,42 @@ abstract class AbstractReportPreview extends AbstractJsonAction implements HttpP
      * @return array<string, mixed>
      */
     abstract protected function present(array $output, array $config, string $kind): array;
+
+    /**
+     * Query previews only expose selected aggregate columns. No internal step data or sample records.
+     *
+     * @param array<string, mixed> $output
+     * @param array<string, string> $fields
+     * @return array<string, mixed>
+     */
+    private function selectedColumns(array $output, array $fields): array
+    {
+        $format = $this->formats->get(0);
+        // A grouped row has both a key and a label. Show the label once, under the group heading.
+        $dimension = isset($fields['label']) ? array_key_first($fields) : null;
+        unset($fields['label']);
+        $rows = [];
+        foreach ($output['items'] as $item) {
+            $cells = [];
+            foreach ($fields as $column => $label) {
+                $raw = (string) $item[$column];
+                $cells[] = match (true) {
+                    $column === $dimension => (string) $item['label'],
+                    in_array($column, Ranking::MONEY_COLUMNS, true) => $format->formatMoney($raw, $output['currency']),
+                    default => $format->formatNumber($raw),
+                };
+            }
+            $rows[] = ['cells' => $cells];
+        }
+        return [
+            'columns' => array_values($fields),
+            'rows' => $rows,
+            'total' => (int) $output['total'],
+            'from' => isset($output['from']) ? $format->formatDate($format->parseDate($output['from']), 'medium') : '',
+            'to' => isset($output['to']) ? $format->formatDate($format->parseDate($output['to']), 'medium') : '',
+            'currency' => $output['currency'] ?? '',
+        ];
+    }
 
     /**
      * Return only the selected metric and group label, with no underlying records.
@@ -143,7 +184,7 @@ abstract class AbstractReportPreview extends AbstractJsonAction implements HttpP
         if ($metric === 'key') {
             $metric = $defaultMetric;
         }
-        $money = in_array($metric, ['revenue', 'after_refunds', 'paid', 'refunded', 'net_paid', 'average', 'subtotal'], true);
+        $money = in_array($metric, Ranking::MONEY_COLUMNS, true);
         $rows = [];
         foreach ($output['items'] as $row) {
             $raw = (string) $row[$metric];

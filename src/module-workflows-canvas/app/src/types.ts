@@ -136,7 +136,17 @@ export interface OptionsSearch {
  * A setting of an action, see ActionMetadataInterface::getConfigForm(). `options`
  * is a short list, `options_search` one that is asked for while typing.
  */
+export interface AnalyticsFields {
+  datasets: string[];
+  measures: string[];
+  aliases: Record<string, string>;
+  groups: string[];
+  filters: string[];
+  dated: boolean;
+}
+
 export interface ConfigField {
+  analytics?: AnalyticsFields;
   name: string;
   label: string;
   type: string;

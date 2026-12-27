@@ -15,7 +15,7 @@ class SalesPreview extends AbstractReportPreview
     public const ACTION = 'data.sales_figures';
     protected const READ_PERMISSION = 'Magento_Sales::actions_view';
     protected const SOURCE = 'data.find_orders';
-    private const GROUP_SETTINGS = ['period', 'from', 'to', ...self::RANKING];
+    private const GROUP_SETTINGS = ['report_mode', 'query', 'period', 'from', 'to', ...self::RANKING];
     protected const REPORTS = [
         '' => [self::ACTION, ['period', 'from', 'to', 'comparison', 'comparison_from', 'comparison_to', 'conditions']],
         'sales' => ['data.sales_report', self::GROUP_SETTINGS],

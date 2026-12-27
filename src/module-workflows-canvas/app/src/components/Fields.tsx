@@ -273,6 +273,9 @@ export function SettingField({ field, value, config, variables: all, settings = 
         if ((place === 'data.customer_segment' || isSegmentStart(place)) && field.name === 'segment') {
           return <SegmentField id={id} value={text} config={config} readOnly={readOnly} onChange={onChange} suggestion={segmentSuggestion} />;
         }
+        if (field.analytics) {
+          return <AnalyticsInput id={id} field={field} value={text} readOnly={readOnly} onChange={onChange} />;
+        }
         if (field.options_search) {
           return <SearchField id={id} field={field} multi={field.type === 'multiselect'} value={text} config={config} readOnly={readOnly} onChange={onChange} />;
         }
@@ -494,5 +497,43 @@ export function DurationField({
         </div>
       )}
     </Field>
+  );
+}
+
+/** Only names offered by this shop, with an editable example for an empty query. */
+function AnalyticsInput({ id, field, value, readOnly, onChange }: {
+  id: string;
+  field: ConfigField;
+  value: string;
+  readOnly: boolean;
+  onChange: (text: string) => void;
+}): JSX.Element | null {
+  const spec = field.analytics;
+  if (!spec) return null;
+  const example = (field.placeholder ?? '').replace(/ (SHOW|GROUP BY|DURING|LIMIT) /g, '\n$1 ');
+  const info = [
+    ['FROM', spec.datasets],
+    ['SHOW', spec.measures],
+    ['WHERE', spec.filters],
+    ['GROUP BY', spec.groups],
+  ] as const;
+  return (
+    <div className="wfe-query">
+      <div className="wfe-script">
+        <textarea {...labelled(id)} value={value} onChange={(event) => onChange(event.target.value)} placeholder={example}
+          autoComplete="off" autoCapitalize="off" spellCheck={false} readOnly={readOnly} rows={5} />
+      </div>
+      {!readOnly && !value.trim() && example && (
+        <button type="button" className="wfe-link" onClick={() => onChange(example)}>{t('Use this example')}</button>
+      )}
+      <details>
+        <summary>{t('Available fields and examples')}</summary>
+        <dl>{info.map(([name, choices]) => choices.length ? (
+          <div key={name}><dt>{name}</dt><dd>{choices.join(', ')}</dd></div>
+        ) : null)}</dl>
+        {spec.dated && <p>{t('Choose dates with DURING last_month or SINCE -7d UNTIL yesterday.')}</p>}
+        <p>{t('Use ORDER BY with a selected measure and ASC or DESC. LIMIT returns up to 100 rows.')}</p>
+      </details>
+    </div>
   );
 }

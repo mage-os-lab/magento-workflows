@@ -14,6 +14,22 @@ const config = { secrets: ['crm_token'], actionsMeta: [] } as unknown as MountCo
 const graph = { nodes: [], edges: [] } as unknown as Graph;
 
 describe('values a step can use', () => {
+  it('sends only the report shape and offers the chosen columns even without records', () => {
+    const action = 'data.sales_report';
+    const spec = { measures: ['total_sales', 'orders'], aliases: { total_sales: 'after_refunds' }, groups: ['day'], datasets: ['sales'] };
+    const shop = { ...config, secrets: [], actionsMeta: [{
+      code: action, configForm: [{ name: 'query', analytics: spec }, { name: 'group_by', options: [{ value: 'day', label: 'Day' }] }],
+      outputFields: { items: 'Report rows' }, itemFields: { after_refunds: 'Revenue after refunds', orders: 'Orders', customers: 'Customers', label: 'Group name' },
+    }] } as unknown as MountConfig;
+    const get = { type: 'action' as const, action, next: 'log', config: { report_mode: 'query',
+      query: "FROM sales SHOW total_sales, orders WHERE status = 'GROUP BY customer' GROUP BY day SINCE 2026-03-01 ORDER BY orders", conditions: 'omit this' } };
+    expect(outputSettings(get)).toEqual({ report_mode: 'query', query: 'FROM sales SHOW total_sales, orders GROUP BY day DURING today' });
+    const flow = makeGraph({ schema: 5, entry: 'get', steps: { get, log: { type: 'stop' } } });
+    const found = variablesFor(EMPTY_CATALOG, flow, 'log', shop, String);
+    expect(found[0].columns).toEqual(['day', 'label', 'total_sales', 'orders']);
+    expect(found[0].column_labels?.total_sales).toBe('Revenue after refunds');
+  });
+
   it('only offers comparison figures when enabled and keeps user data out of the variable request', () => {
     const action = 'data.sales_figures';
     const outputFields = { items: 'Items sold', comparison_items: 'Previous', revenue_change: 'Revenue change' };

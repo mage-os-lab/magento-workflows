@@ -33,6 +33,7 @@ Creating records that have no step of their own, such as orders or customers, wo
 
 ## Looking things up
 
+- [Analytics queries](25-analytics-queries.md) use the shop’s report fields. Each query supports one grouping, up to 366 days and at most 100 returned rows. Arbitrary SQL, joins and custom formulas are unavailable.
 - A "Get data" step returns at most 1000 records and filters only by fields the database has ([07 — Get data](07-actions.md#get-data)). Counting and adding up works for these records. "Get Sales Figures" has no such limit.
 - Compare a figure with last week's. A workflow remembers a value only for the customer or product it was saved for.
 - Use the incoming webhook’s signed fields as starting values. Data fetched later with an HTTP request is available only to subsequent steps.

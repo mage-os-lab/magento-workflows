@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsSales\Action\Data;
 
 use Magento\Framework\DB\Select;
+use MageOS\Workflows\Model\Report\ReportQuery;
 
 class SalesReport extends OrderReport
 {
@@ -24,6 +25,23 @@ class SalesReport extends OrderReport
     public function getDescription(): string
     {
         return (string) __('Compare sales, payments and refunds by day, store, customer or payment method.');
+    }
+
+    protected function queryLanguage(): ReportQuery
+    {
+        return new ReportQuery(
+            ['sales', 'payments'],
+            $this->groups(),
+            $this->metrics(),
+            [
+                'total_sales' => 'after_refunds',
+                'average_order_value' => 'average',
+                'total_payments' => 'paid',
+                'net_payments' => 'net_paid',
+                'refunds' => 'refunded',
+            ],
+            self::QUERY_FILTERS
+        );
     }
 
     protected function groups(): array
@@ -62,6 +80,7 @@ class SalesReport extends OrderReport
         $refunds = "COALESCE(main.base_total_refunded, 0) * $rate";
         return [
             'group_key' => match ($group) {
+                'all' => "'all'",
                 'day' => $day,
                 'month' => "LEFT($day, 7)",
                 'store' => 'COALESCE(main.store_id, 0)',

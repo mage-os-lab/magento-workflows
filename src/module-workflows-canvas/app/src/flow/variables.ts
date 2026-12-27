@@ -3,6 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
+import { queryFields } from './reports';
 import { columns, results } from './code';
 import { readPayloadFields } from '../approvalFields';
 import { t } from '../i18n';
@@ -241,6 +242,7 @@ function resultsOf(graph: Graph, id: string, config: MountConfig, titleOf: (step
       variable(prefix + 'console', t('Console log'), titleOf(id)),
     ];
   }
+  const projected = queryFields(action, step);
   // The same names the server has, or the cards would change with the step that is open
   const own: Array<[string, string]> =
     step?.type === 'foreach'
@@ -255,7 +257,8 @@ function resultsOf(graph: Graph, id: string, config: MountConfig, titleOf: (step
       return {
         ...variable(`steps.${id}.${name}`, label, titleOf(id)),
         type: list ? 'list' : 'text',
-        columns: list ? columnsOfData(action, record) : undefined,
+        columns: list ? (projected ? Object.keys(projected) : columnsOfData(action, record)) : undefined,
+        ...(list && projected ? { column_labels: projected } : {}),
       };
     }),
   ];
@@ -357,6 +360,8 @@ function listVariable(
   const step = match && findStep(graph, match[1])?.data.step;
   if (step && countsOnly(step.action, step.config)) return undefined;
   const action = actionOf(config, step?.action);
+  const selected = queryFields(action, step || undefined);
+  if (selected) return { columns: Object.keys(selected), column_labels: selected };
   return { columns: columnsOfData(action, variables), column_labels: action?.itemFields };
 }
 
