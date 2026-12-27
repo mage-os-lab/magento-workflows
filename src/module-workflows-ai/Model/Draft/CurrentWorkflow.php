@@ -165,6 +165,10 @@ class CurrentWorkflow
             foreach ((array) ($step['config'] ?? []) as $name => $value) {
                 $step['config'][$name] = $this->describeSetting($form[$name] ?? null, (string) $name, $value);
             }
+        } elseif (($step['type'] ?? '') === Definition::STEP_APPROVAL
+            && str_contains((string) json_encode($step['config']['notify_emails'] ?? []), '@')
+        ) {
+            $step['config']['notify_emails'] = self::HIDDEN;
         }
         return $step;
     }
@@ -180,6 +184,11 @@ class CurrentWorkflow
         }
         if (!is_string($value)) {
             return $value;
+        }
+        // Keep the address of a person in the shop. Variable references such as
+        // {{ trigger.customer_email }} are useful context and carry no address.
+        if (($field['format'] ?? '') === 'emails' && str_contains($value, '@')) {
+            return self::HIDDEN;
         }
         if ($field['type'] === 'conditions') {
             return $this->describeConditions($value, (string) $field['entity']);

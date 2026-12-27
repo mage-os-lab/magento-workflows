@@ -263,7 +263,11 @@ function missing(step: StepNode, config: MountConfig, recordTypes: string[], rec
             ? { field: f.name, text: `${t('Turn on:')} ${f.label}`, atField: t('Please turn this on.') }
             : f.options || f.options_search || CHOSEN.includes(f.type)
               ? choose(f.name, `${t('Choose:')} ${f.label}`)
-              : { field: f.name, text: `${t('Fill in:')} ${f.label}`, atField: t('Please fill this in.') },
+              : {
+                  field: f.name,
+                  text: step.action === 'notify.email' && f.name === 'to' ? t('Who should get the email?') : `${t('Fill in:')} ${f.label}`,
+                  atField: t('Please fill this in.'),
+                },
         );
       for (const f of form.filter((f) => isShown(f.depends, settings) && !empty(settings[f.name]))) {
         const problem = wrongValue(f, String(settings[f.name]), settings);

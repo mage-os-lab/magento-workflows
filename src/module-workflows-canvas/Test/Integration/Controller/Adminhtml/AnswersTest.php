@@ -90,6 +90,7 @@ class AnswersTest extends AbstractBackendController
             'values of a step' => ['variables', 'POST mageos_workflows/data/variables'],
             'a test' => ['test', 'POST mageos_workflows/data/test'],
             'preview of an email' => ['emailPreview', 'POST mageos_workflows/data/emailPreview'],
+            'my email' => ['myEmail', 'POST mageos_workflows/data/myEmail'],
             'number of matches' => [
                 'matchCount',
                 'POST mageos_workflows/data/matchCount',
