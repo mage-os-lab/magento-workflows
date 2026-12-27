@@ -19,6 +19,9 @@ interface ConfigFieldTypesInterface
     /** A serialized condition tree: placeholders are filled in each value of it */
     public const CONDITIONS = 'conditions';
 
+    /** Exact source text or structured data. It must never be treated as a workflow template. */
+    public const LITERAL = 'literal';
+
     /** A calculation: every placeholder becomes a number or a quoted text */
     public const EXPRESSION = 'expression';
 

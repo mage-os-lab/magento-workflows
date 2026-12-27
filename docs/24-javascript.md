@@ -1,4 +1,51 @@
-# JavaScript worker
+# Run Code
+
+Use **Run Code** for a transformation that [Calculate a Value](calculations.md) cannot express.
+The calculation step still works without this package. The optional action is `flow.run_code`.
+
+## Calculate how many cartons to prepare
+
+Start with **Order Created**. Add **Run Code**, give the order's total quantity the input name
+`units`, and declare an integer result named `cartons`. If six units fit in one carton, use this function.
+
+```js
+export default function main(input) {
+    const units = Number(input.units);
+    if (!Number.isInteger(units) || units < 1) {
+        throw new Error();
+    }
+    return { cartons: Math.ceil(units / 6) };
+}
+```
+
+Test with an order for seven units. The result should be two. Add **Write to Run Log** and pick
+**Cartons** from the previous step. Review the result before turning the workflow on.
+
+## Choose inputs and results
+
+- **Inputs** maps names to individual values, for example `{"units":"trigger.total_qty_ordered"}`.
+  Use `{}` if no data is needed. You can pick trigger values, earlier step results and the workflow's
+  ID, name, version or record type. Missing values arrive as `null`. Stored keys are unavailable.
+- **Results** declares the returned fields, for example `{"cartons":"integer"}`. Use `string`,
+  `number`, `integer` or `boolean`. Add `[]` for a list of one type. To return rows, declare the
+  columns once, as in `{"parcels":[{"label":"string","qty":"integer"}]}`. The name and type
+  of every result must match exactly. A missing, extra or mistyped field stops the run.
+- **JavaScript** takes a synchronous default export. Access selected values as properties of `input`.
+  Workflow placeholders in the script stay literal. Never include a password, key or sensitive
+  information in the source or a console message. People who can view the workflow can read its
+  source. Authorized staff can read the returned values and `console.log` in run details.
+
+Run Code belongs outside loops. Pass a list into the function once and use **Repeat for each item**
+on its returned list. Generated rows cannot select a shop record for a later action.
+Use a Get step when the loop needs to work on those records.
+
+## Permissions and the assistant
+
+Grant **Add, Test and Publish JavaScript Steps** only to trusted authors, in addition to the usual
+workflow permissions. The internal resource is `MageOS_WorkflowsCode::run_code`. The editor checks
+drafts and tests, and publication checks the current user's permission again. Template parameters
+cannot change the source or either map. MAGO can tell permitted staff whether the action is available.
+The drafting service hides the three settings and cannot fill them in or replace them.
 
 ## Set up the optional package
 
@@ -41,6 +88,7 @@ also limit the launcher's access to files. Apply normal OS restrictions to the P
 | Resource | Limit |
 | --- | --- |
 | JavaScript source | 50,000 UTF-8 bytes |
+| Input and result declarations | 5,000 UTF-8 bytes each |
 | Selected input data | 256 KiB |
 | Guest heap | 10 MiB |
 | Guest stack | 384 KiB |
@@ -52,4 +100,5 @@ console lines, or a fixed error category. On failure it discards partial results
 text and stack traces. The worker does not use a remote service.
 
 To run the optional integration tests, set `WORKFLOWS_TEST_NODE` to the absolute path to Node in
-the PHP test process after installing the locked packages. This test variable has no effect on a shop.
+the PHP test process and set `MAGENTO_DC_WORKFLOWS__JAVASCRIPT__NODE` to the same executable for the disposable
+shop. The CI integration job sets both after installing the locked packages.

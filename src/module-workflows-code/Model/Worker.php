@@ -55,19 +55,33 @@ class Worker
         $result = $this->request('run', $source, $input);
         $output = $result['output'] ?? null;
         $logs = $result['logs'] ?? null;
-        if (!is_array($output) || !is_array($logs) || !array_is_list($logs) || count($logs) > 100
+        if (!$output instanceof \stdClass || !is_array($logs) || !array_is_list($logs) || count($logs) > 100
             || count(array_filter($logs, 'is_string')) !== count($logs)
         ) {
             throw ScriptException::forReason('output');
         }
-        return ['output' => $output, 'logs' => $logs];
+        // A JSON object with numeric keys (or no keys at all) must never be
+        // accepted as a list. Only an array can supply rows to a loop.
+        $fields = get_object_vars($output);
+        foreach ($fields as $name => $field) {
+            if ($field instanceof \stdClass) {
+                throw ScriptException::forReason('output');
+            }
+            if (is_array($field)) {
+                $fields[$name] = array_map(
+                    static fn (mixed $row): mixed => $row instanceof \stdClass ? get_object_vars($row) : $row,
+                    $field
+                );
+            }
+        }
+        return ['output' => $fields, 'logs' => $logs];
     }
 
     private function node(): ?string
     {
         $node = $this->deployment->get(self::NODE);
         if (!is_string($node) || !str_starts_with($node, '/') || str_contains($node, "\0")
-            || !function_exists('proc_open') || !$this->files->isFile($node)
+            || !function_exists('proc_open') || !function_exists('getenv') || !$this->files->isFile($node)
         ) {
             return null;
         }
@@ -106,17 +120,17 @@ class Worker
 
         $response = $this->invoke($node, $payload);
         try {
-            $result = json_decode($response, true, 32, JSON_THROW_ON_ERROR);
+            $result = json_decode($response, false, 32, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             throw ScriptException::forReason('output');
         }
-        if (!is_array($result)) {
+        if (!$result instanceof \stdClass) {
             throw ScriptException::forReason('output');
         }
-        if (is_string($result['error'] ?? null)) {
-            throw ScriptException::forReason($result['error']);
+        if (is_string($result->error ?? null)) {
+            throw ScriptException::forReason($result->error);
         }
-        return $result;
+        return get_object_vars($result);
     }
 
     private function invoke(string $node, string $payload): string

@@ -126,6 +126,12 @@ class ConfigFieldTypesTest extends TestCase
         $this->fill('{{ trigger.sku }}', [], 'sku');
     }
 
+    public function testLiteralSettingsNeverBecomeTemplates(): void
+    {
+        $source = 'export default () => ({ value: "{{ trigger.note }}", caption: "{% if" })';
+        $this->assertSame($source, $this->fill($source, ['note' => 'A different value'], 'code'));
+    }
+
     public function testOtherTextsAreFilledAsTheyAre(): void
     {
         $values = ['name' => 'a"b', 'items' => [1, 2]];
@@ -262,7 +268,7 @@ class ConfigFieldTypesTest extends TestCase
                 return [
                     'body' => self::JSON, 'params' => self::LINES, 'html' => self::HTML,
                     'text' => self::MARKUP, 'message' => self::MESSAGE, 'mail' => self::EMAIL_TEXT,
-                    'sku' => self::OPTIONAL,
+                    'sku' => self::OPTIONAL, 'code' => self::LITERAL,
                 ];
             }
         };

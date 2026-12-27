@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCode\Test\Integration;
 
 use Magento\Framework\App\DeploymentConfig;
-use Magento\Framework\App\DeploymentConfig\Reader;
 use Magento\Framework\Filesystem\Driver\File;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\WorkflowsCode\Model\ScriptException;
@@ -20,9 +19,17 @@ class WorkerTest extends TestCase
     private function worker(string $path): Worker
     {
         $om = Bootstrap::getObjectManager();
-        $deployment = new DeploymentConfig($om->get(Reader::class), [
-            'workflows' => ['javascript' => ['node' => $path]],
-        ]);
+        // A test shop may already set the node path via an environment override.
+        $deployment = new class ($path) extends DeploymentConfig {
+            public function __construct(private readonly string $path)
+            {
+            }
+
+            public function get($key = null, $defaultValue = null)
+            {
+                return $key === 'workflows/javascript/node' ? $this->path : $defaultValue;
+            }
+        };
         return new Worker($deployment, $om->get(File::class));
     }
 
@@ -85,6 +92,8 @@ JS;
             ['check', 'export default (', [], 'syntax'],
             ['check', str_repeat('a', 50001), [], '50,000'],
             ['run', 'export default () => ({})', ['rows' => str_repeat('a', 262145)], '256 KB'],
+            ['run', 'export default () => ({ rows: {} })', [], 'declared fields'],
+            ['run', 'export default () => ({ rows: {0: "a"} })', [], 'declared fields'],
             ['run', 'export default () => ({ value: "b".repeat(50001) })', [], '50,000'],
         ] as [$operation, $source, $data, $expected]) {
             try {

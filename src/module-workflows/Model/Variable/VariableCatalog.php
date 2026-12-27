@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Model\Variable;
 
 use Magento\Framework\Phrase;
 use MageOS\Workflows\Api\ActionInterface;
+use MageOS\Workflows\Api\ConfiguredListsInterface;
 use MageOS\Workflows\Api\ConfiguredOutputInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\DescribesOutputInterface;
@@ -383,9 +384,18 @@ class VariableCatalog
         $fields = $action instanceof ConfiguredOutputInterface
             ? $action->getConfiguredOutputFields((array) ($step['config'] ?? []))
             : $action->getOutputFields();
+        $lists = $action instanceof ConfiguredListsInterface
+            ? $action->getConfiguredLists((array) ($step['config'] ?? []))
+            : [];
         $isEmail = $action instanceof PreviewsEmailInterface;
         foreach ($fields as $field => $label) {
             $path = $prefix . $field;
+            if (isset($lists[$field])) {
+                $row = array_fill_keys($lists[$field], '');
+                $variables[$path] = $this->variable($path, $label, $group, true, [$row]);
+                $variables[$path]['sample'] = null;
+                continue;
+            }
             $variables[$path] = $field === 'items' && $action instanceof ReturnsRecordsInterface
                 ? $this->recordList($path, $label, $group, $action, $examples)
                 : $this->variable($path, $label, $group, !$isEmail, '', $fields);
