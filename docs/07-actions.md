@@ -270,6 +270,9 @@ and 100 the week before, a step named `sales` returns `25.00` in
 
 ### Rank sales, payments and products
 
+To choose a subset of columns, return one total or include quiet days, switch to
+[Analytics query](25-analytics-queries.md) in the report. The regular controls remain the default.
+
 For a weekly best-seller email, add **Group Ordered Products** (`data.product_report`).
 Choose SKU, quantity ordered, highest first and the last seven complete days. Set the number
 of rows to ten. **Preview report** shows the first five rows. **Larger view** shows all the

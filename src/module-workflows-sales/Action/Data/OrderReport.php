@@ -29,6 +29,10 @@ use MageOS\WorkflowsSales\Model\Search\SalesOptions;
  */
 abstract class OrderReport extends GroupedReport
 {
+    protected const QUERY_FILTERS = [
+        'state', 'status', 'store_id', 'customer_group_id', 'shipping_country', 'payment_method', 'base_grand_total',
+    ];
+
     public function __construct(
         private readonly RecordSearch $search,
         private readonly OrderSource $orders,
@@ -53,8 +57,7 @@ abstract class OrderReport extends GroupedReport
     public function getConfigForm(): array
     {
         return [
-            ...parent::getConfigForm(),
-            ...Period::fields(),
+            ...$this->reportFields(Period::fields()),
             ['name' => 'conditions', 'label' => (string) __('Only Orders That Match'), 'type' => 'conditions',
                 'entity' => 'data.find_orders', 'required' => false,
                 'help' => (string) __('Canceled orders never count. Refunds count against the original order date.')],
@@ -77,17 +80,36 @@ abstract class OrderReport extends GroupedReport
 
     public function findConfigProblems(array $config): array
     {
-        return parent::findConfigProblems($config) + Period::problems($config);
+        return parent::findConfigProblems($config) + ($this->usesQuery($config) ? [] : Period::problems($config));
+    }
+
+    protected function queryFilterProblem(string $conditions): ?string
+    {
+        return $this->search->getProblem($this->orders, $conditions);
     }
 
     protected function report(ExecutionContextInterface $ctx, array $config): array
+    {
+        $websites = $this->search->websitesFor($ctx);
+        $zone = $this->search->getTimezone($websites);
+        return $this->selectColumns(
+            $config,
+            $zone,
+            fn (array $settings): array => $this->read($settings, $websites, $zone)
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param int[] $websites
+     * @return array<string, mixed>
+     */
+    private function read(array $config, array $websites, \DateTimeZone $zone): array
     {
         $problems = Period::problems($config, false);
         if ($problems !== []) {
             throw new SearchException(reset($problems));
         }
-        $websites = $this->search->websitesFor($ctx);
-        $zone = $this->search->getTimezone($websites);
         [$from, $to] = Period::days($config, $zone);
         $group = (string) ($config['group_by'] ?? array_key_first($this->groups()));
         $currency = (string) $this->scopeConfig->getValue(Currency::XML_PATH_CURRENCY_BASE);

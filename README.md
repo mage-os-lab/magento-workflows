@@ -99,7 +99,7 @@ The `mage-os/workflows-suite` metapackage brings the engine and these modules.
 | `mage-os/workflows-actions-core` | Steps for every kind of workflow: email, HTTP requests, calculations, loops over lists and more |
 | `mage-os/workflows-triggers-core` | Delivers events to workflows, and the start "Workflow Failed" |
 | `mage-os/workflows-scheduler` | Workflows on a schedule |
-| `mage-os/workflows-sales` | Orders, invoices, shipments, credit memos, carts, cart price rules and coupons |
+| `mage-os/workflows-sales` | Orders, invoices, shipments, credit memos, carts, cart price rules, coupons and [analytics queries](docs/25-analytics-queries.md) |
 | `mage-os/workflows-customer` | Customers, addresses, saved payment methods and [customer segments](docs/07-actions.md#check-a-customer-segment) |
 | `mage-os/workflows-catalog` | Products and categories |
 | `mage-os/workflows-inventory` | Stock |

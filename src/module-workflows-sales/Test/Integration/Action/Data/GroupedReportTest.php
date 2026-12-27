@@ -45,6 +45,120 @@ class GroupedReportTest extends TestCase
         $this->context->setPreviewWebsites([$this->website]);
     }
 
+    public function testOnlySelectedReportColumnsAreOfferedToLaterSteps(): void
+    {
+        $definition = Definition::fromArray(['schema' => 5, 'entry' => 'get', 'steps' => [
+            'get' => ['type' => 'action', 'action' => 'data.sales_report', 'next' => 'log', 'config' => [
+                'report_mode' => 'query', 'query' => 'FROM sales SHOW total_sales, customers GROUP BY day DURING last_month',
+            ]],
+            'log' => ['type' => 'action', 'action' => 'flow.log', 'next' => null],
+        ]]);
+        $catalog = $this->om()->get(VariableCatalog::class);
+        $variables = array_column($catalog->getStepVariables($definition, 'log', [], []), null, 'path');
+        self::assertSame(['day', 'label', 'total_sales', 'customers'], $variables['steps.get.items']['columns']);
+        self::assertArrayHasKey('steps.get.first.total_sales', $variables);
+        self::assertArrayNotHasKey('steps.get.first.revenue', $variables);
+    }
+
+    public function testTheClockAndQueryShareOneWebsiteLookup(): void
+    {
+        $workflow = $this->insertWorkflowRow([]);
+        $ctx = new ExecutionContext($this->om()->create(WorkflowExecution::class)->setWorkflowId($workflow));
+        $action = $this->om()->get(ActionPool::class)->get('data.sales_report');
+        $profiler = $this->db()->getProfiler();
+        $enabled = $profiler->getEnabled();
+        $profiler->clear()->setEnabled(true);
+        try {
+            $result = $action->execute($ctx, ['report_mode' => 'query',
+                'query' => 'FROM sales SHOW total_sales TIMESERIES day DURING last_7_days']);
+        } finally {
+            $profiler->setEnabled($enabled);
+        }
+        self::assertFalse($result->isFailure(), (string) $result->getError());
+        $queries = $profiler->getQueryProfiles(\Zend_Db_Profiler::SELECT) ?: [];
+        foreach (['mageos_workflow_website', 'sales_order'] as $name) {
+            self::assertCount(1, array_filter($queries, static fn (\Zend_Db_Profiler_Query $query): bool =>
+                str_contains($query->getQuery(), $name)));
+        }
+    }
+
+    public function testTotalUsesTheWholePeriodAndHonorsBothSetsOfFilters(): void
+    {
+        $this->order('first', 10, 'card', ['base_total_refunded' => 2]);
+        $this->order('next', 20, 'card', ['base_currency_code' => $this->foreign(), 'base_to_global_rate' => 2]);
+        $this->order('small', 4, 'card');
+        $this->order('other', 70, 'bank');
+        $this->order('away', 150, 'card', ['store_id' => 0]);
+        $this->order('void', 270, 'card', ['state' => 'canceled']);
+        $get = $this->om()->get(ActionPool::class)->get('data.sales_report');
+        $config = [
+            'report_mode' => 'query',
+            'query' => 'FROM sales SHOW total_sales, customers, orders WHERE base_grand_total >= 10 '
+                . 'SINCE 2024-03-30 UNTIL 2024-04-01',
+            'conditions' => '{"conditions":[{"attribute":"payment_method","operator":"==","value":"card"}]}',
+        ];
+        self::assertSame([], $get->findConfigProblems($config));
+        self::assertSame(['total_sales', 'customers', 'orders'], array_keys($get->getConfiguredRecordFields($config)));
+        $result = $get->simulate($this->context, $config);
+        self::assertFalse($result->isFailure(), (string) $result->getError());
+        $report = $result->getOutput();
+        self::assertSame([['total_sales' => '48.00', 'customers' => 0, 'orders' => 2]], $report['items']);
+        self::assertSame(1, $report['count']);
+        self::assertSame($this->currency, $report['currency']);
+
+        $config['query'] = 'FROM sales SHOW orders SINCE 2011-01-01 UNTIL 2011-01-03';
+        self::assertSame([['orders' => 0]], $get->execute($this->context, $config)->getOutput()['items']);
+        $config['query'] = 'FROM sales SHOW orders GROUP BY day SINCE 2011-01-01 UNTIL 2011-01-03';
+        self::assertSame([], $get->execute($this->context, $config)->getOutput()['items']);
+    }
+
+    public function testProjectedPaymentRowsKeepTheStableOrderAndOnlyReturnSelectedMeasures(): void
+    {
+        $this->order('one', 10, 'card', ['base_total_paid' => 8, 'base_total_refunded' => 2]);
+        $this->order('two', 30, 'bank', ['base_total_paid' => 30, 'base_total_refunded' => 25]);
+        $get = $this->om()->get(ActionPool::class)->get('data.sales_report');
+        $config = ['report_mode' => 'query', 'query' => 'FROM payments SHOW net_payments, refunds '
+            . 'GROUP BY payment_method SINCE 2024-03-30 UNTIL 2024-04-01 ORDER BY net_payments DESC LIMIT 1'];
+        $report = $get->execute($this->context, $config)->getOutput();
+        self::assertSame(2, $report['total']);
+        self::assertTrue($report['has_more']);
+        self::assertSame([['payment_method' => 'card', 'label' => 'card', 'net_payments' => '6.00', 'refunds' => '2.00']],
+            $report['items']);
+        $config['query'] = 'FROM inventory SHOW products';
+        self::assertArrayHasKey('query', $get->findConfigProblems($config));
+        self::assertTrue($get->execute($this->context, $config)->isFailure());
+        self::assertSame([], $get->getConfiguredRecordFields($config));
+        $config['query'] = 'FROM sales SHOW orders WHERE status = \'processing\' SINCE 2024-03-30 UNTIL 2024-04-01';
+        $config['conditions'] = 'not a filter';
+        self::assertTrue($get->simulate($this->context, $config)->isFailure());
+    }
+
+    public function testTimeSeriesKeepsLateOrdersAndReturnsAtMostTheRequestedDates(): void
+    {
+        $this->order('year', 24, 'card', ['created_at' => $this->utc('2024-12-31 16:00:00')]);
+        $get = $this->om()->get(ActionPool::class)->get('data.sales_report');
+        $output = $get->execute($this->context, ['report_mode' => 'query',
+            'query' => 'FROM sales SHOW orders, total_sales TIMESERIES day SINCE 2024-01-01 UNTIL 2024-12-31 '
+                . 'ORDER BY day DESC LIMIT 2'])->getOutput();
+        self::assertSame(366, $output['total']);
+        self::assertTrue($output['has_more']);
+        self::assertSame(['2024-12-31', '2024-12-30'], array_column($output['items'], 'day'));
+        self::assertSame(['24.00', '0.00'], array_column($output['items'], 'total_sales'));
+    }
+
+    public function testAProductQueryCountsDistinctOrdersBeforeLimitingTheRows(): void
+    {
+        $id = $this->order('items', 75, 'card');
+        $this->product($id, 'A', 1, 25);
+        $this->product($id, 'B', 2, 50);
+        $get = $this->om()->get(ActionPool::class)->get('data.product_report');
+        $config = ['report_mode' => 'query', 'query' => 'FROM products SHOW quantity_ordered, orders '
+            . 'SINCE 2024-03-30 UNTIL 2024-04-01'];
+        $report = $get->execute($this->context, $config)->getOutput();
+        self::assertSame(1, $report['items'][0]['orders']);
+        self::assertSame(3.0, (float) $report['items'][0]['quantity_ordered']);
+    }
+
     public function testPaymentMeasuresAreScopedFilteredRankedAndConvertedBeforeTheLimit(): void
     {
         $this->order('first', 10, 'card', ['base_total_paid' => 8, 'base_total_refunded' => 2]);

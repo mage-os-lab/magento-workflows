@@ -38,7 +38,16 @@ interface Ranked {
   total: number;
 }
 
-type PreviewData = Figures | (Ranked & { groupLabel: string; metricLabel: string; title: string });
+interface Selected {
+  columns: string[];
+  rows: Array<{ cells: string[] }>;
+  from: string;
+  to: string;
+  total: number;
+  currency: string;
+}
+
+type PreviewData = Figures | ((Ranked | Selected) & { groupLabel: string; metricLabel: string; title: string });
 
 /** A date the merchant has since hidden must not keep an old report on screen. */
 export function SalesPreview({ config, settings, action }: { config: MountConfig; settings: Record<string, unknown>; action: string }): JSX.Element | null {
@@ -48,10 +57,11 @@ export function SalesPreview({ config, settings, action }: { config: MountConfig
   const visits = grouped === 'visits';
   const endpoint = config.endpoints[spec?.endpoint ?? 'salesPreview'];
   if (!endpoint || !config.grants.manage || !config.grants.dryRun) return null;
+  const query = grouped && settings.report_mode === 'query';
   const dates: string[] = [];
-  if (!stock && settings.period === 'custom') dates.push('from', 'to');
+  if (!query && !stock && settings.period === 'custom') dates.push('from', 'to');
   if (!grouped && settings.comparison === 'custom') dates.push('comparison_from', 'comparison_to');
-  const fields = grouped
+  const fields = query ? ['report_mode', 'query', visits ? 'audience' : 'conditions'] : grouped
     ? [...(stock ? [] : ['period']), 'group_by', 'sort', 'direction', 'limit', visits ? 'audience' : 'conditions', ...dates]
     : ['period', 'comparison', 'conditions', ...dates];
   const form = formOf(config, action);
@@ -59,7 +69,7 @@ export function SalesPreview({ config, settings, action }: { config: MountConfig
     key, String(settings[key] ?? (grouped ? form.find((f) => f.name === key)?.default : '') ?? ''),
   ]));
   const incomplete = !visits && unfinished(current.conditions, stock ? 'data.find_stock' : 'data.find_orders');
-  if (incomplete || dates.some((key) => !current[key].trim())) {
+  if (incomplete || (query && !current.query.trim()) || dates.some((key) => !current[key].trim())) {
     return <span className="wfe-hint">{grouped ? t('Finish the required settings to preview the report.') : t('Finish the dates and filters to preview sales.')}</span>;
   }
   if (Object.values(current).some((value) => /\{[{%]/.test(value))) {
@@ -103,7 +113,7 @@ function Preview({ config, endpoint, report, labels }: {
     setError('');
     const fallback = labels ? t('Couldn’t load the report. Try again.') : t('Couldn’t load the sales figures. Try again.');
     try {
-      const { ok, body } = await send<Figures | Ranked>(config, endpoint, { report }, controller.signal);
+      const { ok, body } = await send<Figures | Ranked | Selected>(config, endpoint, { report }, controller.signal);
       if (controller.signal.aborted) return;
       if (ok && labels && 'rows' in body && Array.isArray(body.rows)) setData({ ...body, ...labels });
       else if (ok && 'selected' in body && body.selected) setData(body);
@@ -167,6 +177,23 @@ function ReportTable({ data, enlarged = false }: { data: PreviewData; enlarged?:
   if ('selected' in data) return <Totals data={data} />;
   if (data.rows.length === 0) return <p className="wfe-hint">{t('No groups matched the report.')}</p>;
   const range = data.from === data.to ? data.from : data.from + ' – ' + data.to;
+  if ('columns' in data) {
+    const rows = enlarged ? data.rows : data.rows.slice(0, 5);
+    return (
+      <div className="wfe-sales-figures">
+        <div className="wfe-query-results" role="region" aria-label={t('Report rows')} tabIndex={0}>
+          <table>
+            <caption>{range || t('Current inventory')}{data.currency ? ' · ' + data.currency : ''}</caption>
+            <thead><tr>{data.columns.map((name, i) => <th key={i} scope="col">{name}</th>)}</tr></thead>
+            <tbody>{rows.map((row, i) => (
+              <tr key={i}>{row.cells.map((value, j) => <td key={j}>{value}</td>)}</tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <p className="wfe-hint">{t('Showing %1 of %2 rows').replace('%1', String(rows.length)).replace('%2', String(data.total))}</p>
+      </div>
+    );
+  }
   const visible = enlarged ? data.rows : data.rows.slice(0, 5);
   const largest = Math.max(0, ...data.rows.map((row) => Math.abs(row.number)));
   return (

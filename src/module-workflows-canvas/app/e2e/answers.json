@@ -397,6 +397,14 @@
         "text"
        ]
       },
+      "analytics": {
+       "datasets": ["sales", "payments"],
+       "measures": ["total_sales", "orders"],
+       "aliases": {"*": "after_refunds"},
+       "groups": ["day"],
+       "filters": ["status"],
+       "dated": true
+      },
       "content": "message",
       "options_search": {
        "source": "email_templates",
@@ -976,7 +984,8 @@
   "currency": ""
  },
  "salesPreview": {
-  "rows": [{ "label": "SKU-1", "value": "3", "number": 3 }],
+  "columns": ["Orders"],
+  "rows": [{ "label": "SKU-1", "value": "3", "number": 3, "cells": ["3"] }],
   "metric": "quantity",
   "from": "Jun 7, 2024",
   "to": "Jun 12, 2024",

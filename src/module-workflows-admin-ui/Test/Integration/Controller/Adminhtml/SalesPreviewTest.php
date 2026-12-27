@@ -59,6 +59,48 @@ class SalesPreviewTest extends AbstractBackendController
         self::assertStringNotContainsString('hidden@example.com', (string) $this->getResponse()->getBody());
     }
 
+    public function testQueryPreviewOnlyExposesSelectedColumnsInTheChosenScope(): void
+    {
+        $resource = $this->_objectManager->get(ResourceConnection::class);
+        $store = $this->_objectManager->get(StoreManagerInterface::class)->getDefaultStoreView();
+        $currency = $this->_objectManager->get(ScopeConfigInterface::class)->getValue('currency/options/base');
+        foreach ([(int) $store->getId(), 0] as $i => $id) {
+            $resource->getConnection()->insert($resource->getTableName('sales_order'), [
+                'increment_id' => 'Projected-preview-' . $i, 'state' => 'processing', 'status' => 'proj_' . $i,
+                'store_id' => $id, 'created_at' => '2024-06-08 12:00:00', 'base_currency_code' => $currency,
+                'base_total_paid' => $id ? 99 : 399, 'customer_email' => 'hidden@example.com',
+            ]);
+        }
+        $answer = $this->ask([
+            'report_mode' => 'query', 'query' => 'FROM payments SHOW orders, total_payments '
+                . 'SINCE 2024-06-07 UNTIL 2024-06-09',
+        ], [(int) $store->getWebsiteId()], 'sales');
+        self::assertSame(200, $this->getResponse()->getHttpResponseCode());
+        self::assertSame(['Orders', 'Amount paid'], $answer['columns']);
+        self::assertCount(1, $answer['rows']);
+        self::assertSame('1', $answer['rows'][0]['cells'][0]);
+        self::assertStringContainsString('99.00', $answer['rows'][0]['cells'][1]);
+        self::assertStringContainsString('no-store', $this->getResponse()->getHeader('Cache-Control')->getFieldValue());
+        self::assertStringNotContainsString('hidden@example.com', (string) $this->getResponse()->getBody());
+    }
+
+    public function testQueriesNeedTheSameSalesPermission(): void
+    {
+        $this->_objectManager->get(Builder::class)->getAcl()->deny(
+            $this->_auth->getUser()->getRoles(), 'Magento_Sales::actions_view'
+        );
+        $answer = $this->ask(['report_mode' => 'query', 'query' => 'FROM sales SHOW orders SINCE today'], [], 'sales');
+        self::assertSame(403, $this->getResponse()->getHttpResponseCode());
+        self::assertArrayNotHasKey('rows', $answer);
+    }
+
+    public function testAnInvalidQueryNeverShowsUnfilteredResults(): void
+    {
+        $answer = $this->ask(['report_mode' => 'query', 'query' => 'FROM sales SHOW product SINCE today'], [], 'sales');
+        self::assertSame(422, $this->getResponse()->getHttpResponseCode());
+        self::assertSame(['error'], array_keys($answer));
+    }
+
     public function testOnlyRegisteredReportKindsAreAccepted(): void
     {
         $response = $this->ask([], [], 'flow.log');

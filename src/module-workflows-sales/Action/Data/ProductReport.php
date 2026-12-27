@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsSales\Action\Data;
 
 use Magento\Framework\DB\Select;
+use MageOS\Workflows\Model\Report\ReportQuery;
 
 class ProductReport extends OrderReport
 {
@@ -24,6 +25,17 @@ class ProductReport extends OrderReport
     public function getDescription(): string
     {
         return (string) __('Rank products by the quantities ordered, shipped or refunded and the value of their order lines.');
+    }
+
+    protected function queryLanguage(): ReportQuery
+    {
+        return new ReportQuery(
+            ['products'],
+            $this->groups(),
+            $this->metrics(),
+            ['quantity_ordered' => 'quantity', 'quantity_shipped' => 'shipped'],
+            self::QUERY_FILTERS
+        );
     }
 
     protected function groups(): array
@@ -58,6 +70,7 @@ class ProductReport extends OrderReport
         );
         return [
             'group_key' => match ($group) {
+                'all' => "'all'",
                 'sku' => "COALESCE(line.sku, '')",
                 'product_type' => "COALESCE(line.product_type, '')",
                 'day' => $day,

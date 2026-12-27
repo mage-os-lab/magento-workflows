@@ -130,6 +130,12 @@ class AnswersTest extends AbstractBackendController
                     'criteria' => '{"websiteId":1,"match":"all","rules":[{"field":"birthday","operator":"today"}]}',
                 ],
             ],
+            'sales query preview' => [
+                'salesPreview',
+                'POST mageos_workflows/data/salesPreview',
+                ['report' => '{"settings":{"report_mode":"query","query":"FROM sales SHOW orders SINCE today"},'
+                    . '"grouped":"sales","websites":[]}'],
+            ],
             'sales preview' => [
                 'salesPreview',
                 'POST mageos_workflows/data/salesPreview',

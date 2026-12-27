@@ -736,6 +736,20 @@ body:not(.wfe-dragging) .wfe-canvas:not(.is-locked) .react-flow__edge:hover .wfe
     .wfe .wfe-segment__actions .wfe-button { padding-inline: 10px; }
 }
 
+.wfe-query { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.wfe-query .wfe-link { justify-self: start; }
+.wfe-query summary { color: var(--accent); cursor: pointer; font-size: 13px; font-weight: 500; }
+.wfe-query dl { display: grid; gap: 8px; margin: 10px 0; overflow-wrap: anywhere; }
+.wfe-query dt { font: 600 12px/1.5 ui-monospace, monospace; }
+.wfe-query dd, .wfe-query p { color: var(--muted); font-size: 13px; margin: 0; }
+.wfe-query p + p { margin-top: 6px; }
+.wfe-query-results { overflow-x: auto; }
+.wfe-query-results + p { margin: 6px 10px; }
+.wfe-sales-figures .wfe-query-results table { table-layout: auto; }
+.wfe-query-results :is(th, td) { min-width: 90px; overflow-wrap: normal; }
+.wfe-query-results tbody td { white-space: nowrap; }
+.wfe-query-results tbody td:first-child { text-align: left; }
+.wfe-sales-dialog:has(.wfe-query-results) { width: min(840px, 94vw); }
 .wfe-sales-preview { overflow-wrap: anywhere; scroll-margin-block: 12px; }
 .wfe-sales-preview__actions { align-items: center; display: flex; flex-wrap: wrap; gap: 0 12px; justify-content: space-between; }
 .wfe-sales-preview__actions .wfe-link { min-height: 36px; }

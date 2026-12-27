@@ -15,6 +15,10 @@ use Magento\Framework\DB\Select;
  */
 class Ranking
 {
+    public const MONEY_COLUMNS = [
+        'revenue', 'after_refunds', 'paid', 'refunded', 'net_paid', 'average', 'subtotal',
+        'total_sales', 'average_order_value', 'total_payments', 'net_payments', 'refunds',
+    ];
     public const MAX_ROWS = 100;
     public const DEFAULT_ROWS = 10;
 
@@ -98,11 +102,15 @@ class Ranking
         if (!is_string($column) || ($column !== 'group_key' && !isset($metrics[$column]))) {
             throw new \InvalidArgumentException('Unknown report column');
         }
+        // A time series needs all its dates before filling gaps, sorting and taking the requested page.
+        // This is at most 366 grouped rows, regardless of the number of source records.
+        $series = ($config['time_series'] ?? false) === true && in_array($config['group_by'] ?? '', ['day', 'month'], true);
+        $limit = max(1, min(self::MAX_ROWS, (int) ($config['limit'] ?? self::DEFAULT_ROWS)));
         $query = $connection->select()
             ->from(['report' => $groups])
             ->columns(['row_count' => new \Zend_Db_Expr('COUNT(*) OVER ()')])
             ->order('report.' . $column . (($config['direction'] ?? 'desc') === 'asc' ? ' ASC' : ' DESC'))
-            ->limit(max(1, min(self::MAX_ROWS, (int) ($config['limit'] ?? self::DEFAULT_ROWS))));
+            ->limit($series ? 366 : $limit);
         if ($column !== 'group_key') {
             $query->order('report.group_key ASC');
         }

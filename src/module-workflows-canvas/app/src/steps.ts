@@ -3,6 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
+import { groupedReport, queryOutput } from './flow/reports';
 import { blankCase } from './switchCases';
 import type { ConfigField, Graph, MountConfig, PaletteAction, StepNode, StepType } from './types';
 
@@ -58,6 +59,7 @@ export function countsOnly(code?: string, settings?: Record<string, unknown>): b
 
 /** Only the choices that affect available outputs. Exclude filters, recipients and other user input. */
 export function outputSettings(step: StepNode): Record<string, string> {
+  if (step.action && groupedReport(step.action) && step.config?.report_mode === 'query') return queryOutput(step);
   if (step.action === 'flow.run_code' && typeof step.config?.outputs === 'string') return { outputs: step.config.outputs };
   if (countsOnly(step.action, step.config)) return { result: 'count' };
   if (step.action === 'data.find_orders' && step.config?.result === 'with_lines') return { result: 'with_lines' };
