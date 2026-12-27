@@ -30,6 +30,23 @@ The data patches update condition names and comparisons with empty values, ident
 runs and distinguish waits for time, events and approvals. A shop that was paused stays paused. The switch
 is now on the **Workflows** page. The default columns of the workflow and run lists reset. Saved views stay.
 
+## Recover orders left pending on a RabbitMQ shop
+
+Earlier versions could publish a workflow message to the database while its consumer listened on RabbitMQ.
+The updated publisher, queues and consumers follow the shop's queue configuration. Stop the old workers
+before switching code. Keep the original queue and run records. Reimporting a workflow or placing another
+order creates separate work.
+
+1. Before restarting workers, check pending runs for actions that are no longer appropriate. End those runs
+   first. Pausing workflows prevents new starts. It does not cancel existing runs.
+2. Restart cron and the consumers. The [resume sweeper](docs/15-operations.md#health-checks-reference)
+   resends eligible messages after ten minutes and backs off between attempts. For runs created before
+   queue timestamps were recorded, the clock starts at the trigger time.
+3. Check **Marketing > Automation > Workflows**. After 24 hours automatic resend stops. Inspect the order
+   and run history before choosing **Run now** or **End**. Waits and open approvals keep their own deadlines.
+4. Compare the original run IDs and order history. A duplicate message for a completed run should have
+   no effect. If a worker stopped during an external call, check the receiving service before retrying.
+
 ## Check the workflow defaults
 
 The step history table gains a nullable `parent_iteration` for [loops inside loops](docs/08-execution-model.md#loops).
@@ -72,3 +89,12 @@ Restart cron and the consumers with the updated code. Run `bin/magento workflow:
 `bin/magento workflow:stats`. Check [queue requirements](README.md#requirements) if events do not arrive.
 Open a saved workflow and check its start and conditions. In your test shop, let one delay expire and answer
 an open approval. Check that each run continues once and the expected record changes.
+
+## Roll back safely
+
+Stop checkout and other writes, cron and consumers before restoring a snapshot. Reconcile orders, messages
+and external actions since the backup first. Restoring the database cannot undo a sent email or refund.
+Restore the matching code, package versions, configuration and database together. Keep later broker messages
+separate until you have matched them to the restored run IDs. Rebuild generated code and static assets, flush
+the cache and check the schema with `bin/magento setup:db:status`. Verify a test order before resuming traffic.
+On a release that still has the queue mismatch, keep automated work stopped until routing is corrected.

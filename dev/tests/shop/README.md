@@ -10,6 +10,7 @@ shop you can throw away, they leave orders, customers and products behind.
 | `install.sh <folder> <rabbitmq\|mysql>` | Installs a new Magento project, then the workflow packages, by the steps of the main README |
 | `templates.php --shop=<folder> [code ...]` | Installs every template like the gallery does, creates records that match and others that don't, and looks at what happened |
 | `performance.php --shop=<folder>` | Measures checkout, delivery, subscriptions and paginated collections in one process |
+| `upgrade.php <folder> before\|after` | Carries pending orders, a delay, a pause and an approval through a real schema and queue upgrade |
 | `serve.sh <folder> [address:port]` | Runs the shop with web server and cron until you stop it |
 | `src/module-workflows-canvas/app/shop/` | Playwright: orders over the API and a workflow built with the mouse. Starts `serve.sh` itself |
 
@@ -54,6 +55,63 @@ SHOP=/tmp/shop npx playwright test -c shop/playwright.config.ts
   services and pickup tables. Each skipped scenario lists its missing modules.
 - An installed package is a copy. After a change:
   `COMPOSER_MIRROR_PATH_REPOS=1 composer reinstall 'mage-os/workflows*'`.
+
+## Test a shop upgrading to RabbitMQ delivery
+
+Use an empty, disposable Mage-OS 4.2 shop with its own RabbitMQ vhost. Stop cron and consumers and
+disable outgoing email. The test creates four orders, saves workflows, changes the shop pause and
+answers an approval. Keep the candidate checkout outside the shop and run both stages from that checkout.
+The installed packages in the shop change between stages.
+
+From the candidate checkout, set `SHOP` to the absolute path of the new shop. The baseline below is the
+last revision before the queue routing fix. Its publisher writes to the database even with RabbitMQ enabled.
+
+```bash
+set -euo pipefail
+: "${SHOP:?Set SHOP to the dedicated test shop}"
+target="$SHOP/extensions/magento-workflows"
+mkdir -p "$SHOP/extensions"
+mkdir "$target"
+git archive 519982a5a376f85cf3ba0dd269dd6b5fdf915bcf | tar -x -C "$target"
+(
+    cd "$SHOP"
+    composer config --json repositories.workflows '{"type":"path","url":"extensions/magento-workflows/src/*","options":{"symlink":true}}'
+    mapfile -t packages < <(php -r '
+        foreach (glob("extensions/magento-workflows/src/module-*/composer.json") as $file) {
+            echo json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR)["name"] . ":@dev\n";
+        }
+    ')
+    composer require --no-interaction "${packages[@]}"
+    bin/magento setup:upgrade
+    touch var/workflows-test-shop
+)
+php dev/tests/shop/upgrade.php "$SHOP" before
+```
+
+Save a database snapshot and the matching code and lock file for a rollback exercise. Keep the database,
+vhost and queue contents in place for the second half. Use a committed candidate with a clean working tree.
+
+```bash
+test ! -e "$target.before"
+mv "$target" "$target.before"
+mkdir "$target"
+git archive HEAD | tar -x -C "$target"
+(
+    cd "$SHOP"
+    composer require --no-interaction $(php extensions/magento-workflows/dev/tools/suite-packages.php --without-mago)
+    bin/magento setup:upgrade
+    bin/magento setup:di:compile
+    bin/magento cache:flush
+    bin/magento setup:db:status
+)
+php dev/tests/shop/upgrade.php "$SHOP" after
+```
+
+The test backdates two pending runs to 20 minutes and 25 hours ago. Only the recent one should resume
+automatically. The test explicitly starts the old one, advances the delay and approves the remaining order.
+It then delivers duplicate messages through RabbitMQ and checks for one comment on each order. Repeat on
+a fresh shop if more than a day passes between stages. See [the upgrade notes](../../../UPGRADE.md) for
+the merchant procedure and rollback precautions.
 
 ## Repeat a browser run
 
