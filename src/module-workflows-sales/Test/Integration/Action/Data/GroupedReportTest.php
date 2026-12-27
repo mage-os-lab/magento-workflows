@@ -260,6 +260,58 @@ class GroupedReportTest extends TestCase
         self::assertSame([], $get->execute($this->context, $config)->getOutput()['items']);
     }
 
+    public function testHavingAndOffsetReturnAStablePageWithCompleteCounts(): void
+    {
+        $this->order('one', 5, 'bank');
+        $this->order('two', 5, 'bank');
+        $this->order('three', 10, 'card');
+        $this->order('four', 9, 'cash');
+        $this->order('five', 3, 'other');
+        $get = $this->om()->get(ActionPool::class)->get('data.sales_report');
+        $query = 'FROM sales SHOW total_sales, orders GROUP BY payment_method '
+            . 'HAVING total_sales >= 9.00 AND orders > 0 SINCE 2024-03-30 UNTIL 2024-04-01 '
+            . 'ORDER BY total_sales DESC LIMIT 1 OFFSET ';
+        foreach ([0 => ['bank'], 1 => ['card'], 2 => ['cash'], 3 => [], 10000 => []] as $skip => $names) {
+            $result = $get->simulate($this->context, ['report_mode' => 'query', 'query' => $query . $skip]);
+            self::assertFalse($result->isFailure(), (string) $result->getError());
+            $output = $result->getOutput();
+            self::assertSame($names, array_column($output['items'], 'payment_method'));
+            self::assertSame(3, $output['total']);
+            self::assertSame($skip < 2, $output['has_more']);
+        }
+        $plain = 'FROM sales SHOW orders GROUP BY payment_method SINCE 2024-03-30 UNTIL 2024-04-01 '
+            . 'ORDER BY payment_method ASC LIMIT 2 OFFSET 1';
+        $profiler = $this->db()->getProfiler();
+        $enabled = $profiler->getEnabled();
+        $profiler->clear()->setEnabled(true);
+        try {
+            $rows = $get->execute($this->context, ['report_mode' => 'query', 'query' => $plain])->getOutput();
+        } finally {
+            $profiler->setEnabled($enabled);
+        }
+        $queries = $profiler->getQueryProfiles(\Zend_Db_Profiler::SELECT) ?: [];
+        self::assertCount(1, array_filter($queries, static fn (\Zend_Db_Profiler_Query $query): bool =>
+            str_contains($query->getQuery(), 'sales_order')));
+        self::assertSame(['card', 'cash'], array_column($rows['items'], 'payment_method'));
+        $none = str_replace('>= 9.00', '> 50', $query) . '0';
+        $empty = $get->execute($this->context, ['report_mode' => 'query', 'query' => $none])->getOutput();
+        self::assertSame([], $empty['items']);
+        self::assertSame(0, $empty['total']);
+        self::assertFalse($empty['has_more']);
+    }
+
+    public function testFilteringOutEveryGroupCannotHideMissingRates(): void
+    {
+        $this->order('bad', 30, 'bank', ['base_currency_code' => $this->foreign(), 'base_to_global_rate' => 0]);
+        $result = $this->om()->get(ActionPool::class)->get('data.sales_report')->execute($this->context, [
+            'report_mode' => 'query',
+            'query' => 'FROM sales SHOW orders GROUP BY day HAVING orders > 5 '
+                . 'SINCE 2024-03-30 UNTIL 2024-04-01 LIMIT 1 OFFSET 3',
+        ]);
+        self::assertTrue($result->isFailure());
+        self::assertStringContainsString('exchange rate', (string) $result->getError());
+    }
+
     public function testProjectedPaymentRowsKeepTheStableOrderAndOnlyReturnSelectedMeasures(): void
     {
         $this->order('one', 10, 'card', ['base_total_paid' => 8, 'base_total_refunded' => 2]);

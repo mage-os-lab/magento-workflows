@@ -105,7 +105,11 @@ class ReportQuery
                 throw new SearchException((string) __('Choose one grouping from %1.', implode(', ', array_keys($this->groups))));
             }
         }
+        $tests = GroupPage::having($words, $columns);
         $dates = $this->dated ? QueryPeriod::read($words, $today) : [];
+        if ($tests === [] && $this->dated) {
+            $tests = GroupPage::having($words, $columns);
+        }
         $sort = $series ? 'key' : reset($columns);
         $direction = $series ? 'asc' : 'desc';
         if ($words->take('order')) {
@@ -120,15 +124,21 @@ class ReportQuery
                 $words->take('asc');
             }
         }
-        $limit = $words->take('limit') ? $words->next() : (string) Ranking::MAX_ROWS;
+        $limited = $words->take('limit');
+        $limit = $limited ? $words->next() : (string) Ranking::MAX_ROWS;
         if (!preg_match('/^[1-9]\d{0,2}$/D', $limit) || (int) $limit > Ranking::MAX_ROWS) {
             throw new SearchException((string) __('Use a LIMIT between 1 and %1.', Ranking::MAX_ROWS));
+        }
+        $page = GroupPage::read($words, $tests, $limited);
+        if ($page && $group === null) {
+            throw new SearchException((string) __('Choose GROUP BY or TIMESERIES to use HAVING or OFFSET.'));
         }
         $words->finish();
 
         return new QueryPlan($columns, $group, $dates + [
             'group_by' => $group ?? 'all',
             'time_series' => $series,
+            'result_page' => $page,
             'sort' => $sort,
             'direction' => $direction,
             'limit' => (int) $limit,
