@@ -177,6 +177,7 @@ class PhraseCatalog
             'Choose' => (string) __('Choose'),
             'Choose a country.' => (string) __('Choose a country.'),
             'Choose a customer group.' => (string) __('Choose a customer group.'),
+            'Choose a customer segment' => (string) __('Choose a customer segment'),
             'Choose a different segment' => (string) __('Choose a different segment'),
             'Choose a field' => (string) __('Choose a field'),
             'Choose a related record' => (string) __('Choose a related record'),

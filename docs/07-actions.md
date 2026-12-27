@@ -193,6 +193,9 @@ requires permission to test workflows. It returns a count up to 10,000 and indic
 It never returns an account list. Membership is checked again when the step runs. Select the saved
 segment in the shop when working with an assistant. Its name and conditions stay out of the action catalog.
 
+To act only when someone enters or leaves the segment, use a
+[customer segment trigger](05-triggers.md#customer-segment-changes).
+
 ### Compare sales
 
 **Get Sales Figures** (`data.sales_figures`) totals orders placed in a period. Choose `today`, `yesterday`,

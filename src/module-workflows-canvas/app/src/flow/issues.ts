@@ -17,7 +17,7 @@ import { caseName } from '../edges';
 import { upperFirst } from './describe';
 import { VALUE } from './pieces';
 import { brokenValue, fieldWith, references } from './references';
-import { segmentProblem } from './segmentRules';
+import { isSegmentStart, segmentProblem } from './segmentRules';
 import { enclosingLoops, stepsBefore, variableLabel } from './variables';
 
 /** Something the merchant still has to do before the workflow can run. */
@@ -70,6 +70,9 @@ export function findIssues(doc: Doc, config: MountConfig, recordTypes: (stepId: 
     const { min, max } = field;
     if (value === '' && !field.placeholder) {
       issues.push({ step: null, field: field.name, text: `${t('Fill in:')} ${field.label}`, atField: t('Please fill this in.'), blocking: true });
+    } else if (isSegmentStart(meta.triggerRef) && field.name === 'segment') {
+      const text = segmentProblem(value, config);
+      if (text) issues.push({ step: null, field: field.name, text, atField: text, blocking: true });
     } else if (field.type === 'select' && value !== '' && !field.options?.some((choice) => String(choice.value) === value)) {
       const text = t('Choose an available option.');
       issues.push({ step: null, field: field.name, text: field.label + ': ' + text, atField: text, blocking: true });
