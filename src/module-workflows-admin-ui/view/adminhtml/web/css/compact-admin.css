@@ -3,11 +3,11 @@
  * See LICENSE.txt for license details.
  */
 
-/* The standard admin sets a 1024px minimum even when the viewport is narrower. */
+/* Even at 1024px the admin can have less room when the theme reserves a scrollbar. */
+body.wf-compact-admin {
+    min-width: 0;
+}
 @media (max-width: 1023px) {
-    body.wf-compact-admin {
-        min-width: 0;
-    }
     .wf-compact-admin .page-header {
         align-items: center;
         display: flex;
@@ -28,6 +28,7 @@
 @media (max-width: 760px) {
     .wf-compact-admin .notices-wrapper {
         margin-inline: 16px;
+        min-height: 0;
     }
     /* Let the notice use the full row below the system message toggle. */
     .wf-compact-admin .message-system-action-dropdown {
@@ -78,8 +79,14 @@
     .wf-compact-admin .page-header-hgroup {
         align-items: center;
         display: flex;
-        gap: 5px;
+        /* Leave space for the menu button's six-pixel focus outline and offset. */
+        gap: 12px;
+        max-width: 100%;
         padding: 0;
+    }
+    .wf-compact-admin .page-header-hgroup .page-title-wrapper {
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
     .wf-compact-admin .wf-guide-menu {
         align-items: center;
@@ -89,10 +96,10 @@
         box-shadow: none;
         color: #242424;
         display: inline-flex;
-        height: 40px;
+        flex: 0 0 44px;
+        height: 44px;
         justify-content: center;
         padding: 0;
-        width: 36px;
     }
     .wf-compact-admin .admin-user-account-text {
         clip-path: inset(50%);
@@ -103,6 +110,28 @@
     }
     .wf-compact-admin .page-header .page-header-actions > div {
         margin-inline: 0;
+    }
+    .wf-compact-admin .page-header-actions {
+        padding-top: 0;
+    }
+    .wf-compact-admin .page-header .search-global {
+        min-height: 35px;
+    }
+    /* A nonempty search stays open on blur. Let it wrap below the account buttons. */
+    .wf-compact-admin .page-header-actions:has(.search-global-field._active) {
+        flex-basis: 100%;
+        flex-wrap: wrap;
+    }
+    .wf-compact-admin .search-global:has(.search-global-field._active) {
+        flex: 1 1 200px;
+    }
+    .wf-compact-admin .search-global-field._active .search-global-label {
+        position: absolute;
+        right: 0;
+        top: 0;
+    }
+    .wf-compact-admin .search-global-field._active :is(.search-global-input, .autocomplete-results) {
+        max-width: 100%;
     }
 }
 .wf-compact-admin .wf-guide-menu:focus-visible {

@@ -76,6 +76,35 @@ const expectPageToFit = async (page: Page) => {
   })).toBeLessThanOrEqual(0);
 };
 
+const checkRunToolbar = async (page: Page) => {
+  const search = page.getByPlaceholder('Order number, email or SKU').filter({ visible: true });
+  await expect(search).toBeVisible();
+  const room = await search.evaluate(async (input: HTMLInputElement) => {
+    await document.fonts.ready;
+    const style = getComputedStyle(input);
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = getComputedStyle(input, '::placeholder').font || style.font;
+    const inset = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]
+      .reduce((total, width) => total + parseFloat(width), 0);
+    return input.getBoundingClientRect().width - inset - context.measureText(input.placeholder).width;
+  });
+  expect(room, 'Show all the ways to search for a run').toBeGreaterThanOrEqual(0);
+
+  // Both themes include icon glyphs in the accessible name.
+  await page.getByRole('button', { name: 'Columns' }).click();
+  const menu = page.locator('.admin__data-grid-action-columns-menu:visible');
+  await expect(menu).toBeVisible();
+  // A menu that opens off the left edge does not increase the page's scroll width.
+  await expect.poll(() => menu.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const root = document.documentElement;
+    return box.left >= 0 && box.right <= Math.min(root.clientWidth, root.offsetWidth)
+      && el.scrollWidth <= el.clientWidth;
+  })).toBe(true);
+  await menu.getByRole('button', { name: 'Cancel' }).click();
+  await expect(menu).toBeHidden();
+};
+
 const browserErrors = new WeakMap<Page, string[]>();
 
 const trackErrors = (page: Page, errors: string[]) => {
@@ -122,9 +151,24 @@ test('an order starts a workflow, one that doesn’t match its condition does no
   const match = { has: page.locator(record), hasText: 'Mark large orders' };
   const row = page.locator('.wf-runs-grid .data-row').filter(match).first();
   await expect(row).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expectPageToFit(page);
+  // At the compact breakpoint the desktop table must not intercept clicks on the menu.
+  await page.setViewportSize({ width: 1023, height: 844 });
+  await checkRunToolbar(page);
   await page.setViewportSize({ width: 320, height: 740 });
   const card = page.locator('.wf-run-card').filter(match).first();
   await expect(card.locator('.mageos-run-status')).toHaveText('Done');
+  await checkRunToolbar(page);
+  const globalSearch = page.locator('.page-header .search-global-input');
+  await page.locator('.page-header .search-global-label').click();
+  await expect(globalSearch).toBeFocused();
+  // Both themes expand this field from the right. Check where the animation ends.
+  await globalSearch.evaluate(async input => {
+    await Promise.all(input.getAnimations().map(animation => animation.finished));
+  });
+  await expect(globalSearch).toBeInViewport({ ratio: 1 });
+  await globalSearch.press('Tab');
   await expect(card.locator('[data-column="note"]')).toContainText('Add Order Comment');
   await expectPageToFit(page);
   const selector = card.getByRole('checkbox', { name: /Select run/ });
@@ -150,6 +194,13 @@ test('an order starts a workflow, one that doesn’t match its condition does no
     await expect(page.locator('.menu-wrapper').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menuButton).toBeFocused();
+    const clearance = await menuButton.evaluate(button => {
+      const style = getComputedStyle(button);
+      const title = document.querySelector('.page-header .page-title')!;
+      return title.getBoundingClientRect().left - button.getBoundingClientRect().right
+        - parseFloat(style.outlineOffset) - parseFloat(style.outlineWidth);
+    });
+    expect(clearance, 'Menu focus must stay clear of the title').toBeGreaterThan(0);
     await expect(page.locator('.menu-wrapper').first()).toBeHidden();
     await expect(run.locator('.wf-run-checks')).toContainText('Order Total');
     await expect(run.locator('.wf-run-checks tbody td:last-child')).toContainText('Yes');

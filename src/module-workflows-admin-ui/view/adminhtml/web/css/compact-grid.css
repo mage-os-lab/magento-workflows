@@ -36,13 +36,17 @@
     .wf-compact-grid .admin__data-grid-header-row::after,
     .wf-compact-grid .admin__data-grid-header-row .col-xs-10 > .row::before,
     .wf-compact-grid .admin__data-grid-header-row .col-xs-10 > .row::after,
+    .wf-compact-grid .admin__data-grid-action-columns-menu .admin__action-dropdown-menu-content::before,
+    .wf-compact-grid .admin__data-grid-action-columns-menu .admin__action-dropdown-menu-content::after,
     .wf-compact-grid .admin__data-grid-filters-wrap .admin__data-grid-filters::before,
     .wf-compact-grid .admin__data-grid-filters-wrap .admin__data-grid-filters::after {
         display: none;
     }
+    /* Let Filters wrap before it cuts off the search hint. */
     .wf-compact-grid .data-grid-search-control-wrap {
-        flex: 1 1 152px;
+        flex: 1 1 270px;
         margin: 0;
+        min-width: 0;
         order: -2;
     }
     .wf-compact-grid .data-grid-filters-actions-wrap {
@@ -50,7 +54,63 @@
         order: -1;
     }
     .wf-compact-grid .admin__data-grid-header-row .admin__data-grid-actions-wrap {
+        /* Flex items keep the theme's z-index even with static positioning. */
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
         margin-inline: auto;
+    }
+    /* A desktop Columns menu can be wider than the screen. Anchor both menus to
+       the toolbar so they stay inside it even when the buttons have wrapped. */
+    .wf-compact-grid .admin__data-grid-header-row {
+        position: relative;
+    }
+    .wf-compact-grid .admin__data-grid-actions-wrap :is(.admin__data-grid-action-columns, .admin__data-grid-action-bookmarks) {
+        opacity: 1;
+        position: static;
+    }
+    .wf-compact-grid .admin__data-grid-actions-wrap :is(.admin__data-grid-action-columns, .admin__data-grid-action-bookmarks)::after {
+        display: none;
+    }
+    .wf-compact-grid :is(.admin__data-grid-action-columns, .admin__data-grid-action-bookmarks) .admin__action-dropdown-menu {
+        box-sizing: border-box;
+        left: auto;
+        max-width: 100%;
+        min-width: 0;
+        right: 0;
+    }
+    .wf-compact-grid .admin__data-grid-action-bookmarks .admin__action-dropdown-menu {
+        width: 260px;
+    }
+    .wf-compact-grid .admin__data-grid-action-columns .admin__data-grid-action-columns-menu {
+        /* m137 offsets the footer buttons by 20px on each side. */
+        padding: 14px 20px 8px;
+        width: 520px;
+    }
+    .wf-compact-grid .admin__data-grid-action-columns-menu .admin__action-dropdown-menu-header {
+        padding-bottom: 12px;
+    }
+    .wf-compact-grid .admin__data-grid-action-columns-menu .admin__action-dropdown-menu-content {
+        border-bottom: 1px solid #ddd;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+        /* Leave room for Reset and Cancel below the scrolling field list. */
+        max-height: min(28vh, 300px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-top: 0;
+        width: auto;
+    }
+    .wf-compact-grid .admin__data-grid-action-columns-menu .admin__field-option {
+        height: auto;
+        margin-bottom: 0;
+        min-width: 0;
+        padding-block: 10px;
+        width: auto;
+    }
+    .wf-compact-grid .admin__data-grid-action-columns-menu .admin__field-label {
+        overflow-wrap: anywhere;
+        white-space: normal;
     }
     .wf-compact-grid .admin__data-grid-header-row.row-gutter {
         padding: 10px 12px;
@@ -93,6 +153,10 @@
     .wf-compact-grid .admin__data-grid-filters-wrap:not(._show) {
         display: none;
     }
+    .wf-compact-grid .admin__data-grid-filters-wrap._show {
+        flex-basis: 100%;
+        min-width: 0;
+    }
     .wf-compact-grid .admin__data-grid-filters-wrap .admin__data-grid-filters {
         display: grid;
         gap: 16px;
@@ -111,6 +175,19 @@
     .wf-compact-admin .page-content:has(.wf-compact-grid) {
         padding-inline: 14px;
     }
+    .wf-compact-grid .data-grid-search-control-wrap .data-grid-search-control {
+        min-height: 44px;
+        padding-inline-end: 48px;
+    }
+    .wf-compact-grid .data-grid-search-control-wrap .action-submit {
+        align-items: center;
+        display: flex;
+        height: 44px;
+        justify-content: center;
+        padding: 0;
+        top: 0;
+        width: 44px;
+    }
     .wf-compact-grid .admin__data-grid-header-row.row-gutter {
         margin-inline: 0;
         padding-inline: 0;
@@ -122,15 +199,39 @@
     .wf-compact-grid .admin__data-grid-filters-actions-wrap {
         margin-inline-start: 0;
     }
-    .wf-compact-grid .admin__data-grid-header-row .admin__data-grid-actions-wrap {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-    }
     .wf-compact-grid .admin__action-dropdown-wrap .admin__action-dropdown {
         padding-inline-start: 10px;
     }
     .wf-compact-grid .admin__data-grid-pager-wrap .admin__control-support-text {
         margin-inline-end: auto;
+    }
+}
+@media (max-width: 480px) {
+    .wf-compact-grid .data-grid-search-control-wrap {
+        flex-basis: 100%;
+    }
+    /* Group Filters with the view controls. Keep the labels and dropdown arrows. */
+    .wf-compact-grid .data-grid-filters-action-wrap {
+        padding-inline-start: 0;
+    }
+    .wf-compact-grid .data-grid-filters-action-wrap .action-default {
+        min-height: 44px;
+        padding-inline: 6px;
+    }
+    .wf-compact-grid .data-grid-filters-action-wrap .action-default::before {
+        display: none;
+    }
+    .wf-compact-grid .admin__data-grid-header-row .admin__data-grid-actions-wrap {
+        margin: 0;
+    }
+    .wf-compact-grid :is(.admin__data-grid-action-bookmarks, .admin__data-grid-action-columns) .admin__action-dropdown {
+        min-height: 44px;
+        padding-inline: 6px 20px;
+    }
+    .wf-compact-grid :is(.admin__data-grid-action-bookmarks, .admin__data-grid-action-columns) .admin__action-dropdown::after {
+        right: 6px;
+    }
+    .wf-compact-grid :is(.admin__data-grid-action-bookmarks, .admin__data-grid-action-columns) .admin__action-dropdown::before {
+        display: none;
     }
 }
