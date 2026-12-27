@@ -624,7 +624,7 @@ class Definition
     public function getLoopOf(string $stepKey): ?string
     {
         $loops = $this->getEnclosingLoops($stepKey);
-        return $loops[array_key_last($loops)] ?? null;
+        return $loops === [] ? null : $loops[array_key_last($loops)];
     }
 
     /**

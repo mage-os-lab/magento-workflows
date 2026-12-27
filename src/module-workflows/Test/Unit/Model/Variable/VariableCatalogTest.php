@@ -283,6 +283,8 @@ class VariableCatalogTest extends TestCase
         self::assertSame(['sku'], $at('lines')['item.lines']['columns']);
         self::assertSame('100', $at('inside')['loop.parent.number']['raw']);
         self::assertSame('hat', $at('inside')['item.sku']['raw']);
+        self::assertNull($definition->getLoopOf('orders'));
+        self::assertSame('orders', $definition->getLoopOf('lines'));
         self::assertSame('lines', $definition->getLoopOf('inside'));
         self::assertFalse(isset($at('receipt')['loop.parent.number']));
         self::assertArrayHasKey('steps.lines.count', $at('receipt'));
