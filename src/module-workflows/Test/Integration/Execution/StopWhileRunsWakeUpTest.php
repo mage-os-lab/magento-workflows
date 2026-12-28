@@ -64,6 +64,26 @@ class StopWhileRunsWakeUpTest extends TestCase
         $this->assertStopped();
     }
 
+    public function testRenamingAnEnabledWorkflowDoesNotWaitForAnUnrelatedClaim(): void
+    {
+        $other = $this->om()->create(ResourceConnection::class)->getConnection();
+        $timeout = (int) $this->db()->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout');
+        $other->beginTransaction();
+        try {
+            $this->db()->query('SET SESSION innodb_lock_wait_timeout = 1');
+            $other->fetchOne(
+                $other->select()->from($this->table('mageos_workflow_execution'), 'execution_id')
+                    ->where('execution_id = ?', $this->executionId)->forUpdate()
+            );
+            $workflow = $this->reloadWorkflow($this->workflowId)->setName('A new name');
+            $this->om()->get(WorkflowRepository::class)->save($workflow);
+            self::assertSame('A new name', $this->reloadWorkflow($this->workflowId)->getName());
+        } finally {
+            $other->rollBack();
+            $this->db()->query('SET SESSION innodb_lock_wait_timeout = ' . $timeout);
+        }
+    }
+
     private function assertStopped(): void
     {
         self::assertSame(WorkflowInterface::STATUS_DISABLED, $this->reloadWorkflow($this->workflowId)->getStatus());

@@ -69,6 +69,7 @@ class CronScheduleTest extends TestCase
             $this->assertSame(['Fri', 'Sat', 'Sun', 'Fri'], $found, $days);
         }
         $this->assertSame('2026-12-27 08:00:00', $this->utc($this->cron->next($thursday, '0 8 * * 7', $utc)));
+        $this->assertSame('2026-12-27 08:00:00', $this->utc($this->cron->next($thursday, '0 8 * * SUN-SUN', $utc)));
         $this->assertSame('2026-12-25 08:00:00', $this->utc($this->cron->next($thursday, '0 8 * * 1-7', $utc)));
     }
 
