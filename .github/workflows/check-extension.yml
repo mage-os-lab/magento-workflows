@@ -28,7 +28,7 @@ on:
       - 'src/**'
       - 'composer.json'
       - 'phpstan.neon.dist'
-      - 'phpstan-baseline.neon'
+      - 'dev/phpstan/**'
       - '.github/workflows/check-extension.yml'
       - '.github/prepare-test-shop.sh'
       - '.github/require-test-modules.sh'
@@ -39,7 +39,7 @@ on:
       - 'src/**'
       - 'composer.json'
       - 'phpstan.neon.dist'
-      - 'phpstan-baseline.neon'
+      - 'dev/phpstan/**'
       - '.github/workflows/check-extension.yml'
       - '.github/prepare-test-shop.sh'
       - '.github/require-test-modules.sh'
@@ -235,7 +235,9 @@ jobs:
       - name: Run phpcs (Magento2, error-gated)
         run: phpcs -p
 
-  # ADVISORY FOR NOW, BLOCKING ONCE THE BASELINE IS COMMITTED (issue #8).
+  # BLOCKING, without a baseline: every finding is fixed where it is. When
+  # Magento's PHPDoc is wrong, correct it in dev/phpstan/magento.stub.
+  #
   # PHPStan level 6 over the checked-out src/, with a real Magento install
   # supplying the framework symbols — same install recipe as the unit/compile
   # jobs, newest supported line only (phpstan findings barely vary by Magento
@@ -248,15 +250,8 @@ jobs:
   #    single copy of every class instead of a checked-out original plus a
   #    vendor duplicate.
   #  * PHPStan runs from the repo root against `src/` (not against the vendor
-  #    copies), so reported paths — and every phpstan-baseline.neon entry —
-  #    are repo-relative and stable. The Magento install is reachable only via
-  #    the generated overlay config below.
-  #
-  # The baseline shipped in this repo is empty: a truthful one can only be
-  # produced against a real install, i.e. here. Until it is populated the
-  # analysis step is `continue-on-error` and uploads the generated baseline as
-  # an artifact; committing that artifact and deleting the `continue-on-error`
-  # line flips this job blocking.
+  #    copies), so reported paths are repo-relative and stable. The Magento
+  #    install is reachable only via the generated overlay config below.
   static-analysis:
     runs-on: ${{ matrix.os }}
     needs: compute_matrix
@@ -320,30 +315,7 @@ jobs:
           cat phpstan-ci.neon
 
       - name: Run PHPStan (level 6)
-        id: phpstan
-        # TODO(#8): delete this line once phpstan-baseline.neon is populated
-        # from the artifact produced below.
-        continue-on-error: true
         run: vendor/bin/phpstan analyse -c phpstan-ci.neon --no-progress --memory-limit=2G
-
-      # Everything PHPStan reported that is not already in phpstan-baseline.neon,
-      # in directly committable form (paths relative to the repo root).
-      - name: Generate baseline artifact
-        if: steps.phpstan.outcome == 'failure'
-        run: |
-          vendor/bin/phpstan analyse -c phpstan-ci.neon --no-progress --memory-limit=2G \
-            --generate-baseline phpstan-baseline.generated.neon || true
-
-      - name: Upload baseline artifact
-        if: steps.phpstan.outcome == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          # Artifact names cannot contain / or : (matrix.magento is
-          # "magento/project-community-edition:2.4.9"), and several projects
-          # share a PHP version, so key on the matrix cell index.
-          name: phpstan-baseline-${{ strategy.job-index }}-php${{ matrix.php }}
-          path: phpstan-baseline.generated.neon
-          if-no-files-found: warn
 
   # BLOCKING, newest supported line only. The Magento integration-test lane
   # (docs/20-integration-test-plan.md): suites at src/*/Test/Integration run

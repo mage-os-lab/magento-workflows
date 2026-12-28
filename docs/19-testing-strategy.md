@@ -23,8 +23,7 @@ php dev/tools/template-catalog.php --check          # CATALOG.md is up to date
 | Workflow | Runs | Failure fails the job |
 |---|---|---|
 | `lint.yml` | PHP syntax and unit tests on PHP 8.1 to 8.5, the three checks above, XML and JSON syntax | Yes |
-| `check-extension.yml` | Unit tests with real classes and `setup:di:compile` on every supported Magento version, phpcs, integration tests on the newest version | Yes |
-| | PHPStan | No |
+| `check-extension.yml` | Unit tests with real classes and `setup:di:compile` on every supported Magento version, phpcs, integration tests and PHPStan on the newest version | Yes |
 | `canvas.yml` | Types, unit and browser tests of the editor, no `eval` in the built file, the built file and the license notices are up to date | Yes |
 | `shop.yml` | The whole chain in a new, compiled shop, once with RabbitMQ and once with the MySQL queue | Yes |
 
