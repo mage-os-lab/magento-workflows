@@ -95,7 +95,9 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
     const state = savedState(workflow);
     return { state: state && unsaved ? { ...state, version: unsaved.version, updatedAt: unsaved.updatedAt } : state, base: unsaved?.base, messages: mounted.messages };
   });
-  const saving = useSaving(api, history.doc, start, !readOnly && hasTrigger(history.doc));
+  const { meta: currentMeta } = history.doc;
+  const renamed = workflow.id === 0 && currentMeta.name !== '' && currentMeta.name !== nameForTrigger(currentMeta, mounted.triggers);
+  const saving = useSaving(api, history.doc, start, !readOnly && hasTrigger(history.doc), renamed);
   /** @see showVersion */
   const [version, setVersion] = useState<{ /** null = what somebody else saved in the meantime */ number: number | null; doc: Doc; before: Doc | null } | null>(null);
   const [stepsOnly, setStepsOnly] = useState(false);
@@ -417,7 +419,7 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
     }
   };
   useStoredTodo(id, history.doc.todo ?? []);
-  useKeptUnsaved(id, history.doc, saving, template !== null);
+  useKeptUnsaved(id, history.doc, saving, readOnly || template !== null);
   useEffect(() => {
     if (unsaved) {
       change(() => unsaved.doc);

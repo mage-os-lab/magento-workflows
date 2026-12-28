@@ -1079,3 +1079,33 @@ test('a template doesn’t mix with a new workflow that couldn’t be saved', as
   await expect(page.locator('.wfe-notice')).toContainText('Your changes that weren’t saved are back.');
   errors.splice(0); // the refused save
 });
+
+test('a custom name after choosing a start is saved without adding a step', async ({ page }) => {
+  await editor.open();
+  await editor.startWith('Order Created');
+  await page.waitForTimeout(1400);
+  expect(kinds()).not.toContain('saveJson');
+  const name = page.getByLabel('Name of the workflow');
+  await name.fill('Handle new orders');
+  await name.press('Tab');
+  await expect.poll(() => editor.posted.filter((p) => p.kind === 'saveJson').map((p) => p.fields.get('name'))).toEqual(['Handle new orders']);
+});
+
+test('opening another workflow leaves a new unsaved workflow alone', async ({ page }) => {
+  editor.failing.set('saveJson', 503);
+  await editor.open();
+  await editor.startWith('Order Created');
+  await editor.add('hold');
+  await expect(page.locator('.wfe-saving')).toContainText('Couldn’t save.');
+  expect(errors.splice(0).every((message) => message.includes('503'))).toBe(true);
+  await page.unrouteAll();
+  editor.failing.clear();
+  await editor.openSteps({ s1: comment('Something else') });
+  await expect(editor.card('Add Order Comment')).toBeVisible();
+  await page.unrouteAll();
+  await editor.open();
+  await expect(editor.card('Hold Order')).toBeVisible();
+  await expect(page.locator('.wfe-notice')).toContainText('Your changes that weren’t saved are back.');
+  await expect(page.locator('.wfe-saving')).toContainText('Saved');
+  expect(await page.evaluate(() => sessionStorage.getItem('mageos-workflows-unsaved-0'))).toBeNull();
+});

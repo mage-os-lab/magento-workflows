@@ -280,7 +280,7 @@ class WorkflowLifecycle
         ?string $expectedUpdatedAt = null
     ): void {
         $this->inTransaction(function () use ($workflowId, $enable, $expectedVersion, $expectedUpdatedAt): int {
-            $workflow = $this->lock($workflowId, true);
+            $workflow = $this->lock($workflowId, $enable ? WorkflowInterface::STATUS_ENABLED : null);
             $draft = $this->draftResource->get($workflowId);
             $this->assertUnchanged($workflow, $draft, $expectedVersion, $expectedUpdatedAt);
             if ($draft === null && !$enable) {
@@ -312,7 +312,7 @@ class WorkflowLifecycle
     public function disable(int $workflowId): void
     {
         $this->inTransaction(function () use ($workflowId): int {
-            $workflow = $this->lock($workflowId, true);
+            $workflow = $this->lock($workflowId, WorkflowInterface::STATUS_DISABLED);
             $workflow->setStatus(WorkflowInterface::STATUS_DISABLED);
             $this->workflowRepository->save($workflow);
             return $workflowId;
@@ -530,9 +530,9 @@ class WorkflowLifecycle
     /**
      * Load the workflow and keep others from saving it until we are done.
      */
-    private function lock(int $workflowId, bool $mayEndRuns = false): Workflow
+    private function lock(int $workflowId, ?int $nextStatus = null): Workflow
     {
-        $this->workflowResource->lock($workflowId, $mayEndRuns);
+        $this->workflowResource->lock($workflowId, $nextStatus);
         /** @var Workflow $workflow */
         $workflow = $this->workflowRepository->getById($workflowId);
 
