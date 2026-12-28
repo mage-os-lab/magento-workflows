@@ -42,3 +42,9 @@ foreach ($packages as $file) {
         fwrite(STDOUT, 'src/' . basename(dirname($file)) . PHP_EOL);
     }
 }
+
+// The inventory pack runs without MSI, but these classes need its types to be analysed.
+if ($excluded && !$platform->hasMsi) {
+    fwrite(STDOUT, 'src/module-workflows-inventory/Model/SourceStock.php' . PHP_EOL);
+    fwrite(STDOUT, 'src/module-workflows-inventory/Model/Rule/Hydrator/ProductStockAggregateProvider.php' . PHP_EOL);
+}

@@ -42,6 +42,9 @@ php "$selector" "$lock" --excluded > "$work/actual"
 grep -Fxq 'mage-os/workflows-inventory:@dev' "$work/installed"
 if grep -Fq 'mage-os/workflows-msi:' "$work/installed"; then exit 1; fi
 grep -Fxq 'src/module-workflows-msi' "$work/actual"
+# PHPStan refuses a path that doesn't exist.
+while read -r path; do [[ -e $path ]]; done < "$work/actual"
+grep -Fxq 'src/module-workflows-inventory/Model/SourceStock.php' "$work/actual"
 
 # The source install gives Composer a stability flag for every local dependency, including
 # the tags module two levels down. Unrelated integrations stay optional.
