@@ -10,9 +10,10 @@ namespace MageOS\WorkflowsTriggersCore\Model;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Encryption\EncryptorInterface;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Lock\LockManagerInterface;
+use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\EventRecorderInterface;
-use MageOS\Workflows\Model\Engine\WebsiteScope;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 use MageOS\Workflows\Model\Trigger\TriggerSettings;
 
@@ -34,7 +35,7 @@ class EventRecorder implements EventRecorderInterface
         private readonly AsyncEventsTriggerSource $source,
         private readonly TriggerRegistry $triggers,
         private readonly TriggerSettings $settings,
-        private readonly WebsiteScope $websiteScope
+        private readonly StoreManagerInterface $stores
     ) {
     }
 
@@ -122,8 +123,8 @@ class EventRecorder implements EventRecorderInterface
     public function capture(string $event, array $data): void
     {
         $sample = EventSample::read($data);
-        $store = (int) ($data['store_id'] ?? 0);
-        $this->change(function () use ($event, $sample, $store): void {
+        $website = $this->recordingWebsite($event, $data);
+        $this->change(function () use ($event, $sample, $website): void {
             $db = $this->resource->getConnection();
             $table = $this->resource->getTableName(self::TABLE);
             if ($sample !== null) {
@@ -131,8 +132,7 @@ class EventRecorder implements EventRecorderInterface
                     ->where('event_name = ?', $event)->where('sample IS NULL')->where('expires_at > ?', time()));
                 foreach ($rows as $user => $scope) {
                     $ids = json_decode($scope, true, 3, JSON_THROW_ON_ERROR);
-                    // The same rule as for a run: a change for all stores counts for every website
-                    if (!$this->websiteScope->contains($ids, $store)) {
+                    if ($ids !== [] && $website !== 0 && !in_array($website, $ids, true)) {
                         continue;
                     }
                     $db->update($table, [
@@ -142,6 +142,42 @@ class EventRecorder implements EventRecorderInterface
             }
             $this->stopIfIdle($event);
         });
+    }
+
+    /**
+     * Zero means all websites. An unknown origin can only satisfy an unscoped request.
+     * Catalog and CMS updates can be global. An invoice always belongs to a store.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function recordingWebsite(string $event, array $data): ?int
+    {
+        $store = $data['store_id'] ?? 0;
+        if ($store === 0 || $store === '0') {
+            if (str_starts_with($event, 'catalog.') || str_starts_with($event, 'cms.')
+                || str_starts_with($event, 'inventory.')
+            ) {
+                return 0;
+            }
+            if (str_starts_with($event, 'customer.')) {
+                $website = filter_var($data['website_id'] ?? null, FILTER_VALIDATE_INT);
+                return $website > 0 ? $website : null;
+            }
+            return null;
+        }
+        if (!is_int($store) && (!is_string($store) || !ctype_digit($store))) {
+            return null;
+        }
+        $id = filter_var($store, FILTER_VALIDATE_INT);
+        if ($id <= 0) {
+            return null;
+        }
+        try {
+            $website = (int) $this->stores->getStore($id)->getWebsiteId();
+            return $website > 0 ? $website : null;
+        } catch (NoSuchEntityException) {
+            return null;
+        }
     }
 
     /** Abandoned tabs and deleted workflows cannot leave subscriptions running. */
