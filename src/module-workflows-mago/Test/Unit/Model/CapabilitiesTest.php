@@ -39,6 +39,19 @@ class CapabilitiesTest extends TestCase
         self::assertSame(1, $this->catalog([], [], true)->search('schedule', 'trigger')['trigger_count']);
     }
 
+    public function testAPluralFindsTheSameSteps(): void
+    {
+        $catalog = $this->catalog([
+            'a' => new StubAction('a', 'Set Category'),
+            'b' => new StubAction('b', 'Get Categories'),
+            'c' => new StubAction('c', 'Change Status'),
+            'd' => new StubAction('d', 'Address Added'),
+        ]);
+        foreach (['category' => 2, 'categories' => 2, 'statuses' => 1, 'status' => 1, 'addresses' => 1] as $word => $count) {
+            self::assertSame($count, $catalog->search($word, 'action')['action_count'], $word);
+        }
+    }
+
     public function testPrimaryAndAdditionalPermissionsApplyBeforeLookingAtSetup(): void
     {
         $extra = new class ('warehouse.edit', 'Edit warehouse') extends StubAction implements

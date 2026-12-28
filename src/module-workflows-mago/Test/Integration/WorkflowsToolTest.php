@@ -435,6 +435,17 @@ class WorkflowsToolTest extends TestCase
         self::assertStringContainsString('Depending on the path', $summary($graph));
         self::assertStringNotContainsString('private.code', $summary($graph));
         self::assertStringNotContainsString('750', $summary($graph));
+        // Two paths that meet twice, with as many steps as the outline can show
+        $split = ['type' => 'branch', 'conditions_serialized' => null];
+        $hold = ['type' => 'action', 'action' => 'order.hold', 'config' => []];
+        self::assertStringNotContainsString('More steps', $summary(['schema' => 1, 'entry' => 'a', 'steps' => [
+            'a' => $split + ['on_true' => 'b', 'on_false' => 'c'],
+            'b' => $split + ['on_true' => 'd', 'on_false' => 'e'],
+            'c' => $split + ['on_true' => 'd', 'on_false' => 'e'],
+            'd' => $hold + ['next' => 'f'],
+            'e' => $hold + ['next' => 'f'],
+            'f' => $hold + ['next' => null],
+        ]]));
         $custom = $outline->describe('event', 'private.event', null, '{invalid', false, false);
         self::assertStringNotContainsString('private.event', $custom);
     }
@@ -577,8 +588,21 @@ class WorkflowsToolTest extends TestCase
         $failed = $tool->execute($input);
         self::assertStringContainsString('already finished', $failed['guidance']);
         self::assertStringNotContainsString('confidential', (string) json_encode($failed));
+        // Only an item of a loop can fail without stopping the run
+        $db->update($steps, ['iteration' => 0], $where);
         $db->update($runs, ['status' => 'complete'], $where);
-        self::assertStringContainsString('with errors', $tool->execute($input)['progress']);
+        $partly = $tool->execute($input);
+        self::assertStringContainsString('with errors', $partly['progress']);
+        self::assertStringContainsString('with errors', $partly['guidance']);
+        $db->update($steps, [
+            'iteration' => null,
+            'status' => 'complete',
+            'result' => '{"status":"skipped","output":{"reason":"confidential"}}',
+        ], $where);
+        $idle = $tool->execute($input);
+        self::assertStringContainsString('Nothing to do', $idle['progress']);
+        self::assertStringContainsString('nothing to do', $idle['guidance']);
+        self::assertStringNotContainsString('confidential', (string) json_encode($idle));
         $db->update($runs, ['status' => 'failed', 'mode' => 'dry_run'], $where);
         $test = $tool->execute($input);
         self::assertStringContainsString('Test run', $test['progress']);

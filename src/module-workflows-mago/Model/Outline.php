@@ -125,7 +125,8 @@ class Outline
         if (!$labels) {
             return (string) __('No steps yet');
         }
-        if ($pending) {
+        // Paths that meet again leave steps behind that are already listed
+        if (array_diff_key(array_flip($pending), $seen)) {
             $labels[] = (string) __('More steps in the editor');
         }
         return $alternatives

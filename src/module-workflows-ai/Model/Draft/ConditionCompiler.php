@@ -70,6 +70,16 @@ class ConditionCompiler
     }
 
     /**
+     * Whether stored conditions are about this kind of record
+     */
+    public function fits(string $serialized, string $entity): bool
+    {
+        $tree = json_decode($serialized, true);
+
+        return is_array($tree) && ($tree['type'] ?? '') === ($this->catalog->get($entity)['root'] ?? null);
+    }
+
+    /**
      * @return array<string, mixed>|null null when the tree has something that has no short name
      */
     public function read(?string $serialized, string $entity): ?array

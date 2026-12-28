@@ -46,6 +46,17 @@ class VariableCheck
         foreach ($current === null ? [] : [$current['definition'], $current['conditions_serialized']] as $json) {
             $known += array_flip($this->getPaths(json_decode((string) $json, true)));
         }
+        if ($current !== null && array_diff_assoc(
+            array_intersect_key($fields, ['trigger_type' => 1, 'trigger_ref' => 1, 'entity_type' => 1]),
+            $current
+        )) {
+            // Values of the old start are gone
+            $known = array_filter(
+                $known,
+                static fn (int|string $path): bool => !str_starts_with((string) $path, 'trigger.'),
+                ARRAY_FILTER_USE_KEY
+            );
+        }
         $trigger = $this->variables->getVariables(
             (string) $fields['trigger_type'],
             (string) $fields['trigger_ref'],
