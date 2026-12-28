@@ -5,6 +5,7 @@
 
 import { t } from '../i18n';
 import type { ConfigFieldOption, MountConfig } from '../types';
+import { shownNumber, storedNumber } from '../numbers';
 import type { IconName } from '../components/icons';
 
 export interface SegmentOption extends ConfigFieldOption {
@@ -115,18 +116,23 @@ export function problem(rule: Rule, choices?: Choices): string | null {
     if (rule.value && (!options || options.some(({ value }) => value === rule.value))) return null;
     return rule.field === 'group' ? t('Choose a customer group.') : t('Choose a country.');
   }
-  if (rule.field === 'spent') return /^\d{1,12}([.,]\d{1,4})?$/.test(rule.value) ? null : t('Enter an amount without a currency sign, for example 75.50.');
+  if (rule.field === 'spent') return /^\d{1,12}(\.\d{1,4})?$/.test(storedNumber(rule.value) ?? '') ? null : t('Enter an amount without a currency sign, for example 75.50.');
   if (rule.field === 'orders') return /^\d{1,9}$/.test(rule.value) ? null : t('Enter a whole number of orders, starting at zero.');
   return /^\d{1,5}$/.test(rule.value) && Number(rule.value) > 0 && Number(rule.value) <= 36500 ? null : t('Enter 1 to 36,500 whole days.');
 }
 
-/** Amounts never cross a floating point conversion on their way to the shop. */
+/** Stored amounts as people write them, because that is how the form reads them again. */
+export function shownRules(rules: Rule[]): Rule[] {
+  return rules.map((rule) => (rule.field === 'spent' && rule.value.includes('.') ? { ...rule, value: shownNumber(rule.value, 'money') } : rule));
+}
+
+/** "1,500" is what the person means by it, never one and a half. Without a floating point conversion on the way to the shop. */
 export function criteriaOf(segment: Segment, includeName: boolean): string {
   const { name, websiteId, match, rules } = segment;
   return JSON.stringify({
     ...(includeName ? { name: name.trim() } : {}),
     websiteId,
     match,
-    rules: rules.map((rule) => rule.field === 'spent' ? { ...rule, value: rule.value.replace(',', '.') } : rule),
+    rules: rules.map((rule) => rule.field === 'spent' ? { ...rule, value: storedNumber(rule.value) ?? rule.value } : rule),
   });
 }
