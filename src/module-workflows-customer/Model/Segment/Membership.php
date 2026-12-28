@@ -42,10 +42,23 @@ class Membership
         ], 'Matching Customer ID');
         $db->createTemporaryTable($table);
         try {
+            $this->withoutReadLocks();
             $db->query($db->insertFromSelect($this->query->select($segment, null, $at), $matches, ['customer_id']));
             $this->record($segment, $watchIds, $at);
         } finally {
             $db->dropTemporaryTable($matches);
+        }
+    }
+
+    /**
+     * INSERT ... SELECT locks every row it reads by default. New orders and customer saves would wait
+     * until the whole shop is scanned. Applies to the next transaction only, like in Magento's indexer.
+     */
+    private function withoutReadLocks(): void
+    {
+        $db = $this->resource->getConnection();
+        if ($db->getTransactionLevel() === 0) {
+            $db->query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         }
     }
 
@@ -59,6 +72,7 @@ class Membership
     {
         $db = $this->resource->getConnection();
         $watch = $this->resource->getTableName(self::WATCH);
+        $this->withoutReadLocks();
         $db->beginTransaction();
         try {
             $active = $db->fetchAll($db->select()->from($watch, ['watch_id', 'event', 'checked_at'])
