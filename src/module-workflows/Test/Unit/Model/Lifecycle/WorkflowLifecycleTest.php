@@ -557,4 +557,17 @@ class WorkflowLifecycleTest extends TestCase
         $this->assertSame('one', $export['definition']['steps']['s1']['config']['comment']);
         WorkflowImporter::assertEnvelope($export);
     }
+
+    public function testAStepWithoutSettingsKeepsAnObjectInTheFile(): void
+    {
+        $fields = $this->fields('one');
+        $fields['definition'] = '{"schema":5,"entry":"s1","steps":{"s1":{"type":"action","action":"order.hold",'
+            . '"config":{},"next":null}},"ui":{}}';
+        $id = $this->lifecycle->saveDraft(null, $fields);
+        $exporter = new WorkflowExporter($this->lifecycle, new WorkflowFields(new ConditionTypeResolver()));
+        $file = json_decode($exporter->toJson($this->store->repository()->getById($id)));
+
+        $this->assertInstanceOf(\stdClass::class, $file->definition->steps->s1->config);
+        $this->assertInstanceOf(\stdClass::class, $file->definition->ui);
+    }
 }
