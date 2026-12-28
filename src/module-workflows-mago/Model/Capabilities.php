@@ -52,10 +52,10 @@ class Capabilities
             $title = mb_strtolower($label . ' ' . str_replace(['.', '_'], ' ', $code));
             $text = mb_strtolower($group . ' ' . $description . ' ' . ($words[$type . 's'][$code] ?? ''));
             $rank = 0;
-            foreach ($terms as $word) {
-                if (str_contains($title, $word)) {
+            foreach ($terms as $forms) {
+                if (self::hasAny($title, $forms)) {
                     $rank++;
-                } elseif (!str_contains($text, $word)) {
+                } elseif (!self::hasAny($text, $forms)) {
                     continue 2;
                 }
             }
@@ -89,17 +89,32 @@ class Capabilities
      * The assistant asks in English. Accept both "orders" and "order" for the same topic.
      *
      * @param string $query
-     * @return string[]
+     * @return array<int, string[]> what counts as each word
      */
     private function terms(string $query): array
     {
         $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($query), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        return array_unique(array_map(static function (string $word): string {
-            if (preg_match('/^[a-z]{3,}[^su]s$/D', $word)) {
-                return substr($word, 0, -1);
+        return array_map(static fn (string $word): array => match (1) {
+            // "category" isn't part of "categories", so look for both
+            preg_match('/^[a-z]{2,}[^aeiou]y$/D', $word) => [$word, substr($word, 0, -1) . 'ies'],
+            preg_match('/^[a-z]{2,}ies$/D', $word) => [$word, substr($word, 0, -3) . 'y'],
+            preg_match('/^[a-z]{2,}(s|x|ch|sh)es$/D', $word) => [substr($word, 0, -2)],
+            preg_match('/^[a-z]{3,}[^su]s$/D', $word) => [substr($word, 0, -1)],
+            default => [$word],
+        }, array_values(array_unique($words)));
+    }
+
+    /**
+     * @param string[] $forms
+     */
+    private static function hasAny(string $text, array $forms): bool
+    {
+        foreach ($forms as $form) {
+            if (str_contains($text, $form)) {
+                return true;
             }
-            return $word;
-        }, $words));
+        }
+        return false;
     }
 
     /**
