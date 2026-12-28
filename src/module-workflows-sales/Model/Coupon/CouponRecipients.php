@@ -9,6 +9,7 @@ namespace MageOS\WorkflowsSales\Model\Coupon;
 
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\Pdo\Mysql;
 use Magento\Framework\Encryption\EncryptorInterface;
 
 /**
@@ -33,6 +34,7 @@ class CouponRecipients
      */
     public function claim(int $workflowId, string $step, string $person): bool
     {
+        /** @var Mysql $connection */
         $connection = $this->resourceConnection->getConnection();
         $connection->insertArray(
             $this->resourceConnection->getTableName(self::TABLE),

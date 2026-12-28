@@ -57,7 +57,9 @@ class ApprovalRepository implements ApprovalRepositoryInterface
         /** @var ApprovalSearchResultsInterface $searchResults */
         $searchResults = $this->searchResultsFactory->create();
         $searchResults->setSearchCriteria($searchCriteria);
-        $searchResults->setItems($collection->getItems());
+        /** @var ApprovalInterface[] $approvals */
+        $approvals = $collection->getItems();
+        $searchResults->setItems($approvals);
         $searchResults->setTotalCount($collection->getSize());
 
         return $searchResults;

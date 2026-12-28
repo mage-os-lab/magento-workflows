@@ -183,7 +183,10 @@ class SubscriptionManager
             ->addFilter(self::FIELD_RECIPIENT_URL, $recipient, $condition)
             ->create();
 
-        return array_values($this->asyncEventRepository->getList($searchCriteria)->getItems());
+        /** @var AsyncEventInterface[] $subscriptions */
+        $subscriptions = $this->asyncEventRepository->getList($searchCriteria)->getItems();
+
+        return array_values($subscriptions);
     }
 
     private function save(AsyncEventInterface $subscription): void

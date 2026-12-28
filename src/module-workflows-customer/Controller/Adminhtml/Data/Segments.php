@@ -22,6 +22,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Segment picker in the workflow editor. Counts only. Never return matching accounts.
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class Segments extends Action implements HttpPostActionInterface
 {

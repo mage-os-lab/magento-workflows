@@ -52,6 +52,8 @@ class View extends Action implements HttpGetActionInterface
 
         $this->coreRegistry->register('mageos_current_execution', $execution);
 
+        /** @var \Magento\Backend\Model\View\Result\Page $resultPage */
+
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::execution_index');
         $resultPage->getConfig()->getTitle()->prepend(__('Workflow run %1', $execution->getExecutionId()));

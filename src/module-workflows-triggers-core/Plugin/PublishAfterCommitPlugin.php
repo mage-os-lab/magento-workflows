@@ -27,7 +27,7 @@ class PublishAfterCommitPlugin
     }
 
     /**
-     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     * @SuppressWarnings("PHPMD.UnusedFormalParameter")
      *
      * @param array<int|string, mixed> $arguments
      */

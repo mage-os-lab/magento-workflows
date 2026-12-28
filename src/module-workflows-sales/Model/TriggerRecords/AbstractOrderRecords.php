@@ -33,7 +33,7 @@ abstract class AbstractOrderRecords extends AbstractTriggerRecords
 
     /**
      * @param string $table
-     * @param string[] $columns
+     * @param array<int|string, string|\Zend_Db_Expr> $columns
      */
     protected function select(string $table, array $columns, string $idField = 'entity_id'): Select
     {

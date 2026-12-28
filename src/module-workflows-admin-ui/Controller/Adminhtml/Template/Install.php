@@ -30,6 +30,8 @@ use MageOS\WorkflowsAdminUi\Model\EditorUrl;
  * the importer re-authorizes every action against the current admin. "Install
  * as shadow" is default-on; the gallery never enables a workflow. On success it
  * redirects to the workflow edit form with dry-run/review/enable next steps.
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class Install extends Action implements HttpGetActionInterface, HttpPostActionInterface
 {
@@ -61,6 +63,8 @@ class Install extends Action implements HttpGetActionInterface, HttpPostActionIn
         if ($this->getRequest()->isPost() && $this->getRequest()->getParam('install')) {
             return $this->install($code);
         }
+
+        /** @var \Magento\Backend\Model\View\Result\Page $resultPage */
 
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::template_index');

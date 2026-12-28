@@ -74,6 +74,7 @@ class AdminData implements ResolverInterface
                 'removeAdminOrderField' => $this->fields->remove($id, $args['name']),
                 'adminCustomerNote' => $this->notes->get($id),
                 'saveAdminCustomerNote' => $this->notes->save($id, $args['note']),
+                default => throw new \LogicException('No resolver for the field ' . $name),
             };
         } catch (NoSuchEntityException) {
             throw new GraphQlNoSuchEntityException(__('The requested record does not exist.'));
@@ -92,6 +93,7 @@ class AdminData implements ResolverInterface
             'ADD' => $this->tags->add($type, $id, $tags),
             'REMOVE' => $this->tags->remove($type, $id, $tags),
             'REPLACE' => $this->tags->replace($type, $id, $tags),
+            default => throw new \LogicException('Unknown operation ' . $operation),
         };
     }
 

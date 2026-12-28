@@ -40,6 +40,8 @@ class View extends Action implements HttpGetActionInterface
             return $redirect->setPath('mageos_workflows/template/index');
         }
 
+        /** @var \Magento\Backend\Model\View\Result\Page $resultPage */
+
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::template_index');
         $resultPage->getConfig()->getTitle()->prepend(__('Workflow Template'));

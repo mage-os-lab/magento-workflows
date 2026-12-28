@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Search;
 
 use Magento\Eav\Model\Config as EavConfig;
+use Magento\Eav\Model\Entity\AbstractEntity;
 use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
 use Magento\Framework\App\ResourceConnection;
 
@@ -112,7 +113,9 @@ class EavFields
     {
         $label = trim((string) $attribute->getDefaultFrontendLabel());
         $column = 'at_' . $code . '.value';
-        $options = static fn (): array => $attribute->usesSource() ? $attribute->getSource()->getAllOptions(false) : [];
+        $options = static fn (): array => $attribute->usesSource()
+            ? $attribute->getSource()->getAllOptions(false) // @phpstan-ignore arguments.count (only some sources know it)
+            : [];
         return match (true) {
             // The names are only "Base", "Small" and so on
             $attribute->getFrontendInput() === 'media_image' => Field::text(
@@ -153,6 +156,9 @@ class EavFields
      */
     private function getLinkField(string $entityType): string
     {
-        return (string) $this->eavConfig->getEntityType($entityType)->getEntity()->getLinkField();
+        /** @var AbstractEntity $entity */
+        $entity = $this->eavConfig->getEntityType($entityType)->getEntity();
+
+        return (string) $entity->getLinkField();
     }
 }

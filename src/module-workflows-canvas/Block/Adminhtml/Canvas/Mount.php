@@ -38,6 +38,7 @@ use MageOS\Workflows\Model\Trigger\TriggerNotes;
 use MageOS\Workflows\Model\Webapi\ActionMetadataProvider;
 use MageOS\Workflows\Model\Trigger\TriggerSettings;
 use MageOS\Workflows\Model\Validation\ValidationMessage;
+use MageOS\Workflows\Model\WorkflowExecution;
 use MageOS\WorkflowsAdminUi\Model\Execution\RecordLinks;
 use MageOS\WorkflowsAdminUi\Model\Option\CreateForms;
 use MageOS\WorkflowsAdminUi\Model\OptionLabel;
@@ -242,6 +243,7 @@ class Mount extends Template
     }
 
     /**
+     * @param WorkflowExecution $execution
      * @return array{id: int, status: string, startedAt: string, record: array{label: string, url: string}}
      */
     private function describeRun(WorkflowExecutionInterface $execution): array
@@ -264,13 +266,19 @@ class Mount extends Template
         ];
     }
 
+    /**
+     * @return WorkflowExecution|null
+     */
     private function loadExecution(int $executionId): ?WorkflowExecutionInterface
     {
         if ($executionId <= 0) {
             return null;
         }
         try {
-            return $this->executionRepository->getById($executionId);
+            /** @var WorkflowExecution $execution */
+            $execution = $this->executionRepository->getById($executionId);
+
+            return $execution;
         } catch (NoSuchEntityException $e) {
             return null;
         }

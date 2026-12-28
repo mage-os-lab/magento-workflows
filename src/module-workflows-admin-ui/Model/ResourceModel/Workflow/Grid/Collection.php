@@ -59,6 +59,8 @@ class Collection extends SearchResult
 
     /**
      * @inheritDoc
+     *
+     * @return $this
      */
     protected function _initSelect()
     {

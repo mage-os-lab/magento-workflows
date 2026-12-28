@@ -133,7 +133,7 @@ class DraftCompiler
             'name' => $this->compileName($answer['name'] ?? '', $current),
             'conditions_serialized' => $conditions ?? '',
             'definition' => (string) json_encode($definition, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-        ] + ($current?->fields ?? []);
+        ] + ($current->fields ?? []);
         if ($problems === []) {
             array_push($problems, ...$this->variableCheck->findProblems($fields, $current?->fields));
         }

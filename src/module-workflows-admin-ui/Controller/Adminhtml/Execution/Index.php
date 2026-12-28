@@ -25,6 +25,7 @@ class Index extends Action implements HttpGetActionInterface
 
     public function execute(): Page
     {
+        /** @var \Magento\Backend\Model\View\Result\Page $resultPage */
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::execution_index');
         $resultPage->getConfig()->getTitle()->prepend(__('Workflow Runs'));

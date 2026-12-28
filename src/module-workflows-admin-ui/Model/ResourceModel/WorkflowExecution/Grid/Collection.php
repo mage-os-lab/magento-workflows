@@ -70,6 +70,8 @@ class Collection extends SearchResult
 
     /**
      * @inheritDoc
+     *
+     * @return $this
      */
     protected function _initSelect()
     {
@@ -170,6 +172,7 @@ class Collection extends SearchResult
 
     /**
      * @param string[] $states see RunState
+     * @return $this
      */
     private function addStateFilter(array $states): self
     {

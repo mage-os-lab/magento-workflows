@@ -94,7 +94,7 @@ class SaleStarts
         return $productIds === [] ? [] : $this->collectionFactory->create()
             ->setStoreId($storeId)
             ->addAttributeToSelect([...CustomerPrice::ATTRIBUTES, 'visibility', 'tax_class_id'])
-            ->addAttributeToFilter('status', Status::STATUS_ENABLED)
+            ->addAttributeToFilter('status', ['eq' => Status::STATUS_ENABLED])
             ->addIdFilter($productIds);
     }
 

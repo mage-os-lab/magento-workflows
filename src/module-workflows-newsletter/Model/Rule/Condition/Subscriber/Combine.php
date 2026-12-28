@@ -46,6 +46,9 @@ class Combine extends AbstractWorkflowCombine
         );
     }
 
+    /**
+     * @param DataObject $model
+     */
     public function validate(DataObject $model): bool
     {
         return $this->validateModel($model);

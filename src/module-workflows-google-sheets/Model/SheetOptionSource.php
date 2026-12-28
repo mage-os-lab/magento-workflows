@@ -50,9 +50,10 @@ class SheetOptionSource extends AbstractOptionSource
             return self::askToConnect();
         }
         $setting = self::parse($query);
+        $file = $setting['file'] ?? (preg_match(self::LINK, $query, $matches) ? $matches[1] : null);
         if ($setting !== null) {
             $connections = array_intersect_key($connections, [$setting['connection'] => true]);
-        } elseif (!preg_match(self::LINK, $query, $matches)) {
+        } elseif ($file === null) {
             $known = self::filter($this->loadOptions(), $query, self::RESULT_LIMIT);
             return str_starts_with($query, 'http')
                 ? self::hint(__('This is not the link of a Google Sheet. Copy it from the address bar.'))
@@ -61,7 +62,7 @@ class SheetOptionSource extends AbstractOptionSource
         $problem = null;
         foreach ($connections as $connection) {
             try {
-                return $this->toOptions($connection, $setting['file'] ?? $matches[1]);
+                return $this->toOptions($connection, (string) $file);
             } catch (LocalizedException $e) {
                 // Another account may be allowed to open it
                 $problem ??= $e;

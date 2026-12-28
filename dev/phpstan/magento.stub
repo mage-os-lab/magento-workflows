@@ -1,0 +1,207 @@
+<?php
+/**
+ * What Magento really accepts and returns, where its PHPDoc is wrong
+ *
+ * Only add something here after checking the code of the method.
+ */
+
+namespace {
+    class Zend_Db_Expr
+    {
+    }
+
+    class Zend_Db_Select
+    {
+        /**
+         * @param string $cond
+         * @param mixed $value
+         * @param int|string|null $type
+         * @return $this
+         */
+        public function where($cond, $value = null, $type = null);
+
+        /**
+         * @param string $cond
+         * @param mixed $value
+         * @param int|string|null $type
+         * @return $this
+         */
+        public function having($cond, $value = null, $type = null);
+
+        /**
+         * @param array<int, string|Zend_Db_Expr>|string|Zend_Db_Expr $spec
+         * @return $this
+         */
+        public function group($spec);
+
+        /**
+         * @param array<int, string|Zend_Db_Select> $select
+         * @param string $type
+         * @return $this
+         */
+        public function union($select = [], $type = self::SQL_UNION);
+    }
+}
+
+namespace Magento\Framework\DB\Adapter {
+    interface AdapterInterface
+    {
+        /**
+         * @param string $text
+         * @param mixed $value
+         * @param int|string|null $type
+         * @param int|null $count
+         * @return string
+         */
+        public function quoteInto($text, $value, $type = null, $count = null);
+
+        /**
+         * @param string|\Magento\Framework\DB\Select $sql
+         * @param mixed $bind
+         * @return string|false|null false without a row
+         */
+        public function fetchOne($sql, $bind = []);
+    }
+}
+
+namespace Magento\Framework\Data\Collection {
+    abstract class AbstractDb
+    {
+        /**
+         * @param string|string[] $field
+         * @param array<int|string, mixed>|int|string|null $condition
+         * @return $this
+         */
+        public function addFieldToFilter($field, $condition = null);
+
+        /**
+         * @param string $filter
+         * @param string|\Zend_Db_Expr $alias
+         * @param string $group
+         * @return $this
+         */
+        public function addFilterToMap($filter, $alias, $group = 'fields');
+    }
+}
+
+namespace Magento\Framework\View\Page {
+    class Title
+    {
+        /**
+         * @param string|\Magento\Framework\Phrase $prefix
+         * @return void
+         */
+        public function prepend($prefix);
+    }
+}
+
+namespace Magento\Framework\Api {
+    class FilterBuilder
+    {
+        /**
+         * @param string|array<int|string, mixed>|\Zend_Db_Expr $value
+         * @return $this
+         */
+        public function setValue($value);
+    }
+}
+
+namespace Magento\Backend\Model {
+    class Auth
+    {
+        /** @return \Magento\User\Model\User|null */
+        public function getUser();
+    }
+}
+
+namespace Magento\Backend\Block\Widget\Tab {
+    interface TabInterface
+    {
+        /** @return string|\Magento\Framework\Phrase */
+        public function getTabLabel();
+    }
+}
+
+namespace Magento\Customer\Model {
+    class CustomerRegistry
+    {
+        /**
+         * @param int|string $customerId
+         * @return Customer
+         */
+        public function retrieve($customerId);
+    }
+}
+
+namespace Magento\CatalogInventory\Api {
+    interface StockConfigurationInterface
+    {
+        /**
+         * @param bool|int|null $filter
+         * @return array<string, bool>
+         */
+        public function getIsQtyTypeIds($filter = null);
+    }
+}
+
+namespace Magento\Rule\Model\Condition {
+    abstract class AbstractCondition
+    {
+        /** @return string|\Magento\Framework\Phrase */
+        public function getOperatorName();
+
+        /** @return \Magento\Framework\Data\Form\Element\AbstractElement */
+        public function getAttributeElement();
+    }
+}
+
+namespace Magento\Rule\Model {
+    abstract class AbstractModel
+    {
+        /** @return \Magento\Rule\Model\Action\Collection|\Magento\Rule\Model\Condition\Combine */
+        abstract public function getActionsInstance();
+    }
+}
+
+// Only named above, nothing to correct
+namespace Magento\Framework {
+    class Phrase
+    {
+    }
+}
+
+namespace Magento\Framework\DB {
+    class Select
+    {
+    }
+}
+
+namespace Magento\Framework\Data\Form\Element {
+    abstract class AbstractElement
+    {
+    }
+}
+
+namespace Magento\User\Model {
+    class User
+    {
+    }
+}
+
+namespace Magento\Customer\Model {
+    class Customer
+    {
+    }
+}
+
+namespace Magento\Rule\Model\Action {
+    class Collection
+    {
+    }
+}
+
+namespace Magento\Rule\Model\Condition {
+    class Combine
+    {
+    }
+}

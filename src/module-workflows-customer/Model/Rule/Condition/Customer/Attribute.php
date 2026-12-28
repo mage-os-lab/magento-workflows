@@ -86,6 +86,8 @@ class Attribute extends AbstractWorkflowCondition implements SuggestsValuesInter
 
     /**
      * What only an account has never matches for a guest, not even "is not"
+     *
+     * @param DataObject $model
      */
     public function validate(DataObject $model): bool
     {

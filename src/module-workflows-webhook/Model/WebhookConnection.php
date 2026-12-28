@@ -9,6 +9,7 @@ namespace MageOS\WorkflowsWebhook\Model;
 
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\UrlInterface;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\ConnectionTypeInterface;
 
@@ -49,6 +50,7 @@ class WebhookConnection implements ConnectionTypeInterface
      */
     public function getInstructions(): array
     {
+        /** @var Store|null $store */
         $store = $this->stores->getDefaultStoreView();
         $url = $store ? $store->getBaseUrl(UrlInterface::URL_TYPE_LINK, true) : '';
 

@@ -43,7 +43,7 @@ class SaleDetector
         $lastDays = (array) $this->flagManager->getFlagData(self::FLAG);
         $days = [];
         foreach ($this->eventPublisher->isUsed(SaleStarts::EVENT) ? $this->getStoreIds() : [] as $storeId) {
-            $zone = $this->timezone->getConfigTimezone(ScopeInterface::SCOPE_STORE, $storeId);
+            $zone = $this->timezone->getConfigTimezone(ScopeInterface::SCOPE_STORE, (string) $storeId);
             $today = (new \DateTimeImmutable('now', new \DateTimeZone($zone)))->format('Y-m-d');
             // Asked for the first time: from now on
             $lastDay = $lastDays[$storeId] ?? $today;

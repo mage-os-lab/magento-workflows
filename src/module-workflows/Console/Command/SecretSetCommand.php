@@ -12,6 +12,7 @@ use Magento\Framework\Console\Cli;
 use MageOS\Workflows\Model\Secrets\SecretKeyValidator;
 use MageOS\Workflows\Model\Variable\SecretsProviderInterface;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -76,6 +77,7 @@ class SecretSetCommand extends Command
             $question = new Question('Secret value (input hidden): ');
             $question->setHidden(true);
             $question->setHiddenFallback(false);
+            /** @var QuestionHelper $helper */
             $helper = $this->getHelper('question');
             $value = (string) $helper->ask($input, $output, $question);
         }

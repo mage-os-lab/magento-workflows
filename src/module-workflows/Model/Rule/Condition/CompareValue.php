@@ -38,6 +38,9 @@ class CompareValue extends TriggerData
         $this->setType(self::class);
     }
 
+    /**
+     * @param DataObject $model
+     */
     public function validate(DataObject $model): bool
     {
         $ctx = $model->getData(HydrationProviderInterface::KEY_CONTEXT);

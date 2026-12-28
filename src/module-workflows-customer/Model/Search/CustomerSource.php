@@ -98,7 +98,8 @@ class CustomerSource extends RecordSource
             'gender' => Field::select(
                 (string) __('Gender'),
                 'main.gender',
-                fn (): array => $this->eavConfig->getAttribute(self::TYPE, 'gender')->getSource()->getAllOptions(false)
+                fn (): array => $this->eavConfig->getAttribute(self::TYPE, 'gender')->getSource()
+                    ->getAllOptions(false) // @phpstan-ignore arguments.count (only some sources know it)
             ),
             'taxvat' => Field::text((string) __('Tax/VAT Number'), 'main.taxvat'),
             'company' => Field::text((string) __('Company'), 'billing.company'),

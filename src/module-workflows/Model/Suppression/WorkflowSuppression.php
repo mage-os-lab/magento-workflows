@@ -64,6 +64,8 @@ class WorkflowSuppression
 
     /**
      * True while inside a suppression scope or while all workflows are paused
+     *
+     * @phpstan-impure someone can pause them at any time
      */
     public function isSuppressed(): bool
     {

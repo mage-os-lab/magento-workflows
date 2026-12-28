@@ -51,7 +51,7 @@ class TriggerRegistry
     /**
      * Label and well-known fields of an entity type, or null when none are declared.
      *
-     * @return array{type: string, label: string, fields: array<int, array<string, string|null>>}|null
+     * @return array{type: string, label: string, fields: array<int, array{name: string, label: string, sample: ?string}>}|null
      */
     public function getEntity(string $entityType): ?array
     {

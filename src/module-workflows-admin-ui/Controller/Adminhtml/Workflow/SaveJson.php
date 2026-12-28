@@ -19,6 +19,8 @@ use Psr\Log\LoggerInterface;
  * of the classic Save plus expected_version and expected_updated_at, the
  * state the client started from. For a new workflow, template={"code",
  * "version", "parameters"} records where it comes from.
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class SaveJson extends AbstractLifecycleAction
 {

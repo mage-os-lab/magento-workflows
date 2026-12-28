@@ -247,8 +247,8 @@ class VariableResolver
      * Recursively interpolate all string values of a config array.
      * Keys are never interpolated: values, not structure.
      *
-     * @param array<string, mixed> $config
-     * @return array<string, mixed>
+     * @param array<int|string, mixed> $config
+     * @return array<int|string, mixed>
      * @throws TextException
      */
     public function resolveConfig(array $config, ExecutionContext $ctx): array

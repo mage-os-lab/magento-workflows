@@ -26,7 +26,7 @@ class CustomerLockedPlugin
 
     /**
      * @param int $customerId
-     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     * @SuppressWarnings("PHPMD.UnusedFormalParameter")
      */
     public function aroundProcessAuthenticationFailure(
         AuthenticationInterface $subject,

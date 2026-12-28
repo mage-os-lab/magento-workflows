@@ -14,6 +14,7 @@ use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\DryRun\SimulatedChanges;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Relation\RelationContext;
+use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCombine;
 use MageOS\Workflows\Model\Rule\Condition\AbstractWorkflowCondition;
 use MageOS\Workflows\Model\Rule\Condition\CompareValue;
 use MageOS\Workflows\Model\Rule\Condition\TriggerData;
@@ -108,6 +109,7 @@ class ConditionEvaluator
 
         $rule = $this->workflowRuleFactory->create();
         $rule->setEntityType($entityType);
+        /** @var AbstractWorkflowCombine $conditions */
         $conditions = $rule->getConditions();
         // The root is always a group: Magento ignores a single condition in its place, so everything would match
         $isGroup = array_key_exists('conditions', $tree) || is_subclass_of((string) ($tree['type'] ?? ''), Combine::class);
@@ -123,10 +125,10 @@ class ConditionEvaluator
             return false;
         }
 
-        $this->lastConditions = $rule->getConditions();
+        $this->lastConditions = $conditions;
         $this->lastReader = $this->variableResolver->createReader($ctx);
 
-        return (bool)$this->lastConditions->validate($model)
+        return (bool)$conditions->validate($model)
             && !Operators::isUnfinishedExclusion($tree)
             && !($this->lastConditions instanceof Combine && $this->hasWrongValue($this->lastConditions));
     }

@@ -77,6 +77,8 @@ abstract class AbstractWorkflowCondition extends AbstractCondition
      *
      * Parameter is widened from the core AbstractModel to DataObject because
      * workflow snapshots are plain DataObjects, not ORM models.
+     *
+     * @param DataObject $model
      */
     public function validate(DataObject $model): bool
     {

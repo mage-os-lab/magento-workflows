@@ -11,6 +11,7 @@ use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Type;
 use Magento\CatalogInventory\Api\StockConfigurationInterface;
 use Magento\Eav\Model\Config as EavConfig;
+use Magento\Eav\Model\Entity\AbstractEntity;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Store\Model\System\Store as StoreOptions;
@@ -127,7 +128,9 @@ class StockSource extends RecordSource
     public function getJoins(): array
     {
         $name = $this->eavConfig->getAttribute(Product::ENTITY, 'name');
-        $link = (string) $this->eavConfig->getEntityType(Product::ENTITY)->getEntity()->getLinkField();
+        /** @var AbstractEntity $entity */
+        $entity = $this->eavConfig->getEntityType(Product::ENTITY)->getEntity();
+        $link = (string) $entity->getLinkField();
         return [
             'product' => [
                 'catalog_product_entity',

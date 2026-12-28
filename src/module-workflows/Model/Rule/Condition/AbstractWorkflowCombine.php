@@ -73,6 +73,9 @@ abstract class AbstractWorkflowCombine extends Combine
         );
     }
 
+    /**
+     * @param DataObject $model
+     */
     public function validate(DataObject $model): bool
     {
         return $this->setCheckResult($this->validateModel($model));
@@ -107,12 +110,15 @@ abstract class AbstractWorkflowCombine extends Combine
      * The conditions of this group. A group nobody has put anything into doesn't count:
      * it would match everything.
      *
-     * @return \Magento\Rule\Model\Condition\AbstractCondition[]
+     * @return array<int, AbstractWorkflowCondition|AbstractWorkflowCombine>
      */
     protected function getFilledConditions(): array
     {
+        /** @var array<int, AbstractWorkflowCondition|AbstractWorkflowCombine> $conditions */
+        $conditions = (array) $this->getConditions();
+
         return array_values(array_filter(
-            (array) $this->getConditions(),
+            $conditions,
             static fn (mixed $condition): bool => !$condition instanceof self
                 || $condition->getCheckLabel() !== null
                 || $condition->getFilledConditions() !== []
@@ -123,8 +129,8 @@ abstract class AbstractWorkflowCombine extends Combine
      * Stable partition: in-snapshot leaves first, hydration-requiring leaves
      * and nested combines (which may traverse/hydrate) last
      *
-     * @param \Magento\Rule\Model\Condition\AbstractCondition[] $conditions
-     * @return \Magento\Rule\Model\Condition\AbstractCondition[]
+     * @param array<int, AbstractWorkflowCondition|AbstractWorkflowCombine> $conditions
+     * @return array<int, AbstractWorkflowCondition|AbstractWorkflowCombine>
      */
     private function sortForShortCircuit(array $conditions, DataObject $model): array
     {

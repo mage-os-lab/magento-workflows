@@ -74,7 +74,7 @@ class ConditionToSearchCriteria
         // "Any": leaving one out would lose the records that only match this one
         return $filters === [] || in_array(null, $filters, true)
             ? []
-            : [$this->group(array_filter($filters))];
+            : [$this->group($filters)];
     }
 
     public function hasColumn(string $entityType, string $column): bool

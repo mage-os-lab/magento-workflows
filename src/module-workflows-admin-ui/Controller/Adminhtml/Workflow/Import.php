@@ -22,6 +22,8 @@ use Psr\Log\LoggerInterface;
  *
  * POST workflow=<content of the file>, or an uploaded file=<…> => {"ok": true, "workflow_id": 7,
  * "url": "<editor>", "messages": ["Step \"Email the team\": is anna@example.com right for this shop?"]}
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class Import extends AbstractJsonAction implements HttpPostActionInterface
 {

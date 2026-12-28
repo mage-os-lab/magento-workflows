@@ -82,10 +82,11 @@ class ScheduleDescriber implements TriggerDescriberInterface
                 : __('Every %1 days at %2', $interval, $at);
         } elseif ($rule['every'] === Schedule::WEEK) {
             $days = $this->describeDays($rule['days']);
+            $weekdays = implode(',', $rule['days']);
             $text = match (true) {
                 $interval > 1 => __('Every %1 weeks on %2 at %3', $interval, $days, $at),
-                $rule['days'] === [1, 2, 3, 4, 5] => __('Every weekday at %1', $at),
-                $rule['days'] === [1, 2, 3, 4, 5, 6, 7] => __('Every day at %1', $at),
+                $weekdays === '1,2,3,4,5' => __('Every weekday at %1', $at),
+                $weekdays === '1,2,3,4,5,6,7' => __('Every day at %1', $at),
                 default => __('Every %1 at %2', $days, $at),
             };
         } else {

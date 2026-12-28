@@ -23,6 +23,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Check the selected step against local settings. No workflow data or live service test is needed.
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class ActionSetup extends AbstractJsonAction implements HttpPostActionInterface
 {

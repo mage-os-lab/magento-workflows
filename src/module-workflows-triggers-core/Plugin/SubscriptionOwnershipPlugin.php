@@ -41,7 +41,7 @@ class SubscriptionOwnershipPlugin
     ) {
         if (!$this->bypassRegistry->isBypassed()) {
             $this->assertNotOwned((string) $asyncEvent->getRecipientUrl());
-            $this->assertPersistedNotOwned($subject, $asyncEvent->getSubscriptionId());
+            $this->assertPersistedNotOwned($subject, (int) $asyncEvent->getSubscriptionId());
         }
 
         return $proceed($asyncEvent, ...$args);
@@ -74,13 +74,13 @@ class SubscriptionOwnershipPlugin
     /**
      * @throws LocalizedException
      */
-    private function assertPersistedNotOwned(AsyncEventRepositoryInterface $repository, $subscriptionId): void
+    private function assertPersistedNotOwned(AsyncEventRepositoryInterface $repository, ?int $subscriptionId): void
     {
         if (!$subscriptionId) {
             return;
         }
         try {
-            $persisted = $repository->get((int) $subscriptionId);
+            $persisted = $repository->get($subscriptionId);
         } catch (\Exception $exception) {
             return; // nothing persisted -> nothing to protect
         }

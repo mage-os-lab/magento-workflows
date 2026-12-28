@@ -168,7 +168,9 @@ class WorkflowExecutionStepsProvider implements WorkflowExecutionStepsProviderIn
         $collection = $this->stepCollectionFactory->create();
         $collection->addFieldToFilter('execution_id', $executionId);
         $collection->setOrder('step_execution_id', 'ASC');
+        /** @var \MageOS\Workflows\Api\Data\WorkflowExecutionStepInterface[] $steps */
+        $steps = $collection->getItems();
 
-        return $collection->getItems();
+        return $steps;
     }
 }

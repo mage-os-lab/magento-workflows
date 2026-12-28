@@ -113,7 +113,7 @@ class SavedPaymentMethodObserver implements ObserverInterface
             'card_type' => (string) ($details['type'] ?? ''),
             'card_last_digits' => (string) ($details['maskedCC'] ?? ''),
             'expires_at' => (string) $token->getExpiresAt(),
-            'store_id' => (int) $this->customerRegistry->retrieve($token->getCustomerId())->getStoreId(),
+            'store_id' => (int) $this->customerRegistry->retrieve((int) $token->getCustomerId())->getStoreId(),
         ];
     }
 }

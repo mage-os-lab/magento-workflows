@@ -28,6 +28,8 @@ use Psr\Log\LoggerInterface;
  * sends nothing, and leaves no run behind.
  *
  * POST the fields of AbstractTestAction
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class Test extends AbstractTestAction implements HttpPostActionInterface
 {

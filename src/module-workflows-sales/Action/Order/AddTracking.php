@@ -182,7 +182,7 @@ class AddTracking extends AbstractOrderAction implements SimulateableActionInter
      *
      * @param ExecutionContextInterface $ctx
      * @param array<string, mixed> $config
-     * @return array{Order, Shipment, string, string}|ActionResult
+     * @return array{Order, Shipment|null, string, string}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult
     {

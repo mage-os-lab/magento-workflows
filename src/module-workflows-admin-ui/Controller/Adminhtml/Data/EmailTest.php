@@ -23,6 +23,8 @@ use Psr\Log\LoggerInterface;
  * such a step to a workflow can choose it: the text is posted, too.
  *
  * POST the fields of AbstractTestAction, step_key and to => {ok: true, to}
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class EmailTest extends AbstractTestAction implements HttpPostActionInterface
 {

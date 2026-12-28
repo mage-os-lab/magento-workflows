@@ -31,6 +31,7 @@ class Index extends Action implements HttpGetActionInterface
      */
     public function execute(): ResultInterface
     {
+        /** @var \Magento\Backend\Model\View\Result\Page $resultPage */
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::automation');
         $resultPage->getConfig()->getTitle()->prepend(__('How workflows work'));

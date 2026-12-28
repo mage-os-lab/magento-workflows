@@ -28,7 +28,7 @@ class ReadyForPickupPlugin
 
     /**
      * @param int[] $orderIds
-     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     * @SuppressWarnings("PHPMD.UnusedFormalParameter")
      */
     public function afterExecute(
         NotifyOrdersAreReadyForPickupInterface $subject,

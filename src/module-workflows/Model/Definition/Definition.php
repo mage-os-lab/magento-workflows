@@ -510,7 +510,7 @@ class Definition
     {
         $step = $this->getStep($stepKey);
         $edge = static fn (array $node, string $field): ?string =>
-            isset($node[$field]) && $node[$field] !== null ? (string) $node[$field] : null;
+            isset($node[$field]) ? (string) $node[$field] : null;
 
         switch ($step['type'] ?? null) {
             case self::STEP_ACTION:
