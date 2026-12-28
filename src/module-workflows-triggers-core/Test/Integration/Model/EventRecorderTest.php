@@ -33,6 +33,8 @@ class EventRecorderTest extends TestCase
         self::assertFalse($record->supports('customer', self::EVENT));
         self::assertFalse($record->supports('sales_order', 'sales.invoice.unpaid'));
         self::assertFalse($record->supports('sales_order', 'made.up'));
+        self::assertTrue($record->supports('catalog_product', 'catalog.product.updated'));
+        self::assertFalse($record->supports('catalog_product', 'catalog.product.deleted'));
         $before = $this->db()->fetchCol($this->db()->select()->from(
             $this->table('mageos_workflow_execution'),
             'execution_id'

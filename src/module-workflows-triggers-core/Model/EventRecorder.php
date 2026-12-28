@@ -40,7 +40,8 @@ class EventRecorder implements EventRecorderInterface
 
     public function supports(string $entity, string $event): bool
     {
-        return $entity !== '' && $entity !== 'none'
+        // A test needs the record, and a deleted one is gone
+        return $entity !== '' && $entity !== 'none' && !str_ends_with($event, '.deleted')
             && ($this->triggers->getByEvent($event)['entity'] ?? null) === $entity
             && $this->settings->getField($event) === null
             && $this->source->canFire($event);
