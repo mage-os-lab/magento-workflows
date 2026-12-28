@@ -14,6 +14,9 @@ use MageOS\Workflows\Model\Search\SearchException;
  */
 class Period
 {
+    /** From a day last year through the same day this year, also with a February 29 in between */
+    public const MAX_DAYS = 367;
+
     private const PERIOD_CUSTOM = 'custom';
 
     /** period => first and last day */
@@ -126,8 +129,8 @@ class Period
             if ($days['from'] > $days['to']) {
                 return ['to' => (string) __('The first day is after the last day.')];
             }
-            if ($days['from']->diff($days['to'])->days >= 366) {
-                return ['to' => (string) __('Choose up to 366 days for a grouped report.')];
+            if ($days['from']->diff($days['to'])->days >= self::MAX_DAYS) {
+                return ['to' => (string) __('Choose up to %1 days for a grouped report.', self::MAX_DAYS)];
             }
         }
         return [];

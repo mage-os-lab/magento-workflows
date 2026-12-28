@@ -170,7 +170,7 @@ A query cannot execute SQL or select an external data source.
 `net_payments` deducts refunds from the amount paid, and `average_order_value` uses
 the original order total. All names are case insensitive. Quoted values keep their case.
 
-Use the clauses in the order shown. Date ranges cover up to 366 days in the report's time
+Use the clauses in the order shown. Date ranges cover up to 367 days in the report's time
 zone. Queries take up to 2,000 bytes. Keep workflow variables in the condition builder.
 The query itself is literal. The same website selection, permissions and preview controls
 apply in both modes. API authors set `config.report_mode` to `query` and put the text in

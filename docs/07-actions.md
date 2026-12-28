@@ -290,7 +290,7 @@ An empty report returns an empty list. A row is a summary and has no target reco
 | **Group Ordered Products** (`data.product_report`) | SKU, product type, day or store view | Quantity ordered, shipped, refunded or canceled, subtotal before discounts and tax, order count and distinct registered customers |
 
 The same permissions, websites, order conditions, dates and currency rules as **Get Sales
-Figures** apply. Custom dates span at most 366 days. Refunds count against the original order
+Figures** apply. Custom dates span at most 367 days. Refunds count against the original order
 date. An order with several payment methods belongs to one group called **Multiple methods**.
 Guest orders form a single group when grouping by customer ID. Product reports include all
 top-level lines of matching orders. Child lines would count a configured product twice.

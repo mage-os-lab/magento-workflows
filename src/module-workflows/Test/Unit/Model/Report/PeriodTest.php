@@ -9,6 +9,8 @@ namespace MageOS\Workflows\Test\Unit\Model\Report;
 
 use MageOS\Workflows\Model\Report\CalendarGroup;
 use MageOS\Workflows\Model\Report\Period;
+use MageOS\Workflows\Model\Report\QueryPeriod;
+use MageOS\Workflows\Model\Report\QueryWords;
 use PHPUnit\Framework\TestCase;
 
 class PeriodTest extends TestCase
@@ -43,12 +45,22 @@ class PeriodTest extends TestCase
         self::assertSame([], Period::problems($range));
         self::assertSame([], Period::problems(['from' => '{{ trigger.start }}'] + $range));
         foreach ([
-            ['to' => '2025-01-01'], ['to' => '2024-02-31'], ['to' => '2023-12-31'], ['from' => ''],
+            ['to' => '2025-01-02'], ['to' => '2024-02-31'], ['to' => '2023-12-31'], ['from' => ''],
             ['period' => 'unknown'], ['from' => ['x']], ['period' => ['today']],
         ] as $invalid) {
             self::assertTrue([] !== Period::problems($invalid + $range));
         }
         self::assertTrue([] !== Period::problems(['from' => '{{ trigger.start }}'] + $range, false));
+    }
+
+    public function testTheDayAYearAgoWorksAcrossFebruary29(): void
+    {
+        foreach (['2027-12-28', '2028-02-29', '2028-12-28', '2029-02-28'] as $today) {
+            $range = QueryPeriod::read(QueryWords::read('SINCE -1y'), new \DateTimeImmutable($today));
+            self::assertSame($today, $range['to']);
+            $days = iterator_to_array(CalendarGroup::keys('day', $range['from'], $range['to']));
+            self::assertSame([$range['from'], $today], [reset($days), end($days)]);
+        }
     }
 
     public function testLocalDaysAreGroupedAcrossTheTwoClockChangesWithoutDatabaseTimeZoneTables(): void

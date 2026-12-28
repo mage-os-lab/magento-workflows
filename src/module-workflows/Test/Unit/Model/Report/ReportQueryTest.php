@@ -151,7 +151,7 @@ class ReportQueryTest extends TestCase
             'FROM sales SHOW orders, orders SINCE today', 'FROM sales SHOW missing SINCE today',
             'FROM sales SHOW orders WHERE other = 1 SINCE today', 'FROM sales SHOW orders WHERE status = Open SINCE today',
             'FROM sales SHOW orders GROUP BY field SINCE today', 'FROM sales SHOW orders TIMESERIES status DURING today',
-            'FROM sales SHOW orders SINCE 2024-01-01 UNTIL 2025-01-01', 'FROM sales SHOW orders DURING custom',
+            'FROM sales SHOW orders SINCE 2024-01-01 UNTIL 2025-01-02', 'FROM sales SHOW orders DURING custom',
             'FROM sales SHOW orders SINCE today UNTIL yesterday', 'FROM sales SHOW orders SINCE 2024-02-30',
             'FROM sales SHOW orders SINCE today ORDER BY customers', 'FROM sales SHOW orders LIMIT 2',
             'FROM sales SHOW orders SINCE today LIMIT 0', 'FROM sales SHOW orders SINCE today LIMIT 101',

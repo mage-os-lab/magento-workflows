@@ -58,7 +58,7 @@ class CalendarGroup
             'year' => [$date->modify('first day of january this year'), '+1 year', 'Y'],
             default => throw new \InvalidArgumentException('Unknown report group'),
         };
-        for ($count = 0; $count < 366 && $date <= $last; ++$count) {
+        for ($count = 0; $count < Period::MAX_DAYS && $date <= $last; ++$count) {
             $key = $date->format($format);
             yield $group === 'quarter' ? $key . '-Q' . (intdiv((int) $date->format('n') - 1, 3) + 1) : $key;
             $date = $date->modify($step);

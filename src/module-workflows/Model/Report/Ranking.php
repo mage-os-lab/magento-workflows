@@ -103,7 +103,7 @@ class Ranking
             throw new \InvalidArgumentException('Unknown report column');
         }
         // A time series needs all its dates before filling gaps, sorting and taking the requested page.
-        // This is at most 366 grouped rows, regardless of the number of source records.
+        // This is at most one grouped row per day, regardless of the number of source records.
         $series = ($config['time_series'] ?? false) === true
             && in_array($config['group_by'] ?? '', CalendarGroup::NAMES, true);
         $limit = max(1, min(self::MAX_ROWS, (int) ($config['limit'] ?? self::DEFAULT_ROWS)));
@@ -115,7 +115,7 @@ class Ranking
             ->from(['report' => $groups])
             ->columns(['row_count' => new \Zend_Db_Expr('COUNT(*) OVER ()')])
             ->order('report.' . $column . (($config['direction'] ?? 'desc') === 'asc' ? ' ASC' : ' DESC'))
-            ->limit($series ? 366 : $limit);
+            ->limit($series ? Period::MAX_DAYS : $limit);
         if ($column !== 'group_key') {
             $query->order('report.group_key ASC');
         }
