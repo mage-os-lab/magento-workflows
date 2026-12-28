@@ -121,3 +121,14 @@ test('Run Code keeps the phone panel anchored when the editor scrolls to the fun
   const bottom = await panel.evaluate((el) => el.getBoundingClientRect().bottom);
   expect(bottom).toBeCloseTo(await page.locator('.wfe-main').evaluate((el) => el.getBoundingClientRect().bottom), 0);
 });
+
+test('a name that starts with a digit never ends up in another result', async ({ page }) => {
+  const editor = await open(page, { inputs: '{}', outputs: '{"total":"number","rate":"number"}', code: 'x' });
+  const second = page.getByRole('textbox', { name: 'Result name 2' });
+  await second.press('ControlOrMeta+a');
+  await page.keyboard.type('2');
+  await expect(page.locator('.wfe-entries [role=alert]')).toContainText('Start names with a letter.');
+  await page.keyboard.type('nd_rate');
+  await expect(second).toHaveValue('2nd_rate');
+  expect((await editor.saved()).steps.s1.config).toMatchObject({ outputs: '{"total":"number","2nd_rate":"number"}' });
+});

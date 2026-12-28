@@ -14,6 +14,7 @@ import {
   incomingPoints,
   insertStep,
   keepingLoops,
+  loopLevels,
   moving,
   stepChoice,
   NOT_IN_LOOPS,
@@ -161,7 +162,7 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
       here: '',
       itself: t('It can’t come after itself.'),
       end: t('Only possible at the end of a path.'),
-      loop: pausing ? about(pausing.id, notInLoops(stepChoice(pausing.data.step)), t('“%1” isn’t possible inside a loop.')) : t('Not possible inside a loop.'),
+      loop: pausing ? about(pausing.id, notInLoops(stepChoice(pausing.data.step)), t('“%1” isn’t possible inside a loop.')) : parts.some(({ data }) => data.step.type === 'foreach') ? notInLoops('foreach') : t('Not possible inside a loop.'),
     };
     // Steps for the item of a loop stay inside it
     const bound = parts.flatMap(({ id, data }) => {
@@ -326,12 +327,12 @@ export function useSteps({ doc, shop, selected, isFormOpen, locked, change, sele
   const whyNotPaste = (clip: Clip): WhyNot => {
     const steps = Object.entries(clip.steps);
     const pausing = steps.find(([, step]) => NOT_IN_LOOPS.includes(stepChoice(step)));
-    const hasLoop = steps.some(([, step]) => step.type === 'foreach');
+    const levels = loopLevels(clip);
     const title = pausing && (clip.labels?.[pausing[0]]?.title || describeStep(pausing[1], config).title);
     const isEnd = (clip.ends ?? edgeHandles(clip.steps[clip.entry])).length === 0;
     return (point) => {
       const depth = loopsAt(graph, point).length;
-      if (hasLoop && depth >= 2) return notInLoops('foreach');
+      if (levels > 0 && depth + levels > 2) return notInLoops('foreach');
       if (pausing && depth > 0) {
         return steps.length === 1 ? notInLoops(stepChoice(pausing[1])) : t('“%1” isn’t possible inside a loop.').replace('%1', title as string);
       }

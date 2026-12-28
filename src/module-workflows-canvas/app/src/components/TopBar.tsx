@@ -10,6 +10,7 @@ import type { Saving } from '../flow/useSaving';
 import { keyLabel } from '../keys';
 import { Icon } from './icons';
 import { CommandMenu, type Command } from './Menu';
+import { useUncommitted } from './useUncommitted';
 
 interface Props {
   name: string;
@@ -118,6 +119,8 @@ export function TopBar(props: Props): JSX.Element {
 function NameField({ name, readOnly, onRename }: { name: string; readOnly: boolean; onRename: (name: string) => void }): JSX.Element {
   const [text, setText] = useState(name);
   useEffect(() => setText(name), [name]);
+  const isNew = !readOnly && text.trim() !== '' && text.trim() !== name;
+  useUncommitted(isNew, () => onRename(text.trim()));
   if (readOnly) {
     return <h1 className="wfe-name" title={name}>{name}</h1>;
   }
@@ -133,7 +136,7 @@ function NameField({ name, readOnly, onRename }: { name: string; readOnly: boole
         size={1}
         maxLength={255}
         onChange={(e) => setText(e.target.value)}
-        onBlur={() => (text.trim() === '' ? setText(name) : text !== name && onRename(text.trim()))}
+        onBlur={() => (isNew ? onRename(text.trim()) : setText(name))}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.currentTarget.blur();

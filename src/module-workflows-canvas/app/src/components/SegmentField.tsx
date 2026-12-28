@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { messageOf } from '../flow/api';
 import { bodyOf, send } from '../flow/http';
-import { criteriaOf, included, initialRule, presets, problem, type Choices, type Segment, type SegmentOption, type SegmentSuggestion } from '../flow/segmentRules';
+import { criteriaOf, included, initialRule, presets, problem, shownRules, type Choices, type Segment, type SegmentOption, type SegmentSuggestion } from '../flow/segmentRules';
 import { numberLabel, plural, t } from '../i18n';
 import type { MountConfig } from '../types';
 import { labelled } from './FormState';
@@ -75,7 +75,7 @@ function SegmentDialog({ config, value, suggestion, onClose, onChange }: Props &
       const segment: Segment = value
         ? (await bodyOf(send<{ segment: Segment }>({ formKey }, url, { task: 'read', code: value }, controller.signal))).segment
         : { websiteId: Number(site.value), name: '', match: suggestion?.match ?? 'all', rules: suggestion?.rules ?? [initialRule('orders')] };
-      if (!controller.signal.aborted) setData({ choices, segment });
+      if (!controller.signal.aborted) setData({ choices, segment: { ...segment, rules: shownRules(segment.rules) } });
     };
     void load().catch((reason) => { if (!controller.signal.aborted) setError(messageOf(reason)); });
     return () => controller.abort();

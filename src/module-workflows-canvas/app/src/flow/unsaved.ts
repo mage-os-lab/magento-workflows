@@ -3,7 +3,7 @@
  * See LICENSE.txt for license details.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Doc } from './doc';
 import type { Saving } from './useSaving';
 
@@ -28,12 +28,22 @@ export function storedUnsaved(id: number): Unsaved | null {
 }
 
 /** Keeps what the server didn't take until it did, so signing in again or a reload costs nothing. Only this window has it. */
-export function useKeptUnsaved(id: number, doc: Doc, saving: Saving): void {
+export function useKeptUnsaved(id: number, doc: Doc, saving: Saving, isPreview = false): void {
   const { phase, base, latest } = saving;
+  const startedNew = useRef(id === 0 && !isPreview);
   useEffect(() => {
+    if (isPreview || (id === 0 && !startedNew.current)) {
+      return;
+    }
     if (phase === 'saved') {
-      sessionStorage.removeItem(key(0));
-      sessionStorage.removeItem(key(id));
+      // Only a successful first save of this new workflow can clear its recovery copy.
+      if (id !== 0) {
+        if (startedNew.current) {
+          sessionStorage.removeItem(key(0));
+          startedNew.current = false;
+        }
+        sessionStorage.removeItem(key(id));
+      }
     } else if (phase !== 'dirty' && phase !== 'saving') {
       const { version = 0, updatedAt = null } = latest() ?? {};
       try {
@@ -42,5 +52,5 @@ export function useKeptUnsaved(id: number, doc: Doc, saving: Saving): void {
         // The browser has no room for it. The question before leaving the page stays.
       }
     }
-  }, [id, doc, phase, base, latest]);
+  }, [id, doc, phase, base, latest, isPreview]);
 }

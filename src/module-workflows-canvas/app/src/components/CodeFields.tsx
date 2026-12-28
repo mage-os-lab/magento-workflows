@@ -103,11 +103,14 @@ interface NamedProps<T> {
   details?: (name: string, value: T, change: (value: T) => void) => ReactNode;
 }
 
-/** A temporary duplicate while typing must never overwrite an existing mapping. */
+/** JavaScript moves names that are only digits to the front of an object, and the cursor would be in another row. */
+const isMoved = (name: string): boolean => /^\d+$/.test(name) || name === '__proto__';
+
+/** A name that can't be stored yet while typing must never overwrite or move an existing mapping. */
 function NamedFields<T>({ kind, entries, initial, readOnly, control, details, save }: NamedProps<T>): JSX.Element {
   const id = useId();
   const { list, added } = useNewEntry<HTMLDivElement>();
-  const [duplicate, setDuplicate] = useState<{ index: number; value: string }>();
+  const [held, setHeld] = useState<{ index: number; value: string }>();
   const edit = (values: Fields<T>): void => save(Object.fromEntries(values));
   const add = (): void => {
     edit([...entries, [nextName(entries, kind), initial]]);
@@ -120,20 +123,20 @@ function NamedFields<T>({ kind, entries, initial, readOnly, control, details, sa
       {entries.map(([name, value], i) => {
         const change = (v: T): void => edit(replaceAt(entries, i, [name, v]));
         const rename = (v: string): void => {
-          if (entries.some(([key], j) => key === v && i !== j)) {
-            setDuplicate({ index: i, value: v });
+          if (isMoved(v) || entries.some(([key], j) => key === v && i !== j)) {
+            setHeld({ index: i, value: v });
           } else {
-            setDuplicate(undefined);
+            setHeld(undefined);
             edit(replaceAt(entries, i, [v, value]));
           }
         };
-        const wrong = duplicate?.index === i;
+        const wrong = held?.index === i;
         const label = id + '-' + i;
         return (
           <div key={i} data-entry>
             <div className="wfe-script__row">
-              <input aria-label={labels[kind] + ' ' + (i + 1)} value={wrong ? duplicate.value : name} spellCheck={false} autoCapitalize="off"
-                disabled={readOnly} aria-invalid={wrong} onChange={(e) => rename(e.target.value)} onBlur={() => setDuplicate(undefined)} />
+              <input aria-label={labels[kind] + ' ' + (i + 1)} value={wrong ? held.value : name} spellCheck={false} autoCapitalize="off"
+                disabled={readOnly} aria-invalid={wrong} onChange={(e) => rename(e.target.value)} onBlur={() => setHeld(undefined)} />
               <span className="wfe-sr" id={label}>{t('Value for %1').replace('%1', name)}</span>
               {control(name, value, change, label)}
               {!readOnly && (
@@ -142,7 +145,7 @@ function NamedFields<T>({ kind, entries, initial, readOnly, control, details, sa
                 </button>
               )}
             </div>
-            {wrong && <span className="is-error" role="alert">{t('This name is already in use.')}</span>}
+            {wrong && <span className="is-error" role="alert">{isMoved(held.value) ? t('Start names with a letter. Use up to 64 letters, numbers or underscores.') : t('This name is already in use.')}</span>}
             {details?.(name, value, change)}
           </div>
         );

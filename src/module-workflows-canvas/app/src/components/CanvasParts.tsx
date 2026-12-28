@@ -15,6 +15,7 @@ import { followPointer } from '../flow/drag';
 import type { Mark } from '../flow/overlays';
 import { textClass, written } from './cardSize';
 import { Icon, type IconName } from './icons';
+import { useUncommitted } from './useUncommitted';
 
 export interface CanvasActions {
   readOnly: boolean;
@@ -232,6 +233,7 @@ export const StickyNote = memo(function StickyNote({ data }: NodeProps & { data:
     const timer = setTimeout(() => latest.current.changeNote(note.id, { text }), 1000);
     return () => clearTimeout(timer);
   }, [text, note.id, note.text]);
+  useUncommitted(!actions.readOnly && text.trim() !== '' && text !== note.text, () => latest.current.changeNote(note.id, { text }));
   useEffect(() => {
     if (note.text === '') {
       field.current?.focus({ preventScroll: true });

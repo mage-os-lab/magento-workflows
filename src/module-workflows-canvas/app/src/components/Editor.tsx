@@ -84,19 +84,22 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
   const api = useMemo(() => new Api(mounted), [mounted]);
   const history = useDocHistory(() => ({ ...docFrom(mounted, workflow), todo: storedTodo(mounted) }));
   const { change } = history;
+  const [template, setTemplate] = useState<TemplateSetup | null>(workflow.id === 0 ? (mounted.template ?? null) : null);
   // What couldn't be saved before the page was closed. Whether somebody changed the workflow since then is up to the first save.
   const [unsaved] = useState(() => {
-    const kept = readOnly ? null : storedUnsaved(workflow.id);
+    // Behind the preview of a template it would be saved as if it was a part of it
+    const kept = readOnly || template !== null ? null : storedUnsaved(workflow.id);
     return kept !== null && !isSameWorkflow(kept.doc, history.doc) ? kept : null;
   });
   const [start] = useState(() => {
     const state = savedState(workflow);
     return { state: state && unsaved ? { ...state, version: unsaved.version, updatedAt: unsaved.updatedAt } : state, base: unsaved?.base, messages: mounted.messages };
   });
-  const saving = useSaving(api, history.doc, start, !readOnly && hasTrigger(history.doc));
+  const { meta: currentMeta } = history.doc;
+  const renamed = workflow.id === 0 && currentMeta.name !== '' && currentMeta.name !== nameForTrigger(currentMeta, mounted.triggers);
+  const saving = useSaving(api, history.doc, start, !readOnly && hasTrigger(history.doc), renamed);
   /** @see showVersion */
   const [version, setVersion] = useState<{ /** null = what somebody else saved in the meantime */ number: number | null; doc: Doc; before: Doc | null } | null>(null);
-  const [template, setTemplate] = useState<TemplateSetup | null>(workflow.id === 0 ? (mounted.template ?? null) : null);
   const [stepsOnly, setStepsOnly] = useState(false);
   const [answers, setAnswers] = useState<Record<string, unknown>>(() => Object.fromEntries((mounted.template?.questions ?? []).map((q) => [q.name, q.default ?? ''])));
   const preview = useMemo(() => (template ? fromTemplate(template, answers, mounted) : null), [template, answers, mounted]);
@@ -395,6 +398,8 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
   const discard = async (): Promise<void> => {
     setBusy(true);
     try {
+      // What was typed a moment ago would otherwise be saved after this and become a draft again
+      await saving.flush();
       const answer = await saving.ask((stored, seen) => api.discardDraft(stored, seen));
       if (answer === null) {
         return;
@@ -414,7 +419,7 @@ export function Editor({ config: mounted, workflow, readOnly, narrow }: { config
     }
   };
   useStoredTodo(id, history.doc.todo ?? []);
-  useKeptUnsaved(id, history.doc, saving);
+  useKeptUnsaved(id, history.doc, saving, readOnly || template !== null);
   useEffect(() => {
     if (unsaved) {
       change(() => unsaved.doc);

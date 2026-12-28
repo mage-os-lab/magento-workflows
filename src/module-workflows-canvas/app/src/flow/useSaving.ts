@@ -76,10 +76,10 @@ export interface Start {
  * Saves every change as a draft. The live workflow stays as it is until the
  * merchant applies the changes, so there is nothing to lose and no save button.
  */
-export function useSaving(api: Api, doc: Doc, start: Start, isAllowed: boolean): Saving {
+export function useSaving(api: Api, doc: Doc, start: Start, isAllowed: boolean, renamed = false): Saving {
   const [saved, setSaved] = useState(start.state);
   // Whoever only looks at the starts leaves nothing behind
-  const enabled = isAllowed && (saved !== null || doc.graph.nodes.length > 0);
+  const enabled = isAllowed && (saved !== null || renamed || doc.graph.nodes.length > 0 || doc.conditions !== null || Object.keys(doc.startConfig).length > 0);
   const [phase, setPhase] = useState<Saving['phase']>('saved');
   /** In a row */
   const [failures, setFailures] = useState(0);
