@@ -253,6 +253,7 @@ class TextLogicTest extends TestCase
             '{{ "invalid!" | base64_decode }}',
             '{{ "/w==" | base64_decode }}',
             '{{ trigger.items | sha256 }}',
+            '{{ trigger.items | map: "sku" | sha256 }}',
             '{{ "ABC" | hmac_sha256: secrets.missing }}',
             '{{ "ABC" | hmac_sha256: "never-echo" }}',
             ...(!in_array('blake3', hash_algos(), true) ? ['{{ "ABC" | blake3 }}'] : []),

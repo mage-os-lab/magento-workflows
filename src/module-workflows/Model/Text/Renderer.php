@@ -22,6 +22,7 @@ class Renderer
     private const MAX_REPEATS = 10000;
     private const MAX_LENGTH = 2000000;
     private const PICTURE_WIDTH = 240;
+    private const SIGNING_FILTERS = ['hmac_sha256', 'hmac_sha1', 'sha256', 'sha1', 'md5', 'blake3'];
     private const LITERALS = ['true' => true, 'false' => false, 'nil' => null, 'null' => null, 'empty' => '', 'blank' => ''];
 
     private int $repeats = 0;
@@ -150,11 +151,7 @@ class Renderer
         $isLiteral = preg_match('/^["\'\-\d]/', $value) === 1;
         $path = $value;
         $value = $isLiteral ? $this->getValue($value) : $this->getVariable($value);
-        if (is_array($value) && in_array($filters[0][0] ?? '', [
-            'hmac_sha256', 'hmac_sha1', 'sha256', 'sha1', 'md5', 'blake3',
-        ], true)) {
-            throw new TextException((string) __('Choose text to sign. Use the json filter for a list.'));
-        }
+        $this->refuseListToSign($filters[0][0] ?? '', $value);
         // A list is only of use to a filter for lists. Without one it prints nothing.
         if (is_array($value) && ($filters === [] || !$this->filters->takesList($filters[0][0]))) {
             $value = '';
@@ -170,6 +167,7 @@ class Renderer
         }
         $isHtml = false;
         foreach ($filters as [$name, $arguments]) {
+            $this->refuseListToSign($name, $value);
             if ($name === 'money' && $arguments === [] && !$isLiteral && $this->currencyOf !== null) {
                 // An order in francs stays one in a shop that counts in euros
                 $currency = ($this->currencyOf)($this->normalizePath($path), $this->getLocalRecord($path));
@@ -177,7 +175,7 @@ class Renderer
             }
             if ($name === 'hmac_sha256' || $name === 'hmac_sha1') {
                 // A loop variable named "secrets" must never supply a signing key.
-                if ($this->sign === null || is_array($value)) {
+                if ($this->sign === null) {
                     throw new TextException((string) __('Choose text to sign. Use the json filter for a list.'));
                 }
                 $value = ($this->sign)(
@@ -209,6 +207,16 @@ class Renderer
             $isHtml = true;
         }
         return $this->write === null ? $text : ($this->write)($text, $isHtml);
+    }
+
+    /**
+     * Other filters leave a list as it is. Here that would show what the merchant wanted to hide.
+     */
+    private function refuseListToSign(string $filter, mixed $value): void
+    {
+        if (is_array($value) && in_array($filter, self::SIGNING_FILTERS, true)) {
+            throw new TextException((string) __('Choose text to sign. Use the json filter for a list.'));
+        }
     }
 
     /**
