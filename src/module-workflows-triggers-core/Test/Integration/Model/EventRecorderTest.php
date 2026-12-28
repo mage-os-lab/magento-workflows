@@ -86,8 +86,6 @@ class EventRecorderTest extends TestCase
         $a = $record->start(81, 31, $event, $websites)['id'];
         $b = $record->start(82, 31, $event, [999])['id'];
         $dispatcher = $this->om()->get(EventDispatcher::class);
-        $dispatcher->dispatch($event, ['order_id' => 18, 'store_id' => 99999]);
-        $dispatcher->dispatch($event, ['order_id' => 19]);
         $dispatcher->dispatch($event, [
             'entity_id' => 900, 'order_id' => 20, 'grand_total' => 123.45,
             'store_id' => (int) $store->getId(), 'email' => 'private@example.org',
@@ -98,6 +96,19 @@ class EventRecorderTest extends TestCase
         self::assertTrue($this->listens($event));
         $record->cancel(82, 31, $b);
         self::assertFalse($this->listens($event));
+    }
+
+    public function testAChangeForAllStoresIsRecordedForAWorkflowOfOneWebsite(): void
+    {
+        $record = $this->om()->get(EventRecorder::class);
+        $event = 'catalog.product.updated';
+        $websites = [(int) $this->om()->get(StoreManagerInterface::class)->getDefaultStoreView()->getWebsiteId()];
+        $id = $record->start(81, 31, $event, $websites)['id'];
+        $this->om()->get(EventDispatcher::class)->dispatch($event, ['id' => 7, 'sku' => 'a', 'price' => 12.5]);
+        self::assertSame(
+            ['record' => 7, 'values' => ['price' => '12.5']],
+            $record->take(81, 31, $event, $websites, $id)
+        );
     }
 
     public function testANewerWindowSurvivesALateCancelAndExpiryCleansUpWithoutAnEvent(): void

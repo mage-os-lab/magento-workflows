@@ -10,10 +10,9 @@ namespace MageOS\WorkflowsTriggersCore\Model;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Encryption\EncryptorInterface;
 use Magento\Framework\Exception\LocalizedException;
-use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Lock\LockManagerInterface;
-use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\EventRecorderInterface;
+use MageOS\Workflows\Model\Engine\WebsiteScope;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
 use MageOS\Workflows\Model\Trigger\TriggerSettings;
 
@@ -35,7 +34,7 @@ class EventRecorder implements EventRecorderInterface
         private readonly AsyncEventsTriggerSource $source,
         private readonly TriggerRegistry $triggers,
         private readonly TriggerSettings $settings,
-        private readonly StoreManagerInterface $stores
+        private readonly WebsiteScope $websiteScope
     ) {
     }
 
@@ -122,16 +121,8 @@ class EventRecorder implements EventRecorderInterface
     public function capture(string $event, array $data): void
     {
         $sample = EventSample::read($data);
-        $store = filter_var($data['store_id'] ?? null, FILTER_VALIDATE_INT);
-        $website = 0;
-        if ($store > 0) {
-            try {
-                $website = (int) $this->stores->getStore($store)->getWebsiteId();
-            } catch (NoSuchEntityException) {
-                // A scoped listener cannot accept a delivery of unknown origin.
-            }
-        }
-        $this->change(function () use ($event, $sample, $website): void {
+        $store = (int) ($data['store_id'] ?? 0);
+        $this->change(function () use ($event, $sample, $store): void {
             $db = $this->resource->getConnection();
             $table = $this->resource->getTableName(self::TABLE);
             if ($sample !== null) {
@@ -139,7 +130,8 @@ class EventRecorder implements EventRecorderInterface
                     ->where('event_name = ?', $event)->where('sample IS NULL')->where('expires_at > ?', time()));
                 foreach ($rows as $user => $scope) {
                     $ids = json_decode($scope, true, 3, JSON_THROW_ON_ERROR);
-                    if ($ids !== [] && !in_array($website, $ids, true)) {
+                    // The same rule as for a run: a change for all stores counts for every website
+                    if (!$this->websiteScope->contains($ids, $store)) {
                         continue;
                     }
                     $db->update($table, [
