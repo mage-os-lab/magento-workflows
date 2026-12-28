@@ -31,6 +31,10 @@ class DataProvider extends AbstractDataProvider
      */
     private ?array $loadedData = null;
 
+    /**
+     * @param array<string, mixed> $meta
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         $name,
         $primaryFieldName,
@@ -48,6 +52,9 @@ class DataProvider extends AbstractDataProvider
         parent::__construct($name, $primaryFieldName, $requestFieldName, $meta, $data);
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getData(): array
     {
         if (!$this->authorization->isAllowed('MageOS_Workflows::manage')) {
@@ -137,6 +144,8 @@ class DataProvider extends AbstractDataProvider
      * The "Execution Log" fieldset embeds the executions listing filtered by workflow_id;
      * on the new-workflow form there is no id to filter by yet, so hide it. Without the
      * permission to turn workflows on or off, the status can only be read.
+     *
+     * @return array<string, mixed>
      */
     public function getMeta(): array
     {

@@ -23,6 +23,9 @@ class Index extends Container
      */
     protected $_template = 'MageOS_WorkflowsAdminUi::workflow/index.phtml';
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly EditorUrl $editorUrl,

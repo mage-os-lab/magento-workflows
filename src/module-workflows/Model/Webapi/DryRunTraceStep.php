@@ -16,6 +16,10 @@ use MageOS\Workflows\Model\DryRun\TraceStep;
  */
 class DryRunTraceStep implements DryRunTraceStepInterface
 {
+    /**
+     * @param string[] $pathIds
+     * @param string[] $notes
+     */
     public function __construct(
         private readonly string $stepKey,
         private readonly string $type,

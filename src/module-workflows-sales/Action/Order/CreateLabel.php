@@ -233,8 +233,8 @@ class CreateLabel extends AbstractOrderAction implements SimulateableActionInter
      *
      * @param ExecutionContextInterface $ctx
      * @param Order $order
-     * @param array $config
-     * @return array{Shipment, array}|ActionResult
+     * @param array<string, mixed> $config
+     * @return array{Shipment, array<int|string, mixed>}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, Order $order, array $config): array|ActionResult
     {

@@ -28,6 +28,9 @@ class DirectoryOptions
     ) {
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getCountries(): array
     {
         return $this->country->toOptionArray(true);

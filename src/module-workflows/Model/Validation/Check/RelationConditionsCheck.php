@@ -82,6 +82,9 @@ class RelationConditionsCheck implements CheckInterface
         return is_array($tree) && $this->walk($tree);
     }
 
+    /**
+     * @param array<string, mixed> $node
+     */
     private function walk(array $node): bool
     {
         $children = $node['conditions'] ?? null;
@@ -100,6 +103,9 @@ class RelationConditionsCheck implements CheckInterface
         return false;
     }
 
+    /**
+     * @param array<string, mixed> $node
+     */
     private function isRelatedEntity(array $node): bool
     {
         return ($node['type'] ?? null) === RelatedEntityCombine::class;
@@ -108,6 +114,8 @@ class RelationConditionsCheck implements CheckInterface
     /**
      * NOT EXISTS is value 0 (EXISTS is 1). An absent value defaults to EXISTS,
      * so only an explicit falsey value forbids children.
+     *
+     * @param array<string, mixed> $node
      */
     private function isNotExists(array $node): bool
     {

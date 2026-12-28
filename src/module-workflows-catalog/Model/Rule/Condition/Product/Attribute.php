@@ -49,6 +49,9 @@ class Attribute extends AbstractWorkflowCondition
      */
     private ?array $aggregateAttributes = null;
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly ProductAttributeCollectionFactory $attributeCollectionFactory,
@@ -164,7 +167,7 @@ class Attribute extends AbstractWorkflowCondition
     }
 
     /**
-     * @return array
+     * @return array<int|string, mixed>
      */
     public function getValueSelectOptions()
     {

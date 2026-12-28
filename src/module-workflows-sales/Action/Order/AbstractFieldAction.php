@@ -47,7 +47,7 @@ abstract class AbstractFieldAction extends AbstractOrderAction
     /**
      * Code of the chosen field, or a final failure
      *
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return string|ActionResult
      */
     protected function chosenField(array $config): string|ActionResult

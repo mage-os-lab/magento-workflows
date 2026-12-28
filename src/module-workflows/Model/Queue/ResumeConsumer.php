@@ -279,6 +279,9 @@ class ResumeConsumer
         $execution->setWaitingEvent(null);
     }
 
+    /**
+     * @param array<string, mixed> $output
+     */
     private function injectStepOutput(WorkflowExecutionInterface $execution, string $stepKey, array $output): void
     {
         $raw = $execution->getContext();

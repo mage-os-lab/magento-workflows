@@ -153,7 +153,7 @@ class Newsletter extends AbstractCustomerAction implements SimulateableActionInt
      * What to do, customer, store and current subscription, or why there is nothing to do
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{string, CustomerInterface, int, Subscriber|null}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult

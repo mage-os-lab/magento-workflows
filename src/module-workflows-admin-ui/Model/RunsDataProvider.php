@@ -50,6 +50,8 @@ class RunsDataProvider extends ListingDataProvider
 
     /**
      * @inheritDoc
+     *
+     * @return array<int|string, mixed>
      */
     public function getData()
     {

@@ -65,8 +65,8 @@ class Definition
     ];
 
     /**
-     * @param array<string, array> $steps step_key => step node
-     * @param array|null $ui non-semantic canvas layout block, preserved verbatim
+     * @param array<string, array<int|string, mixed>> $steps step_key => step node
+     * @param array<string, mixed>|null $ui non-semantic canvas layout block, preserved verbatim
      * @param array<string, mixed> $triggerConfig own values for the settings of the start, see TriggerSettings
      */
     private function __construct(
@@ -91,6 +91,7 @@ class Definition
     }
 
     /**
+     * @param array<string, mixed> $data
      * @throws \InvalidArgumentException on malformed definitions
      */
     public static function fromArray(array $data): self
@@ -211,7 +212,8 @@ class Definition
      * condition-tree format, plus a nullable "default" edge and one shared
      * step-level revalidate_entity flag.
      *
-     * @param array<string, array> $steps all steps, for edge-target validation
+     * @param array<string, mixed> $step
+     * @param array<string, array<int|string, mixed>> $steps all steps, for edge-target validation
      * @throws \InvalidArgumentException on invalid switch shape
      */
     private static function assertSwitchStep(array $step, array $steps, string $key): void
@@ -286,6 +288,7 @@ class Definition
      * An approval needs a time limit, otherwise the run could wait forever. The keys of
      * payload_fields become names of values, so they have to be unique and simple.
      *
+     * @param array<string, mixed> $step
      * @throws \InvalidArgumentException
      */
     private static function assertApprovalStep(array $step, string $key): void
@@ -422,6 +425,7 @@ class Definition
     }
 
     /**
+     * @param array<string, mixed> $step
      * @throws \InvalidArgumentException on invalid delay extras (business_days / at)
      */
     private static function assertDelayExtras(array $step, string $key): void
@@ -469,6 +473,9 @@ class Definition
         return isset($this->steps[$key]);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getStep(string $key): array
     {
         if (!isset($this->steps[$key])) {
@@ -478,7 +485,7 @@ class Definition
     }
 
     /**
-     * @return array<string, array>
+     * @return array<string, array<int|string, mixed>>
      */
     public function getSteps(): array
     {
@@ -654,6 +661,8 @@ class Definition
     /**
      * Non-semantic canvas layout block; null when the document has none.
      * Never read by the engine — preserved for round-tripping only.
+     *
+     * @return array<string, mixed>|null
      */
     public function getUi(): ?array
     {
@@ -712,6 +721,9 @@ class Definition
         return $this->triggerConfig;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(): array
     {
         $data = [

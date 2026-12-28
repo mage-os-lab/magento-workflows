@@ -22,6 +22,9 @@ abstract class AbstractField extends AbstractWorkflowCondition
     /** field name => numeric, date, boolean or select. Everything else is text */
     protected const INPUT_TYPES = [];
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly TriggerRegistry $triggerRegistry,
@@ -65,7 +68,7 @@ abstract class AbstractField extends AbstractWorkflowCondition
     }
 
     /**
-     * @return array
+     * @return array<int|string, mixed>
      */
     public function getValueSelectOptions()
     {

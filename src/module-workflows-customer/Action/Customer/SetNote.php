@@ -146,7 +146,7 @@ class SetNote extends AbstractCustomerAction implements
      * The note before and after, or why it stays the same
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{string, string}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult

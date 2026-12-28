@@ -28,7 +28,7 @@ class AttributeClassifier
     }
 
     /**
-     * @param array $conditionTree decoded salesrule-style condition tree
+     * @param array<string, mixed> $conditionTree decoded salesrule-style condition tree
      *        (nodes: type/attribute/operator/value, children under "conditions")
      * @param string[] $snapshotAttributes attribute codes present in the
      *        trigger payload snapshot
@@ -53,6 +53,7 @@ class AttributeClassifier
     }
 
     /**
+     * @param array<string, mixed> $node
      * @param string[] $attributes
      * @param string[] $forcingTypes
      */

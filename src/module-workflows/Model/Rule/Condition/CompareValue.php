@@ -26,6 +26,9 @@ class CompareValue extends TriggerData
 {
     private ?string $expected = null;
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly VariableResolver $variableResolver,

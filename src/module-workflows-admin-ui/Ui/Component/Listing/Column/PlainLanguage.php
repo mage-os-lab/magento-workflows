@@ -17,6 +17,10 @@ use MageOS\Workflows\Model\PlainLanguageRenderer;
  */
 class PlainLanguage extends Column
 {
+    /**
+     * @param array<string, mixed> $components
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,
@@ -27,6 +31,10 @@ class PlainLanguage extends Column
         parent::__construct($context, $uiComponentFactory, $components, $data);
     }
 
+    /**
+     * @param array<string, mixed> $dataSource
+     * @return array<string, mixed>
+     */
     public function prepareDataSource(array $dataSource): array
     {
         if (!isset($dataSource['data']['items'])) {

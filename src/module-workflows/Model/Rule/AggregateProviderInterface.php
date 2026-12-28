@@ -27,7 +27,7 @@ interface AggregateProviderInterface
      * somebody needs them. A 'string' can suggest values the same way. 'help' is a sentence for a
      * label that doesn't say it all.
      *
-     * @return array<string, array{label: string, input_type: string, options?: \Closure(): array, help?: string}>
+     * @return array<string, array{label: string, input_type: string, options?: \Closure(): array<int|string, mixed>, help?: string}>
      */
     public function getAttributeMetadata(): array;
 

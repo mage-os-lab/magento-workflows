@@ -263,7 +263,7 @@ class GenerateCoupon extends AbstractAction implements
     /**
      * The chosen rule, or why it can't be used
      *
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return RuleInterface|ActionResult
      */
     private function loadRule(array $config)

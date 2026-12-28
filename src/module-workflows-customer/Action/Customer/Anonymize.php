@@ -164,7 +164,7 @@ class Anonymize extends AbstractCustomerAction implements SimulateableActionInte
      * The customer to anonymize, or why nothing happens
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return CustomerInterface|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config)

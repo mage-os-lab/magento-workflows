@@ -178,6 +178,8 @@ class EventPublisher
      * A record that is saved twice in one request still looks changed the
      * second time. Only the last event counts: a price that goes up, down and
      * up again changed three times.
+     *
+     * @param array<string, mixed> $data
      */
     private function isRepeated(string $eventName, array $data): bool
     {

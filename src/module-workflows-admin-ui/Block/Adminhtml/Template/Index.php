@@ -42,6 +42,9 @@ class Index extends Template
     /** @var array<string, CompatibilityResult> memoized per code */
     private array $compat = [];
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly TemplateSourceInterface $templateSource,

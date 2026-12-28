@@ -477,6 +477,9 @@ class QueryRunner
         return $this->entityDataConverter->toFlatArray($entity, $this->dtoInterfaces[$entityType] ?? '');
     }
 
+    /**
+     * @param array<string, mixed> $flat
+     */
     private function resolveEntityId(object $entity, array $flat): ?int
     {
         if (isset($flat['entity_id']) && is_numeric($flat['entity_id'])) {

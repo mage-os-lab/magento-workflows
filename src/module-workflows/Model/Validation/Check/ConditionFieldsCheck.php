@@ -100,6 +100,7 @@ class ConditionFieldsCheck implements CheckInterface
      * Fields the menus don't offer and values from the event, unless they are
      * described or a real record of the shop has them.
      *
+     * @param array<string, mixed> $tree
      * @return string[]
      */
     private function findUnknownFields(array $tree, ValidationSubject $subject): array
@@ -152,6 +153,7 @@ class ConditionFieldsCheck implements CheckInterface
     }
 
     /**
+     * @param array<string, mixed> $node
      * @return string[] paths without "trigger."
      */
     private function getEventPaths(array $node): array

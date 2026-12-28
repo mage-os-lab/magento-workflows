@@ -38,6 +38,9 @@ class Attribute extends AbstractWorkflowCondition
         'quote_currency_code' => 'Currency',
     ];
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly SalesOptions $salesOptions,
@@ -87,7 +90,7 @@ class Attribute extends AbstractWorkflowCondition
     }
 
     /**
-     * @return array
+     * @return array<int|string, mixed>
      */
     public function getValueSelectOptions()
     {

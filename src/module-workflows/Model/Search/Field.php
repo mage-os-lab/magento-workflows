@@ -30,7 +30,7 @@ class Field
 
     /**
      * @param string $column "main.status", an alias of RecordSource::getJoins(), or an SQL expression
-     * @param (\Closure(): array)|null $options the choices, asked for only when the editor needs them
+     * @param (\Closure(): array<int|string, mixed>)|null $options the choices, asked for only when the editor needs them
      * @param array{of: string, table: string, id: string}|null $related the column is in another table with many rows per record
      * @param \Closure|null $sql see names()
      * @param string|null $searchColumn see comparedBy()

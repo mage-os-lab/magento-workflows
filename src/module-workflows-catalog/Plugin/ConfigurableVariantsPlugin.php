@@ -28,6 +28,7 @@ class ConfigurableVariantsPlugin
 
     /**
      * @param Product $mainProduct
+     * @param array<int|string, int|string> $productIds
      */
     public function aroundSaveProducts(
         Configurable $subject,

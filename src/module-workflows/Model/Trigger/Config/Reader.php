@@ -38,7 +38,7 @@ class Reader extends Filesystem
      * @param SchemaLocator $schemaLocator
      * @param ValidationStateInterface $validationState
      * @param string $fileName
-     * @param array $idAttributes
+     * @param array<string, string|string[]> $idAttributes
      * @param string $domDocumentClass
      * @param string $defaultScope
      */

@@ -66,6 +66,7 @@ class SourceAssignmentPlugin
     /**
      * The first list a service gets: SKUs, or source items with a SKU
      *
+     * @param array<int|string, mixed> $arguments
      * @return string[]
      */
     private function getSkus(array $arguments): array

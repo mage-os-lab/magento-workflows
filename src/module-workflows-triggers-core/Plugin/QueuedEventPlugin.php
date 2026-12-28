@@ -31,6 +31,8 @@ class QueuedEventPlugin
 
     /**
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     *
+     * @param array<int|string, mixed> $queueMessage
      */
     public function aroundProcess(
         AsyncEventTriggerHandler $subject,
@@ -56,6 +58,9 @@ class QueuedEventPlugin
         empty($arguments[EventPublisher::KEY_SUPPRESSED]) ? $deliver() : WorkflowSuppression::scope($deliver);
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     private function deliver(string $eventName, array $data): void
     {
         try {

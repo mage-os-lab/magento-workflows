@@ -164,7 +164,7 @@ class Delete extends AbstractCustomerAction implements SimulateableActionInterfa
      * The customer to delete, or why they are kept
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return CustomerInterface|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config)

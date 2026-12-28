@@ -17,7 +17,7 @@ use Magento\Sales\Model\Order;
 class OrderFields
 {
     /**
-     * @param array $fields column in sales_order => label
+     * @param array<string, string> $fields column in sales_order => label
      */
     public function __construct(
         private readonly array $fields = []

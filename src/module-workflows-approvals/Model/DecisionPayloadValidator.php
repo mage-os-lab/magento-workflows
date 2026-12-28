@@ -37,7 +37,7 @@ class DecisionPayloadValidator
      * Check the values and turn them into the type the step asks for
      *
      * @param array<string, mixed> $payload
-     * @param array<int, array>|null $declaration payload_fields of the step
+     * @param array<int, array<int|string, mixed>>|null $declaration payload_fields of the step
      * @param bool $isApproved a rejection doesn't need the required values
      * @return array<string, mixed>
      * @throws ApprovalDecisionException

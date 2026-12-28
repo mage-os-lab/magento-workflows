@@ -258,7 +258,7 @@ class SendPaymentReminder extends AbstractOrderAction implements
      *
      * @param Order $order
      * @param string $to
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return void
      */
     private function send(Order $order, string $to, array $config): void
@@ -285,7 +285,7 @@ class SendPaymentReminder extends AbstractOrderAction implements
 
     /**
      * @param Order $order
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
     private function getTemplateVars(Order $order, array $config): array

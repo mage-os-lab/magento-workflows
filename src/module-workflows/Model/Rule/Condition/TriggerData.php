@@ -20,6 +20,9 @@ use MageOS\Workflows\Model\Rule\Operators;
  */
 class TriggerData extends AbstractWorkflowCondition
 {
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         array $data = []

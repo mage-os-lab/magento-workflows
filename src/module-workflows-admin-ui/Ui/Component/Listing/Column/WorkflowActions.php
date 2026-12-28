@@ -20,6 +20,10 @@ class WorkflowActions extends Column
 {
     private const COLUMNS = 'mageos_workflows_listing.mageos_workflows_listing.mageos_workflows_columns';
 
+    /**
+     * @param array<string, mixed> $components
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,
@@ -35,6 +39,9 @@ class WorkflowActions extends Column
 
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $dataSource
+     * @return array<string, mixed>
      */
     public function prepareDataSource(array $dataSource): array
     {

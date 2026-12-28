@@ -275,6 +275,9 @@ class PlainLanguageRenderer
         return $this->countLeaves($tree);
     }
 
+    /**
+     * @param array<string, mixed> $node
+     */
     private function countLeaves(array $node): int
     {
         if (isset($node['attribute'])) {
@@ -311,6 +314,7 @@ class PlainLanguageRenderer
     }
 
     /**
+     * @param array<string, mixed> $node
      * @param string[] $phrases
      */
     private function collectRelationPhrases(array $node, array &$phrases): void
@@ -328,6 +332,9 @@ class PlainLanguageRenderer
         }
     }
 
+    /**
+     * @param array<string, mixed> $node
+     */
     private function relationPhrase(array $node): string
     {
         $code = trim((string) ($node['relation'] ?? ''));
@@ -426,6 +433,9 @@ class PlainLanguageRenderer
         return $summaries;
     }
 
+    /**
+     * @param array<string, mixed> $step
+     */
     private function renderActionStep(array $step): string
     {
         $code = (string) ($step['action'] ?? '');
@@ -438,6 +448,9 @@ class PlainLanguageRenderer
         return $code !== '' ? $code : (string) __('run an action');
     }
 
+    /**
+     * @param array<string, mixed> $step
+     */
     private function renderDelayStep(array $step): string
     {
         $duration = (string) ($step['config']['duration'] ?? '');
@@ -449,6 +462,7 @@ class PlainLanguageRenderer
      * renders byte-identically to the pre-relocation output. A non-null
      * on_false renders its chain inline as "otherwise: …".
      *
+     * @param array<string, mixed> $step
      * @param array<string, ?string> $edges
      * @param array<string, true> $visited
      */
@@ -478,6 +492,9 @@ class PlainLanguageRenderer
         return (string) __('%1 (otherwise: %2)', $condition, implode(', ', $otherwise));
     }
 
+    /**
+     * @param array<string, mixed> $step
+     */
     private function renderWaitStep(array $step): string
     {
         $event = (string) ($step['config']['event'] ?? '');
@@ -509,6 +526,7 @@ class PlainLanguageRenderer
      * "wait up to 3 days for a decision (role: sales_managers): if approved → …, if
      * rejected → …, if no decision by then → …"
      *
+     * @param array<string, mixed> $step
      * @param array<string, ?string> $edges
      * @param array<string, true> $visited
      */

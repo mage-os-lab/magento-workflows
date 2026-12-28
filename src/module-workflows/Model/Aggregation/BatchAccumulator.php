@@ -93,6 +93,9 @@ class BatchAccumulator
         ];
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     */
     private function extractEntityId(array $payload): int
     {
         return (int) ($payload['entity_id'] ?? $payload['id'] ?? 0);

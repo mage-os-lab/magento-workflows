@@ -217,6 +217,9 @@ class FanOutExpander
         return $origin;
     }
 
+    /**
+     * @param array<string, mixed> $sourceData
+     */
     private function buildSource(array $sourceData, string $sourceType): \Magento\Framework\DataObject
     {
         if (!isset($sourceData['entity_id']) && isset($sourceData['id'])) {

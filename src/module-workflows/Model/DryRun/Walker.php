@@ -160,7 +160,7 @@ class Walker
     }
 
     /**
-     * @param array $step raw step node
+     * @param array<string, mixed> $step raw step node
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool, item_steps?: TraceStep[]}
      */
     private function evaluate(
@@ -208,7 +208,7 @@ class Walker
     }
 
     /**
-     * @param array $step
+     * @param array<string, mixed> $step
      * @param array<string, ?string> $edges
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
      */
@@ -324,7 +324,7 @@ class Walker
     }
 
     /**
-     * @param array $step
+     * @param array<string, mixed> $step
      * @param array<string, mixed> $config
      * @param array<int, array{label: string, target: ?string}> $follow
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
@@ -428,7 +428,7 @@ class Walker
     }
 
     /**
-     * @param array $step
+     * @param array<string, mixed> $step
      * @param array<string, ?string> $edges
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
      */
@@ -458,7 +458,7 @@ class Walker
     }
 
     /**
-     * @param array $step
+     * @param array<string, mixed> $step
      * @param array<string, ?string> $edges
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
      */
@@ -494,7 +494,7 @@ class Walker
     /**
      * Nobody decides during a test, so it takes all three ways on
      *
-     * @param array $step
+     * @param array<string, mixed> $step
      * @param array<string, ?string> $edges
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
      */
@@ -557,7 +557,7 @@ class Walker
     }
 
     /**
-     * @param array $step
+     * @param array<string, mixed> $step
      * @param array<string, ?string> $edges
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
      */
@@ -617,7 +617,7 @@ class Walker
     }
 
     /**
-     * @param array $step
+     * @param array<string, mixed> $step
      * @param array<string, ?string> $edges
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
      */
@@ -695,7 +695,7 @@ class Walker
     /**
      * The steps of a loop run for real items, as far as they are shown
      *
-     * @param array $step
+     * @param array<string, mixed> $step
      * @param array<string, ?string> $edges
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool, item_steps: TraceStep[]}
      */
@@ -791,6 +791,9 @@ class Walker
         ];
     }
 
+    /**
+     * @param array<string, mixed> $step
+     */
     private function failureNote(ExecutionContext $ctx, array $step): string
     {
         return (string) ($ctx->getIteration() === null || $this->endsRun($step)
@@ -798,6 +801,9 @@ class Walker
             : __('Only this item would stop here.'));
     }
 
+    /**
+     * @param array<string, mixed> $step
+     */
     private function endsRun(array $step): bool
     {
         $code = (string) ($step['action'] ?? '');
@@ -805,7 +811,7 @@ class Walker
     }
 
     /**
-     * @param array $step
+     * @param array<string, mixed> $step
      * @return array{step: TraceStep, edges: array<int, array{label: string, target: ?string}>, production_stops: bool}
      */
     private function evaluateStop(Visit $visit, array $step): array
@@ -870,7 +876,7 @@ class Walker
      * same store timezone and ceiling clamp production uses. Dry-run only
      * annotates it; it never parks. Several waits on a path add up.
      *
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{resume_at: string, clamped: bool, timezone: string}
      */
     private function computeTiming(Visit $visit, ExecutionContext $ctx, array $config): array

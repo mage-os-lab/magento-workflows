@@ -169,7 +169,7 @@ class ChangeStatus extends AbstractOrderAction implements
      * The order and its new status, or why it can't change
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{Order, string}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult

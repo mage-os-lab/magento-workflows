@@ -26,6 +26,9 @@ use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
  */
 class ItemsFound extends AbstractWorkflowCombine
 {
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly ConditionLeafPool $leafPool,
@@ -54,7 +57,7 @@ class ItemsFound extends AbstractWorkflowCombine
     }
 
     /**
-     * @return array
+     * @return array<int, array<string, mixed>>
      */
     public function getNewChildSelectOptions()
     {
@@ -143,6 +146,8 @@ class ItemsFound extends AbstractWorkflowCombine
     /**
      * Wrap item data so child product conditions can hydrate the full
      * product on snapshot miss (entity coordinates: catalog_product/product_id)
+     *
+     * @param array<string, mixed> $itemData
      */
     private function wrapItem(DataObject $model, array $itemData): DataObject
     {

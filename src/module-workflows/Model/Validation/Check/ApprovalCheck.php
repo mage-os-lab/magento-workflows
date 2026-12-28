@@ -90,6 +90,9 @@ class ApprovalCheck implements CheckInterface
         return $messages;
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     private function hasRequiredPayloadField(array $config): bool
     {
         foreach ((array) ($config['payload_fields'] ?? []) as $field) {

@@ -15,6 +15,10 @@ use MageOS\Workflows\Model\ResourceModel\WorkflowTags;
 
 class Tags extends Column
 {
+    /**
+     * @param array<string, mixed> $components
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,

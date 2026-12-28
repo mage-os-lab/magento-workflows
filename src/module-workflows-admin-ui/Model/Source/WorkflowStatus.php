@@ -12,6 +12,9 @@ use MageOS\Workflows\Api\Data\WorkflowInterface;
 
 class WorkflowStatus implements OptionSourceInterface
 {
+    /**
+     * @return array<int, array<string, mixed>>
+     */
     public function toOptionArray(): array
     {
         return [

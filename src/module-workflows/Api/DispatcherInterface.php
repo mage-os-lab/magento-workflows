@@ -22,7 +22,7 @@ interface DispatcherInterface
 {
     /**
      * @param int $workflowId
-     * @param array $triggerPayload Pre-hydrated trigger snapshot (async-events resolved service output)
+     * @param array<string, mixed> $triggerPayload Pre-hydrated trigger snapshot (async-events resolved service output)
      * @param string $triggerType One of WorkflowInterface::TRIGGER_TYPE_*
      * @param int $chainDepth Propagated chain depth for loop guarding
      */
@@ -41,7 +41,7 @@ interface DispatcherInterface
      *
      * @param int $workflowId
      * @param string $event Trigger event name that just fired
-     * @param array $eventPayload Pre-hydrated event payload (entity id source, exposed to the wait step's output)
+     * @param array<string, mixed> $eventPayload Pre-hydrated event payload (entity id source, exposed to the wait step's output)
      * @return int Number of executions resumed
      */
     public function resumeWaiting(int $workflowId, string $event, array $eventPayload): int;

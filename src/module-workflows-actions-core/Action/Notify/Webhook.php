@@ -425,6 +425,9 @@ class Webhook extends AbstractAction implements
      * Authorization header from the headers config wins and skips auth_type
      * entirely. The resolved secret value is written into $headers only —
      * never into results, log messages, or exceptions.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, string> $headers
      */
     private function applyAuthorization(array $config, array &$headers): ?ActionResult
     {
@@ -584,6 +587,8 @@ class Webhook extends AbstractAction implements
 
     /**
      * Plain HTTP needs the per-step flag AND the global admin config (double opt-in)
+     *
+     * @param array<string, mixed> $config
      */
     private function isInsecureHttpAllowed(array $config, int $storeId): bool
     {
@@ -596,6 +601,7 @@ class Webhook extends AbstractAction implements
     }
 
     /**
+     * @param array<string, mixed> $config
      * @return array<string, string> sanitized request headers incl. signature
      */
     private function buildHeaders(array $config, string $body): array
@@ -632,7 +638,7 @@ class Webhook extends AbstractAction implements
      * Read at most 256KB of the (streamed) response body and JSON-decode it
      * with capped depth. Parse failures capture {parse_error: true}.
      *
-     * @return array{0: array, 1: bool} [decoded body, truncated flag]
+     * @return array{0: array<int|string, mixed>, 1: bool} [decoded body, truncated flag]
      */
     private function readCappedJsonBody(ResponseInterface $response): array
     {
@@ -679,6 +685,9 @@ class Webhook extends AbstractAction implements
     /**
      * Minimal structural check: every configured dot-path key must exist in
      * the decoded response. Returns an error string on mismatch.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $decoded
      */
     private function checkResponseSchema(array $config, array $decoded): ?string
     {

@@ -45,6 +45,7 @@ class Combine extends AbstractWorkflowCombine
      *        target entity type => the target's Attribute leaf condition,
      *        offered as child options once a relation of that target is chosen
      *        (di.xml-registered; third-party relation packs append their own)
+     * @param array<string, mixed> $data
      */
     public function __construct(
         Context $context,
@@ -102,7 +103,8 @@ class Combine extends AbstractWorkflowCombine
     /**
      * Persist the two combine-specific keys alongside the core combine shape
      *
-     * @return array
+     * @param array<string, mixed> $arrAttributes
+     * @return array<string, mixed>
      */
     public function asArray(array $arrAttributes = [])
     {
@@ -113,7 +115,7 @@ class Combine extends AbstractWorkflowCombine
     }
 
     /**
-     * @param array $arr
+     * @param array<string, mixed> $arr
      * @param string $key
      * @return $this
      */
@@ -129,7 +131,7 @@ class Combine extends AbstractWorkflowCombine
      * relation is picked (or for an unknown code) every registered target's
      * options are offered; once picked, they narrow to that target.
      *
-     * @return array
+     * @return array<int, array<string, mixed>>
      */
     public function getNewChildSelectOptions()
     {

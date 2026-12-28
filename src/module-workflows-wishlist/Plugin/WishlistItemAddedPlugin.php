@@ -29,7 +29,7 @@ class WishlistItemAddedPlugin
     /**
      * @param Item|string $result a string is an error message
      * @param int|\Magento\Catalog\Model\Product $product
-     * @param DataObject|array|string|null $buyRequest
+     * @param DataObject|array<int|string, mixed>|string|null $buyRequest
      * @return Item|string
      */
     public function afterAddNewItem(Wishlist $subject, $result, $product = null, $buyRequest = null)

@@ -24,6 +24,9 @@ class EntityType implements OptionSourceInterface
     ) {
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
     public function toOptionArray(): array
     {
         $options = [];

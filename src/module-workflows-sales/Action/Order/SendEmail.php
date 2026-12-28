@@ -183,7 +183,7 @@ class SendEmail extends AbstractOrderAction implements
      * What to send, or why there is nothing to send
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{Order, string, mixed}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult

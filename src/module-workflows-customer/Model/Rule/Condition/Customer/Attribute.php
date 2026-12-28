@@ -71,6 +71,9 @@ class Attribute extends AbstractWorkflowCondition implements SuggestsValuesInter
      */
     private ?array $aggregateAttributes = null;
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly CustomerMetadataInterface $customerMetadata,
@@ -199,7 +202,7 @@ class Attribute extends AbstractWorkflowCondition implements SuggestsValuesInter
     }
 
     /**
-     * @return array
+     * @return array<int|string, mixed>
      */
     public function getValueSelectOptions()
     {

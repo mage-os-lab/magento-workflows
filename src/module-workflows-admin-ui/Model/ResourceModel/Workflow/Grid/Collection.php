@@ -83,6 +83,9 @@ class Collection extends SearchResult
 
     /**
      * @inheritDoc
+     *
+     * @param string|string[] $field
+     * @param array<int|string, mixed>|int|string|null $condition
      */
     public function addFieldToFilter($field, $condition = null)
     {

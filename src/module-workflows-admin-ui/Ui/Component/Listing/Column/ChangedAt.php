@@ -17,6 +17,9 @@ class ChangedAt extends Date
 {
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $dataSource
+     * @return array<string, mixed>
      */
     public function prepareDataSource(array $dataSource): array
     {

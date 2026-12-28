@@ -54,6 +54,7 @@ abstract class AbstractFlowAction extends AbstractAction implements
     /**
      * The list a setting points to, e.g. "trigger.items"
      *
+     * @param array<string, mixed> $config
      * @return array<int, mixed>|ActionResult a failure when nothing or something else was chosen
      */
     protected function getList(ExecutionContextInterface $ctx, array $config): array|ActionResult

@@ -54,6 +54,9 @@ use MageOS\WorkflowsCanvas\Model\TemplateSetup;
  */
 class Mount extends Template
 {
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly WorkflowRepositoryInterface $workflowRepository,

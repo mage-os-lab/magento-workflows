@@ -67,6 +67,9 @@ class View extends Template
     /** @var array{level: ?string, text: string}|null */
     private ?array $summary = null;
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly Registry $coreRegistry,

@@ -127,6 +127,9 @@ class Trace
         return $this->obstacle;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(): array
     {
         return [

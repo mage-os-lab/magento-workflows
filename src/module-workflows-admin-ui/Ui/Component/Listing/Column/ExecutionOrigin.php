@@ -19,6 +19,10 @@ use MageOS\Workflows\Model\Trigger\TriggerRegistry;
  */
 class ExecutionOrigin extends Column
 {
+    /**
+     * @param array<string, mixed> $components
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,
@@ -31,6 +35,9 @@ class ExecutionOrigin extends Column
 
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $dataSource
+     * @return array<string, mixed>
      */
     public function prepareDataSource(array $dataSource): array
     {
