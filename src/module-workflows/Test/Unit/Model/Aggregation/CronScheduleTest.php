@@ -56,6 +56,22 @@ class CronScheduleTest extends TestCase
         $this->assertSame('2026-07-04 09:00:00', $this->utc($prevUtc)); // 09:00 UTC
     }
 
+    public function testSundayEndsAWeekAndDaysHaveNames(): void
+    {
+        $utc = new \DateTimeZone('UTC');
+        $thursday = $this->ts('2026-12-24 12:00:00');
+        foreach (['5-7', 'FRI-SUN', 'fri,sat,sun', '0,5,6'] as $days) {
+            $found = [];
+            for ($now = $thursday, $i = 0; $i < 4; $i++) {
+                $now = $this->cron->next($now, "0 8 * * $days", $utc);
+                $found[] = gmdate('D', $now);
+            }
+            $this->assertSame(['Fri', 'Sat', 'Sun', 'Fri'], $found, $days);
+        }
+        $this->assertSame('2026-12-27 08:00:00', $this->utc($this->cron->next($thursday, '0 8 * * 7', $utc)));
+        $this->assertSame('2026-12-25 08:00:00', $this->utc($this->cron->next($thursday, '0 8 * * 1-7', $utc)));
+    }
+
     public function testHourly(): void
     {
         $tz = new \DateTimeZone('UTC');

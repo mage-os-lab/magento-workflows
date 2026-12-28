@@ -106,16 +106,22 @@ class CronSchedule
             1 => $this->expand($parts[1], 0, 23),
             2 => $this->expand($parts[2], 1, 31),
             3 => $this->expand($parts[3], 1, 12),
-            4 => $this->expand($this->normalizeDow($parts[4]), 0, 6),
+            4 => $this->expandWeekdays($parts[4]),
             5 => $parts[2] === '*', // dom was star
             6 => $parts[4] === '*', // dow was star
         ];
     }
 
-    private function normalizeDow(string $field): string
+    /**
+     * Sunday is 0 and 7, so that "5-7" is Friday to Sunday. Names like "MON-FRI" work, too.
+     *
+     * @return int[]
+     */
+    private function expandWeekdays(string $field): array
     {
-        // Accept 7 as Sunday.
-        return str_replace('7', '0', $field);
+        $names = ['-SUN', 'SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+        $days = $this->expand(str_ireplace($names, ['-7', '0', '1', '2', '3', '4', '5', '6'], $field), 0, 7);
+        return array_values(array_unique(array_map(static fn (int $day): int => $day % 7, $days)));
     }
 
     /**
