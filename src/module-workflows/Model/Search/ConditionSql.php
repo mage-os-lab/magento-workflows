@@ -308,10 +308,11 @@ class ConditionSql
             }
             // Dates of a run are in UTC
             if (strtolower($value) === 'now' || preg_match(self::MOMENT, $value)) {
-                return [
-                    (new \DateTimeImmutable($value, new \DateTimeZone('UTC')))->setTimezone($zone),
-                    false,
-                ];
+                $moment = new \DateTimeImmutable($value, new \DateTimeZone('UTC'));
+                // Check the input day before converting the time zone, which can legitimately change it.
+                if (strtolower($value) === 'now' || $moment->format('Y-m-d') === substr($value, 0, 10)) {
+                    return [$moment->setTimezone($zone), false];
+                }
             }
         } catch (\Exception) {
             // Falls through to the message below: 2026-99-99 looks like a date
