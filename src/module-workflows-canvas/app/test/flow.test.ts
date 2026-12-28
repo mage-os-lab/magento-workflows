@@ -81,6 +81,15 @@ describe('inserting', () => {
   });
 });
 
+describe('the key of a new step', () => {
+  it('is never one that a value of a deleted step still mentions', () => {
+    const { id } = insertStep(graphOf(null, {}), act(null), START_POINT, config);
+    const deleted = `s${Number(id.slice(1)) + 1}`;
+    const g = graphOf('a', { a: act(null, { text: `{{ steps.${deleted}.count }}` }) });
+    expect(insertStep(g, act(null), START_POINT, config).id).not.toBe(deleted);
+  });
+});
+
 describe('deleting', () => {
   it('closes the gap', () => {
     const g = graphOf('a', { a: act('b'), b: act('c'), c: act(null) });
@@ -230,6 +239,12 @@ describe('connecting by hand', () => {
 });
 
 describe('copy and paste', () => {
+  it('tells keys apart that start the same', () => {
+    const g = graphOf('check', { check: act('check-total'), 'check-total': act('mail'), mail: act(null, { text: '{{ steps.check-total.count }} {{ steps.check.count }}' }) });
+    const { graph, ids } = pasteSteps(g, copySteps(g, ['check', 'check-total', 'mail'], 'sales_order')!, { source: 'mail', handle: 'next' }, config)!;
+    expect(graph.nodes.find((n) => n.id === ids[2])?.data.step.config?.text).toBe(`{{ steps.${ids[1]}.count }} {{ steps.${ids[0]}.count }}`);
+  });
+
   it('keeps the connections and references between copied steps', () => {
     const g = graphOf('a', { a: act('b'), b: act('c', { text: '{{ steps.a.code }} {{ steps.c.x }}' }), c: act(null) });
     const clip = parseClip(JSON.stringify(copySteps(g, ['a', 'b'], 'sales_order')));

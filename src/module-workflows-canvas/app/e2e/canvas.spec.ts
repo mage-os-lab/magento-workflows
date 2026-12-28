@@ -1345,3 +1345,22 @@ test('a step that nothing leads to can be copied and pasted', async ({ page }) =
   await page.keyboard.press('Control+v');
   await expect(editor.card('Stop here')).toHaveCount(2);
 });
+
+test('a loop with another one inside says why it doesn’t fit into a third', async ({ page }) => {
+  const loop = (body: string, next: string | null = null): object => ({ type: 'foreach', list: 'trigger.items', body, next, config: {} });
+  await editor.openSteps({ s1: loop('s2', 's4'), s2: loop('s3'), s3: comment('Inner'), s4: loop('s5'), s5: comment('Other') });
+  const choose = async (id: string): Promise<void> => {
+    await page.locator(`[data-wf-card="${id}"]`).focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+  };
+  await choose('s1');
+  await page.keyboard.press('ControlOrMeta+c');
+  await choose('s5');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(page.locator('.wfe-notice')).toContainText('Only two levels of loops are allowed.');
+  await expect(page.locator('.wfe-card')).toHaveCount(6);
+  await choose('s1');
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(page.locator('.wfe-notice')).toContainText('Only two levels of loops are allowed.');
+});

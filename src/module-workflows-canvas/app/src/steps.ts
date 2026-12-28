@@ -4,14 +4,15 @@
  */
 
 import { groupedReport, queryOutput } from './flow/reports';
+import { references } from './flow/references';
 import { blankCase } from './switchCases';
 import type { ConfigField, Graph, MountConfig, PaletteAction, StepNode, StepType } from './types';
 
 let nodeSeq = 0;
 
-/** A collision-resistant new step key: s<n> not already used in the graph. */
+/** A new step key: s<n>, neither used nor still mentioned. A value of a deleted step must not turn into one of the new step. */
 export function nextStepKey(graph: Graph): string {
-  const used = new Set(graph.nodes.map((n) => n.id));
+  const used = new Set(graph.nodes.flatMap(({ id, data }) => [id, ...references(data.step).flatMap((path) => /^steps\.([\w-]+)/.exec(path)?.[1] ?? [])]));
   do {
     nodeSeq += 1;
   } while (used.has(`s${nodeSeq}`));

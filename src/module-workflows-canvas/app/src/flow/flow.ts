@@ -509,6 +509,19 @@ export function parseClip(text: string): Clip | null {
   }
 }
 
+/** How many loops of the copied steps are inside each other. */
+export function loopLevels({ steps }: Clip): number {
+  const levels = (id: string | null, seen: Set<string>): number => {
+    if (id === null || !(id in steps) || seen.has(id)) {
+      return 0;
+    }
+    seen.add(id);
+    const { body = null, ...ways } = getStepEdges(steps[id]);
+    return Math.max(steps[id].type === 'foreach' ? 1 + levels(body, new Set()) : 0, ...Object.values(ways).map((way) => levels(way, seen)));
+  };
+  return Math.max(...Object.keys(steps).map((id) => levels(id, new Set())));
+}
+
 /** Paste copied steps at a point, or at several that lead to the same step. Null when what follows there can't follow them. */
 export function pasteSteps(
   graph: Graph,
@@ -631,7 +644,7 @@ function renameReferences(step: StepNode, names: Map<string, string>): StepNode 
   }
   let json = JSON.stringify(step);
   for (const [from, to] of names) {
-    json = json.replace(new RegExp(`\\bsteps\\.${from}\\b`, 'g'), `steps.@${to}`);
+    json = json.replace(new RegExp(`\\bsteps\\.${from}(?![\\w-])`, 'g'), `steps.@${to}`);
   }
   return JSON.parse(json.replace(/steps\.@/g, 'steps.')) as StepNode;
 }
