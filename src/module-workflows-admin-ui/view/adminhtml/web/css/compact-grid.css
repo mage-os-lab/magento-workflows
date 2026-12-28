@@ -41,6 +41,10 @@
         overflow-x: auto;
         overscroll-behavior-x: contain;
     }
+    /* As for the runs above. The menu of a workflow is longer. */
+    .wf-home-grid .admin__data-grid-wrap:has(.data-row:nth-last-child(-n + 5) .action-menu._active) {
+        padding-bottom: 340px;
+    }
     .wf-compact-grid .data-grid {
         min-width: 800px;
     }
