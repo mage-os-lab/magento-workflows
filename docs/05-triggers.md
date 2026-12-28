@@ -96,8 +96,9 @@ Choose **Customer Left Segment** to do the reverse. For example, when a customer
 - The first check after switching on records the existing members silently. Later checks run about
   every five minutes with Magento cron. A customer who leaves and returns between checks counts as
   unchanged. A change of date alone can qualify someone, even without an account or order update.
-- Each change starts one run for the customer on the website's default store view. A large change
-  queues up to 200 runs per workflow per minute. A later check cancels pending notifications that no
+- Each change starts one run for the customer on the store view of the account, so emails use its
+  language. If that store view is on another website or switched off, the default store view of the
+  segment's website is used. A large change queues up to 200 runs per workflow per minute. A later check cancels pending notifications that no
   longer apply. Account deletion clears membership without starting a leave run.
 - Switching off discards membership and any changes awaiting dispatch. Switching between live and
   shadow mode, changing the event or selecting another segment starts with a fresh first check.

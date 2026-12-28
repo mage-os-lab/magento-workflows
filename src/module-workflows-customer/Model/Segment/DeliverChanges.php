@@ -52,10 +52,13 @@ class DeliverChanges
         ) {
             return;
         }
-        $store = $this->segments->websiteFor($segment)->getDefaultStore();
+        $website = $this->segments->websiteFor($segment);
+        $store = $website->getDefaultStore();
         if (!$store || !$store->getIsActive() || !$this->dispatcher->matchesScope($workflow, ['store_id' => $store->getId()])) {
             return;
         }
+        $active = array_filter($website->getStores(), static fn ($view): bool => (bool) $view->getIsActive());
+        $storeIds = array_map(static fn ($view): int => (int) $view->getId(), $active);
         $websiteScope = $this->share->isWebsiteScope();
         $accounts = $this->resource->getTableName('customer_entity');
         foreach ($pending as $memberId => $customerId) {
@@ -64,7 +67,7 @@ class DeliverChanges
             }
             // Deleting an account or switching off removes its row, even during a large batch.
             $current = $db->fetchRow($db->select()->from(['m' => $table], ['member_id'])
-                ->joinInner(['c' => $accounts], 'c.entity_id = m.customer_id', ['website_id'])
+                ->joinInner(['c' => $accounts], 'c.entity_id = m.customer_id', ['website_id', 'store_id'])
                 ->where('m.member_id = ?', $memberId)->where('m.watch_id = ?', $watchId)->where('m.pending = 1'));
             if (!$current) {
                 continue;
@@ -75,11 +78,13 @@ class DeliverChanges
                 $db->delete($table, $where);
                 continue;
             }
+            // The language of the customer. A shared account can belong to a store view of another website.
+            $own = (int) $current['store_id'];
             $result = $this->dispatcher->dispatchLoaded($workflow, [
                 'event_id' => 'segment:' . $memberId,
                 'entity_id' => (int) $customerId,
                 'customer_id' => (int) $customerId,
-                'store_id' => (int) $store->getId(),
+                'store_id' => in_array($own, $storeIds, true) ? $own : (int) $store->getId(),
             ]);
             if ($result === null && $this->suppression->isSuppressed()) {
                 return;
