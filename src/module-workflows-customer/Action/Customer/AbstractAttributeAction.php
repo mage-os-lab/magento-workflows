@@ -52,7 +52,7 @@ abstract class AbstractAttributeAction extends AbstractCustomerAction
     /**
      * The chosen attribute, or a final failure
      *
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return AttributeMetadataInterface|ActionResult
      */
     protected function chosenAttribute(array $config): AttributeMetadataInterface|ActionResult

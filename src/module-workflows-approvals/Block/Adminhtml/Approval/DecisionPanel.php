@@ -34,6 +34,9 @@ class DecisionPanel extends Template
 {
     private ?ApprovalInterface $approval = null;
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly Registry $coreRegistry,

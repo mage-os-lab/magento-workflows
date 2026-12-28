@@ -25,6 +25,8 @@ class CustomerNoteAggregateProvider implements AggregateProviderInterface
 
     /**
      * @inheritDoc
+     *
+     * @return array<string, array<string, mixed>>
      */
     public function getAttributeMetadata(): array
     {

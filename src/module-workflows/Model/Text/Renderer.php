@@ -224,7 +224,7 @@ class Renderer
     }
 
     /**
-     * @param array<int, array{0: array|null, 1: array}> $branches
+     * @param array<int, array{0: array<int|string, mixed>|null, 1: array<int|string, mixed>}> $branches
      */
     private function renderIf(array $branches): string
     {
@@ -236,6 +236,9 @@ class Renderer
         return '';
     }
 
+    /**
+     * @param array<int, mixed> $node
+     */
     private function renderFor(array $node): string
     {
         [, $name, $source, $options, $body, $otherwise] = $node;

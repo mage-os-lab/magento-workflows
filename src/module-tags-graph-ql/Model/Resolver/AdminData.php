@@ -39,6 +39,9 @@ class AdminData implements ResolverInterface
 
     /**
      * @inheritdoc
+     *
+     * @param array<string, mixed>|null $value
+     * @param array<string, mixed>|null $args
      */
     public function resolve(
         Field $field,

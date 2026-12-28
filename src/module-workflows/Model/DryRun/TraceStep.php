@@ -28,7 +28,7 @@ class TraceStep
     private ?string $error = null;
 
     /**
-     * @param array $config interpolated config, secrets already redacted
+     * @param array<string, mixed> $config interpolated config, secrets already redacted
      * @param array{serialized: string, result: bool, revalidated: bool}|null $condition
      * @param array{resume_at: string, clamped: bool, timezone: string}|null $timing
      * @param string[] $notes
@@ -109,6 +109,9 @@ class TraceStep
         return $this->would;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getConfig(): array
     {
         return $this->config;
@@ -188,6 +191,9 @@ class TraceStep
         ));
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(): array
     {
         return [

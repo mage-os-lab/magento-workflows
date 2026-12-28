@@ -72,6 +72,7 @@ class ConditionSql
     }
 
     /**
+     * @param array<string, mixed> $tree
      * @return string[] codes of the fields that the conditions use
      */
     public function getUsedFields(array $tree): array
@@ -85,6 +86,10 @@ class ConditionSql
         return array_values(array_unique($codes));
     }
 
+    /**
+     * @param array<string, mixed> $node
+     * @param array<string, Field> $fields
+     */
     private function group(
         array $node,
         array $fields,
@@ -122,6 +127,8 @@ class ConditionSql
     /**
      * Conditions of a workflow look at one loaded record. Some look the same
      * as a group here, but mean something else ("one item matches all of these").
+     *
+     * @param array<string, mixed> $node
      */
     private function checkType(array $node, string $expected): void
     {
@@ -138,6 +145,10 @@ class ConditionSql
         return 'NOT IFNULL((' . $sql . '), 0)';
     }
 
+    /**
+     * @param array<string, mixed> $node
+     * @param array<string, Field> $fields
+     */
     private function condition(array $node, array $fields, \Closure $quote, \Closure $table, bool $isCheck): string
     {
         $this->checkType($node, self::TYPE_FIELD);

@@ -48,7 +48,7 @@ class PackageBuilder
      * @param Shipment $shipment
      * @param AbstractCarrier $carrier
      * @param float $weight
-     * @param array $size length, width and height; null or missing = unknown
+     * @param array<string, float|null> $size length, width and height; null or missing = unknown
      * @return array<int, array<string, array<int|string, mixed>>>
      */
     public function build(Shipment $shipment, AbstractCarrier $carrier, float $weight, array $size): array
@@ -99,7 +99,7 @@ class PackageBuilder
     /**
      * Code of the first choice, '' when there is none
      *
-     * @param array|bool|null $choices
+     * @param array<int|string, mixed>|bool|null $choices
      * @return string
      */
     private function first(array|bool|null $choices): string

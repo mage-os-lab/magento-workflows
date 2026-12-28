@@ -132,6 +132,8 @@ class VariableResolver
     /**
      * The settings of an action with all placeholders filled in
      *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      * @throws TextException
      */
     public function resolveActionConfig(ActionInterface $action, array $config, ExecutionContext $ctx): array
@@ -245,6 +247,8 @@ class VariableResolver
      * Recursively interpolate all string values of a config array.
      * Keys are never interpolated: values, not structure.
      *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      * @throws TextException
      */
     public function resolveConfig(array $config, ExecutionContext $ctx): array

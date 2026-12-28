@@ -40,6 +40,8 @@ interface ActionResultInterface
 
     /**
      * Merged into the execution context as steps.<step_key>
+     *
+     * @return array<string, mixed>
      */
     public function getOutput(): array;
 

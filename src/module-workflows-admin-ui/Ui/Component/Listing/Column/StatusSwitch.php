@@ -19,6 +19,10 @@ use MageOS\Workflows\Model\Suppression\PauseSwitch;
  */
 class StatusSwitch extends Column
 {
+    /**
+     * @param array<string, mixed> $components
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,
@@ -47,6 +51,9 @@ class StatusSwitch extends Column
 
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $dataSource
+     * @return array<string, mixed>
      */
     public function prepareDataSource(array $dataSource): array
     {

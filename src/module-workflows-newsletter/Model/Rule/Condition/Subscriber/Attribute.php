@@ -28,6 +28,9 @@ class Attribute extends AbstractWorkflowCondition
         'change_status_at' => 'Status Changed At',
     ];
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly SystemStore $systemStore,
@@ -76,7 +79,7 @@ class Attribute extends AbstractWorkflowCondition
     }
 
     /**
-     * @return array
+     * @return array<int|string, mixed>
      */
     public function getValueSelectOptions()
     {

@@ -20,6 +20,9 @@ class PointsBalance implements AggregateProviderInterface
     ) {
     }
 
+    /**
+     * @return array<string, array<string, mixed>>
+     */
     public function getAttributeMetadata(): array
     {
         return ['loyalty_points' => ['label' => 'Loyalty Points', 'input_type' => 'numeric']];

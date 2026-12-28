@@ -105,7 +105,7 @@ class ClearField extends AbstractFieldAction implements SimulateableActionInterf
      * What to clear, or why there is nothing to clear
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{Order, string}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult

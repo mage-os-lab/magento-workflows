@@ -164,6 +164,8 @@ class ConditionEvaluator
      * Conditions on a field of the record can compare it with another value:
      * "Amount paid is at least {{ trigger.grand_total }}". "Compare a value" does it itself.
      *
+     * @param array<string, mixed> $node
+     * @return array<string, mixed>
      * @throws TextException when a value can't be read
      */
     private function fillValues(array $node, string $entityType, ExecutionContext $ctx): array
@@ -199,6 +201,8 @@ class ConditionEvaluator
     /**
      * Such a tree never looks at the entity. Loading it again for every item
      * of a loop would be wasted.
+     *
+     * @param array<string, mixed> $node
      */
     public function comparesOnlyValues(array $node): bool
     {
@@ -243,6 +247,7 @@ class ConditionEvaluator
     }
 
     /**
+     * @return array<string, mixed>
      * @throws \InvalidArgumentException when the serialized tree is malformed
      *         (fail explicitly rather than silently running/skipping actions)
      */

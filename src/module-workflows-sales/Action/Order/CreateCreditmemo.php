@@ -252,7 +252,7 @@ class CreateCreditmemo extends AbstractOrderAction implements
      * The order and the amount to refund (null for everything), or why there is nothing to do
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{Order, float|null}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult
@@ -328,7 +328,7 @@ class CreateCreditmemo extends AbstractOrderAction implements
      * Item list that refunds no items at all
      *
      * @param Order $order
-     * @return array
+     * @return array<int|string, mixed>
      */
     private function noItems(Order $order): array
     {
@@ -373,7 +373,7 @@ class CreateCreditmemo extends AbstractOrderAction implements
     /**
      * A number above zero, written as 12, 12.5 or 12,50
      *
-     * @param array $config
+     * @param array<string, mixed> $config
      * @param string $key
      * @return float|null
      */

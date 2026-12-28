@@ -293,6 +293,7 @@ class TextCheck implements CheckInterface
     /**
      * The texts inside {% if %} or {% for %}
      *
+     * @param array<int, mixed> $node
      * @return array<int, array<int, mixed>>
      */
     private function getBlocks(array $node): array

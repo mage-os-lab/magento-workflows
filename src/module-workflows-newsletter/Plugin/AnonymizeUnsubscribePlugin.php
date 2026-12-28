@@ -39,7 +39,7 @@ class AnonymizeUnsubscribePlugin
      * @param Anonymize $subject
      * @param callable $proceed
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return ActionResultInterface
      */
     public function aroundExecute(

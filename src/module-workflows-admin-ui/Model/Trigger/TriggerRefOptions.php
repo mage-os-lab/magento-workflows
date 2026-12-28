@@ -22,6 +22,9 @@ class TriggerRefOptions implements OptionSourceInterface
     ) {
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
     public function toOptionArray(): array
     {
         $groups = [];

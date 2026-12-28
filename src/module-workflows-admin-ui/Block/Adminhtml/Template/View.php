@@ -22,6 +22,9 @@ use MageOS\Workflows\Model\Template\TemplateSourceInterface;
  */
 class View extends AbstractDetail
 {
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         TemplateSourceInterface $templateSource,

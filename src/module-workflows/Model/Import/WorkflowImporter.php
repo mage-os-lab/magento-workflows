@@ -48,7 +48,7 @@ class WorkflowImporter
     }
 
     /**
-     * @param array $envelope decoded `workflow:export` JSON envelope
+     * @param array<string, mixed> $envelope decoded `workflow:export` JSON envelope
      * @param string $authMode ValidationContext::MODE_ADMIN_CONTEXT | MODE_SYSTEM
      * @param int $status initial status; disabled unless explicitly overridden
      * @throws LocalizedException on an invalid envelope, failed validation, or failed save
@@ -117,6 +117,7 @@ class WorkflowImporter
      * Structural envelope contract, independent of any service state so the
      * shape rules are unit-testable on their own.
      *
+     * @param array<string, mixed> $envelope
      * @throws LocalizedException
      */
     public static function assertEnvelope(array $envelope): void

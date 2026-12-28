@@ -28,6 +28,7 @@ class Overview extends Template
 
     /**
      * @param string $decisionsRoute page with the open decisions, set by the package for approvals
+     * @param array<string, mixed> $data
      */
     public function __construct(
         Context $context,

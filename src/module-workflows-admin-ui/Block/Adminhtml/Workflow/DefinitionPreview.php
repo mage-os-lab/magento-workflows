@@ -25,6 +25,9 @@ class DefinitionPreview extends Template
      */
     protected $_template = 'MageOS_WorkflowsAdminUi::workflow/definition_preview.phtml';
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Template\Context $context,
         private readonly WorkflowRepositoryInterface $workflowRepository,

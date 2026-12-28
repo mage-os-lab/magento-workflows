@@ -21,6 +21,9 @@ use MageOS\WorkflowsAdminUi\Model\Source\EntityType;
  */
 class DryRun extends Template
 {
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly Registry $coreRegistry,

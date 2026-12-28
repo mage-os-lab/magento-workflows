@@ -345,7 +345,7 @@ abstract class AbstractWorkflowCondition extends AbstractCondition
     /**
      * The choices of a field that another package contributed
      *
-     * @param array{options?: \Closure(): array} $metadata see AggregateProviderInterface
+     * @param array{options?: \Closure(): array<int|string, mixed>} $metadata see AggregateProviderInterface
      * @return array<int|string, mixed>
      */
     protected function getAggregateOptions(array $metadata): array

@@ -526,6 +526,9 @@ class ExecutionPiiScrubber
      * it replaced; an associative array in which any immediate string member
      * matched additionally has its PII_SIBLING_KEYS members redacted (the
      * email anchors attribution of the surrounding person record).
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
      */
     private function scrubArrayForEmail(array $data, string $email): array
     {
@@ -555,6 +558,9 @@ class ExecutionPiiScrubber
         return $data;
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     private function decodeJson(?string $raw): ?array
     {
         if ($raw === null || $raw === '') {
@@ -571,6 +577,8 @@ class ExecutionPiiScrubber
     /**
      * Encode preserving {} (not []) for empty maps, matching the engine's
      * persistContext() so the stored JSON shape stays stable.
+     *
+     * @param array<string, mixed> $data
      */
     private function encodeContext(array $data): string
     {

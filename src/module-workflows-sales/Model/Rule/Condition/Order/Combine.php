@@ -25,6 +25,9 @@ use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
  */
 class Combine extends AbstractWorkflowCombine
 {
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly Attribute $conditionAttribute,
@@ -37,7 +40,7 @@ class Combine extends AbstractWorkflowCombine
     }
 
     /**
-     * @return array
+     * @return array<int, array<string, mixed>>
      */
     public function getNewChildSelectOptions()
     {

@@ -269,7 +269,7 @@ class LoopRunner
      * Close the loop's own row with what happened to its items
      *
      * @param string[] $loopSteps
-     * @return array{count: int, succeeded: int, failed: int, total: int, errors: array, message: ?string}
+     * @return array{count: int, succeeded: int, failed: int, total: int, errors: array<int|string, mixed>, message: ?string}
      */
     private function finish(
         WorkflowExecutionInterface $execution,

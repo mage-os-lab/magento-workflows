@@ -29,6 +29,9 @@ class RunNowModal extends Template
      */
     public const CONTAINER_ID = 'mageos-run-now-modal';
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly Registry $coreRegistry,

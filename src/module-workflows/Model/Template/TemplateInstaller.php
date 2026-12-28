@@ -125,6 +125,7 @@ class TemplateInstaller
     }
 
     /**
+     * @param array<string, string> $secretsToCreate
      * @return array{0: string[], 1: array<string, string>} [created keys, key => error]
      */
     private function createSecrets(array $secretsToCreate): array

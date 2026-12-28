@@ -31,31 +31,49 @@ class SalesOptions
     ) {
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getStatuses(): array
     {
         return $this->orderConfig->getStatuses();
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getStates(): array
     {
         return $this->orderConfig->getStates();
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getCustomerGroups(): array
     {
         return $this->customerGroupCollectionFactory->create()->toOptionArray();
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getStores(): array
     {
         return $this->store->getStoreValuesForForm();
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getWebsites(): array
     {
         return $this->store->getWebsiteValuesForForm();
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getPaymentMethods(): array
     {
         return $this->paymentMethods->toOptionArray();
@@ -63,6 +81,8 @@ class SalesOptions
 
     /**
      * "Flat Rate: Fixed" instead of "[flatrate] Fixed"
+     *
+     * @return array<int|string, mixed>
      */
     public function getShippingMethods(): array
     {
@@ -79,21 +99,33 @@ class SalesOptions
         return $options;
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getCurrencies(): array
     {
         return $this->directory->getCurrencies();
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getRegions(): array
     {
         return $this->directory->getRegions();
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getCountries(): array
     {
         return $this->directory->getCountries();
     }
 
+    /**
+     * @return array<int|string, mixed>
+     */
     public function getCartPriceRules(): array
     {
         return $this->cartPriceRules->all();

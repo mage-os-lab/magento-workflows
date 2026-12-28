@@ -16,7 +16,7 @@ namespace MageOS\Workflows\Model\DryRun;
 class DryRunRequest
 {
     /**
-     * @param array|null $triggerPayload values of an event. They win over those of the record with its "entity_id"
+     * @param array<string, mixed>|null $triggerPayload values of an event. They win over those of the record with its "entity_id"
      * @param array<string, mixed> $overrides trigger values to use instead of the entity's own
      * @param int[] $websiteIds websites the workflow runs for, none means every website
      */
@@ -79,6 +79,9 @@ class DryRunRequest
         return $this->entityId;
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function getTriggerPayload(): ?array
     {
         return $this->triggerPayload;

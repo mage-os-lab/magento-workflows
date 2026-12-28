@@ -63,7 +63,7 @@ abstract class AbstractWorkflowCombine extends Combine
     /**
      * "Compare a value" works for every record type, so it is offered everywhere
      *
-     * @return array
+     * @return array<int, array<string, mixed>>
      */
     public function getNewChildSelectOptions()
     {

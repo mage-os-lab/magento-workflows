@@ -219,7 +219,7 @@ class CreateShipment extends AbstractOrderAction implements
      * The chosen source. Orders for in-store pickup leave from the location the customer chose.
      *
      * @param Order $order
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return string|null null lets the shop choose
      */
     private function sourceFor(Order $order, array $config): ?string

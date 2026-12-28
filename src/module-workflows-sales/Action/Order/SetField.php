@@ -131,7 +131,7 @@ class SetField extends AbstractFieldAction implements
      * What to change, or why there is nothing to change
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{Order, string, string}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult

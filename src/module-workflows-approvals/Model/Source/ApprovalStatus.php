@@ -15,6 +15,9 @@ use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
  */
 class ApprovalStatus implements OptionSourceInterface
 {
+    /**
+     * @return array<int, array<string, mixed>>
+     */
     public function toOptionArray(): array
     {
         return [

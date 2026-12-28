@@ -23,6 +23,9 @@ class FanOutRelation implements OptionSourceInterface
     ) {
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
     public function toOptionArray(): array
     {
         $options = [['value' => '', 'label' => (string) __('None, run once for the record it starts with')]];

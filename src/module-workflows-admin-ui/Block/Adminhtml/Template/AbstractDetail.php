@@ -27,6 +27,9 @@ abstract class AbstractDetail extends Template
 
     private bool $decoded = false;
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         protected readonly TemplateSourceInterface $templateSource,

@@ -109,7 +109,7 @@ abstract class AbstractCustomerAction extends AbstractAction
     /**
      * Whether the merchant ticked the "I understand" box of an irreversible action
      *
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return bool
      */
     public function isConfirmed(array $config): bool

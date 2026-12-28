@@ -60,6 +60,8 @@ class LocalizedText
 
     /**
      * Exact locale, then its two-letter language prefix, then DEFAULT_LOCALE.
+     *
+     * @param array<string, string> $map
      */
     private static function pick(array $map, string $locale): ?string
     {

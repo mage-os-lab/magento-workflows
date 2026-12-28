@@ -25,6 +25,10 @@ use MageOS\WorkflowsApprovals\Model\NoteFields;
  */
 class ApprovalActions extends Column
 {
+    /**
+     * @param array<string, mixed> $components
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,
@@ -42,6 +46,9 @@ class ApprovalActions extends Column
 
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $dataSource
+     * @return array<string, mixed>
      */
     public function prepareDataSource(array $dataSource): array
     {

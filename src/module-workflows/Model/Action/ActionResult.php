@@ -12,7 +12,7 @@ use MageOS\Workflows\Api\ActionResultInterface;
 class ActionResult implements ActionResultInterface
 {
     /**
-     * @param array $output Merged into execution context as steps.<step_key>
+     * @param array<string, mixed> $output Merged into execution context as steps.<step_key>
      * @param bool $retryable Failure only: true = redeliver via queue, false = terminal step failure
      */
     public function __construct(
@@ -23,6 +23,9 @@ class ActionResult implements ActionResultInterface
     ) {
     }
 
+    /**
+     * @param array<string, mixed> $output
+     */
     public static function success(array $output = []): self
     {
         return new self(self::STATUS_SUCCESS, $output);
@@ -33,6 +36,9 @@ class ActionResult implements ActionResultInterface
         return new self(self::STATUS_SKIPPED, $reason !== null ? ['reason' => $reason] : []);
     }
 
+    /**
+     * @param array<string, mixed> $output
+     */
     public static function failure(string $error, bool $retryable = false, array $output = []): self
     {
         return new self(self::STATUS_FAILURE, $output, $retryable, $error);
@@ -53,6 +59,9 @@ class ActionResult implements ActionResultInterface
         return $this->status === self::STATUS_FAILURE;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getOutput(): array
     {
         return $this->output;

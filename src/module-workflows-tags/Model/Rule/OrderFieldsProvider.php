@@ -27,6 +27,8 @@ class OrderFieldsProvider implements AggregateProviderInterface
      * Not a condition of its own: "Any other value" compares them
      *
      * @inheritDoc
+     *
+     * @return array<string, array<string, mixed>>
      */
     public function getAttributeMetadata(): array
     {

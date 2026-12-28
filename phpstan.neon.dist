@@ -38,6 +38,11 @@ parameters:
     # missing return types, without the level 7+ strictness cliff.
     level: 6
 
+    # Magento's PHPDoc is often narrower than the code: fetchOne() documents
+    # "string" and returns false for no row, and any object can arrive in a DI
+    # array. Checks for such cases are needed, so they aren't reported.
+    treatPhpDocTypesAsCertain: false
+
     paths:
         - src
 

@@ -28,7 +28,7 @@ class SimulationContextFactory
     }
 
     /**
-     * @param array $trigger pre-hydrated trigger payload snapshot
+     * @param array<string, mixed> $trigger pre-hydrated trigger payload snapshot
      */
     public function create(
         int $workflowId,

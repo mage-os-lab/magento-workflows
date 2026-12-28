@@ -452,6 +452,7 @@ class Executor
     }
 
     /**
+     * @param array<string, mixed> $step
      * @return string|false|null next step key, null for graph end, false when the execution failed terminally
      * @throws \Throwable a failure that may go away, for Queue\RetryLater
      */
@@ -557,6 +558,9 @@ class Executor
         }
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     private function callAction(
         ActionInterface $action,
         string $code,
@@ -576,6 +580,7 @@ class Executor
     }
 
     /**
+     * @param array<string, mixed> $step
      * @return string|false|null next step, null when the item is done, false when it failed
      */
     private function runStepForItem(
@@ -633,6 +638,8 @@ class Executor
     /**
      * A failure that may go away is tried once more right here: sending the
      * whole run back to the queue would hold up all the other items.
+     *
+     * @param array<string, mixed> $config
      */
     private function callActionForItem(
         string $code,
@@ -671,6 +678,9 @@ class Executor
         return $result;
     }
 
+    /**
+     * @param array<string, mixed> $step
+     */
     private function endsRun(array $step): bool
     {
         $code = (string) ($step['action'] ?? '');
@@ -683,6 +693,8 @@ class Executor
      * Step goes waiting with resume_at; execution goes waiting with
      * current_step = the step AFTER the delay so resumption walks straight into
      * it.
+     *
+     * @param array<string, mixed> $step
      */
     private function runDelayStep(
         WorkflowExecutionInterface $execution,
@@ -716,6 +728,8 @@ class Executor
      * current_step stays ON the wait step — the resume consumer routes to
      * on_event / on_timeout based on how the park ended (step row result
      * written by Dispatcher::resumeWaiting or the ResumeSweeper).
+     *
+     * @param array<string, mixed> $step
      */
     private function runWaitStep(
         WorkflowExecutionInterface $execution,
@@ -742,6 +756,8 @@ class Executor
      * Waits for a decision, like runWaitStep() for an event. The run stays on this step,
      * so ResumeConsumer can choose the way on. The approval itself belongs to the module
      * MageOS_WorkflowsApprovals.
+     *
+     * @param array<string, mixed> $step
      */
     private function runApprovalStep(
         WorkflowExecutionInterface $execution,
@@ -803,6 +819,7 @@ class Executor
     }
 
     /**
+     * @param array<string, mixed> $config
      * @return string UTC 'Y-m-d H:i:s' resume time, ceiling-clamped
      */
     private function computeResumeAt(WorkflowExecutionInterface $execution, string $stepKey, array $config): string
@@ -843,6 +860,7 @@ class Executor
     }
 
     /**
+     * @param array<string, mixed> $step
      * @return string|null next step key (null edge = graph end)
      */
     private function runBranchStep(
@@ -890,6 +908,7 @@ class Executor
      * revalidate_entity=true are cheap — repositories keep per-request
      * identity registries under the HydrationProvider.
      *
+     * @param array<string, mixed> $step
      * @return string|null next step key (null edge = graph end)
      */
     private function runSwitchStep(

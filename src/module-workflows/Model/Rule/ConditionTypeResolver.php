@@ -31,6 +31,9 @@ class ConditionTypeResolver
 
     /**
      * Map renamed condition classes in a decoded tree to their current names.
+     *
+     * @param array<string, mixed> $tree
+     * @return array<string, mixed>
      */
     public function normalizeTree(array $tree): array
     {
@@ -124,6 +127,7 @@ class ConditionTypeResolver
     /**
      * Condition types in a decoded tree that this installation can't load.
      *
+     * @param array<string, mixed> $tree
      * @return string[]
      */
     public function findUnknownTypes(array $tree): array
@@ -142,6 +146,7 @@ class ConditionTypeResolver
     }
 
     /**
+     * @param array<string, mixed> $node
      * @param \Closure(string): string $map
      */
     private function mapNode(array &$node, \Closure $map): bool

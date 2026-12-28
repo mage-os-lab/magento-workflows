@@ -77,6 +77,7 @@ class ItemProjector
     }
 
     /**
+     * @param array<string, mixed> $node
      * @param string[] $attributes
      */
     private function collect(array $node, array &$attributes): void

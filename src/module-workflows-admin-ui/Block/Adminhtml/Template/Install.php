@@ -61,6 +61,9 @@ class Install extends AbstractDetail
      */
     private array $sourceCache = [];
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         TemplateSourceInterface $templateSource,

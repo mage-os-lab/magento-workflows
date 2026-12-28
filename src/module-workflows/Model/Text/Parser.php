@@ -170,7 +170,7 @@ class Parser
 
     /**
      * @param array<int, string|array{0: string, 1: string, 2: string}> $tokens
-     * @return array{0: string, 1: array<int, array{0: array|null, 1: array}>}
+     * @return array{0: string, 1: array<int, array{0: array<int|string, mixed>|null, 1: array<int|string, mixed>}>}
      */
     private function parseIf(array $tokens, int &$position, int $depth): array
     {
@@ -190,7 +190,7 @@ class Parser
 
     /**
      * @param array<int, string|array{0: string, 1: string, 2: string}> $tokens
-     * @return array{0: string, 1: string, 2: string, 3: array<string, int|bool>, 4: array, 5: array}
+     * @return array{0: string, 1: string, 2: string, 3: array<string, int|bool>, 4: array<int|string, mixed>, 5: array<int|string, mixed>}
      */
     private function parseFor(array $tokens, int &$position, int $depth): array
     {

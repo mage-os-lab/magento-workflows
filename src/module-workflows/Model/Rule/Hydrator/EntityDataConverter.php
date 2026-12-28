@@ -33,6 +33,8 @@ class EntityDataConverter
      * Entity/DTO => flat array. Models expose getData(); customer-style DTOs
      * expose a public __toArray(); anything else goes through the converter
      * with its known API interface.
+     *
+     * @return array<string, mixed>
      */
     public function toFlatArray(object $entity, string $dtoInterface): array
     {
@@ -54,6 +56,9 @@ class EntityDataConverter
      * Lift custom_attributes ([{attribute_code, value}, ...]) and
      * extension_attributes to top-level keys — never overwriting flat data.
      * This is what makes custom EAV attributes addressable by conditions.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
      */
     private function liftApiStructures(array $data): array
     {

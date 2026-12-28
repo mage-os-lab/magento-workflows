@@ -20,6 +20,9 @@ use MageOS\WorkflowsAdminUi\Model\Workflow\RevisionHistory;
  */
 class History extends Template
 {
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly Registry $coreRegistry,

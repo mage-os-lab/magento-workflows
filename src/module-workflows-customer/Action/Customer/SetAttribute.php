@@ -119,7 +119,7 @@ class SetAttribute extends AbstractAttributeAction implements SimulateableAction
     /**
      * The attribute and the value to store, or why there is nothing to store
      *
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{AttributeMetadataInterface, string}|ActionResult
      */
     private function prepare(array $config): array|ActionResult

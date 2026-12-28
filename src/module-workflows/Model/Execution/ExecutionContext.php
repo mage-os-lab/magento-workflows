@@ -35,9 +35,9 @@ class ExecutionContext implements ExecutionContextInterface
     private ?array $previewWebsites = null;
 
     /**
-     * @param array $trigger Pre-hydrated trigger payload snapshot
-     * @param array $steps step_key => action output
-     * @param array $workflow ['id' => .., 'name' => .., 'version' => ..]
+     * @param array<string, mixed> $trigger Pre-hydrated trigger payload snapshot
+     * @param array<string, mixed> $steps step_key => action output
+     * @param array<string, mixed> $workflow ['id' => .., 'name' => .., 'version' => ..]
      */
     public function __construct(
         private readonly WorkflowExecutionInterface $execution,
@@ -94,6 +94,9 @@ class ExecutionContext implements ExecutionContextInterface
         return $this->simulation;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getTrigger(): array
     {
         return $this->trigger;
@@ -101,6 +104,8 @@ class ExecutionContext implements ExecutionContextInterface
 
     /**
      * Replace the trigger data once the engine has added the entity's fields
+     *
+     * @param array<string, mixed> $trigger
      */
     public function setTrigger(array $trigger): void
     {
@@ -127,16 +132,25 @@ class ExecutionContext implements ExecutionContextInterface
         return is_array($fields) ? $fields : null;
     }
 
+    /**
+     * @return array<string, array<string, mixed>>
+     */
     public function getSteps(): array
     {
         return $this->hiddenResults === [] ? $this->steps : array_diff_key($this->steps, $this->hiddenResults);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getWorkflow(): array
     {
         return $this->workflow;
     }
 
+    /**
+     * @param array<string, mixed> $output
+     */
     public function setStepOutput(string $stepKey, array $output): void
     {
         $this->steps[$stepKey] = $output;
@@ -240,6 +254,8 @@ class ExecutionContext implements ExecutionContextInterface
 
     /**
      * Portion of the bag persisted between steps (execution.context column)
+     *
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {

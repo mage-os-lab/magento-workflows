@@ -21,6 +21,9 @@ abstract class AbstractCombine extends AbstractWorkflowCombine
     /** @var class-string<AbstractField> */
     protected const FIELD_CLASS = AbstractField::class;
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         private readonly TriggerRegistry $triggerRegistry,
@@ -31,7 +34,7 @@ abstract class AbstractCombine extends AbstractWorkflowCombine
     }
 
     /**
-     * @return array
+     * @return array<int, array<string, mixed>>
      */
     public function getNewChildSelectOptions()
     {

@@ -144,7 +144,7 @@ class AssignGroup extends AbstractCustomerAction implements SimulateableActionIn
      * The customer and the new group, or why nothing has to change
      *
      * @param ExecutionContextInterface $ctx
-     * @param array $config
+     * @param array<string, mixed> $config
      * @return array{CustomerInterface, GroupInterface}|ActionResult
      */
     private function prepare(ExecutionContextInterface $ctx, array $config): array|ActionResult

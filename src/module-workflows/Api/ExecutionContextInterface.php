@@ -34,19 +34,28 @@ interface ExecutionContextInterface
 
     /**
      * Pre-hydrated trigger payload snapshot
+     *
+     * @return array<string, mixed>
      */
     public function getTrigger(): array;
 
     /**
      * step_key => action output
+     *
+     * @return array<string, array<string, mixed>>
      */
     public function getSteps(): array;
 
     /**
      * ['id' => .., 'name' => .., 'version' => ..]
+     *
+     * @return array<string, mixed>
      */
     public function getWorkflow(): array;
 
+    /**
+     * @param array<string, mixed> $output
+     */
     public function setStepOutput(string $stepKey, array $output): void;
 
     /**
@@ -61,6 +70,8 @@ interface ExecutionContextInterface
 
     /**
      * Portion of the bag persisted between steps (execution.context column)
+     *
+     * @return array<string, mixed>
      */
     public function toArray(): array;
 }

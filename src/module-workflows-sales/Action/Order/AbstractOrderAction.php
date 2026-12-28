@@ -172,7 +172,7 @@ abstract class AbstractOrderAction extends AbstractAction
      *
      * @param ExecutionContextInterface $ctx
      * @param string $type invoice, shipment or creditmemo
-     * @param array $documents ID => document
+     * @param array<int|string, mixed> $documents ID => document
      * @return mixed
      */
     protected function currentDocument(ExecutionContextInterface $ctx, string $type, array $documents)
@@ -203,7 +203,7 @@ abstract class AbstractOrderAction extends AbstractAction
      * Tell the team on the order page what happened, which workflow did it and why
      *
      * @param Order $order
-     * @param array $config
+     * @param array<string, mixed> $config
      * @param string $what
      * @return void
      */

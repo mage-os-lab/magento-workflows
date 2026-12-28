@@ -27,6 +27,9 @@ class WorkflowRule extends AbstractModel
 {
     public const KEY_ENTITY_TYPE = 'entity_type';
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
         Registry $registry,

@@ -28,6 +28,8 @@ class PublishAfterCommitPlugin
 
     /**
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     *
+     * @param array<int|string, mixed> $arguments
      */
     public function aroundPublish(
         PublishingService $subject,
