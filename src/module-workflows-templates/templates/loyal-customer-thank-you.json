@@ -3,9 +3,9 @@
     "template": {
         "code": "loyal-customer-thank-you",
         "title": "Thank customers for their fifth order",
-        "description": "Thank newsletter subscribers for their fifth order with a coupon for the next one.",
+        "description": "Thank newsletter subscribers for their fifth order with a coupon for the next one. Everybody gets it only once.",
         "category": "Look after customers",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "requires": {
             "schema": 5,
             "triggers": [
@@ -55,9 +55,16 @@
                     "type": "action",
                     "action": "marketing.generate_coupon",
                     "config": {
-                        "rule_id": "%param.coupon_rule_id%"
+                        "rule_id": "%param.coupon_rule_id%",
+                        "once_per": "{{ trigger.customer_email }}"
                     },
-                    "next": "thank_customer"
+                    "next": "check_coupon"
+                },
+                "check_coupon": {
+                    "type": "branch",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.create_coupon.coupon_code\",\"operator\":\"!empty\",\"value\":\"\"}]}",
+                    "on_true": "thank_customer",
+                    "on_false": null
                 },
                 "thank_customer": {
                     "type": "action",
@@ -77,6 +84,9 @@
                 "nodes": {
                     "create_coupon": {
                         "title": "Create a coupon code"
+                    },
+                    "check_coupon": {
+                        "title": "First code for this customer?"
                     },
                     "thank_customer": {
                         "title": "Email a thank-you"

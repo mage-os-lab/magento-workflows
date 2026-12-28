@@ -175,9 +175,16 @@ return [
         $none = $shop->order(100);
         $usual = $shop->order(100, ['coupon' => $tenth]);
         $large = $shop->order(100, ['coupon' => $half]);
+        // 35% off a price with 19% tax: the discount contains the tax, the subtotal doesn't
+        $taxed = $shop->order(100);
+        $shop->sql(
+            'UPDATE {sales_order} SET discount_amount = -41.65, discount_tax_compensation_amount = 6.65 WHERE entity_id = ?',
+            [$taxed->getId()]
+        );
         $shop->deliver();
         $shop->assertMail(Shop::TEAM, '50% discount on order ' . $large->getIncrementId(), '50% off', 'Discount | -$', 'Coupon code: ' . $half);
         $shop->assertNoMail(Shop::TEAM, $usual->getIncrementId());
         $shop->assertNoMail(Shop::TEAM, $none->getIncrementId());
+        $shop->assertNoMail(Shop::TEAM, $taxed->getIncrementId());
     }],
 ];
