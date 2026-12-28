@@ -27,6 +27,7 @@ class Index extends Action implements HttpGetActionInterface
 
     public function execute(): Page
     {
+        /** @var \Magento\Backend\Model\View\Result\Page $resultPage */
         $resultPage = $this->resultPageFactory->create();
         if ($this->collectionFactory->create()->getSize() === 0) {
             $resultPage->addHandle('mageos_workflows_workflow_welcome');

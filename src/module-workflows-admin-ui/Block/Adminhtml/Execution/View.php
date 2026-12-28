@@ -32,6 +32,7 @@ use MageOS\Workflows\Model\Execution\RunSummary;
 use MageOS\Workflows\Model\Lifecycle\Author;
 use MageOS\Workflows\Model\ResourceModel\DeletedWorkflows;
 use MageOS\Workflows\Model\Trigger\TriggerRegistry;
+use MageOS\Workflows\Model\WorkflowExecution;
 use MageOS\WorkflowsAdminUi\Model\EditorUrl;
 use MageOS\WorkflowsAdminUi\Model\Execution\RecordLinks;
 use MageOS\WorkflowsAdminUi\Model\Execution\RunState;
@@ -92,6 +93,9 @@ class View extends Template
         parent::__construct($context, $data);
     }
 
+    /**
+     * @return WorkflowExecution|null
+     */
     public function getExecution(): ?WorkflowExecutionInterface
     {
         return $this->coreRegistry->registry('mageos_current_execution');
@@ -316,7 +320,7 @@ class View extends Template
         return ($this->mayReadRecords() ? [] : $hidden) + $this->stepDescriber->describe(
             $row,
             $step,
-            (string) $this->getExecution()?->getEntityType(),
+            (string) $this->getExecution()?->getData('entity_type'),
             (int) $this->getExecution()?->getStoreId()
         );
     }

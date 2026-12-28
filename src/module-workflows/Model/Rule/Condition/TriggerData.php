@@ -101,6 +101,8 @@ class TriggerData extends AbstractWorkflowCondition
 
     /**
      * Dot-path resolution against the snapshot only — no hydration fallback
+     *
+     * @param DataObject $model
      */
     public function validate(DataObject $model): bool
     {

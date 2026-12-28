@@ -23,7 +23,8 @@ class NotificationLinks extends Template
         // Missing without the module for notifications or the permission for them
         $menu = $this->getLayout()->getBlock('notification.messages');
         $links = [];
-        if ($menu && $menu->getUnreadNotificationCount() > 0) {
+        if (is_object($menu) && method_exists($menu, 'getLatestUnreadNotifications')
+            && method_exists($menu, 'getUnreadNotificationCount') && $menu->getUnreadNotificationCount() > 0) {
             foreach ($menu->getLatestUnreadNotifications() as $message) {
                 $url = (string) $message->getData('url');
                 if (str_contains($url, '/mageos_workflows')) {

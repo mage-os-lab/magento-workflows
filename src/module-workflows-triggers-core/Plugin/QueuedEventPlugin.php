@@ -30,7 +30,7 @@ class QueuedEventPlugin
     }
 
     /**
-     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     * @SuppressWarnings("PHPMD.UnusedFormalParameter")
      *
      * @param array<int|string, mixed> $queueMessage
      */

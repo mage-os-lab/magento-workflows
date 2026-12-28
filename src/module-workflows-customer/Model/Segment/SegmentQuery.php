@@ -137,11 +137,13 @@ class SegmentQuery
             'spent' => 'COALESCE(purchases.spent, 0)',
             'group' => 'main.group_id',
             'country' => 'billing.country_id',
+            default => throw new \InvalidArgumentException('Unknown segment field ' . $field),
         };
         $comparison = match ($operator) {
             'gte' => '>=',
             'lte' => '<=',
             'eq' => '=',
+            default => throw new \InvalidArgumentException('Unknown segment operator ' . $operator),
         };
         return $column . ' ' . $comparison . ' ' . $db->quote($value);
     }

@@ -180,7 +180,7 @@ class Index implements HttpGetActionInterface
     private function useStore(int $storeId): void
     {
         $store = $this->storeManager->getStores()[$storeId] ?? null;
-        if ($store !== null && $store->isActive() && (int) $this->storeManager->getStore()->getId() !== $storeId) {
+        if ($store !== null && $store->getIsActive() && (int) $this->storeManager->getStore()->getId() !== $storeId) {
             $this->storeManager->setCurrentStore($storeId);
             $this->storeCookieManager->setStoreCookie($store);
         }

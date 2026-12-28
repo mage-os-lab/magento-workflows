@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Action;
 
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\Pdo\Mysql;
 use MageOS\Workflows\Api\ExecutionContextInterface;
 use MageOS\Workflows\Model\ResourceModel\WorkflowExecution;
 
@@ -41,7 +42,10 @@ class OnceGuard
      */
     public function claim(ExecutionContextInterface $ctx, string $stepKey): bool
     {
-        return (bool)$this->resource->getConnection()->insertArray(
+        /** @var Mysql $connection */
+        $connection = $this->resource->getConnection();
+
+        return (bool)$connection->insertArray(
             $this->resource->getTable(self::TABLE),
             ['dedupe_key', 'execution_id'],
             [[$this->key($ctx, $stepKey), $ctx->getExecution()->getExecutionId()]],

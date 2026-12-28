@@ -29,6 +29,8 @@ use Psr\Log\LoggerInterface;
  *
  * WorkflowRepositoryInterface::save() checks everything, see
  * \MageOS\Workflows\Plugin\ValidateWorkflowOnSave. This only shows what it says.
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class Save extends Action implements HttpPostActionInterface
 {

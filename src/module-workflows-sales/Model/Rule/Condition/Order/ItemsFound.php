@@ -85,6 +85,8 @@ class ItemsFound extends AbstractWorkflowCombine
     /**
      * True when (value = FOUND) at least one item matches the ALL/ANY
      * aggregation of child conditions, or (value = NOT FOUND) none does
+     *
+     * @param DataObject $model
      */
     public function validate(DataObject $model): bool
     {

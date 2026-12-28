@@ -281,8 +281,9 @@ class CreateShipment extends AbstractOrderAction implements
     {
         // The setter comes from the inventory modules, which exist when a source does
         $extension = $this->extensionFactory->create();
-        // @phpstan-ignore method.notFound
-        $extension->setSourceCode($sourceCode);
+        if (method_exists($extension, 'setSourceCode')) {
+            $extension->setSourceCode($sourceCode);
+        }
         $arguments = $this->argumentsFactory->create();
         $arguments->setExtensionAttributes($extension);
         return $arguments;

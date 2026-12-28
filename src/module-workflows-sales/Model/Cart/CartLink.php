@@ -9,6 +9,7 @@ namespace MageOS\WorkflowsSales\Model\Cart;
 
 use Magento\Framework\Encryption\EncryptorInterface;
 use Magento\Framework\UrlInterface;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
@@ -44,6 +45,7 @@ class CartLink
             $query['code'] = $couponCode;
         }
 
+        /** @var Store|null $store */
         $store = $this->storeManager->getStores()[$storeId] ?? $this->storeManager->getDefaultStoreView();
 
         return $store?->getBaseUrl(UrlInterface::URL_TYPE_LINK) . self::PATH . '?' . http_build_query($query);

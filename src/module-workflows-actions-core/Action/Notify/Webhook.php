@@ -289,10 +289,7 @@ class Webhook extends AbstractAction implements
         // the on_redirect hook: PHP array copies preserve reference elements,
         // and Guzzle fires on_redirect before initiating the next transfer, so
         // a pin appended here is in force when curl connects to the hop.
-        $resolveMap = [];
-        if ($pinnedIp !== null) {
-            $resolveMap[] = sprintf('%s:%d:%s', $host, $port, $pinnedIp);
-        }
+        $resolveMap = [sprintf('%s:%d:%s', $host, $port, $pinnedIp)];
 
         $options = [
             RequestOptions::HEADERS => $headers,
@@ -313,11 +310,8 @@ class Webhook extends AbstractAction implements
                     // record and curl's connect-time lookup with a private one.
                     $redirectHost = strtolower(trim($uri->getHost(), '[]'));
                     $redirectIp = $this->resolveAndValidate($redirectHost, $storeId);
-                    if ($redirectIp !== null) {
-                        $redirectPort = $uri->getPort()
-                            ?? (strtolower($uri->getScheme()) === 'http' ? 80 : 443);
-                        $resolveMap[] = sprintf('%s:%d:%s', $redirectHost, $redirectPort, $redirectIp);
-                    }
+                    $redirectPort = $uri->getPort() ?? (strtolower($uri->getScheme()) === 'http' ? 80 : 443);
+                    $resolveMap[] = sprintf('%s:%d:%s', $redirectHost, $redirectPort, $redirectIp);
                 },
             ],
         ];
@@ -466,13 +460,12 @@ class Webhook extends AbstractAction implements
 
     /**
      * Resolve the host and validate every resolved address against private/
-     * reserved/metadata ranges. Returns the IP to pin the connection to, or
-     * null for allowlisted hosts left to normal resolution when unresolvable.
+     * reserved/metadata ranges. Returns the IP to pin the connection to.
      *
      * @throws BlockedHostException when any resolved address is forbidden
      * @throws \RuntimeException when resolution fails entirely (retryable)
      */
-    private function resolveAndValidate(string $host, int $storeId): ?string
+    private function resolveAndValidate(string $host, int $storeId): string
     {
         if ($host === '') {
             throw new BlockedHostException('empty host');

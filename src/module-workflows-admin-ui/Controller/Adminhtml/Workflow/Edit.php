@@ -74,6 +74,8 @@ class Edit extends Action implements HttpGetActionInterface
             }
         }
 
+        /** @var \Magento\Backend\Model\View\Result\Page $resultPage */
+
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::workflow_index');
         $resultPage->getConfig()->getTitle()->prepend($workflowId ? __('Edit Workflow') : __('New Workflow'));

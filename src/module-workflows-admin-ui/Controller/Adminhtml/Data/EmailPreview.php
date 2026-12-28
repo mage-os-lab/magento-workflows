@@ -18,6 +18,8 @@ use Psr\Log\LoggerInterface;
  *
  * POST the fields of AbstractTestAction and step_key
  *   => {to, subject, html, notes: [text], testTo: where a test goes unless somebody changes it}
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class EmailPreview extends AbstractTestAction implements HttpPostActionInterface
 {

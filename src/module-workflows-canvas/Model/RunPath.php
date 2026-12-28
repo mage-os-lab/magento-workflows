@@ -15,6 +15,7 @@ use MageOS\Workflows\Model\Execution\RunAccess;
 use MageOS\Workflows\Model\Execution\RunHistory;
 use MageOS\Workflows\Model\Execution\RunSummary;
 use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
+use MageOS\Workflows\Model\WorkflowExecution;
 use MageOS\WorkflowsAdminUi\Model\Execution\StepDescriber;
 
 /**
@@ -45,6 +46,7 @@ class RunPath
      */
     public function get(int $executionId): array
     {
+        /** @var WorkflowExecution $execution */
         $execution = $this->executionRepository->getById($executionId);
         $mayRead = $this->runAccess->isAllowed($execution);
         $details = $mayRead ? $this->describeSteps($executionId, $execution->getDefinitionSnapshot()) : [];

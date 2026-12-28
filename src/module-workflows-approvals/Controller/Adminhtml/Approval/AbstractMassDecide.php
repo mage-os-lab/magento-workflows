@@ -13,6 +13,7 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Controller\ResultFactory;
 use Magento\Ui\Component\MassAction\Filter;
+use MageOS\WorkflowsApprovals\Api\Data\ApprovalInterface;
 use MageOS\WorkflowsApprovals\Model\Exception\MassDecideCapExceededException;
 use MageOS\WorkflowsApprovals\Model\MassDecideProcessor;
 use MageOS\WorkflowsApprovals\Model\ResourceModel\Approval\CollectionFactory;
@@ -46,6 +47,7 @@ abstract class AbstractMassDecide extends Action implements HttpPostActionInterf
         $resultRedirect->setPath('mageos_workflows_approvals/approval/index');
 
         $collection = $this->filter->getCollection($this->collectionFactory->create());
+        /** @var ApprovalInterface[] $tasks */
         $tasks = $collection->getItems();
 
         $adminUserId = (string) ($this->_auth->getUser()?->getId() ?? '');

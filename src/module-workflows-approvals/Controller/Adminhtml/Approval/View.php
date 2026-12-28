@@ -58,6 +58,8 @@ class View extends Action implements HttpGetActionInterface
         $this->coreRegistry->register('mageos_current_approval', $approval);
         $this->coreRegistry->register('mageos_current_execution', $execution);
 
+        /** @var \Magento\Backend\Model\View\Result\Page $resultPage */
+
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_WorkflowsApprovals::approval_index');
         $resultPage->getConfig()->getTitle()->prepend(__('Approval'));

@@ -55,7 +55,7 @@ class OrderLifecycleAggregateProvider implements AggregateProviderInterface
     }
 
     /**
-     * @return array{is_paid: int, can_invoice: int, can_ship: int, can_creditmemo: int,
+     * @return array{}|array{is_paid: int, can_invoice: int, can_ship: int, can_creditmemo: int,
      *               is_virtual: int, invoice_count: int, shipment_count: int,
      *               hours_in_current_status?: float}
      */

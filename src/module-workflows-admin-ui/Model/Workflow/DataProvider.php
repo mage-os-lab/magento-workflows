@@ -14,6 +14,7 @@ use Magento\Ui\DataProvider\AbstractDataProvider;
 use MageOS\Workflows\Api\EntityTypeMetadataProviderInterface;
 use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 use MageOS\Workflows\Model\ResourceModel\Workflow\CollectionFactory;
+use MageOS\Workflows\Model\Workflow;
 use MageOS\WorkflowsAdminUi\Controller\Adminhtml\Workflow\Save;
 
 /**
@@ -69,6 +70,7 @@ class DataProvider extends AbstractDataProvider
         $items = $requested > 0
             ? $this->collection->addFieldToFilter('workflow_id', $requested)->getItems()
             : [];
+        /** @var Workflow $model */
         foreach ($items as $model) {
             $row = $model->getData();
             if (method_exists($model, 'getWebsiteIds')) {

@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsScheduler\Cron;
 
 use Magento\Framework\Api\FilterBuilder;
+use Magento\Framework\Api\Search\FilterGroup;
 use Magento\Framework\Api\Search\FilterGroupBuilder;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
@@ -90,6 +91,8 @@ class RunScheduledWorkflows
         $triggerGroup = $this->filterGroupBuilder->setFilters([$triggerFilter])->create();
         $statusGroup = $this->filterGroupBuilder->setFilters([$statusFilter])->create();
 
+        /** @var FilterGroup $triggerGroup */
+        /** @var FilterGroup $statusGroup */
         $criteria = $this->searchCriteriaBuilder
             ->setFilterGroups([$triggerGroup, $statusGroup])
             ->create();

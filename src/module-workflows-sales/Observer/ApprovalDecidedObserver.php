@@ -12,6 +12,7 @@ use Magento\Framework\Event\ObserverInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Api\OrderStatusHistoryRepositoryInterface;
 use Magento\Sales\Model\Order;
+use Magento\Sales\Model\Order\Status\History;
 
 /**
  * Writes a decision about an order into its comments: who decided what and why. The customer
@@ -38,6 +39,7 @@ class ApprovalDecidedObserver implements ObserverInterface
         if (!$order instanceof Order) {
             return;
         }
+        /** @var History $comment */
         $comment = $order->addCommentToStatusHistory($this->getText($decision->getData()));
         $comment->setData(OrderCommentAddedObserver::IS_INTERNAL, true);
         // Only the comment is stored: the workflow goes on and may change the order at the same moment

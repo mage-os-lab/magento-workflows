@@ -71,6 +71,7 @@ class Combine extends AbstractWorkflowCombine
     }
 
     /**
+     * @param DataObject $model
      * @throws AuthorizationException when somebody tests an order and may not see its customer
      */
     public function validate(DataObject $model): bool

@@ -74,9 +74,11 @@ class CategoryLookup implements EntityLookupInterface
      */
     private function getCollection(): Collection
     {
-        return $this->collectionFactory->create()
-            ->setStoreId(Store::DEFAULT_STORE_ID)
+        $collection = $this->collectionFactory->create();
+        $collection->setStoreId(Store::DEFAULT_STORE_ID)
             ->addAttributeToSelect('name')
             ->addFieldToFilter('level', ['gt' => 0]);
+
+        return $collection;
     }
 }

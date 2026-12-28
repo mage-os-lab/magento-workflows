@@ -46,6 +46,9 @@ parameters:
     paths:
         - src
 
+    stubFiles:
+        - dev/phpstan/magento.stub
+
     excludePaths:
         analyseAndScan:
             # Test doubles are deliberately loose (partial interfaces, widened

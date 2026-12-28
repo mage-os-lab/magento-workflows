@@ -29,7 +29,7 @@ class Collection extends SearchResult
                 ->group('tag_id');
             $count = new \Zend_Db_Expr("COALESCE($alias.uses, 0)");
             $this->getSelect()->joinLeft([$alias => $uses], "$alias.tag_id = main_table.tag_id", [$alias => $count]);
-            // @phpstan-ignore argument.type (a text would be quoted like a column)
+            // Not as text: that would be quoted like a column
             $this->addFilterToMap($alias, $count);
         }
     }

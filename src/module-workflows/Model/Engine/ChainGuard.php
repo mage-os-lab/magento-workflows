@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Model\Engine;
 
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\Pdo\Mysql;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 
 /**
@@ -55,7 +56,9 @@ class ChainGuard
         }
         $executionId = (int) $execution->getExecutionId();
         $slot = $this->getSlot($root, $payload);
-        $this->resourceConnection->getConnection()->insertArray(
+        /** @var Mysql $connection */
+        $connection = $this->resourceConnection->getConnection();
+        $connection->insertArray(
             $this->resourceConnection->getTableName(self::TABLE),
             ['workflow_id', 'entity_id', 'time_bucket', 'execution_id'],
             [[$execution->getWorkflowId(), $entityId, $slot, $executionId]],

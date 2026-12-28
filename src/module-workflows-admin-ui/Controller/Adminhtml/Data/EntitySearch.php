@@ -26,6 +26,8 @@ use Psr\Log\LoggerInterface;
  *
  * POST the fields of AbstractTestAction => the newest, the first one the posted
  * workflow runs for in front.
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class EntitySearch extends AbstractTestAction implements HttpGetActionInterface, HttpPostActionInterface
 {

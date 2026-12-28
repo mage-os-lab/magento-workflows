@@ -26,6 +26,8 @@ use MageOS\Workflows\Model\Lookup\RecordAccess;
 /**
  * The test page. By POST it runs what is in the form, saved or not, and shows the steps. Only a
  * test of the definition as it is saved is kept in the list of runs.
+ *
+ * @method \Magento\Framework\App\Request\Http getRequest()
  */
 class DryRun extends Action implements HttpGetActionInterface, HttpPostActionInterface
 {
@@ -115,6 +117,8 @@ class DryRun extends Action implements HttpGetActionInterface, HttpPostActionInt
         }
 
         $this->coreRegistry->register(self::REGISTRY_INPUT, $input);
+
+        /** @var \Magento\Backend\Model\View\Result\Page $resultPage */
 
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::workflow_index');

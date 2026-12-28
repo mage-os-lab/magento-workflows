@@ -200,6 +200,9 @@ class Attribute extends AbstractWorkflowCondition implements SuggestsValuesInter
         return $this->getData('value_select_options');
     }
 
+    /**
+     * @param DataObject $model
+     */
     public function validate(DataObject $model): bool
     {
         $attribute = (string)$this->getAttribute();
