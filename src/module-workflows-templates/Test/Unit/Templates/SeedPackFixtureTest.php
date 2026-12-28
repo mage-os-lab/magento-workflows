@@ -143,6 +143,31 @@ class SeedPackFixtureTest extends TestCase
     /**
      * Merchants change these texts. In the editor they are sentences with labels in them.
      */
+    /**
+     * The form shows the currency of the shop. An order for 1,500 yen isn't above 500 dollars.
+     */
+    public function testAmountsAreComparedInTheCurrencyOfTheShop(): void
+    {
+        foreach ($this->templates as $file => $envelope) {
+            foreach ($envelope['template']['parameters'] ?? [] as $parameter) {
+                if (($parameter['kind'] ?? '') !== 'money') {
+                    continue;
+                }
+                preg_match_all(
+                    '/"attribute":"([^"]+)","operator":"[^"]+","value":"%param\.' . $parameter['key'] . '%"/',
+                    stripslashes((string) json_encode($envelope['workflow'])),
+                    $matches
+                );
+                foreach ($matches[1] as $field) {
+                    $this->assertTrue(
+                        str_contains($field, 'base_') || $field === 'lifetime_sales',
+                        "$file: $field is in the currency of the order"
+                    );
+                }
+            }
+        }
+    }
+
     public function testNoTextLooksLikeAProgram(): void
     {
         foreach ($this->templates as $code => $envelope) {

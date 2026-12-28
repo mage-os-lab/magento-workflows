@@ -61,8 +61,15 @@ return [
     'hold-large-orders' => ['try' => function (Shop $shop): void {
         $small = $shop->order(400);
         $large = $shop->order(900);
+        // $10 in yen, the limit is in the currency of the shop
+        $yen = $shop->order(5);
+        $shop->sql(
+            "UPDATE {sales_order} SET grand_total = 1500, order_currency_code = 'JPY' WHERE entity_id = ?",
+            [$yen->getId()]
+        );
         $shop->deliver();
         $shop->assertStatus($small, 'pending');
+        $shop->assertStatus($yen, 'pending');
         $shop->assertStatus($large, 'holded');
         $shop->assertMail(
             Shop::TEAM,

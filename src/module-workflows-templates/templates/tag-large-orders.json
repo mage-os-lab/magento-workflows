@@ -5,7 +5,7 @@
         "title": "Tag large orders",
         "description": "Orders from a certain amount on get the tag \"Large order\", so your team spots them in the order list.",
         "category": "Ship on time",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "requires": {
             "schema": 5,
             "triggers": [
@@ -36,7 +36,7 @@
         "entity_type": "sales_order",
         "trigger_type": "event",
         "trigger_ref": "sales.order.created",
-        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"%param.amount%\"}]}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"trigger.base_grand_total\",\"operator\":\">=\",\"value\":\"%param.amount%\"}]}",
         "definition": {
             "schema": 5,
             "entry": "tag_order",
