@@ -99,6 +99,9 @@ Existing copies keep their old steps. Install a new copy or change yours if you 
 - **Thank customers for their fifth order**, **Invite guests to create an account** and **Move loyal customers to a
   VIP group** could write to the same person again, and **Thank customers for large orders with a gift card**
   rewarded partly refunded orders.
+- **Remind customers of their wish list** wrote once per product, also to customers without a newsletter
+  subscription. Subscribers now get one email with up to 20 in-stock products and a link to the full wish list.
+  The reminder is skipped if they have ordered since their last addition.
 - **Get a weekly reorder list** included products whose stock isn't managed.
 
 ## Verify the shop

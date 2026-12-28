@@ -14,5 +14,7 @@
         <field name="customer_firstname" label="Customer first name" sample="Jane" translate="label"/>
         <field name="customer_lastname" label="Customer last name" sample="Doe" translate="label"/>
         <field name="customer_id" label="Customer ID" sample="123" translate="label"/>
+        <field name="wishlist_added_at" label="Added to wish list at" sample="2026-03-03 14:30:00" translate="label"/>
+        <field name="wishlist_url" label="Link to the wish list" sample="https://example.com/wishlist/" translate="label"/>
     </trigger>
 </triggers>

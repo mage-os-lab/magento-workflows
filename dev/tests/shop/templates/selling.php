@@ -125,26 +125,41 @@ return [
     }],
 
     'wishlist-reminder' => ['try' => function (Shop $shop): void {
-        $product = $shop->product(['price' => 40]);
-        $soldOut = $shop->product(['price' => 40]);
-        $waits = $shop->customer();
-        $orders = $shop->customer();
-        $late = $shop->customer();
+        [$first, $second, $soldOut] = [$shop->product(['price' => 40]), $shop->product(['price' => 40]), $shop->product(['price' => 40])];
+        [$waits, $orders, $late, $noNews, $leaves, $queued] = array_map(static fn () => $shop->customer(), range(1, 6));
         $add = static function ($customer, $product) use ($shop): void {
             $shop->om->create(\Magento\Wishlist\Model\Wishlist::class)
-                ->loadByCustomerId((int) $customer->getId(), true)->addNewItem($product);
+                ->loadByCustomerId((int) $customer->getId(), true)->addNewItem((int) $product->getId());
         };
-        $add($waits, $product);
-        $add($orders, $product);
+        foreach ([$waits, $orders, $late, $leaves, $queued] as $customer) {
+            $shop->subscribe((int) $customer->getId());
+        }
+        $add($waits, $first);
+        $add($waits, $soldOut);
+        $wishlist = $shop->om->create(\Magento\Wishlist\Model\Wishlist::class)
+            ->loadByCustomerId((int) $waits->getId(), true);
+        $wishlist->addNewItem((int) $second->getId());
+        $wishlist->addNewItem((int) $second->getId()); // Same request
+        $add($waits, $second); // Another request
+        $add($orders, $first);
         $add($late, $soldOut);
+        $add($noNews, $first);
+        $add($leaves, $first);
+        $add($queued, $first);
+        $shop->order(50, ['customer' => $queued]);
+        // Order timestamps have second precision. The consumer must start strictly after the order.
+        sleep(1);
         $shop->deliver();
         $shop->order(50, ['customer' => $orders]);
+        $shop->unsubscribe((int) $leaves->getId());
         $shop->setStock($soldOut, 0);
         $shop->forgetMessages();
         $shop->waitIsOver();
-        $shop->assertMail($waits->getEmail(), 'Still on your wish list: ' . $product->getName(), 'Hello Jane,', 'Show me the product: ', '/' . $product->getUrlKey() . '.html');
-        $shop->assertNoMail($orders->getEmail(), 'Still on your wish list');
-        $shop->assertNoMail($late->getEmail(), 'Still on your wish list');
+        $shop->assertMail($waits->getEmail(), 'Still on your wish list', 'Hello Jane,', $first->getName(), $second->getName(), 'Open my wish list: ', '/wishlist/', 'nsubscribe');
+        $shop->assert(!str_contains((string) json_encode(Mailbox::$mails), $soldOut->getName()), 'It lists a product that is sold out.');
+        foreach ([$orders, $late, $noNews, $leaves, $queued] as $customer) {
+            $shop->assertNoMail($customer->getEmail(), 'Still on your wish list');
+        }
     }],
 
     'wishlist-sale' => ['try' => function (Shop $shop): void {
