@@ -5,7 +5,7 @@
         "title": "Win back abandoned carts",
         "description": "Remind newsletter subscribers about their cart. If they still haven't ordered a day later, send a coupon. One coupon per customer.",
         "category": "Sell more",
-        "version": "3.1.0",
+        "version": "3.1.2",
         "requires": {
             "schema": 5,
             "triggers": [
@@ -58,7 +58,7 @@
         "entity_type": "quote",
         "trigger_type": "event",
         "trigger_ref": "quote.abandoned",
-        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Attribute\",\"attribute\":\"grand_total\",\"operator\":\">=\",\"value\":\"%param.min_cart_total%\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"}]}]}",
+        "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Quote\\\\Attribute\",\"attribute\":\"base_grand_total\",\"operator\":\">=\",\"value\":\"%param.min_cart_total%\"},{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\WorkflowsCustomer\\\\Model\\\\Rule\\\\Condition\\\\Customer\\\\Attribute\",\"attribute\":\"is_newsletter_subscribed\",\"operator\":\"==\",\"value\":\"1\"}]}]}",
         "definition": {
             "schema": 5,
             "trigger_config": {
@@ -90,7 +90,7 @@
                     "type": "action",
                     "action": "data.find_orders",
                     "config": {
-                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_email\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_email }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ trigger.updated_at }}\"}]}",
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_email\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_email }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ workflow.started_at }}\"}]}",
                         "result": "count"
                     },
                     "next": "check_order"

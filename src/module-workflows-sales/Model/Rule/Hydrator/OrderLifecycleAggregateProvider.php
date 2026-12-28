@@ -18,8 +18,8 @@ use MageOS\Workflows\Model\Rule\AggregateProviderInterface;
  * can_ship, can_creditmemo. Also is_paid, is_virtual and the number of invoices
  * and shipments.
  *
- * hours_in_current_status counts from the last comment that set this status, or
- * from the start of the order. updated_at would be wrong, every comment changes
+ * hours_in_current_status counts from the first comment with this status after
+ * another one, or from the start of the order. updated_at would be wrong, every comment changes
  * it.
  *
  * Without a value a field only matches "is not".
@@ -89,11 +89,9 @@ class OrderLifecycleAggregateProvider implements AggregateProviderInterface
     }
 
     /**
-     * Elapsed hours since the order last entered its current status,
-     * or null when indeterminable. Reference instant: the latest status-history
-     * row whose status equals the order's current status; failing that, the
-     * order's created_at. See the class docblock for the source rationale and
-     * rounding rule.
+     * Count from the first row in the latest run of the current status after
+     * a different status. With no recorded transition, use the order's creation
+     * time when available. A first comment alone cannot date a status change.
      */
     private function hoursInCurrentStatus(Order $order): ?float
     {
@@ -101,14 +99,27 @@ class OrderLifecycleAggregateProvider implements AggregateProviderInterface
 
         $referenceTs = null;
         if ($currentStatus !== '') {
+            $entered = [];
             foreach ($order->getStatusHistories() ?: [] as $history) {
-                if (trim((string)$history->getStatus()) !== $currentStatus) {
-                    continue;
-                }
+                $status = trim((string)$history->getStatus());
                 $ts = $this->parseUtcTimestamp($history->getCreatedAt());
-                if ($ts !== null && ($referenceTs === null || $ts > $referenceTs)) {
-                    $referenceTs = $ts;
+                if ($status !== '' && $ts !== null) {
+                    $entered[] = [$ts, $status === $currentStatus];
                 }
+            }
+            // Newest first, at the same time the current status first
+            rsort($entered);
+            // A comment repeats the status. Only a different status gives evidence of a transition.
+            $hasPreviousStatus = false;
+            foreach ($entered as [$ts, $isCurrent]) {
+                if (!$isCurrent) {
+                    $hasPreviousStatus = true;
+                    break;
+                }
+                $referenceTs = $ts;
+            }
+            if (!$hasPreviousStatus && $referenceTs !== null) {
+                $referenceTs = $this->parseUtcTimestamp($order->getCreatedAt()) ?? $referenceTs;
             }
         }
 

@@ -5,7 +5,7 @@
         "title": "Spot unusually large discounts",
         "description": "Get an email when the discount of an order is larger than you expect. You find mistakes in your cart price rules early.",
         "category": "Stop risky orders",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "requires": {
             "schema": 5,
             "triggers": [
@@ -53,7 +53,7 @@
                     "type": "action",
                     "action": "flow.calculate",
                     "config": {
-                        "expression": "abs({{ trigger.discount_amount }}) / {{ trigger.subtotal }} * 100",
+                        "expression": "(abs({{ trigger.discount_amount }}) - {{ trigger.discount_tax_compensation_amount | default: 0 }}) / {{ trigger.subtotal }} * 100",
                         "decimals": 0
                     },
                     "next": "check_percent"

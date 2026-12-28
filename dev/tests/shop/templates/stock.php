@@ -26,11 +26,13 @@ return [
         $empty = $shop->product(['qty' => 0]);
         $enough = $shop->product(['qty' => 8]);
         $off = $shop->product(['qty' => 1, 'status' => 2]);
+        $uncounted = $shop->product(['stock_data' => ['use_config_manage_stock' => 0, 'manage_stock' => 0, 'qty' => 0]]);
         $shop->runSchedule();
         $shop->assertMail(Shop::TEAM, 'Products to reorder: ', "7 | {$low->getName()} | {$low->getSku()}", "0 | {$empty->getName()}");
         $text = Mailbox::$mails[0]['text'];
         $shop->assert(!str_contains($text, $enough->getSku()), 'The list has a product with enough stock: ' . $text);
         $shop->assert(!str_contains($text, $off->getSku()), 'The list has a disabled product: ' . $text);
+        $shop->assert(!str_contains($text, $uncounted->getSku()), 'The list has a product without a counted stock: ' . $text);
         $shop->assert(strpos($text, $empty->getSku()) < strpos($text, $low->getSku()), 'The emptiest is not first: ' . $text);
     }],
 

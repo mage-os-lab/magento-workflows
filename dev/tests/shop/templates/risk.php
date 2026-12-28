@@ -61,8 +61,15 @@ return [
     'hold-large-orders' => ['try' => function (Shop $shop): void {
         $small = $shop->order(400);
         $large = $shop->order(900);
+        // $10 in yen, the limit is in the currency of the shop
+        $yen = $shop->order(5);
+        $shop->sql(
+            "UPDATE {sales_order} SET grand_total = 1500, order_currency_code = 'JPY' WHERE entity_id = ?",
+            [$yen->getId()]
+        );
         $shop->deliver();
         $shop->assertStatus($small, 'pending');
+        $shop->assertStatus($yen, 'pending');
         $shop->assertStatus($large, 'holded');
         $shop->assertMail(
             Shop::TEAM,
@@ -118,10 +125,13 @@ return [
         $second = $shop->order(800, ['email' => $known]);
         $small = $shop->order(100);
         $first = $shop->order(800);
+        // Placed before the queue has delivered the first one
+        $again = $shop->order(800, ['email' => $first->getCustomerEmail()]);
         $shop->deliver();
         $shop->assertStatus($second, 'pending');
         $shop->assertStatus($small, 'pending');
         $shop->assertStatus($first, 'holded');
+        $shop->assertStatus($again, 'pending');
         $shop->assertMail(Shop::TEAM, 'Please check order ' . $first->getIncrementId(), 'Jane Doe', '10115 Berlin, Germany', 'Check / Money order');
     }],
 
@@ -172,9 +182,16 @@ return [
         $none = $shop->order(100);
         $usual = $shop->order(100, ['coupon' => $tenth]);
         $large = $shop->order(100, ['coupon' => $half]);
+        // 35% off a price with 19% tax: the discount contains the tax, the subtotal doesn't
+        $taxed = $shop->order(100);
+        $shop->sql(
+            'UPDATE {sales_order} SET discount_amount = -41.65, discount_tax_compensation_amount = 6.65 WHERE entity_id = ?',
+            [$taxed->getId()]
+        );
         $shop->deliver();
         $shop->assertMail(Shop::TEAM, '50% discount on order ' . $large->getIncrementId(), '50% off', 'Discount | -$', 'Coupon code: ' . $half);
         $shop->assertNoMail(Shop::TEAM, $usual->getIncrementId());
         $shop->assertNoMail(Shop::TEAM, $none->getIncrementId());
+        $shop->assertNoMail(Shop::TEAM, $taxed->getIncrementId());
     }],
 ];

@@ -29,7 +29,12 @@ return [
         $shop->assertNoMail($cheap->getEmail(), 'You left something in your cart');
 
         $shop->unsubscribe((int) $leaves->getId());
-        $shop->order(50, ['customer' => $orders]);
+        $order = $shop->order(50, ['customer' => $orders]);
+        // Magento saves the cart once more after the order
+        $shop->sql(
+            'UPDATE {quote} SET updated_at = ? WHERE customer_id = ?',
+            [(new DateTimeImmutable($order->getCreatedAt() . ' +2 seconds'))->format('Y-m-d H:i:s'), $orders->getId()]
+        );
         $before = $shop->couponCount();
         $shop->waitIsOver();
         $shop->assertMail($stays->getEmail(), 'A coupon for your cart', $shop->coupon(), '&code=' . $shop->coupon(), 'Unsubscribe: http');

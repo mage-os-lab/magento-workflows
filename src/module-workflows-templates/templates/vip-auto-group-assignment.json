@@ -5,7 +5,7 @@
         "title": "Move loyal customers to a VIP group",
         "description": "Every morning, customers who have spent enough move to your VIP group. They get a thank-you email.",
         "category": "Look after customers",
-        "version": "2.0.0",
+        "version": "2.0.1",
         "requires": {
             "schema": 5,
             "actions": [
@@ -60,7 +60,7 @@
                     "type": "action",
                     "action": "data.find_customers",
                     "config": {
-                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"lifetime_sales\",\"operator\":\">=\",\"value\":\"%param.spend_threshold%\"},{\"type\":\"search.field\",\"attribute\":\"group_id\",\"operator\":\"==\",\"value\":\"%param.from_group_id%\"}]}",
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"lifetime_sales\",\"operator\":\">=\",\"value\":\"%param.spend_threshold%\"},{\"type\":\"search.field\",\"attribute\":\"group_id\",\"operator\":\"==\",\"value\":\"%param.from_group_id%\"},{\"type\":\"search.field\",\"attribute\":\"group_id\",\"operator\":\"!=\",\"value\":\"%param.vip_group_id%\"}]}",
                         "limit": 100
                     },
                     "next": "for_each"

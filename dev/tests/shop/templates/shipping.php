@@ -79,19 +79,27 @@ return [
     }],
 
     'order-stuck-in-processing-escalation' => ['try' => function (Shop $shop): void {
-        $stuck = $shop->order(50);
-        $shipped = $shop->order(50);
-        $pending = $shop->order(50);
-        $shop->deliver();
-        $shop->invoice($stuck);
-        $shop->invoice($shipped);
-        $shop->deliver();
+        // An order paid by card is in processing from the start, without a change of its status
+        [$stuck, $noted, $new, $shipped, $pending] = array_map(static fn (): Magento\Sales\Model\Order => $shop->order(50), range(1, 5));
+        foreach ([$stuck, $noted, $new, $shipped] as $order) {
+            $shop->invoice($order);
+        }
         $shop->ship($shipped);
-        $shop->deliver();
-        $shop->waitIsOver();
+        foreach ([$stuck, $noted, $shipped, $pending] as $order) {
+            $shop->makeOlder('sales_order', (int) $order->getId(), '121 hours');
+        }
+        $shop->makeOlder('sales_order', (int) $new->getId(), '119 hours');
+        $shop->reload($noted)->addCommentToStatusHistory('Check the packing slip.')->save();
+        $shop->runSchedule();
         $shop->assertNotice("Order {$stuck->getIncrementId()} is stuck in processing");
+        $shop->assertNotice("Order {$noted->getIncrementId()} is stuck in processing");
         $shop->assertComment($stuck, 'This order has been in processing for too long.');
-        $shop->assertNoNotice("Order {$shipped->getIncrementId()} is stuck");
-        $shop->assertNoNotice("Order {$pending->getIncrementId()} is stuck");
+        foreach ([$new, $shipped, $pending] as $order) {
+            $shop->assertNoNotice("Order {$order->getIncrementId()} is stuck");
+        }
+        $shop->forgetMessages();
+        $shop->runSchedule();
+        $shop->assertNoNotice("Order {$stuck->getIncrementId()} is stuck");
+        $shop->assertNoNotice("Order {$noted->getIncrementId()} is stuck");
     }],
 ];

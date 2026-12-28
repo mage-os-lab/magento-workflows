@@ -667,10 +667,17 @@ class Shop
         $this->om->create(\Magento\Sales\Api\ShipmentRepositoryInterface::class)->save($shipment);
     }
 
-    public function refund(Order $order): void
+    /** @param int|null $quantity of the first product, null for everything */
+    public function refund(Order $order, ?int $quantity = null): void
     {
         $this->forgetRecords();
-        $this->om->create(\Magento\Sales\Api\RefundOrderInterface::class)->execute($order->getId());
+        $items = [];
+        if ($quantity !== null) {
+            $items[] = $this->om->create(\Magento\Sales\Api\Data\CreditmemoItemCreationInterface::class)
+                ->setOrderItemId($order->getAllVisibleItems()[0]->getItemId())
+                ->setQty($quantity);
+        }
+        $this->om->create(\Magento\Sales\Api\RefundOrderInterface::class)->execute($order->getId(), $items);
     }
 
     public function makeOlder(string $table, int $id, string $time, string $column = 'created_at'): void

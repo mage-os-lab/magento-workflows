@@ -12,7 +12,8 @@ return [
         $canceled = $shop->order(300);
         $unpaid = $shop->order(300);
         $refunded = $shop->order(300);
-        foreach ([$small, $large, $refunded] as $paid) {
+        $partly = $shop->order(300, ['qty' => 2]);
+        foreach ([$small, $large, $refunded, $partly] as $paid) {
             $shop->invoice($paid);
         }
         $shop->deliver();
@@ -23,9 +24,10 @@ return [
         $shop->assert($cards($large) === 0, 'The gift card came too early.');
         $canceled->cancel()->save();
         $shop->refund($refunded);
+        $shop->refund($partly, 1);
         $shop->waitIsOver();
         $shop->assert($cards($large) === 1, 'There is no gift card. ' . $shop->failure());
-        foreach (['small' => $small, 'canceled' => $canceled, 'unpaid' => $unpaid, 'refunded' => $refunded] as $what => $order) {
+        foreach (['small' => $small, 'canceled' => $canceled, 'unpaid' => $unpaid, 'refunded' => $refunded, 'partly refunded' => $partly] as $what => $order) {
             $shop->assert($cards($order) === 0, "The customer of the $what order got a gift card.");
         }
         $code = (string) $shop->value('SELECT code FROM {mageos_giftcard} ORDER BY giftcard_id DESC LIMIT 1');

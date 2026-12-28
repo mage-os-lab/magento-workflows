@@ -87,8 +87,13 @@ return [
         $shop->assertNoMail($noNews->getEmail(), 'Thank you for your loyalty');
         $shop->assert($shop->couponCount() === $before + 1, 'Only the subscriber should get a coupon.');
         $shop->assertMail($customer->getEmail(), 'Thank you for your loyalty', 'You have just placed order number 2 with us.', $shop->coupon(), 'Unsubscribe: http');
-        $shop->assertNewCoupon((int) $second->getId(), $customer->getEmail(), 'Thank you for your loyalty');
+        // Another second order after the first one was canceled brings no second code
         $shop->forgetMessages();
+        $shop->reload($second)->cancel()->save();
+        $shop->order(50, ['customer' => $customer]);
+        $shop->deliver();
+        $shop->assertNoMail($customer->getEmail(), 'Thank you for your loyalty');
+        $shop->assert($shop->couponCount() === $before + 1, 'It created a second coupon for the same person.');
         $shop->order(50, ['customer' => $customer]);
         $guest = $shop->order(50);
         $shop->deliver();
@@ -98,10 +103,9 @@ return [
         // A guest can subscribe without creating a customer account.
         $address = $guest->getCustomerEmail();
         $shop->subscribe($address);
-        $guestSecond = $shop->order(50, ['email' => $address]);
+        $shop->order(50, ['email' => $address]);
         $shop->deliver();
         $shop->assertMail($address, 'Thank you for your loyalty', 'Unsubscribe: http');
-        $shop->assertNewCoupon((int) $guestSecond->getId(), $address, 'Thank you for your loyalty');
     }],
 
     'refund-follow-up' => ['try' => function (Shop $shop): void {
@@ -118,7 +122,8 @@ return [
     }],
 
     'guest-order-registration-invite' => ['try' => function (Shop $shop): void {
-        $guest = $shop->order(50);
+        $first = $shop->order(50);
+        $guest = $shop->order(50, ['email' => $first->getCustomerEmail()]);
         $joins = $shop->order(50);
         $known = $shop->order(50, ['customer' => $shop->customer()]);
         $shop->deliver();

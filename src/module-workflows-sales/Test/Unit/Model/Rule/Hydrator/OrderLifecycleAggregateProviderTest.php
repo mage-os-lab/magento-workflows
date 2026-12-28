@@ -327,12 +327,21 @@ class OrderLifecycleAggregateProviderTest extends TestCase
         };
     }
 
-    public function testHoursInCurrentStatusUsesLatestMatchingHistoryRow(): void
+    public function testAFirstCommentDoesNotRestartTheClockOnAnOrderPaidAtCheckout(): void
     {
-        // Two 'processing' rows (5h and 2h ago) + an older 'pending' row: the
-        // reference is the LATEST 'processing' row, so 2 hours, not 5.
+        $order = $this->statusOrder('processing', gmdate('Y-m-d H:i:s', self::NOW - 121 * 3600), [
+            $this->history('processing', gmdate('Y-m-d H:i:s', self::NOW - 3600)),
+        ]);
+        $provider = $this->providerWithClock($this->repositoryReturning($order), self::NOW);
+        $this->assertSame(121.0, $provider->getAggregates(7)['hours_in_current_status']);
+    }
+
+    public function testHoursInCurrentStatusIgnoresLaterComments(): void
+    {
+        // In processing for 5 hours, for the second time. The comment of 2 hours ago repeats the status.
         $order = $this->statusOrder('processing', gmdate('Y-m-d H:i:s', self::NOW - 9 * 3600), [
-            $this->history('pending', gmdate('Y-m-d H:i:s', self::NOW - 9 * 3600)),
+            $this->history('processing', gmdate('Y-m-d H:i:s', self::NOW - 9 * 3600)),
+            $this->history('holded', gmdate('Y-m-d H:i:s', self::NOW - 7 * 3600)),
             $this->history('processing', gmdate('Y-m-d H:i:s', self::NOW - 5 * 3600)),
             $this->history('processing', gmdate('Y-m-d H:i:s', self::NOW - 2 * 3600)),
         ]);
@@ -340,7 +349,7 @@ class OrderLifecycleAggregateProviderTest extends TestCase
 
         $aggregates = $provider->getAggregates(7);
 
-        $this->assertSame(2.0, $aggregates['hours_in_current_status']);
+        $this->assertSame(5.0, $aggregates['hours_in_current_status']);
     }
 
     public function testHoursInCurrentStatusRoundsHalfUpToTwoDecimals(): void
