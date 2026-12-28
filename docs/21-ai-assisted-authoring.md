@@ -183,13 +183,13 @@ the packing team has already started work. Use a separate rule for parcels still
 | `{"ok": true, ...}` | `workflow` (the fields of `workflow/saveJson`), `summary`, `open_points` (what only the merchant can decide), `messages` (as in `workflow/saveJson`) |
 | `{"ok": false, "error": "..."}` | One sentence for the merchant |
 
-**What the provider gets:** the description, the triggers, record types, steps, settings and condition fields this person may use, names of settings such as order states and customer groups, and the workflow to change. **What it never gets:** orders, customers, values of keys and their names, headers, and what follows the "?" of an address. Long texts of an existing workflow are shortened.
+**What the provider gets:** the description, the triggers, record types, steps, settings and condition fields this person may use, names of settings such as order states and customer groups, and the workflow to change. **What it never gets:** orders, customers, values of keys and their names, headers, the login in an address, and what follows its "?". Long texts of an existing workflow are shortened.
 
 **What comes back is data, not a workflow.** The AI answers in a small form of its own. [`DraftCompiler`](../src/module-workflows-ai/Model/Draft/DraftCompiler.php) builds the workflow from it:
 
 - Every trigger, step, setting, option and condition field has to be in the catalog. Names of classes never leave the shop and can't come back.
 - Every variable has to exist at that step. `{{ secrets.* }}` is left out where a step may use a key, which becomes an open point, and refused everywhere else.
-- An email address or a link the merchant didn't mention is refused, also one put together from pieces. That catches inventions as well as a text in an existing workflow that tries to send data somewhere else.
+- An email address or a link the merchant didn't mention is refused, also one put together from pieces. That catches inventions as well as a text in an existing workflow that tries to send data somewhere else. For a recipient or the address of a request, a mention in another text of the workflow doesn't count.
 - Names of groups, channels or price rules are looked up. Without a clear match the setting stays empty and becomes an open point.
 - Keys and confirmations such as "Yes, delete the product" stay with the merchant.
 - Unchanged steps, hidden settings and conditions without a short form are copied from the current workflow, not from the answer.

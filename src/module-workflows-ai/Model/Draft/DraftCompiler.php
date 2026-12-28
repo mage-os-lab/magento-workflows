@@ -139,7 +139,11 @@ class DraftCompiler
         }
         // The answer and not the result: a link to a sheet has turned into an ID by now
         $parts = array_intersect_key($answer, ['name' => 1, 'trigger' => 1, 'conditions' => 1, 'steps' => 1]);
-        foreach ($this->addressCheck->findForeign($parts, [$description, $current?->fields]) as $address) {
+        $foreign = [
+            ...$this->addressCheck->findForeign($parts, [$description, $current?->fields]),
+            ...($current === null ? [] : $this->findNewRecipients($given, $description, $current)),
+        ];
+        foreach (array_unique($foreign) as $address) {
             $problems[] = sprintf(
                 'The merchant never mentioned "%s". Don\'t invent addresses: leave the setting out and name it in '
                 . '"open_points".',
@@ -148,6 +152,32 @@ class DraftCompiler
         }
 
         return $fields;
+    }
+
+    /**
+     * An address that only a text of the current workflow mentions is no place to send anything to
+     *
+     * @param array<array-key, mixed> $given steps of the answer
+     * @return string[]
+     */
+    private function findNewRecipients(array $given, string $description, CurrentWorkflow $current): array
+    {
+        $found = [];
+        foreach ($given as $key => $step) {
+            if (!is_array($step)) {
+                continue;
+            }
+            $code = $step['action'] ?? $current->getSteps()[$key]['action'] ?? '';
+            $form = is_string($code) ? $this->catalog->getActions()[$code]['form'] ?? [] : [];
+            $formats = array_column($form, 'format', 'name') + ['notify_emails' => 'emails'];
+            foreach ((array) ($step['config'] ?? []) + $step as $name => $value) {
+                if ($name === 'url' || ($formats[$name] ?? '') === 'emails') {
+                    $known = [$description, $current->getSettings((string) $name)];
+                    array_push($found, ...$this->addressCheck->findForeign([$value], $known));
+                }
+            }
+        }
+        return $found;
     }
 
     /**

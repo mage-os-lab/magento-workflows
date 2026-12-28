@@ -109,6 +109,14 @@ class CurrentWorkflow
     }
 
     /**
+     * @return mixed[] what the steps have for a setting
+     */
+    public function getSettings(string $name): array
+    {
+        return array_column(array_column($this->getSteps(), 'config'), $name);
+    }
+
+    /**
      * A new text with one of the marks would replace the part the AI never saw
      */
     public static function hasMark(mixed $answer): bool
@@ -168,10 +176,14 @@ class CurrentWorkflow
             foreach ((array) ($step['config'] ?? []) as $name => $value) {
                 $step['config'][$name] = $this->describeSetting($form[$name] ?? null, (string) $name, $value);
             }
-        } elseif (($step['type'] ?? '') === Definition::STEP_APPROVAL
-            && str_contains((string) json_encode($step['config']['notify_emails'] ?? []), '@')
-        ) {
-            $step['config']['notify_emails'] = self::HIDDEN;
+        } elseif (($step['type'] ?? '') === Definition::STEP_APPROVAL) {
+            foreach ((array) ($step['config'] ?? []) as $name => $value) {
+                $step['config'][$name] = match (true) {
+                    $name === 'notify_emails' && str_contains((string) json_encode($value), '@') => self::HIDDEN,
+                    is_string($value) => self::describeText($value),
+                    default => $value,
+                };
+            }
         }
         return $step;
     }
@@ -196,9 +208,22 @@ class CurrentWorkflow
         if ($field['type'] === 'conditions') {
             return $this->describeConditions($value, (string) $field['entity']);
         }
+        return self::describeText($value);
+    }
+
+    /**
+     * Without names of keys, and without the parts of an address that can hold one
+     */
+    private static function describeText(string $value): string
+    {
         $value = (string) preg_replace(
-            '~(https?://)(?:[^\s/@]+@)?([^\s?#"\'<>]+)[?#][^\s"\'<>]*~',
-            '$1$2?' . self::HIDDEN,
+            [
+                '/\{\{[^{}]*\bsecrets\.[^{}]*\}\}/',
+                '~(https?://)[^\s/?#@"\'<>]*@~i',
+                // An address can go on after a placeholder with spaces
+                '~(https?://(?>\{\{[^{}]*\}\}|[^\s?#"\'<>])+)[?#](?>\{\{[^{}]*\}\}|[^\s"\'<>])*~i',
+            ],
+            [self::HIDDEN, '$1' . self::HIDDEN . '@', '$1?' . self::HIDDEN],
             $value
         );
 
