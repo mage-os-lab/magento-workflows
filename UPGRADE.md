@@ -86,6 +86,21 @@ turn the old one off before turning on its replacement.
 
 Check waiting runs separately before restarting the workers. Runs already waiting on their starting version keep its steps.
 
+## Review copies of corrected templates
+
+Existing copies keep their old steps. Install a new copy or change yours if you use one of these.
+
+- Holds, alerts and tags for large orders, and **Win back abandoned carts**, compared the total in the currency
+  of the order. They now use the currency of the shop. This matters in shops with several currencies.
+- **Win back abandoned carts** could send the coupon to somebody who had just ordered the cart.
+- **Hold large orders from new customers** missed two large orders placed within a minute.
+- **Find orders stuck in processing** missed orders that were paid at checkout. It now runs every morning.
+- **Spot unusually large discounts** reported too much where discounts apply to prices with tax.
+- **Thank customers for their fifth order**, **Invite guests to create an account** and **Move loyal customers to a
+  VIP group** could write to the same person again, and **Thank customers for large orders with a gift card**
+  rewarded partly refunded orders.
+- **Get a weekly reorder list** included products whose stock isn't managed.
+
 ## Verify the shop
 
 Restart cron and the consumers with the updated code. Run `bin/magento workflow:health` and
