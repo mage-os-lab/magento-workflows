@@ -327,6 +327,15 @@ class OrderLifecycleAggregateProviderTest extends TestCase
         };
     }
 
+    public function testAFirstCommentDoesNotRestartTheClockOnAnOrderPaidAtCheckout(): void
+    {
+        $order = $this->statusOrder('processing', gmdate('Y-m-d H:i:s', self::NOW - 121 * 3600), [
+            $this->history('processing', gmdate('Y-m-d H:i:s', self::NOW - 3600)),
+        ]);
+        $provider = $this->providerWithClock($this->repositoryReturning($order), self::NOW);
+        $this->assertSame(121.0, $provider->getAggregates(7)['hours_in_current_status']);
+    }
+
     public function testHoursInCurrentStatusIgnoresLaterComments(): void
     {
         // In processing for 5 hours, for the second time. The comment of 2 hours ago repeats the status.

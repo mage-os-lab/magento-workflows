@@ -59,19 +59,19 @@ class Workflow extends AbstractDb
      * MariaDB refuses to change what somebody else changed after that (error 1020).
      *
      * @param int $workflowId
-     * @param bool $mayEndRuns also lock the runs that RunControl::cancelFollowingDelays() ends when the status
-     *     changes. ResumeSweeper wakes up hundreds of them in a second.
+     * @param int|null $nextStatus Lock following delays only for an actual status transition.
+     *     A loaded workflow has a status even when a merchant only renames it.
      */
-    public function lock(int $workflowId, bool $mayEndRuns = false): void
+    public function lock(int $workflowId, ?int $nextStatus = null): void
     {
         $connection = $this->getConnection();
-        $connection->fetchOne(
+        $status = $connection->fetchOne(
             $connection->select()
-                ->from($this->getMainTable(), 'workflow_id')
+                ->from($this->getMainTable(), 'status')
                 ->where('workflow_id = ?', $workflowId)
                 ->forUpdate()
         );
-        if ($mayEndRuns) {
+        if ($nextStatus !== null && is_numeric($status) && (int) $status !== $nextStatus) {
             $connection->fetchCol(
                 $connection->select()
                     ->from($this->getTable('mageos_workflow_execution'), 'execution_id')

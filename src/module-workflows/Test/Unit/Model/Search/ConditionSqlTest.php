@@ -90,6 +90,10 @@ class ConditionSqlTest extends TestCase
         );
         // The dates of a run are in UTC
         $this->assertSame("main.created_at > '2026-12-24 10:00:00'", $this->leaf('created', '>', '2026-12-24 10:00:00'));
+        $this->assertSame(
+            "main.created_at > '2028-02-28 23:00:00'",
+            $this->leaf('created', '>', '2028-02-29T01:00:00+02:00')
+        );
         $dayAgo = strtotime(substr($this->leaf('created', '>=', '-24 hours'), 20, 19) . ' UTC');
         $this->assertTrue(abs(time() - 86400 - $dayAgo) < 10);
     }
@@ -166,6 +170,8 @@ class ConditionSqlTest extends TestCase
             ['attribute' => 'created', 'value' => 'next year'] + $leaf,
             ['attribute' => 'created', 'value' => '2026-99-99'] + $leaf,
             ['attribute' => 'created', 'value' => '2026-02-31'] + $leaf,
+            ['attribute' => 'created', 'value' => '2026-02-31 13:15:00'] + $leaf,
+            ['attribute' => 'created', 'value' => '2026-02-31T10:00:00Z'] + $leaf,
             ['type' => 'MageOS\Workflows\Model\Rule\Condition\TriggerData'] + $leaf,
             ['type' => 'MageOS\WorkflowsSales\Model\Rule\Condition\Order\ItemsFound', 'conditions' => [$leaf]],
             ['aggregator' => 'some', 'conditions' => [$leaf]],
