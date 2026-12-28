@@ -18,6 +18,13 @@ define([], function () {
             }
         });
         menu.addEventListener('change', close);
+        // A dialog gives the focus back to where it was. That can't be an entry of a closed menu.
+        menu.addEventListener('click', function (event) {
+            if (event.target.closest('button')) {
+                menu.querySelector('summary').focus();
+                close();
+            }
+        }, true);
         menu.addEventListener('focusout', function (event) {
             if (event.relatedTarget && !menu.contains(event.relatedTarget)) {
                 close();

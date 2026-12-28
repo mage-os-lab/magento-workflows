@@ -33,6 +33,8 @@ class EventRecorderTest extends TestCase
         self::assertFalse($record->supports('customer', self::EVENT));
         self::assertFalse($record->supports('sales_order', 'sales.invoice.unpaid'));
         self::assertFalse($record->supports('sales_order', 'made.up'));
+        self::assertTrue($record->supports('catalog_product', 'catalog.product.updated'));
+        self::assertFalse($record->supports('catalog_product', 'catalog.product.deleted'));
         $before = $this->db()->fetchCol($this->db()->select()->from(
             $this->table('mageos_workflow_execution'),
             'execution_id'
@@ -88,6 +90,8 @@ class EventRecorderTest extends TestCase
         $dispatcher = $this->om()->get(EventDispatcher::class);
         $dispatcher->dispatch($event, ['order_id' => 18, 'store_id' => 99999]);
         $dispatcher->dispatch($event, ['order_id' => 19]);
+        $dispatcher->dispatch($event, ['order_id' => 21, 'store_id' => 0]);
+        $dispatcher->dispatch($event, ['order_id' => 22, 'store_id' => 'unknown']);
         $dispatcher->dispatch($event, [
             'entity_id' => 900, 'order_id' => 20, 'grand_total' => 123.45,
             'store_id' => (int) $store->getId(), 'email' => 'private@example.org',
@@ -98,6 +102,34 @@ class EventRecorderTest extends TestCase
         self::assertTrue($this->listens($event));
         $record->cancel(82, 31, $b);
         self::assertFalse($this->listens($event));
+    }
+
+    public function testAChangeForAllStoresIsRecordedForAWorkflowOfOneWebsite(): void
+    {
+        $record = $this->om()->get(EventRecorder::class);
+        $event = 'catalog.product.updated';
+        $websites = [(int) $this->om()->get(StoreManagerInterface::class)->getDefaultStoreView()->getWebsiteId()];
+        $id = $record->start(81, 31, $event, $websites)['id'];
+        $this->om()->get(EventDispatcher::class)->dispatch($event, ['id' => 8, 'store_id' => 99999]);
+        $this->om()->get(EventDispatcher::class)->dispatch($event, ['id' => 9, 'store_id' => 'unknown']);
+        $this->om()->get(EventDispatcher::class)->dispatch($event, ['id' => 7, 'sku' => 'a', 'price' => 12.5]);
+        self::assertSame(
+            ['record' => 7, 'values' => ['price' => '12.5']],
+            $record->take(81, 31, $event, $websites, $id)
+        );
+    }
+
+    public function testCustomerWebsiteIsUsedIfTheStoreIsMissing(): void
+    {
+        $record = $this->om()->get(EventRecorder::class);
+        $event = 'customer.created';
+        $store = $this->om()->get(StoreManagerInterface::class)->getDefaultStoreView();
+        $websites = [(int) $store->getWebsiteId()];
+        $id = $record->start(81, 31, $event, $websites)['id'];
+        $dispatcher = $this->om()->get(EventDispatcher::class);
+        $dispatcher->dispatch($event, ['id' => 8, 'website_id' => 999]);
+        $dispatcher->dispatch($event, ['id' => 9, 'website_id' => $websites[0]]);
+        self::assertSame(['record' => 9, 'values' => []], $record->take(81, 31, $event, $websites, $id));
     }
 
     public function testANewerWindowSurvivesALateCancelAndExpiryCleansUpWithoutAnEvent(): void

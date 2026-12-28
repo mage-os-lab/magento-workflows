@@ -19,6 +19,13 @@ class EventSampleTest extends TestCase
         }
     }
 
+    public function testCustomersAndProductsAreIdentifiedByTheirOwnField(): void
+    {
+        self::assertSame(['record' => 9, 'values' => []], EventSample::read(['id' => 9, 'email' => 'x@example.org']));
+        self::assertSame(['record' => 4, 'values' => []], EventSample::read(['id' => 9, 'entity_id' => 4]));
+        self::assertNull(EventSample::read(['id' => 9, 'entity_id' => 0]));
+    }
+
     public function testOnlyTypedBusinessInputsSurvive(): void
     {
         self::assertSame([
