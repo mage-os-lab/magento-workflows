@@ -58,8 +58,20 @@ class WorkflowExporter
 
     public function toJson(WorkflowInterface $workflow): string
     {
+        $envelope = $this->export($workflow);
+        // An empty object became an empty list, which spec/workflow-definition.schema.json refuses
+        foreach ($envelope['definition']['steps'] ?? [] as $key => $step) {
+            if (($step['config'] ?? null) === []) {
+                $envelope['definition']['steps'][$key]['config'] = new \stdClass();
+            }
+        }
+        foreach (['steps', 'ui'] as $map) {
+            if (($envelope['definition'][$map] ?? null) === []) {
+                $envelope['definition'][$map] = new \stdClass();
+            }
+        }
         return json_encode(
-            $this->export($workflow),
+            $envelope,
             JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
         ) . PHP_EOL;
     }

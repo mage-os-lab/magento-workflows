@@ -167,6 +167,11 @@ namespace MageOS\Workflows\Test\Unit\Stub {
                     return 'mageos_workflow';
                 }
 
+                public function getTable($tableName): string
+                {
+                    return $tableName;
+                }
+
                 public function getConnection()
                 {
                     return new class ($this->store) {

@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Model\ResourceModel;
 
 use Magento\Framework\Model\AbstractModel;
 use Magento\Framework\Model\ResourceModel\Db\AbstractDb;
+use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Model\Workflow as WorkflowModel;
 
 class Workflow extends AbstractDb
@@ -56,16 +57,29 @@ class Workflow extends AbstractDb
     /**
      * Keep others from changing the workflow until the transaction ends. Has to be the first thing it reads:
      * MariaDB refuses to change what somebody else changed after that (error 1020).
+     *
+     * @param int $workflowId
+     * @param int|null $nextStatus Lock following delays only for an actual status transition.
+     *     A loaded workflow has a status even when a merchant only renames it.
      */
-    public function lock(int $workflowId): void
+    public function lock(int $workflowId, ?int $nextStatus = null): void
     {
         $connection = $this->getConnection();
-        $connection->fetchOne(
+        $status = $connection->fetchOne(
             $connection->select()
-                ->from($this->getMainTable(), 'workflow_id')
+                ->from($this->getMainTable(), 'status')
                 ->where('workflow_id = ?', $workflowId)
                 ->forUpdate()
         );
+        if ($nextStatus !== null && is_numeric($status) && (int) $status !== $nextStatus) {
+            $connection->fetchCol(
+                $connection->select()
+                    ->from($this->getTable('mageos_workflow_execution'), 'execution_id')
+                    ->where('workflow_id = ?', $workflowId)
+                    ->where('waiting_for = ?', WorkflowExecutionInterface::WAITING_FOR_PUBLISHED)
+                    ->forUpdate()
+            );
+        }
     }
 
     public function setChangedAt(int $workflowId, string $utcDate): void
