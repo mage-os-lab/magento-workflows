@@ -563,6 +563,33 @@ class DraftWriterTest extends TestCase
         $this->assertSame('https://erp.example/new', $changed['send']['config']['url']);
     }
 
+    public function testNothingOfTheOldStartStaysBehind(): void
+    {
+        $conditions = '{"type":"Something\\\\Old","aggregator":"all","value":"1","conditions":[]}';
+        $step = ['type' => 'action', 'action' => 'notify.email', 'next' => null, 'config' => [
+            'body' => 'Order {{ trigger.customer_email }}',
+        ]];
+        $current = [
+            'trigger_type' => 'event', 'trigger_ref' => 'order.created', 'entity_type' => 'sales_order',
+            'conditions_serialized' => $conditions,
+            'definition' => json_encode(['schema' => 5, 'entry' => 'a', 'steps' => ['a' => $step]]),
+        ];
+        $answer = [
+            'trigger' => ['type' => 'schedule', 'ref' => '0 9 * * *', 'record' => 'none'],
+            'entry' => 'a', 'steps' => ['a' => ['keep' => true]],
+        ];
+        $draft = $this->write(
+            $answer,
+            ['conditions' => null] + $answer,
+            ['conditions' => null, 'steps' => ['a' => ['config' => ['body' => 'Hi']]]] + $answer,
+            $current
+        );
+
+        $this->assertStringContainsString('about the old record type', $this->getCorrection(1));
+        $this->assertStringContainsString('uses "trigger.customer_email"', $this->getCorrection(2));
+        $this->assertSame('', $draft['workflow']['conditions_serialized']);
+    }
+
     public function testAHalfShownTextIsNotOverwritten(): void
     {
         $body = str_repeat('Long text. ', 300);

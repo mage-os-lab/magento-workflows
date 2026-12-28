@@ -192,6 +192,7 @@ the packing team has already started work. Use a separate rule for parcels still
 - An email address or a link the merchant didn't mention is refused, also one put together from pieces. That catches inventions as well as a text in an existing workflow that tries to send data somewhere else. For a recipient or the address of a request, a mention in another text of the workflow doesn't count.
 - Names of groups, channels or price rules are looked up. Without a clear match the setting stays empty and becomes an open point.
 - Keys and confirmations such as "Yes, delete the product" stay with the merchant.
+- With another record type, conditions and values of the old start have to be replaced.
 - Unchanged steps, hidden settings and conditions without a short form are copied from the current workflow, not from the answer.
 
 Then the usual checks run, including the permission for each action. If something is wrong, the AI gets the list and corrects itself, twice at most and within 150 seconds. After that the merchant is asked to describe it differently. Refused drafts are in the log with their problems, without the description. Each question counts for the limit `mageos_workflows/ai/requests_per_day`, separately from the requests of running workflows.

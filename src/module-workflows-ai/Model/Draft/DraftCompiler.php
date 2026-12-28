@@ -121,6 +121,9 @@ class DraftCompiler
         $this->checkEdges($steps, array_keys($given), $problems);
 
         $conditions = $this->compileRootConditions($answer, $current, $entity, $problems);
+        if ($current !== null && $entity !== $current->fields['entity_type']) {
+            array_push($problems, ...$this->findOldConditions($conditions, $steps, $entity));
+        }
         $definition = ['schema' => Definition::SCHEMA_VERSION, 'steps' => $steps ?: new \stdClass(), 'entry' => $entry];
         if ($triggerConfig !== []) {
             $definition['trigger_config'] = $triggerConfig;
@@ -152,6 +155,37 @@ class DraftCompiler
         }
 
         return $fields;
+    }
+
+    /**
+     * Conditions about an order are never met for a product
+     *
+     * @param array<string, array<string, mixed>> $steps
+     * @return string[]
+     */
+    private function findOldConditions(?string $conditions, array $steps, string $entity): array
+    {
+        $trees = ['The workflow' => [$conditions]];
+        foreach ($steps as $key => $step) {
+            $trees[sprintf('Step "%s"', $key)] = [
+                $step['conditions_serialized'] ?? null,
+                ...array_column((array) ($step['cases'] ?? []), 'conditions_serialized'),
+            ];
+        }
+        $problems = [];
+        foreach ($trees as $where => $serialized) {
+            foreach (array_filter($serialized) as $tree) {
+                if (!$this->conditions->fits($tree, $entity)) {
+                    $problems[] = sprintf(
+                        '%s: the "conditions" are about the old record type. Write new ones for "%s", or null.',
+                        $where,
+                        $entity
+                    );
+                    break;
+                }
+            }
+        }
+        return $problems;
     }
 
     /**
