@@ -255,7 +255,8 @@ and test workflows and view orders.
 
 The result includes `orders`, `revenue`, `average`, `items`, `tax`, `shipping`, `discounts`, `refunded`,
 `after_refunds`, `currency`, `from` and `to`. Revenue is the sum of order grand totals including shipping
-and tax. Canceled orders never count. `after_refunds` subtracts refunds recorded against those orders,
+and tax. Canceled orders never count. If only a part of an order was canceled, that part doesn't count
+either, as in Magento's own order report. `after_refunds` subtracts refunds recorded against those orders,
 even if the refund was issued later. Repeating an old report can therefore give a different result.
 Amounts use the shop's global currency. If an order needs a conversion and its saved rate cannot
 convert to that currency, the step fails instead of returning a wrong total.
@@ -293,7 +294,8 @@ The same permissions, websites, order conditions, dates and currency rules as **
 Figures** apply. Custom dates span at most 367 days. Refunds count against the original order
 date. An order with several payment methods belongs to one group called **Multiple methods**.
 Guest orders form a single group when grouping by customer ID. Product reports include all
-top-level lines of matching orders. Child lines would count a configured product twice.
+top-level lines of matching orders. Child lines would count a configured product twice. **Items ordered**
+and **Quantity ordered** include canceled items, unlike `items` in Get Sales Figures.
 
 ### Find low stock by warehouse or SKU
 

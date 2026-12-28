@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsSales\Test\Unit\Action\Data;
 
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Select;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
 use MageOS\Workflows\Model\Math\Decimal;
@@ -52,7 +53,8 @@ class SalesFiguresTest extends TestCase
             (new \ReflectionClass(OrderSource::class))->newInstanceWithoutConstructor(),
             new Decimal(),
             new StubScopeConfig([]),
-            new ShopFormats(new StubTimezone(), new StubScopeConfig([]), new StubStoreManager())
+            new ShopFormats(new StubTimezone(), new StubScopeConfig([]), new StubStoreManager()),
+            (new \ReflectionClass(ResourceConnection::class))->newInstanceWithoutConstructor()
         );
         $result = $action->execute(new ExecutionContext(new WorkflowExecutionStub('u', 1, 1)), $config);
         return $search->conditions !== null
@@ -79,7 +81,8 @@ class SalesFiguresTest extends TestCase
             (new \ReflectionClass(OrderSource::class))->newInstanceWithoutConstructor(),
             new Decimal(),
             new StubScopeConfig([]),
-            new ShopFormats(new StubTimezone(), new StubScopeConfig([]), new StubStoreManager())
+            new ShopFormats(new StubTimezone(), new StubScopeConfig([]), new StubStoreManager()),
+            (new \ReflectionClass(ResourceConnection::class))->newInstanceWithoutConstructor()
         );
         $ctx = new ExecutionContext(new WorkflowExecutionStub('u', 1, 1));
         $result = $action->simulate($ctx, ['period' => 'last_7_days', 'comparison' => 'previous_period']);
