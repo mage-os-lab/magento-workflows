@@ -498,7 +498,8 @@ class Executor
                 'error' => $e->getMessage(),
             ]);
             $this->runState->save($execution, $ctx);
-            throw $e;
+            // The usual attempts are used up after a few hours, the 24 hours are not
+            throw $deadline === null ? $e : new RetryForDay($e->getMessage(), $deadline, $e);
         }
 
         if ($result->isFailure()) {

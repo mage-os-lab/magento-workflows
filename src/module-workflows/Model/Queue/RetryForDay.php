@@ -8,16 +8,17 @@ declare(strict_types=1);
 namespace MageOS\Workflows\Model\Queue;
 
 /**
- * Only an explicitly retryable response can extend the usual three attempts.
+ * A step that asks for it is tried again for a day instead of three times, after a retryable
+ * response and after an exception.
  * The clock starts on the first request, even when the queue falls behind.
  */
 class RetryForDay extends \RuntimeException
 {
     public const SECONDS = 86400;
 
-    public function __construct(string $message, private readonly int $deadline)
+    public function __construct(string $message, private readonly int $deadline, ?\Throwable $previous = null)
     {
-        parent::__construct($message);
+        parent::__construct($message, 0, $previous);
     }
 
     /**
