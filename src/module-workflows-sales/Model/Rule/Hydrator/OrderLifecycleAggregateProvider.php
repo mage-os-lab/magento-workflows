@@ -89,11 +89,9 @@ class OrderLifecycleAggregateProvider implements AggregateProviderInterface
     }
 
     /**
-     * Elapsed hours since the order last entered its current status,
-     * or null when indeterminable. Reference instant: the first status-history
-     * row of the latest unbroken run with the current status; failing that, the
-     * order's created_at. See the class docblock for the source rationale and
-     * rounding rule.
+     * Count from the first row in the latest run of the current status after
+     * a different status. With no recorded transition, use the order's creation
+     * time when available. A first comment alone cannot date a status change.
      */
     private function hoursInCurrentStatus(Order $order): ?float
     {
@@ -111,12 +109,17 @@ class OrderLifecycleAggregateProvider implements AggregateProviderInterface
             }
             // Newest first, at the same time the current status first
             rsort($entered);
-            // Every comment repeats the status, so go back to the first one after another status
+            // A comment repeats the status. Only a different status gives evidence of a transition.
+            $hasPreviousStatus = false;
             foreach ($entered as [$ts, $isCurrent]) {
                 if (!$isCurrent) {
+                    $hasPreviousStatus = true;
                     break;
                 }
                 $referenceTs = $ts;
+            }
+            if (!$hasPreviousStatus && $referenceTs !== null) {
+                $referenceTs = $this->parseUtcTimestamp($order->getCreatedAt()) ?? $referenceTs;
             }
         }
 
