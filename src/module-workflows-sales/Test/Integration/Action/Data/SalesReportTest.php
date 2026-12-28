@@ -16,6 +16,7 @@ use MageOS\Workflows\Model\Search\RecordSearch;
 use MageOS\Workflows\Model\WorkflowExecution;
 use MageOS\Workflows\Test\Integration\_files\WorkflowEngineTestTrait;
 use MageOS\WorkflowsSales\Action\Data\SalesFigures;
+use MageOS\WorkflowsSales\Action\Data\SalesReport;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -149,5 +150,53 @@ class SalesReportTest extends TestCase
         $this->assertSame('2023-12-10', $comparison['comparison_to']);
         $this->assertSame('0.00', $comparison['revenue_change']);
         $this->assertSame('', $comparison['revenue_change_percent']);
+    }
+
+    public function testTheCanceledPartOfAnOrderDoesNotCount(): void
+    {
+        $currency = $this->om()->get(ScopeConfigInterface::class)->getValue('currency/options/base');
+        $order = [
+            'created_at' => '2024-03-31 12:00:00',
+            'store_id' => (int) $this->om()->get(StoreManagerInterface::class)->getDefaultStoreView()->getId(),
+            'state' => 'processing',
+            'status' => 'partly',
+            'global_currency_code' => $currency,
+            'base_currency_code' => $currency,
+            'base_to_global_rate' => 1,
+            'base_grand_total' => 100,
+            'base_tax_amount' => 16,
+            'base_shipping_amount' => 10,
+            'base_discount_amount' => -5,
+            'total_qty_ordered' => 4,
+        ];
+        $this->db()->insert($this->table('sales_order'), ['increment_id' => 'WFR-WHOLE'] + $order);
+        // Magento leaves the state at "processing" when a part was paid before the rest was canceled
+        $this->db()->insert($this->table('sales_order'), [
+            'increment_id' => 'WFR-PART', 'base_total_canceled' => 70, 'base_tax_canceled' => 12,
+            'base_shipping_canceled' => 0, 'base_discount_canceled' => 4, 'base_total_refunded' => 30,
+        ] + $order);
+        $line = ['order_id' => $this->db()->lastInsertId($this->table('sales_order')), 'qty_ordered' => 4];
+        $this->db()->insert($this->table('sales_order_item'), $line + ['qty_canceled' => 3]);
+        $this->db()->insert($this->table('sales_order_item'), $line + [
+            'qty_canceled' => 3, 'parent_item_id' => $this->db()->lastInsertId($this->table('sales_order_item')),
+        ]);
+        $ctx = new ExecutionContext($this->om()->create(WorkflowExecution::class)->setWorkflowId(0));
+        $config = self::RANGE + ['conditions' => json_encode(['conditions' => [
+            ['attribute' => 'status', 'operator' => '==', 'value' => 'partly'],
+        ]], JSON_THROW_ON_ERROR)];
+
+        $figures = $this->om()->get(SalesFigures::class)->execute($ctx, $config);
+
+        $this->assertFalse($figures->isFailure(), (string) $figures->getError());
+        $this->assertSame([
+            'orders' => 2, 'average' => '65.00', 'after_refunds' => '100.00', 'revenue' => '130.00', 'items' => '5',
+            'tax' => '20.00', 'shipping' => '20.00', 'discounts' => '6.00', 'refunded' => '30.00',
+        ], array_diff_key($figures->getOutput(), ['from' => 1, 'to' => 1, 'currency' => 1]));
+
+        $report = $this->om()->get(SalesReport::class)
+            ->execute($ctx, $config + ['group_by' => 'status', 'sort' => 'revenue', 'direction' => 'desc']);
+        $this->assertFalse($report->isFailure(), (string) $report->getError());
+        $row = $report->getOutput()['items'][0];
+        $this->assertSame(['130.00', '100.00', '65.00'], [$row['revenue'], $row['after_refunds'], $row['average']]);
     }
 }

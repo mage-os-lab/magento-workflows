@@ -9,6 +9,7 @@ namespace MageOS\WorkflowsSales\Action\Data;
 
 use Magento\Directory\Model\Currency;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Select;
 use Magento\Sales\Model\Order;
 use MageOS\Workflows\Api\ActionResultInterface;
@@ -45,7 +46,8 @@ class SalesFigures extends AbstractAction implements
         private readonly OrderSource $orders,
         private readonly Decimal $decimal,
         private readonly ScopeConfigInterface $scopeConfig,
-        private readonly ShopFormats $formats
+        private readonly ShopFormats $formats,
+        private readonly ResourceConnection $resource
     ) {
     }
 
@@ -305,11 +307,13 @@ class SalesFigures extends AbstractAction implements
             'period_index' => (string) $index,
             'unknown_currency' => "MAX(IF($missing, 1, 0))",
             'orders' => 'COUNT(*)',
-            'revenue' => "SUM(main.base_grand_total * $rate)",
-            'items' => 'SUM(main.total_qty_ordered)',
-            'tax' => "SUM(main.base_tax_amount * $rate)",
-            'shipping' => "SUM(main.base_shipping_amount * $rate)",
-            'discounts' => "SUM(ABS(main.base_discount_amount) * $rate)",
+            'revenue' => 'SUM(' . OrderAmounts::kept('base_grand_total', 'base_total_canceled') . " * $rate)",
+            'items' => 'SUM(' . OrderAmounts::items(
+                $this->resource->getTableName('sales_order_item', $this->orders->getConnectionName())
+            ) . ')',
+            'tax' => 'SUM(' . OrderAmounts::kept('base_tax_amount', 'base_tax_canceled') . " * $rate)",
+            'shipping' => 'SUM(' . OrderAmounts::kept('base_shipping_amount', 'base_shipping_canceled') . " * $rate)",
+            'discounts' => 'SUM(' . OrderAmounts::keptDiscount() . " * $rate)",
             'refunded' => "SUM(main.base_total_refunded * $rate)",
         ]));
         return $select;

@@ -75,7 +75,7 @@ class SalesReport extends OrderReport
 
     protected function aggregate(Select $select, string $group, string $day, string $rate): array
     {
-        $revenue = "COALESCE(main.base_grand_total, 0) * $rate";
+        $revenue = OrderAmounts::kept('base_grand_total', 'base_total_canceled') . " * $rate";
         $paid = "COALESCE(main.base_total_paid, 0) * $rate";
         $refunds = "COALESCE(main.base_total_refunded, 0) * $rate";
         return [
