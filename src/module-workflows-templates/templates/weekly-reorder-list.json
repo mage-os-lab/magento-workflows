@@ -5,7 +5,7 @@
         "title": "Get a weekly reorder list",
         "description": "Every Monday morning, you get a list of the products that are running low, the lowest stock first.",
         "category": "Manage stock",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "requires": {
             "schema": 5,
             "actions": [
@@ -51,7 +51,7 @@
                     "type": "action",
                     "action": "data.find_products",
                     "config": {
-                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"qty\",\"operator\":\"<=\",\"value\":\"%param.quantity%\"},{\"type\":\"search.field\",\"attribute\":\"type_id\",\"operator\":\"==\",\"value\":\"simple\"},{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"1\"}]}",
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"qty\",\"operator\":\"<=\",\"value\":\"%param.quantity%\"},{\"type\":\"search.field\",\"attribute\":\"type_id\",\"operator\":\"==\",\"value\":\"simple\"},{\"type\":\"search.field\",\"attribute\":\"status\",\"operator\":\"==\",\"value\":\"1\"},{\"type\":\"search.field\",\"attribute\":\"manage_stock\",\"operator\":\"==\",\"value\":\"1\"}]}",
                         "sort": "qty",
                         "direction": "asc",
                         "limit": 1000

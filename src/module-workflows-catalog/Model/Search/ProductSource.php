@@ -14,6 +14,7 @@ use MageOS\Workflows\Model\Search\Field;
 use MageOS\Workflows\Model\Search\RecordSource;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Type;
+use Magento\CatalogInventory\Api\StockConfigurationInterface;
 use Magento\Eav\Model\Config as EavConfig;
 use Magento\Eav\Model\ResourceModel\Entity\Attribute\Set\CollectionFactory as AttributeSetCollectionFactory;
 use Magento\Store\Model\System\Store as StoreOptions;
@@ -32,7 +33,8 @@ class ProductSource extends RecordSource
         private readonly AttributeSetCollectionFactory $attributeSetCollectionFactory,
         private readonly Type $productType,
         private readonly StoreOptions $storeOptions,
-        private readonly Pictures $pictures
+        private readonly Pictures $pictures,
+        private readonly StockConfigurationInterface $stockConfiguration
     ) {
     }
 
@@ -113,6 +115,12 @@ class ProductSource extends RecordSource
             ),
             'qty' => Field::number((string) __('Stock Quantity'), 'stock.qty'),
             'is_in_stock' => Field::boolean((string) __('In Stock'), 'stock.is_in_stock'),
+            // Without it the quantity means nothing, usually it is 0
+            'manage_stock' => Field::boolean(
+                (string) __('Manage Stock'),
+                'IF(stock.use_config_manage_stock = 1, ' . (int) $this->stockConfiguration->getManageStock()
+                . ', stock.manage_stock)'
+            )->onlySearch(),
             'image_url' => Field::text((string) __('Picture'), '')->addedLater()->onlyResult(),
             'created_at' => Field::date((string) __('Created'), 'main.created_at'),
             'updated_at' => Field::date((string) __('Last Change'), 'main.updated_at'),
