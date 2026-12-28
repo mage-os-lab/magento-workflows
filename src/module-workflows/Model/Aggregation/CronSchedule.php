@@ -119,8 +119,9 @@ class CronSchedule
      */
     private function expandWeekdays(string $field): array
     {
-        $names = ['-SUN', 'SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-        $days = $this->expand(str_ireplace($names, ['-7', '0', '1', '2', '3', '4', '5', '6'], $field), 0, 7);
+        // A range with the same name at both ends is a single weekday, including SUN-SUN.
+        $names = ['SUN-SUN', '-SUN', 'SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+        $days = $this->expand(str_ireplace($names, ['0-0', '-7', '0', '1', '2', '3', '4', '5', '6'], $field), 0, 7);
         return array_values(array_unique(array_map(static fn (int $day): int => $day % 7, $days)));
     }
 
