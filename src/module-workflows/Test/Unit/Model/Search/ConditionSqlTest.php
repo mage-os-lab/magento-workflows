@@ -165,6 +165,7 @@ class ConditionSqlTest extends TestCase
             ['value' => '1e5'] + $leaf,
             ['attribute' => 'created', 'value' => 'next year'] + $leaf,
             ['attribute' => 'created', 'value' => '2026-99-99'] + $leaf,
+            ['attribute' => 'created', 'value' => '2026-02-31'] + $leaf,
             ['type' => 'MageOS\Workflows\Model\Rule\Condition\TriggerData'] + $leaf,
             ['type' => 'MageOS\WorkflowsSales\Model\Rule\Condition\Order\ItemsFound', 'conditions' => [$leaf]],
             ['aggregator' => 'some', 'conditions' => [$leaf]],

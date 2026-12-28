@@ -293,7 +293,11 @@ class ConditionSql
         $isDay = in_array(strtolower($value), ['today', 'yesterday', 'tomorrow'], true) || preg_match(self::DAY, $value);
         try {
             if ($isDay) {
-                return [(new \DateTimeImmutable($value, $zone))->setTime(0, 0), true];
+                $day = new \DateTimeImmutable($value, $zone);
+                // PHP reads February 31 as March 3
+                if (!preg_match(self::DAY, $value) || $day->format('Y-m-d') === $value) {
+                    return [$day->setTime(0, 0), true];
+                }
             }
             if (preg_match(self::RELATIVE, $value, $match)) {
                 $date = new \DateTimeImmutable($match[1] . $match[2] . ' ' . $match[3], $zone);
