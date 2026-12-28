@@ -106,6 +106,7 @@
 "the order total","the order total"
 "the order total in base currency","the order total in base currency"
 "The run finished with errors. Check the failed steps before repeating anything.","The run finished with errors. Check the failed steps before repeating anything."
+"The run finished, but there was nothing to do. Open the run to see why.","The run finished, but there was nothing to do. Open the run to see why."
 "the subtotal","the subtotal"
 "the subtotal in base currency","the subtotal in base currency"
 "Then","Then"

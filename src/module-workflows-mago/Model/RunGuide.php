@@ -12,6 +12,7 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Sql\Expression;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use MageOS\Workflows\Api\Data\WorkflowExecutionInterface as Run;
+use MageOS\Workflows\Model\Execution\RunSummary;
 use MageOS\WorkflowsAdminUi\Model\Execution\RunState;
 use MageOS\WorkflowsAdminUi\Model\Source\ExecutionStatus;
 
@@ -29,11 +30,13 @@ class RunGuide
      * @param ResourceConnection $resource
      * @param UrlInterface $url
      * @param TimezoneInterface $timezone
+     * @param RunSummary $summary
      */
     public function __construct(
         private readonly ResourceConnection $resource,
         private readonly UrlInterface $url,
-        private readonly TimezoneInterface $timezone
+        private readonly TimezoneInterface $timezone,
+        private readonly RunSummary $summary
     ) {
     }
 
@@ -69,7 +72,6 @@ class RunGuide
                 [
                     'recorded' => new Expression('COUNT(*)'),
                     'completed' => new Expression("COUNT(CASE WHEN status = 'complete' THEN 1 END)"),
-                    'failed' => new Expression("COUNT(CASE WHEN status = 'failed' THEN 1 END)"),
                     'due' => new Expression("MIN(CASE WHEN status = 'waiting' THEN resume_at END)"),
                 ]
             )->where('execution_id = ?', $id)
@@ -79,8 +81,8 @@ class RunGuide
         $wait = $status === Run::STATUS_WAITING ? (string) $row['waiting_for'] : '';
         $when = $this->localTime((string) $row['triggered_at']);
         $label = $test ? __('Test run') : __('Live run');
-        $partial = $status === Run::STATUS_COMPLETE && (int) $counts['failed'] > 0;
-        $state = $partial ? RunState::PARTLY : RunState::of($status, $wait);
+        // The same state as on the page of the run. Its text can name a record, so that stays there.
+        $state = RunState::of($status, $wait, $this->summary->get([$id])[$id]['level'] ?? null);
         $progress = (string) __('%1 · %2', $label, ExecutionStatus::getLabel($state)) . "\n" . $when;
         if ((int) $counts['recorded'] > 1) {
             $progress .= "\n" . (string) __('%1 of %2 recorded steps completed.', $counts['completed'], $counts['recorded']);
@@ -99,9 +101,7 @@ class RunGuide
             'status' => $status,
             'started_local' => $when,
             'progress' => $progress,
-            'guidance' => $partial && !$test
-                ? (string) __('The run finished with errors. Check the failed steps before repeating anything.')
-                : $this->guidance($status, $wait, $test),
+            'guidance' => $this->guidance($state, $status, $wait, $test),
             'admin_url' => $this->url->getUrl('mageos_workflows/execution/view', ['execution_id' => $id]),
         ];
     }
@@ -121,15 +121,22 @@ class RunGuide
     /**
      * Never infer a cause from the workflow's current definition or offer to retry in chat.
      *
+     * @param string $state see RunState
      * @param string $status
      * @param string $wait
      * @param bool $test
      * @return string
      */
-    private function guidance(string $status, string $wait, bool $test): string
+    private function guidance(string $state, string $status, string $wait, bool $test): string
     {
         if ($test) {
             return (string) __('This was a test. Review the path in the editor before making changes to the live workflow.');
+        }
+        if ($state === RunState::PARTLY) {
+            return (string) __('The run finished with errors. Check the failed steps before repeating anything.');
+        }
+        if ($state === RunState::NOTHING && $status === Run::STATUS_COMPLETE) {
+            return (string) __('The run finished, but there was nothing to do. Open the run to see why.');
         }
         return (string) match ($status) {
             Run::STATUS_COMPLETE => __('Open the run to see which path it followed. No further steps are pending.'),
