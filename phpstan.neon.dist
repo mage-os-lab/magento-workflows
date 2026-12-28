@@ -42,6 +42,12 @@ parameters:
     # array. Checks for such cases are needed, so they aren't reported.
     treatPhpDocTypesAsCertain: false
 
+    # With the native extension that comes with PHPStan 2.4, parallel workers don't
+    # find the Factory classes phpstan-magento writes during the run. A shop
+    # without generated/code then has hundreds of "unknown" classes.
+    parallel:
+        maximumNumberOfProcesses: 1
+
     paths:
         - src
 
