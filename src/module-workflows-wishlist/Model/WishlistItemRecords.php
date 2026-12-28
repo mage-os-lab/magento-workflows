@@ -7,14 +7,26 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsWishlist\Model;
 
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Select;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use MageOS\Workflows\Model\Lookup\AbstractTriggerRecords;
+use MageOS\Workflows\Model\Lookup\EntityLookupPool;
 
 /**
  * Products on wish lists with their customer, for the test of a workflow
  */
 class WishlistItemRecords extends AbstractTriggerRecords
 {
+    public function __construct(
+        ResourceConnection $resourceConnection,
+        TimezoneInterface $timezone,
+        EntityLookupPool $lookupPool,
+        private readonly WishlistLink $wishlistLink
+    ) {
+        parent::__construct($resourceConnection, $timezone, $lookupPool);
+    }
+
     protected function getSelect(): Select
     {
         return $this->getConnection()->select()
@@ -63,6 +75,7 @@ class WishlistItemRecords extends AbstractTriggerRecords
             'item_id' => (int) $row['item_id'],
             'qty' => (float) $row['qty'],
             'store_id' => (int) $row['store_id'],
+            'wishlist_url' => $this->wishlistLink->getUrl((int) $row['store_id']),
         ];
     }
 }

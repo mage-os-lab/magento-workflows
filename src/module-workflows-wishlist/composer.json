@@ -15,7 +15,8 @@
         "mage-os/workflows-triggers-core": "*",
         "magento/framework": ">=103.0.5",
         "magento/module-wishlist": "*",
-        "magento/module-catalog": "*"
+        "magento/module-catalog": "*",
+        "magento/module-store": "*"
     },
     "autoload": {
         "files": [

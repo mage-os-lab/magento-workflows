@@ -86,6 +86,7 @@ class VariableCatalog
     private const BUTTONS = [
         'cart_url' => 'Open my cart',
         'product_url' => 'See the product',
+        'wishlist_url' => 'Open my wish list',
         'run_url' => 'Open the run',
         'record_url' => 'Open in the admin',
     ];

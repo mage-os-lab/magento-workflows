@@ -8,13 +8,15 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsWishlist\Plugin;
 
 use Magento\Catalog\Model\ResourceModel\Product;
+use Magento\Framework\App\ResourceConnection;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 use MageOS\Workflows\Model\Rule\NameList;
 use MageOS\Workflows\Model\Search\Field;
 use MageOS\Workflows\Model\Search\RecordSource;
 
 /**
- * "Get Customers" can look for those who have a product on the wish list.
+ * "Get Customers" can look for those who have a product on the wish list, "Get Products" for the
+ * products on the wish list of a customer.
  *
  * As in ProductWishlistedCustomers, the SKU of a variant also finds everybody who saved its product without
  * choosing one. Somebody who chose another variant doesn't want this one.
@@ -22,9 +24,12 @@ use MageOS\Workflows\Model\Search\RecordSource;
 class AddWishlistToSearch
 {
     public const FIELD = 'wishlist_skus';
+    public const LATEST_ITEM = 'wishlist_latest_item';
+    public const CUSTOMERS = 'wishlist_customers';
 
     public function __construct(
-        private readonly Product $productResource
+        private readonly Product $productResource,
+        private readonly ResourceConnection $resourceConnection
     ) {
     }
 
@@ -45,6 +50,29 @@ class AddWishlistToSearch
                     )),
                     NameList::NONE => 'NOT ' . $this->getCondition($skus, $quote, $table),
                     default => $this->getCondition($skus, $quote, $table),
+                }
+            );
+            // For one email about several products: only the run of the latest one sends it
+            $fields[self::LATEST_ITEM] = Field::number(
+                (string) __('Latest Wish List Entry (ID)'),
+                sprintf(
+                    '(SELECT MAX(wish.wishlist_item_id) FROM %s AS wishes JOIN %s AS wish'
+                    . ' ON wish.wishlist_id = wishes.wishlist_id WHERE wishes.customer_id = main.entity_id)',
+                    $this->resourceConnection->getTableName('wishlist'),
+                    $this->resourceConnection->getTableName('wishlist_item')
+                )
+            )->onlySearch();
+        }
+        if ($subject->getRecordType() === HydrationProviderInterface::TYPE_PRODUCT) {
+            $fields[self::CUSTOMERS] = Field::names(
+                (string) __('On the Wish List of (Customer ID)'),
+                fn (string $operator, array $ids, \Closure $quote, \Closure $table): string => match ($operator) {
+                    NameList::ALL => implode(' AND ', array_map(
+                        fn (string $id): string => $this->isWishOf([$id], $quote, $table),
+                        $ids
+                    )),
+                    NameList::NONE => 'NOT ' . $this->isWishOf($ids, $quote, $table),
+                    default => $this->isWishOf($ids, $quote, $table),
                 }
             );
         }
@@ -79,5 +107,21 @@ class AddWishlistToSearch
             . " WHERE variant.sku IN ($skus) AND (choice.value IS NULL OR choice.value = variant.entity_id))";
 
         return "($isWish OR $isVariantOfWish)";
+    }
+
+    /**
+     * @param string[] $customerIds
+     * @param \Closure(string): string $quote
+     * @param \Closure(string): string $table adds the table prefix
+     */
+    private function isWishOf(array $customerIds, \Closure $quote, \Closure $table): string
+    {
+        return sprintf(
+            '(main.entity_id IN (SELECT wish.product_id FROM %s AS wishes JOIN %s AS wish'
+            . ' ON wish.wishlist_id = wishes.wishlist_id WHERE wishes.customer_id IN (%s)))',
+            $table('wishlist'),
+            $table('wishlist_item'),
+            implode(', ', array_map($quote, $customerIds))
+        );
     }
 }

@@ -48,6 +48,7 @@ Products sold: {{ steps.sales.items }}"
 "Angry review for {{ trigger.name }}","Angry review for {{ trigger.name }}"
 "Answer bad reviews quickly","Answer bad reviews quickly"
 "Any found?","Any found?"
+"Any left?","Any left?"
 "Approve returns automatically","Approve returns automatically"
 "Approve the return","Approve the return"
 "Approve the review","Approve the review"
@@ -182,6 +183,7 @@ If you say no, the order is canceled. Your note goes to the customer as the reas
 "Get the order number, total and a link by email when an order exceeds your limit. The order stays in its current status.","Get the order number, total and a link by email when an order exceeds your limit. The order stays in its current status."
 "Get the orders of the last 24 hours","Get the orders of the last 24 hours"
 "Get the orders on hold","Get the orders on hold"
+"Get the products in stock","Get the products in stock"
 "Get the waiting companies","Get the waiting companies"
 "Get the waiting orders","Get the waiting orders"
 "Get their orders of the last hour","Get their orders of the last hour"
@@ -477,21 +479,17 @@ With this code you pay less on your next order:
 Enter it in the cart before you order."
 "Hello {{ trigger.customer_firstname }},
 
-You saved ""{{ trigger.name }}"" on your wish list a few days ago. It is still available:
+You saved something on your wish list, and it is still available:
 
-{{ trigger.image_url }}
+{{ steps.find_products.items | table: ""image_url: Picture, name: Product"" }}
 
-{{ trigger.product_url | button: ""Show me the product"" }}
+{{ trigger.wishlist_url | button: ""Open my wish list"" }}","Hello {{ trigger.customer_firstname }},
 
-You can also log in to your account and open your wish list.","Hello {{ trigger.customer_firstname }},
+You saved something on your wish list, and it is still available:
 
-You saved ""{{ trigger.name }}"" on your wish list a few days ago. It is still available:
+{{ steps.find_products.items | table: ""image_url: Picture, name: Product"" }}
 
-{{ trigger.image_url }}
-
-{{ trigger.product_url | button: ""Show me the product"" }}
-
-You can also log in to your account and open your wish list."
+{{ trigger.wishlist_url | button: ""Open my wish list"" }}"
 "Hello {{ trigger.customer_firstname }},
 
 You still have these products in your cart:
@@ -704,7 +702,7 @@ Products: {{ trigger.total_qty_ordered }}"
 "New business customer: {{ trigger.firstname }} {{ trigger.lastname }}","New business customer: {{ trigger.firstname }} {{ trigger.lastname }}"
 "New company: {{ trigger.name }}","New company: {{ trigger.name }}"
 "New orders: {{ steps.find_orders.count }}","New orders: {{ steps.find_orders.count }}"
-"No order since then?","No order since then?"
+"Newsletter subscribers who saved something get one reminder of everything on their wish list that is in stock. Skipped if they have ordered since.","Newsletter subscribers who saved something get one reminder of everything on their wish list that is in stock. Skipped if they have ordered since."
 "Nobody has decided about the order for {{ trigger.grand_total }} within a week. It is still on hold. Release it or cancel it.","Nobody has decided about the order for {{ trigger.grand_total }} within a week. It is still on hold. Release it or cancel it."
 "Not approved.","Not approved."
 "Not paid within %param.stale_hours% hours.","Not paid within %param.stale_hours% hours."
@@ -885,13 +883,14 @@ You can find it in the admin under Content > Pages."
 "Spot many orders in a short time","Spot many orders in a short time"
 "Spot unusually large discounts","Spot unusually large discounts"
 "Start it from the customer list. The customer gets a confirmation, then name, addresses and other personal data are removed for good.","Start it from the customer list. The customer gets a confirmation, then name, addresses and other personal data are removed for good."
-"Still in stock?","Still in stock?"
 "Still no account and no newer order?","Still no account and no newer order?"
 "Still on hold?","Still on hold?"
-"Still on your wish list: {{ trigger.name }}","Still on your wish list: {{ trigger.name }}"
+"Still on your wish list","Still on your wish list"
 "Still subscribed and no order?","Still subscribed and no order?"
 "Stop risky orders","Stop risky orders"
 "Subject of the email","Subject of the email"
+"Subscribed and no order since then?","Subscribed and no order since then?"
+"Subscriber without a newer wish?","Subscriber without a newer wish?"
 "Suspected fraud: order {{ trigger.increment_id }}","Suspected fraud: order {{ trigger.increment_id }}"
 "Tag for the order","Tag for the order"
 "Tag large orders","Tag large orders"
@@ -997,7 +996,6 @@ Status: {{ trigger.status }}
 
 Open the company in the admin to check and approve it."
 "These categories have no products: {{ steps.find_categories.items | map: 'name' | join: ', ' }}. To show one again, add products and turn on ""Include in Menu"".","These categories have no products: {{ steps.find_categories.items | map: 'name' | join: ', ' }}. To show one again, add products and turn on ""Include in Menu""."
-"Three days after a customer saves a product on the wish list, they get a reminder. Skipped if the product is sold out or they have ordered since.","Three days after a customer saves a product on the wish list, they get a reminder. Skipped if the product is sold out or they have ordered since."
 "Time between shipping and the email","Time between shipping and the email"
 "Time between the invoice and the reminder","Time between the invoice and the reminder"
 "Time between the last order and the invitation","Time between the last order and the invitation"

@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsWishlist\Test\Unit;
 
 use Magento\Framework\DataObject;
+use MageOS\Workflows\Test\Unit\Stub\StubStoreManager;
+use MageOS\WorkflowsWishlist\Model\WishlistLink;
 use MageOS\WorkflowsWishlist\Plugin\WishlistItemAddedPlugin;
 use MageOS\WorkflowsWishlist\Test\Unit\Stub\FakeWishlist;
 use MageOS\WorkflowsWishlist\Test\Unit\Stub\FakeWishlistItem;
@@ -21,7 +23,7 @@ class WishlistItemAddedPluginTest extends TestCase
         $publisher = new RecordingEventPublisher();
         $item = new FakeWishlistItem(itemId: 88, productId: 55, wishlistId: 7, qty: 2.0, storeId: 3);
 
-        $result = (new WishlistItemAddedPlugin($publisher))
+        $result = (new WishlistItemAddedPlugin($publisher, $this->link()))
             ->afterAddNewItem(new FakeWishlist(7, 42), $item);
 
         $this->assertSame($item, $result);
@@ -34,6 +36,7 @@ class WishlistItemAddedPluginTest extends TestCase
                 'item_id' => 88,
                 'qty' => 2.0,
                 'store_id' => 3,
+                'wishlist_url' => 'https://shop.test/de/wishlist/',
             ],
         ]], $publisher->published);
     }
@@ -41,7 +44,7 @@ class WishlistItemAddedPluginTest extends TestCase
     public function testErrorsAndEditedItemsAreNotAdditions(): void
     {
         $publisher = new RecordingEventPublisher();
-        $plugin = new WishlistItemAddedPlugin($publisher);
+        $plugin = new WishlistItemAddedPlugin($publisher, $this->link());
         $wishlist = new FakeWishlist(7, 42);
 
         $this->assertSame('Choose a size.', $plugin->afterAddNewItem($wishlist, 'Choose a size.'));
@@ -51,7 +54,19 @@ class WishlistItemAddedPluginTest extends TestCase
             55,
             new DataObject(['action' => 'updateItem'])
         );
+        // Magento found it on the list and only raised the quantity
+        $plugin->afterAddNewItem($wishlist, new FakeWishlistItem(itemId: 88, productId: 55, wasOnTheList: true));
 
         $this->assertCount(0, $publisher->published);
+    }
+
+    private function link(): WishlistLink
+    {
+        return new WishlistLink(new class extends StubStoreManager {
+            public function getStores($withDefault = false, $codeKey = false)
+            {
+                return [3 => new DataObject(['base_url' => 'https://shop.test/de/'])];
+            }
+        });
     }
 }

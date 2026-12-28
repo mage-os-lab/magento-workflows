@@ -20,6 +20,7 @@ use Magento\Wishlist\Model\Item;
  * @param mixed $wishlistId
  * @param mixed $qty
  * @param mixed $storeId
+ * @param mixed $wasOnTheList loaded from the database instead of new
  */
 class FakeWishlistItem extends Item
 {
@@ -28,7 +29,8 @@ class FakeWishlistItem extends Item
         private $productId = 0,
         private $wishlistId = 0,
         private $qty = 1,
-        private $storeId = 0
+        private $storeId = 0,
+        private $wasOnTheList = false
     ) {
     }
 
@@ -70,5 +72,14 @@ class FakeWishlistItem extends Item
     public function getStoreId()
     {
         return $this->storeId;
+    }
+
+    /**
+     * @param string|null $key
+     * @return mixed
+     */
+    public function getOrigData($key = null)
+    {
+        return $this->wasOnTheList ? $this->itemId : null;
     }
 }

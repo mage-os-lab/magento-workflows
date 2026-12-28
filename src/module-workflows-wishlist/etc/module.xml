@@ -12,6 +12,7 @@
             <module name="MageOS_Workflows"/>
             <module name="MageOS_WorkflowsTriggersCore"/>
             <module name="MageOS_WorkflowsCatalog"/>
+            <module name="Magento_Store"/>
             <module name="Magento_Wishlist"/>
         </sequence>
     </module>

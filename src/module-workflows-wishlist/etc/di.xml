@@ -57,6 +57,7 @@
             </argument>
             <argument name="fields" xsi:type="array">
                 <item name="wishlist_skus" xsi:type="string" translate="true">wishlist, favorites, saved product, has this product, wants to have</item>
+                <item name="wishlist_customers" xsi:type="string" translate="true">wishlist, favorites, saved products</item>
             </argument>
         </arguments>
     </type>
