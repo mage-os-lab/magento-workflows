@@ -34,6 +34,7 @@ import { SearchMenu } from './Menu';
 import { IssueList, Locked, Panel } from './Panel';
 import { PickButton } from './PickButton';
 import { triggerChoices } from './TriggerPicker';
+import { useUncommitted } from './useUncommitted';
 
 interface Props {
   doc: Doc;
@@ -392,6 +393,9 @@ function Paths({ graph, node, readOnly, onGraph, children }: { graph: Graph; nod
 function PathName({ shown, index, readOnly, onChange }: { shown: string; index: number; readOnly: boolean; onChange: (name: string) => void }): JSX.Element {
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
+  const written = text.trim().replace(/\s+/g, ' ');
+  const isNew = !readOnly && written !== '' && written !== shown;
+  useUncommitted(isNew, () => onChange(written));
   return (
     <input
       type="text"
@@ -400,7 +404,7 @@ function PathName({ shown, index, readOnly, onChange }: { shown: string; index: 
       maxLength={100}
       disabled={readOnly}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() => (text.trim() === '' ? setText(shown) : text !== shown && onChange(text.trim().replace(/\s+/g, ' ')))}
+      onBlur={() => (isNew ? onChange(written) : setText(shown))}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
     />
   );

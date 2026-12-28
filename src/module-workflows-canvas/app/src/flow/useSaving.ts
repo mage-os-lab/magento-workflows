@@ -79,7 +79,7 @@ export interface Start {
 export function useSaving(api: Api, doc: Doc, start: Start, isAllowed: boolean): Saving {
   const [saved, setSaved] = useState(start.state);
   // Whoever only looks at the starts leaves nothing behind
-  const enabled = isAllowed && (saved !== null || doc.graph.nodes.length > 0);
+  const enabled = isAllowed && (saved !== null || doc.graph.nodes.length > 0 || doc.conditions !== null || Object.keys(doc.startConfig).length > 0);
   const [phase, setPhase] = useState<Saving['phase']>('saved');
   /** In a row */
   const [failures, setFailures] = useState(0);

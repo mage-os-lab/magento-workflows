@@ -1011,3 +1011,71 @@ test('the browser asks before a change is lost that isn’t saved yet', async ({
   await editor.saved();
   await expect.poll(asks).toBe(false);
 });
+
+test('what is discarded right after typing doesn’t come back as a draft', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Mine') }, 's1', { status: 1, version: 2, hasDraft: true });
+  editor.versions[1] = 'Live';
+  await page.route(/\/__(discardDraft|version)/, async (route) => {
+    await new Promise((done) => setTimeout(done, 800));
+    await route.fallback();
+  });
+  await editor.card('Add Order Comment').click();
+  await rewrite(page, 'Later');
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Discard changes' }).click();
+  await expect(editor.card('Add Order Comment')).toContainText('Live');
+  await page.waitForTimeout(1500);
+  expect(kinds().filter((kind) => ['saveJson', 'discardDraft'].includes(kind))).toEqual(['saveJson', 'discardDraft']);
+});
+
+test('a name counts before its field is left', async ({ page }) => {
+  await editor.openSteps({ s1: comment('Hello') });
+  const names = (): Array<string | null> => editor.posted.filter((p) => p.kind === 'saveJson').map((p) => p.fields.get('name'));
+  const asks = (): Promise<boolean> => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  const name = page.getByLabel('Name of the workflow');
+  await name.fill('Thank you');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect.poll(names).toEqual(['Thank you']);
+  await expect(name).toBeFocused();
+  await expect.poll(asks).toBe(false);
+  await name.fill('Many thanks');
+  expect(await asks()).toBe(true);
+  await expect.poll(names).toEqual(['Thank you', 'Many thanks']);
+  await name.fill('');
+  expect(await asks()).toBe(false);
+});
+
+test('conditions of a new workflow are saved, also before it has steps', async ({ page }) => {
+  await editor.open();
+  await editor.startWith('Order Created');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.keyboard.type('Grand');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('500');
+  await expect.poll(() => editor.posted.filter((p) => p.kind === 'saveJson').pop()?.fields.get('conditions_serialized') ?? '').toContain('"500"');
+});
+
+test('a template doesn’t mix with a new workflow that couldn’t be saved', async ({ page }) => {
+  const template = {
+    code: 'tell', version: '1', title: 'Tell', description: 'Leaves a comment',
+    questions: [{ name: 'note', label: 'Comment', type: 'text', required: true, default: 'Hey' }],
+    workflow: { name: 'Tell', entity_type: 'sales_order', trigger_type: 'event', trigger_ref: 'sales.order.created', conditions_serialized: null, definition: { schema: 5, entry: 's1', steps: { s1: comment('%param.note%') } } },
+  };
+  editor.failing.set('saveJson', 503);
+  await editor.open();
+  await editor.startWith('Order Created');
+  await editor.add('hold');
+  await expect(page.locator('.wfe-saving')).toContainText('Couldn’t save.');
+  const posted = editor.posted.length;
+  await page.unrouteAll();
+  editor.failing.clear();
+  await editor.open({ template });
+  await expect(page.getByRole('button', { name: 'Use this template' })).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(kinds().slice(posted)).not.toContain('saveJson');
+  await page.unrouteAll();
+  await editor.open();
+  await expect(editor.card('Hold Order')).toBeVisible();
+  await expect(page.locator('.wfe-notice')).toContainText('Your changes that weren’t saved are back.');
+  errors.splice(0); // the refused save
+});

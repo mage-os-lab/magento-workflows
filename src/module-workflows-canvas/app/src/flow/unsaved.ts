@@ -28,9 +28,12 @@ export function storedUnsaved(id: number): Unsaved | null {
 }
 
 /** Keeps what the server didn't take until it did, so signing in again or a reload costs nothing. Only this window has it. */
-export function useKeptUnsaved(id: number, doc: Doc, saving: Saving): void {
+export function useKeptUnsaved(id: number, doc: Doc, saving: Saving, isPreview = false): void {
   const { phase, base, latest } = saving;
   useEffect(() => {
+    if (isPreview) {
+      return; // Whoever only looks at a template gets back what is kept
+    }
     if (phase === 'saved') {
       sessionStorage.removeItem(key(0));
       sessionStorage.removeItem(key(id));
@@ -42,5 +45,5 @@ export function useKeptUnsaved(id: number, doc: Doc, saving: Saving): void {
         // The browser has no room for it. The question before leaving the page stays.
       }
     }
-  }, [id, doc, phase, base, latest]);
+  }, [id, doc, phase, base, latest, isPreview]);
 }
