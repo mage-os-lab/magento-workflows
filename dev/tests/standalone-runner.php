@@ -383,7 +383,10 @@ namespace {
     foreach ($testFiles as $testFile) {
         $class = classNameFromPath($testFile, $psr4Map);
         if ($class === null || !class_exists($class)) {
-            echo "SKIP  (could not resolve class for {$testFile})\n";
+            // The file would be left out without anybody noticing
+            $totalFailures++;
+            $failures[] = ['class' => $testFile, 'method' => 'class', 'message' => 'No class with the name of the file'];
+            echo "FAIL  (could not resolve class for {$testFile})\n";
             continue;
         }
 
@@ -459,6 +462,11 @@ namespace {
             echo "  - {$failure['class']}::{$failure['method']}\n";
             echo "      {$failure['message']}\n";
         }
+        exit(1);
+    }
+
+    if ($totalTests === 0 && count($argv) === 1) {
+        echo "There are no tests.\n";
         exit(1);
     }
 

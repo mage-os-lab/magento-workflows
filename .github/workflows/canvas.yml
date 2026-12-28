@@ -22,6 +22,9 @@ on:
       - '.github/workflows/canvas.yml'
       - 'spec/fixtures/**'
 
+permissions:
+  contents: read
+
 defaults:
   run:
     working-directory: src/module-workflows-canvas/app

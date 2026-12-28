@@ -28,6 +28,9 @@ on:
       - '.github/workflows/shop.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: shop-${{ github.ref }}
   cancel-in-progress: true
