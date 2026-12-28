@@ -208,6 +208,7 @@ abstract class OrderReport extends GroupedReport
             foreach ($this->stores->getStores(true) as $store) {
                 $names[(int) $store->getId()] = (string) $store->getName();
             }
+            $names[0] = (string) __('Deleted store views'); // their orders have no store any more
         } elseif ($group === 'status') {
             $names = $this->options->getStatuses();
         } elseif ($group === 'customer_group') {
