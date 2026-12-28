@@ -75,7 +75,7 @@ class WorkflowRepository implements WorkflowRepositoryInterface
             $workflowId = $workflow->getWorkflowId();
             $prior = $this->workflowFactory->create();
             if ($workflowId) {
-                $this->workflowResource->lock((int) $workflowId);
+                $this->workflowResource->lock((int) $workflowId, $workflow->hasData(WorkflowInterface::STATUS));
                 $this->workflowResource->load($prior, $workflowId);
             }
             $isChanged = !$prior->getWorkflowId() || $this->isChanged($prior, $workflow);

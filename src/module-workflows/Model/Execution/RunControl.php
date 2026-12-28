@@ -384,6 +384,8 @@ class RunControl
         if ($beforeVersion !== null) {
             $select->where('workflow_version < ?', $beforeVersion);
         }
+        // Deleting a workflow ends its runs in one transaction, see ResourceModel\Workflow::lock()
+        $select->forUpdate();
         return $this->cancelMany($this->resourceConnection->getConnection()->fetchCol($select), $reason);
     }
 

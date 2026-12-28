@@ -9,6 +9,7 @@ namespace MageOS\Workflows\Model\ResourceModel;
 
 use Magento\Framework\Model\AbstractModel;
 use Magento\Framework\Model\ResourceModel\Db\AbstractDb;
+use MageOS\Workflows\Api\Data\WorkflowExecutionInterface;
 use MageOS\Workflows\Model\Workflow as WorkflowModel;
 
 class Workflow extends AbstractDb
@@ -56,8 +57,12 @@ class Workflow extends AbstractDb
     /**
      * Keep others from changing the workflow until the transaction ends. Has to be the first thing it reads:
      * MariaDB refuses to change what somebody else changed after that (error 1020).
+     *
+     * @param int $workflowId
+     * @param bool $mayEndRuns also lock the runs that RunControl::cancelFollowingDelays() ends when the status
+     *     changes. ResumeSweeper wakes up hundreds of them in a second.
      */
-    public function lock(int $workflowId): void
+    public function lock(int $workflowId, bool $mayEndRuns = false): void
     {
         $connection = $this->getConnection();
         $connection->fetchOne(
@@ -66,6 +71,15 @@ class Workflow extends AbstractDb
                 ->where('workflow_id = ?', $workflowId)
                 ->forUpdate()
         );
+        if ($mayEndRuns) {
+            $connection->fetchCol(
+                $connection->select()
+                    ->from($this->getTable('mageos_workflow_execution'), 'execution_id')
+                    ->where('workflow_id = ?', $workflowId)
+                    ->where('waiting_for = ?', WorkflowExecutionInterface::WAITING_FOR_PUBLISHED)
+                    ->forUpdate()
+            );
+        }
     }
 
     public function setChangedAt(int $workflowId, string $utcDate): void
