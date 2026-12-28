@@ -16,6 +16,7 @@ use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Console\Command\TemplateInstallCommand;
+use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Template\BundledTemplateSource;
 use MageOS\Workflows\Model\Template\CompatibilityChecker;
 use MageOS\Workflows\Model\Template\InstallProvenance;
@@ -73,6 +74,29 @@ class TemplateInstallTest extends TestCase
 
         // A question for a key stores only its name, the value must exist already
         $this->secretsProvider->set('signing_key', 'test-signing-secret');
+    }
+
+    /**
+     * A setting the step doesn't know is ignored without a word
+     */
+    public function testStepsKnowAllSettingsOfATemplate(): void
+    {
+        $actions = Bootstrap::getObjectManager()->get(ActionPool::class);
+        $unknown = [];
+        foreach ($this->templateSource->list() as $template) {
+            $document = json_decode($this->templateSource->get($template->getCode()), true, 512, JSON_THROW_ON_ERROR);
+            foreach ($document['workflow']['definition']['steps'] as $key => $step) {
+                if (!isset($step['action']) || !$actions->has($step['action'])) {
+                    continue;
+                }
+                $names = array_column($actions->get($step['action'])->getConfigForm(), 'name');
+                foreach (array_diff(array_keys($step['config'] ?? []), $names) as $name) {
+                    $unknown[] = $template->getCode() . ' ' . $key . ': ' . $name;
+                }
+            }
+        }
+
+        $this->assertSame([], $unknown);
     }
 
     protected function tearDown(): void

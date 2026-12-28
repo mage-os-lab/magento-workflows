@@ -73,7 +73,8 @@
                         "url": "%param.fraud_webhook_url%",
                         "method": "POST",
                         "body": "{\"order\": \"{{ trigger.increment_id }}\", \"total\": {{ trigger.grand_total }}, \"currency\": \"{{ trigger.order_currency_code }}\", \"email\": \"{{ trigger.customer_email }}\", \"billing_country\": \"{{ trigger.billing_country }}\", \"shipping_country\": \"{{ trigger.shipping_country }}\"}",
-                        "on_error": "continue",
+                        "on_client_error": "continue",
+                        "on_server_error": "continue",
                         "sign_with": "{{ secrets.%param.fraud_signing_secret% }}"
                     },
                     "next": "wait_for_release"
