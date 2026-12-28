@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsSales\Test\Integration\Action\Data;
 
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Model\DryRun\DryRunRequest;
 use MageOS\Workflows\Model\DryRun\DryRunService;
@@ -28,6 +29,7 @@ class DraftWebsitesTest extends TestCase
     {
         $store = $this->om()->get(StoreManagerInterface::class)->getDefaultStoreView();
         $website = (int) $store->getWebsiteId();
+        $currency = $this->om()->get(ScopeConfigInterface::class)->getValue('currency/options/base');
         foreach ([0, (int) $store->getId()] as $id) {
             $this->db()->insert($this->table('sales_order'), [
                 'increment_id' => 'Draft-Websites-' . $id,
@@ -35,6 +37,7 @@ class DraftWebsitesTest extends TestCase
                 'state' => 'processing',
                 'status' => 'draft_scope',
                 'base_grand_total' => $id === 0 ? 300 : 70,
+                'base_currency_code' => $currency,
                 'base_to_global_rate' => 1,
                 'created_at' => '2024-12-10 14:00:00',
             ]);

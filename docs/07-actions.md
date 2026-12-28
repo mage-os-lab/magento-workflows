@@ -258,7 +258,7 @@ The result includes `orders`, `revenue`, `average`, `items`, `tax`, `shipping`, 
 and tax. Canceled orders never count. `after_refunds` subtracts refunds recorded against those orders,
 even if the refund was issued later. Repeating an old report can therefore give a different result.
 Amounts use the shop's global currency. If an order needs a conversion and its saved rate cannot
-convert to that currency, the comparison stops.
+convert to that currency, the step fails instead of returning a wrong total.
 
 For a comparison, prefix each value except `currency` with `comparison_` to read the other period.
 Use `orders_change`, `revenue_change` or `after_refunds_change` for the selected value minus the
