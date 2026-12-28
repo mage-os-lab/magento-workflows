@@ -118,10 +118,13 @@ return [
         $second = $shop->order(800, ['email' => $known]);
         $small = $shop->order(100);
         $first = $shop->order(800);
+        // Placed before the queue has delivered the first one
+        $again = $shop->order(800, ['email' => $first->getCustomerEmail()]);
         $shop->deliver();
         $shop->assertStatus($second, 'pending');
         $shop->assertStatus($small, 'pending');
         $shop->assertStatus($first, 'holded');
+        $shop->assertStatus($again, 'pending');
         $shop->assertMail(Shop::TEAM, 'Please check order ' . $first->getIncrementId(), 'Jane Doe', '10115 Berlin, Germany', 'Check / Money order');
     }],
 

@@ -118,7 +118,8 @@ return [
     }],
 
     'guest-order-registration-invite' => ['try' => function (Shop $shop): void {
-        $guest = $shop->order(50);
+        $first = $shop->order(50);
+        $guest = $shop->order(50, ['email' => $first->getCustomerEmail()]);
         $joins = $shop->order(50);
         $known = $shop->order(50, ['customer' => $shop->customer()]);
         $shop->deliver();

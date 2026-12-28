@@ -3,15 +3,16 @@
     "template": {
         "code": "guest-order-registration-invite",
         "title": "Invite guests to create an account",
-        "description": "A few days after ordering as a guest, the customer gets an invitation to create an account. Skipped if they already have one.",
+        "description": "A few days after their last guest order, customers get an invitation to create an account. Skipped if they already have one.",
         "category": "Look after customers",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "requires": {
             "schema": 5,
             "triggers": [
                 "sales.order.created"
             ],
             "actions": [
+                "data.find_orders",
                 "notify.email"
             ],
             "modules": [
@@ -22,7 +23,7 @@
         "parameters": [
             {
                 "key": "grace_period",
-                "label": "Time between the order and the invitation",
+                "label": "Time between the last order and the invitation",
                 "type": "duration",
                 "default": "P3D",
                 "required": true
@@ -44,11 +45,20 @@
                     "config": {
                         "duration": "%param.grace_period%"
                     },
+                    "next": "find_newer"
+                },
+                "find_newer": {
+                    "type": "action",
+                    "action": "data.find_orders",
+                    "config": {
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_email\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_email }}\"},{\"type\":\"search.field\",\"attribute\":\"entity_id\",\"operator\":\">\",\"value\":\"{{ trigger.entity_id }}\"}]}",
+                        "result": "count"
+                    },
                     "next": "check_account"
                 },
                 "check_account": {
                     "type": "branch",
-                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\RelatedEntity\\\\Combine\",\"relation\":\"order.customer_by_email\",\"value\":\"0\",\"match_mode\":\"any\",\"conditions\":[]}]}",
+                    "conditions_serialized": "{\"type\":\"MageOS\\\\WorkflowsSales\\\\Model\\\\Rule\\\\Condition\\\\Order\\\\Combine\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\RelatedEntity\\\\Combine\",\"relation\":\"order.customer_by_email\",\"value\":\"0\",\"match_mode\":\"any\",\"conditions\":[]},{\"type\":\"MageOS\\\\Workflows\\\\Model\\\\Rule\\\\Condition\\\\CompareValue\",\"attribute\":\"steps.find_newer.count\",\"operator\":\"==\",\"value\":\"0\"}]}",
                     "on_true": "invite",
                     "on_false": null
                 },
@@ -67,8 +77,11 @@
             },
             "ui": {
                 "nodes": {
+                    "find_newer": {
+                        "title": "Look for a newer order"
+                    },
                     "check_account": {
-                        "title": "Still no account?"
+                        "title": "Still no account and no newer order?"
                     },
                     "invite": {
                         "title": "Email an invitation"
