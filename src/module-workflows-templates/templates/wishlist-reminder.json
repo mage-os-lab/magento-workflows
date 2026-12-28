@@ -3,7 +3,7 @@
     "template": {
         "code": "wishlist-reminder",
         "title": "Remind customers of their wish list",
-        "description": "Newsletter subscribers who saved something get one reminder of everything on their wish list that is in stock. Skipped if they have ordered since.",
+        "description": "Newsletter subscribers get one reminder with up to 20 in-stock products and a link to the full wish list, unless they ordered since their last addition.",
         "category": "Sell more",
         "version": "2.0.0",
         "requires": {
@@ -67,7 +67,7 @@
                     "type": "action",
                     "action": "data.find_orders",
                     "config": {
-                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_id\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_id }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ workflow.started_at }}\"}]}",
+                        "conditions": "{\"type\":\"search.group\",\"aggregator\":\"all\",\"value\":\"1\",\"conditions\":[{\"type\":\"search.field\",\"attribute\":\"customer_id\",\"operator\":\"==\",\"value\":\"{{ trigger.customer_id }}\"},{\"type\":\"search.field\",\"attribute\":\"created_at\",\"operator\":\">=\",\"value\":\"{{ trigger.wishlist_added_at }}\"}]}",
                         "result": "count"
                     },
                     "next": "check_customer"

@@ -34,11 +34,23 @@ class WishlistItemAddedPluginTest extends TestCase
                 'customer_id' => 42,
                 'wishlist_id' => 7,
                 'item_id' => 88,
+                'wishlist_added_at' => '2026-03-03 14:30:00',
                 'qty' => 2.0,
                 'store_id' => 3,
                 'wishlist_url' => 'https://shop.test/de/wishlist/',
             ],
         ]], $publisher->published);
+    }
+
+    public function testAnItemAddedTwiceInOneRequestIsOnlyPublishedOnce(): void
+    {
+        $publisher = new RecordingEventPublisher();
+        $plugin = new WishlistItemAddedPlugin($publisher, $this->link());
+        $wishlist = new FakeWishlist(7, 42);
+        $item = new FakeWishlistItem(itemId: 88, productId: 55, wishlistId: 7, storeId: 3);
+        $plugin->afterAddNewItem($wishlist, $item);
+        $plugin->afterAddNewItem($wishlist, $item);
+        $this->assertCount(1, $publisher->published);
     }
 
     public function testErrorsAndEditedItemsAreNotAdditions(): void

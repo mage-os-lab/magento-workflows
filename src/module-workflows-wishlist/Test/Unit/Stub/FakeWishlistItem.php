@@ -43,6 +43,14 @@ class FakeWishlistItem extends Item
     }
 
     /**
+     * @return string
+     */
+    public function getAddedAt()
+    {
+        return '2026-03-03 14:30:00';
+    }
+
+    /**
      * @return mixed
      */
     public function getProductId()

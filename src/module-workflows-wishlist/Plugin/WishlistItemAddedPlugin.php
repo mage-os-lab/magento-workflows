@@ -22,10 +22,14 @@ class WishlistItemAddedPlugin
 {
     public const EVENT_NAME = 'wishlist.item_added';
 
+    /** @var \WeakMap<Item, true> Items added through this wishlist object have no original data yet. */
+    private readonly \WeakMap $added;
+
     public function __construct(
         private readonly EventPublisher $eventPublisher,
         private readonly WishlistLink $wishlistLink
     ) {
+        $this->added = new \WeakMap();
     }
 
     /**
@@ -41,15 +45,17 @@ class WishlistItemAddedPlugin
             return $result;
         }
         // A product that is already on the list was loaded from it. Only its quantity goes up.
-        if ($result->getOrigData('wishlist_item_id') !== null) {
+        if ($result->getOrigData('wishlist_item_id') !== null || isset($this->added[$result])) {
             return $result;
         }
+        $this->added[$result] = true;
 
         $this->eventPublisher->publishSafely(self::EVENT_NAME, fn (): array => [
             'entity_id' => (int) $result->getProductId(),
             'customer_id' => (int) $subject->getCustomerId(),
             'wishlist_id' => (int) $subject->getId(),
             'item_id' => (int) $result->getId(),
+            'wishlist_added_at' => (string) $result->getAddedAt(),
             'qty' => (float) $result->getQty(),
             'store_id' => (int) $result->getStoreId(),
             'wishlist_url' => $this->wishlistLink->getUrl((int) $result->getStoreId()),
