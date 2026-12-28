@@ -30,7 +30,8 @@ class EventSample
      */
     public static function read(array $data): ?array
     {
-        $id = $data['entity_id'] ?? null;
+        // Customers, products and pages come with an "id", as in Dispatcher
+        $id = $data['entity_id'] ?? $data['id'] ?? null;
         if (!empty($data[TriggerPayload::KEY_DELETED])
             || (!is_int($id) && (!is_string($id) || !ctype_digit($id))) || (int) $id <= 0
         ) {
