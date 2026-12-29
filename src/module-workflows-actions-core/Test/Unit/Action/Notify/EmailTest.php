@@ -10,6 +10,7 @@ namespace MageOS\WorkflowsActionsCore\Test\Unit\Action\Notify;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\MailException;
 use Magento\Framework\Mail\Template\TransportBuilder;
+use Magento\Framework\Mail\TransportInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
 use MageOS\Workflows\Model\Email\TemplateRenderer;
 use MageOS\Workflows\Model\Execution\ExecutionContext;
@@ -19,6 +20,7 @@ use MageOS\Workflows\Test\Unit\Stub\StubScopeConfig;
 use MageOS\Workflows\Test\Unit\Stub\StubStores;
 use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsActionsCore\Action\Notify\Email;
+use MageOS\WorkflowsActionsCore\Test\Unit\Action\Notify\Fake\FakeMessage;
 use MageOS\WorkflowsActionsCore\Test\Unit\Action\Notify\Fake\FakeSubscriptions;
 use PHPUnit\Framework\TestCase;
 
@@ -39,6 +41,8 @@ class EmailTest extends TestCase
             public array $remembered = [];
             /** @var array<string, \Throwable> address => problem */
             public array $broken = [];
+            /** Magento 2.4.8 and later */
+            public bool $hasHeaders = true;
             /** @var array<string, mixed> */
             private array $mail = [];
 
@@ -85,9 +89,16 @@ class EmailTest extends TestCase
             public function getTransport()
             {
                 [$mail, $this->mail] = [$this->mail, []];
-                return new class (fn () => $this->send($mail)) {
-                    public function __construct(private readonly \Closure $send)
+                $message = $this->hasHeaders ? new FakeMessage() : new \stdClass();
+                return new class (fn () => $this->send($mail + ['message' => $message]), $message) implements
+                    TransportInterface {
+                    public function __construct(private readonly \Closure $send, private readonly object $message)
                     {
+                    }
+
+                    public function getMessage()
+                    {
+                        return $this->message;
                     }
 
                     public function sendMessage(): void
@@ -221,6 +232,49 @@ class EmailTest extends TestCase
         $this->assertSame(
             ['https://shop.test/leave/a', 'https://shop.test/leave/b'],
             array_column(array_column($this->builder->mails, 'vars'), 'unsubscribe_url')
+        );
+    }
+
+    public function testMailAppsCanUnsubscribeTheReaderOfMarketingMail(): void
+    {
+        $newsletter = new FakeSubscriptions();
+        $newsletter->links = ['a@example.com' => 'https://shop.test/leave/a', 'b@example.com' => 'http://shop.test/b'];
+        $newsletter->oneClickLinks = ['a@example.com' => 'https://shop.test/click/a'];
+        $action = $this->action([], new AggregateProviderPool(['customer' => ['newsletter_status' => $newsletter]]));
+        $config = ['to' => 'a@example.com,b@example.com'] + self::MAIL;
+
+        $action->execute($this->ctx(), ['subscribers_only' => true] + $config);
+        $this->assertSame([
+            [
+                'List-Unsubscribe' => '<https://shop.test/click/a>',
+                'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
+            ],
+            ['List-Unsubscribe' => '<http://shop.test/b>'],
+        ], $this->sentHeaders());
+
+        $this->builder->mails = [];
+        $action->execute($this->ctx('service'), $config);
+        $this->assertSame([[], []], $this->sentHeaders(), 'Only marketing mail has something to leave');
+    }
+
+    public function testMarketingMailGoesOutWithoutHeadersOnOlderMagento(): void
+    {
+        $this->builder->hasHeaders = false;
+        $pool = new AggregateProviderPool(['customer' => ['newsletter_status' => new FakeSubscriptions()]]);
+        $result = $this->action([], $pool)->execute($this->ctx(), ['subscribers_only' => true] + self::MAIL);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertCount(1, $this->builder->mails);
+    }
+
+    /**
+     * @return array<int, array<string, string>>
+     */
+    private function sentHeaders(): array
+    {
+        return array_map(
+            static fn (FakeMessage $message): array => $message->headers,
+            array_column($this->builder->mails, 'message')
         );
     }
 

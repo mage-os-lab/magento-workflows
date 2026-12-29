@@ -144,6 +144,9 @@ With this setting, text and HTML emails include an individual unsubscribe link. 
 add `<a href="{{var unsubscribe_url}}">Unsubscribe</a>` yourself. The link is inactive in the preview and test email.
 Check the [upgrade notes](../UPGRADE.md#check-marketing-emails-before-resuming) for workflows you already use.
 
+These emails also have `List-Unsubscribe` headers, so mail apps can show their own unsubscribe button. On a store
+with HTTPS it works with one click (RFC 8058), otherwise it opens the link. The headers need Magento 2.4.8 or later.
+
 ## Get data
 
 `data.find_orders`, `data.find_customers`, `data.find_products`, `data.find_carts`, `data.find_invoices`, `data.find_shipments`, `data.find_stock`, `data.find_inventory_sources`, `data.find_categories`, `data.find_cart_price_rules`, `data.find_cms_pages`, `data.find_cms_blocks`, `data.find_websites` and `data.find_stores` look up records in the middle of a workflow.

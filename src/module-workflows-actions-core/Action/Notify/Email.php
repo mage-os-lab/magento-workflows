@@ -12,6 +12,7 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\MailException;
 use Magento\Framework\Mail\Template\TransportBuilder;
+use Magento\Framework\Mail\TransportInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\ActionResultInterface;
@@ -370,7 +371,7 @@ class Email extends AbstractAction implements
      * The address on an order can differ from the account. Check it again on every retry.
      *
      * @param string[] $recipients
-     * @return array<string, string> unsubscribe link by subscribed address
+     * @return array<string, array{url: string, one_click: string|null}> unsubscribe links by subscribed address
      */
     private function subscriberLinks(
         GuestAggregateProviderInterface $newsletter,
@@ -386,7 +387,8 @@ class Email extends AbstractAction implements
                 && filter_var($url, FILTER_VALIDATE_URL)
                 && in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)
             ) {
-                $links[$recipient] = $url;
+                $oneClick = $subscription['unsubscribe_one_click_url'] ?? null;
+                $links[$recipient] = ['url' => $url, 'one_click' => is_string($oneClick) ? $oneClick : null];
             }
         }
         return $links;
@@ -394,6 +396,7 @@ class Email extends AbstractAction implements
 
     /**
      * @param array<string, mixed> $config
+     * @param array{url: string, one_click: string|null}|null $unsubscribe
      * @throws \Exception
      */
     private function send(
@@ -402,9 +405,9 @@ class Email extends AbstractAction implements
         string $content,
         string $recipient,
         int $storeId,
-        ?string $unsubscribeUrl
+        ?array $unsubscribe
     ): void {
-        [$template, $vars] = $this->getTemplate($ctx, $config, $content, $unsubscribeUrl);
+        [$template, $vars] = $this->getTemplate($ctx, $config, $content, $unsubscribe['url'] ?? null);
         $this->transportBuilder
             ->setTemplateIdentifier($template)
             ->setTemplateOptions(['area' => Area::AREA_FRONTEND, 'store' => $storeId])
@@ -415,7 +418,30 @@ class Email extends AbstractAction implements
         if ($replyTo !== null) {
             $this->transportBuilder->setReplyTo($replyTo);
         }
-        $this->transportBuilder->getTransport()->sendMessage();
+        $transport = $this->transportBuilder->getTransport();
+        if ($unsubscribe !== null) {
+            $this->addUnsubscribeHeaders($transport, $unsubscribe);
+        }
+        $transport->sendMessage();
+    }
+
+    /**
+     * Mail apps show their own unsubscribe button for these (RFC 2369 and RFC 8058)
+     *
+     * @param array{url: string, one_click: string|null} $unsubscribe
+     */
+    private function addUnsubscribeHeaders(TransportInterface $transport, array $unsubscribe): void
+    {
+        $message = $transport->getMessage();
+        // Before 2.4.8 Magento has no way to add a header. The link in the text works everywhere.
+        if (!method_exists($message, 'getSymfonyMessage')) {
+            return;
+        }
+        $headers = $message->getSymfonyMessage()->getHeaders();
+        $headers->addTextHeader('List-Unsubscribe', '<' . ($unsubscribe['one_click'] ?? $unsubscribe['url']) . '>');
+        if ($unsubscribe['one_click'] !== null) {
+            $headers->addTextHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
+        }
     }
 
     /**
