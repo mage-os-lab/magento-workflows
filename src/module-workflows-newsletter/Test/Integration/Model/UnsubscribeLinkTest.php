@@ -9,10 +9,14 @@ namespace MageOS\WorkflowsNewsletter\Test\Integration\Model;
 
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Newsletter\Model\Subscriber;
+use Magento\Framework\App\Config\MutableScopeConfigInterface;
+use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Workflows\Model\Action\ActionPool;
 use MageOS\Workflows\Model\Rule\HydrationProviderInterface;
 use MageOS\Workflows\Model\Variable\VariableCatalog;
+use MageOS\WorkflowsNewsletter\Model\Rule\Hydrator\NewsletterStatusAggregateProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -48,6 +52,29 @@ class UnsubscribeLinkTest extends TestCase
         $this->assertNull($this->getLink('customer', 1), 'Without its code the link does nothing');
     }
 
+    /**
+     * @magentoConfigFixture current_store web/secure/base_url https://shop.test/
+     * @magentoConfigFixture current_store web/secure/base_link_url https://shop.test/
+     */
+    public function testMailProvidersNeedHttps(): void
+    {
+        $subscriber = $this->subscribe('guest@example.com', 0, Subscriber::STATUS_SUBSCRIBED);
+        $this->assertNull($this->getOneClick('guest@example.com'));
+
+        $this->objectManager->get(MutableScopeConfigInterface::class)
+            ->setValue('web/secure/use_in_frontend', '1', ScopeInterface::SCOPE_STORE, 'default');
+        $this->objectManager->get(StoreManagerInterface::class)->reinitStores();
+        $url = (string) $this->getOneClick('guest@example.com');
+        $this->assertStringStartsWith('https://shop.test/', $url);
+        $this->assertStringEndsWith(
+            'workflows_newsletter/unsubscribe/index/id/' . $subscriber->getId() . '/code/secretcode/',
+            $url
+        );
+
+        $subscriber->setSubscriberStatus(Subscriber::STATUS_UNSUBSCRIBED)->save();
+        $this->assertNull($this->getOneClick('guest@example.com'));
+    }
+
     public function testGetCustomersKnowsWhoGetsTheNewsletter(): void
     {
         $this->assertSame([], $this->find('1'));
@@ -72,6 +99,12 @@ class UnsubscribeLinkTest extends TestCase
         }
         $fields = $this->objectManager->get(ActionPool::class)->get('data.find_customers')->getRecordFields();
         $this->assertSame('Unsubscribe link', $fields['unsubscribe_url']);
+    }
+
+    private function getOneClick(string $email): ?string
+    {
+        return $this->objectManager->get(NewsletterStatusAggregateProvider::class)
+            ->getGuestAggregates($email, 1)['unsubscribe_one_click_url'];
     }
 
     private function getLink(string $entityType, int $id): ?string

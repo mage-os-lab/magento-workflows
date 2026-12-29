@@ -7,8 +7,10 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsNewsletter\Model;
 
+use Magento\Framework\UrlInterface;
 use Magento\Newsletter\Model\ResourceModel\Subscriber\CollectionFactory;
 use Magento\Newsletter\Model\Subscriber;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
@@ -18,6 +20,10 @@ class UnsubscribeLink
 {
     /** What it is called in the data of a customer or subscriber */
     public const FIELD = 'unsubscribe_url';
+    /** The same for the unsubscribe button of mail apps. Only for the email step. */
+    public const ONE_CLICK_FIELD = 'unsubscribe_one_click_url';
+
+    private const ONE_CLICK_PATH = 'workflows_newsletter/unsubscribe/index/id/%d/code/%s/';
 
     public function __construct(
         private readonly CollectionFactory $collectionFactory,
@@ -36,6 +42,26 @@ class UnsubscribeLink
             && (string) $subscriber->getCode() !== ''
                 ? $subscriber->getUnsubscriptionLink()
                 : null;
+    }
+
+    /**
+     * The address a mail provider can unsubscribe somebody with, see Controller\Unsubscribe\Index
+     *
+     * @param Subscriber $subscriber
+     * @return string|null also null for a shop without HTTPS, which mail providers insist on
+     */
+    public function getOneClick(Subscriber $subscriber): ?string
+    {
+        if ($this->get($subscriber) === null) {
+            return null;
+        }
+        /** @var Store|null $store */
+        $store = $this->storeManager->getStores()[(int) $subscriber->getStoreId()] ?? null;
+        $baseUrl = (string) $store?->getBaseUrl(UrlInterface::URL_TYPE_LINK, $store->isFrontUrlSecure());
+
+        return str_starts_with($baseUrl, 'https://')
+            ? $baseUrl . sprintf(self::ONE_CLICK_PATH, $subscriber->getId(), rawurlencode($subscriber->getCode()))
+            : null;
     }
 
     /**

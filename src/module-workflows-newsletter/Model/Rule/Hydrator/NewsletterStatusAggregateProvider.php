@@ -61,11 +61,21 @@ class NewsletterStatusAggregateProvider implements GuestAggregateProviderInterfa
     }
 
     /**
-     * @return array{newsletter_status?: int, is_newsletter_subscribed: bool, unsubscribe_url?: string|null}
+     * @return array{
+     *     newsletter_status?: int,
+     *     is_newsletter_subscribed: bool,
+     *     unsubscribe_url?: string|null,
+     *     unsubscribe_one_click_url?: string|null
+     * }
      */
     public function getGuestAggregates(string $email, int $storeId): array
     {
-        return $this->describe($this->subscriptions->findByEmail($email, $storeId));
+        $subscriber = $this->subscriptions->findByEmail($email, $storeId);
+        $aggregates = $this->describe($subscriber);
+        if ($subscriber !== null) {
+            $aggregates[UnsubscribeLink::ONE_CLICK_FIELD] = $this->unsubscribeLink->getOneClick($subscriber);
+        }
+        return $aggregates;
     }
 
     /**

@@ -12,6 +12,7 @@ use MageOS\Workflows\Model\Rule\GuestAggregateProviderInterface;
 class FakeSubscriptions implements GuestAggregateProviderInterface
 {
     public array $links = ['a@example.com' => 'https://shop.test/leave?a=1&b=2'];
+    public array $oneClickLinks = [];
     public array $lookups = [];
 
     public function getGuestAggregates(string $email, int $storeId): array
@@ -20,6 +21,7 @@ class FakeSubscriptions implements GuestAggregateProviderInterface
         return [
             'is_newsletter_subscribed' => isset($this->links[$email]),
             'unsubscribe_url' => $this->links[$email] ?? null,
+            'unsubscribe_one_click_url' => $this->oneClickLinks[$email] ?? null,
         ];
     }
 
