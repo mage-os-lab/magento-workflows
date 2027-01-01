@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsCustomer\Test\Integration\Model\Segment;
 
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 use MageOS\Workflows\Model\Engine\Dispatcher;
@@ -83,6 +84,31 @@ class SegmentMonitorTest extends TestCase
         $this->tick(25);
         self::assertSame([$second, $first, $first], array_column($this->runs($join), 'entity'));
         self::assertSame([$first, $first], array_column($this->runs($leave), 'entity'));
+    }
+
+    /**
+     * @magentoDataFixture Magento/Store/_files/second_store.php
+     */
+    public function testRunsUseTheStoreViewOfTheAccountIfItIsOnTheWebsite(): void
+    {
+        $stores = $this->om()->get(StoreManagerInterface::class);
+        $second = (int) $stores->getStore('fixture_second_store')->getId();
+        $own = $this->customer('own');
+        $none = $this->customer('none');
+        $this->db()->update($this->table('customer_entity'), ['store_id' => $second], ['entity_id = ?' => $own]);
+        $this->db()->update($this->table('customer_entity'), ['store_id' => 0], ['entity_id = ?' => $none]);
+        $workflow = $this->watch(SegmentStart::JOINED);
+        $this->tick(0);
+        $this->order($own);
+        $this->order($none);
+        $this->tick(5);
+        $used = [];
+        foreach ($this->runs($workflow) as $run) {
+            $used[$run['entity']] = $run['trigger']['store_id'];
+        }
+        self::assertCount(2, $used);
+        self::assertSame($second, $used[$own]);
+        self::assertSame((int) $stores->getWebsite(1)->getDefaultStore()->getId(), $used[$none]);
     }
 
     public function testTheNextCronTickMayStartAFewSecondsEarlierInTheMinute(): void
