@@ -258,7 +258,7 @@ The result includes `orders`, `revenue`, `average`, `items`, `tax`, `shipping`, 
 and tax. Canceled orders never count. `after_refunds` subtracts refunds recorded against those orders,
 even if the refund was issued later. Repeating an old report can therefore give a different result.
 Amounts use the shop's global currency. If an order needs a conversion and its saved rate cannot
-convert to that currency, the comparison stops.
+convert to that currency, the step fails instead of returning a wrong total.
 
 For a comparison, prefix each value except `currency` with `comparison_` to read the other period.
 Use `orders_change`, `revenue_change` or `after_refunds_change` for the selected value minus the
@@ -290,7 +290,7 @@ An empty report returns an empty list. A row is a summary and has no target reco
 | **Group Ordered Products** (`data.product_report`) | SKU, product type, day or store view | Quantity ordered, shipped, refunded or canceled, subtotal before discounts and tax, order count and distinct registered customers |
 
 The same permissions, websites, order conditions, dates and currency rules as **Get Sales
-Figures** apply. Custom dates span at most 366 days. Refunds count against the original order
+Figures** apply. Custom dates span at most 367 days. Refunds count against the original order
 date. An order with several payment methods belongs to one group called **Multiple methods**.
 Guest orders form a single group when grouping by customer ID. Product reports include all
 top-level lines of matching orders. Child lines would count a configured product twice.

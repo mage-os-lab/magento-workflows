@@ -33,7 +33,7 @@ Creating records that have no step of their own, such as orders or customers, wo
 
 ## Looking things up
 
-- [Analytics queries](25-analytics-queries.md) use the shop’s report fields. Each query supports one grouping, up to 366 days and at most 100 returned rows. Arbitrary SQL, joins and custom formulas are unavailable.
+- [Analytics queries](25-analytics-queries.md) use the shop’s report fields. Each query supports one grouping, up to 367 days and at most 100 returned rows. Arbitrary SQL, joins and custom formulas are unavailable.
 - A "Get data" step returns at most 1000 records and filters only by fields the database has ([07 — Get data](07-actions.md#get-data)). Counting and adding up works for these records. "Get Sales Figures" has no such limit.
 - Reconstruct past stock levels from current inventory. [Group Inventory](07-actions.md#find-low-stock-by-warehouse-or-sku) reads quantities on hand when the step runs. [Get Sales Figures](07-actions.md#compare-sales) can compare two periods using order history.
 - Count all shop sessions from page traffic. [Group Product Visits](07-actions.md#report-on-recorded-product-visits) uses recorded product views and groups them into visits using a 30-minute gap.

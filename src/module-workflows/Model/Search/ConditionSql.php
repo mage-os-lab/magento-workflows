@@ -293,7 +293,11 @@ class ConditionSql
         $isDay = in_array(strtolower($value), ['today', 'yesterday', 'tomorrow'], true) || preg_match(self::DAY, $value);
         try {
             if ($isDay) {
-                return [(new \DateTimeImmutable($value, $zone))->setTime(0, 0), true];
+                $day = new \DateTimeImmutable($value, $zone);
+                // PHP reads February 31 as March 3
+                if (!preg_match(self::DAY, $value) || $day->format('Y-m-d') === $value) {
+                    return [$day->setTime(0, 0), true];
+                }
             }
             if (preg_match(self::RELATIVE, $value, $match)) {
                 $date = new \DateTimeImmutable($match[1] . $match[2] . ' ' . $match[3], $zone);
@@ -304,10 +308,11 @@ class ConditionSql
             }
             // Dates of a run are in UTC
             if (strtolower($value) === 'now' || preg_match(self::MOMENT, $value)) {
-                return [
-                    (new \DateTimeImmutable($value, new \DateTimeZone('UTC')))->setTimezone($zone),
-                    false,
-                ];
+                $moment = new \DateTimeImmutable($value, new \DateTimeZone('UTC'));
+                // Check the input day before converting the time zone, which can legitimately change it.
+                if (strtolower($value) === 'now' || $moment->format('Y-m-d') === substr($value, 0, 10)) {
+                    return [$moment->setTimezone($zone), false];
+                }
             }
         } catch (\Exception) {
             // Falls through to the message below: 2026-99-99 looks like a date

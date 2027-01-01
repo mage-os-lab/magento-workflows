@@ -197,7 +197,7 @@
 "Choose text to sign. Use the json filter for a list.","Choose text to sign. Use the json filter for a list."
 "Choose the column to add up.","Choose the column to add up."
 "Choose the list this loop goes through.","Choose the list this loop goes through."
-"Choose up to 366 days for a grouped report.","Choose up to 366 days for a grouped report."
+"Choose up to %1 days for a grouped report.","Choose up to %1 days for a grouped report."
 "Choose what starts this workflow.","Choose what starts this workflow."
 "Choose what the workflow should run for.","Choose what the workflow should run for."
 "Choose what this step does.","Choose what this step does."

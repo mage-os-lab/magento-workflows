@@ -123,6 +123,10 @@ class SalesReportTest extends TestCase
         $this->assertTrue($error->isFailure());
         $this->assertStringContainsString('exchange rate', (string) $error->getError());
         $this->assertSame([], $error->getOutput());
+        // One period must not count the foreign amount as if it were the shop's own currency
+        $single = $action->execute($ctx, ['comparison' => 'none', 'from' => '2024-03-29'] + $config);
+        $this->assertTrue($single->isFailure());
+        $this->assertStringContainsString('exchange rate', (string) $single->getError());
         $this->db()->update($this->table('sales_order'), [
             'global_currency_code' => $foreign,
             'base_to_global_rate' => 1,

@@ -511,6 +511,17 @@ class GroupedReportTest extends TestCase
         }
     }
 
+    public function testOrdersOfADeletedStoreViewDoNotLookLikeAdminOrders(): void
+    {
+        $this->order('deleted', 40, 'card', ['store_id' => null]);
+        $this->context = new ExecutionContext($this->om()->create(WorkflowExecution::class), simulation: true);
+        $this->context->setPreviewWebsites([]);
+        $rows = $this->om()->get(ActionPool::class)->get('data.sales_report')
+            ->execute($this->context, ['group_by' => 'store'] + self::RANGE)->getOutput()['items'];
+        self::assertSame(['Deleted store views'], array_column($rows, 'label'));
+        self::assertSame(['40.00'], array_column($rows, 'revenue'));
+    }
+
     public function testRankingLimitsTheQueryNotTheInputAndBreaksTiesByKey(): void
     {
         $id = $this->order('many', 600, 'card');

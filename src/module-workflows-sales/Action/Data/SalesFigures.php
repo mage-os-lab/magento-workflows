@@ -146,7 +146,7 @@ class SalesFigures extends AbstractAction implements
             $comparison = SalesComparison::dates($config, $from, $to);
             $currency = (string) $this->scopeConfig->getValue(Currency::XML_PATH_CURRENCY_BASE);
             $conditions = $this->stringConfig($config, 'conditions') ?? '';
-            $current = $this->totals($from, $to, $conditions, $websiteIds, 0, $comparison ? $currency : null);
+            $current = $this->totals($from, $to, $conditions, $websiteIds, 0, $currency);
             $db = $current->getConnection();
             if ($comparison === null) {
                 $rows = [(array) $db->fetchRow($current)];
@@ -154,12 +154,12 @@ class SalesFigures extends AbstractAction implements
                 // Both totals are read in one statement, even for overlapping periods.
                 $baseline = $this->totals($comparison[0], $comparison[1], $conditions, $websiteIds, 1, $currency);
                 $rows = $db->fetchAssoc($db->select()->union([$current, $baseline], Select::SQL_UNION_ALL));
-                if ($rows[0]['unknown_currency'] || $rows[1]['unknown_currency']) {
-                    return ActionResult::failure((string) __(
-                        'Some orders have no exchange rate to %1. Narrow the date range or filter by store view.',
-                        $currency
-                    ));
-                }
+            }
+            if (array_filter(array_column($rows, 'unknown_currency'))) {
+                return ActionResult::failure((string) __(
+                    'Some orders have no exchange rate to %1. Narrow the date range or filter by store view.',
+                    $currency
+                ));
             }
         } catch (SearchException $e) {
             return ActionResult::failure($e->getMessage());
@@ -280,7 +280,7 @@ class SalesFigures extends AbstractAction implements
         string $conditions,
         array $websiteIds,
         int $index,
-        ?string $currency
+        string $currency
     ): Select {
         $tree = ['conditions' => [
             ['attribute' => 'created_at', 'operator' => '>=', 'value' => $from],
@@ -295,18 +295,15 @@ class SalesFigures extends AbstractAction implements
             (string) json_encode($tree),
             $websiteIds
         );
-        $rate = 'IFNULL(main.base_to_global_rate, 1)';
         // A saved rate converts to the global currency at purchase time. It cannot
         // convert to a different currency chosen in the shop settings later.
-        if ($currency !== null) {
-            $code = $select->getConnection()->quote($currency);
-            $rate = "IF(main.base_currency_code = $code, 1, main.base_to_global_rate)";
-            $missing = "COALESCE(main.base_currency_code, '') <> $code AND ("
-                . "COALESCE(main.global_currency_code, '') <> $code OR COALESCE(main.base_to_global_rate, 0) <= 0)";
-        }
+        $code = $select->getConnection()->quote($currency);
+        $rate = "IF(main.base_currency_code = $code, 1, main.base_to_global_rate)";
+        $missing = "COALESCE(main.base_currency_code, '') <> $code AND ("
+            . "COALESCE(main.global_currency_code, '') <> $code OR COALESCE(main.base_to_global_rate, 0) <= 0)";
         $select->columns(array_map(static fn (string $sql) => new \Zend_Db_Expr($sql), [
             'period_index' => (string) $index,
-            'unknown_currency' => isset($missing) ? "MAX(IF($missing, 1, 0))" : '0',
+            'unknown_currency' => "MAX(IF($missing, 1, 0))",
             'orders' => 'COUNT(*)',
             'revenue' => "SUM(main.base_grand_total * $rate)",
             'items' => 'SUM(main.total_qty_ordered)',
