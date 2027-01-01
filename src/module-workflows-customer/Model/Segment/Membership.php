@@ -42,8 +42,9 @@ class Membership
         ], 'Matching Customer ID');
         $db->createTemporaryTable($table);
         try {
+            $insert = $db->insertFromSelect($this->query->select($segment, null, $at), $matches, ['customer_id']);
             $this->withoutReadLocks();
-            $db->query($db->insertFromSelect($this->query->select($segment, null, $at), $matches, ['customer_id']));
+            $db->query($insert);
             $this->record($segment, $watchIds, $at);
         } finally {
             $db->dropTemporaryTable($matches);
