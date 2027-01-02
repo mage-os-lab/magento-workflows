@@ -16,6 +16,9 @@ namespace MageOS\Workflows\Api;
  */
 interface ConfigFieldTypesInterface
 {
+    /** Fixed when saved. A variable must never select another identity or operation. */
+    public const LITERAL = 'literal';
+
     /** A serialized condition tree: placeholders are filled in each value of it */
     public const CONDITIONS = 'conditions';
 

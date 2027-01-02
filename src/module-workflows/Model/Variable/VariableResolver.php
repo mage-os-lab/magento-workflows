@@ -127,6 +127,8 @@ class VariableResolver
     /**
      * The settings of an action with all placeholders filled in
      *
+     * @param mixed[] $config
+     * @return mixed[]
      * @throws TextException
      */
     public function resolveActionConfig(ActionInterface $action, array $config, ExecutionContext $ctx): array
@@ -138,6 +140,9 @@ class VariableResolver
         }
         $types = $action instanceof ConfigFieldTypesInterface ? $action->getConfigFieldTypes() : [];
         foreach ($config as $field => $value) {
+            if (($types[$field] ?? null) === ConfigFieldTypesInterface::LITERAL) {
+                continue;
+            }
             $config[$field] = is_string($value) && isset($types[$field])
                 ? $this->resolveTyped($value, $types[$field], $ctx)
                 : $this->resolveConfig([$value], $ctx)[0];
@@ -237,6 +242,8 @@ class VariableResolver
      * Recursively interpolate all string values of a config array.
      * Keys are never interpolated: values, not structure.
      *
+     * @param mixed[] $config
+     * @return mixed[]
      * @throws TextException
      */
     public function resolveConfig(array $config, ExecutionContext $ctx): array

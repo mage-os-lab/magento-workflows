@@ -1,0 +1,12 @@
+{
+    "mageos_workflow_api_result": {
+        "column": {
+            "dedupe_key": true,
+            "output": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_45CDF90572261DF0FDF1344F34E2D57D": true
+        }
+    }
+}
