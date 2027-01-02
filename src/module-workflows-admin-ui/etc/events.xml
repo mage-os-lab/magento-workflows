@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="workflow_execution_failed">
+        <observer name="mageos_workflows_error_email"
+                  instance="MageOS\WorkflowsAdminUi\Observer\SendErrorEmail"/>
+    </event>
+    <event name="workflow_retry_started">
+        <observer name="mageos_workflows_error_email"
+                  instance="MageOS\WorkflowsAdminUi\Observer\SendErrorEmail"/>
+    </event>
+    <event name="workflow_suspended">
+        <observer name="mageos_workflows_error_email"
+                  instance="MageOS\WorkflowsAdminUi\Observer\SendErrorEmail"/>
+    </event>
+    <event name="workflow_execution_items_failed">
+        <observer name="mageos_workflows_error_email"
+                  instance="MageOS\WorkflowsAdminUi\Observer\SendErrorEmail"/>
+    </event>
+</config>

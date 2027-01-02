@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Email:etc/email_templates.xsd">
+    <template id="mageos_workflows_error_email" label="Workflow Error" file="workflow_error.html" type="html"
+              module="MageOS_WorkflowsAdminUi" area="adminhtml"/>
+    <template id="mageos_workflows_paused_email" label="Workflow Turned Off After Errors" file="workflow_paused.html" type="html"
+              module="MageOS_WorkflowsAdminUi" area="adminhtml"/>
+    <template id="mageos_workflows_test_email" label="Workflow Test Email" file="workflow_test.html" type="html"
+              module="MageOS_WorkflowsAdminUi" area="adminhtml"/>
+</config>

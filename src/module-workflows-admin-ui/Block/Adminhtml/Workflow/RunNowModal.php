@@ -15,17 +15,10 @@ use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\DryRun\RecentEntityProviderPool;
 
 /**
- * Backs the "Run Now" modal on the workflow edit form: the entity picker the
- * toolbar button used to ask for with a window.prompt. Same picker shape as the
- * dry-run page (recent-entity select + free numeric input, both server-rendered
- * from the shared RecentEntityProviderPool) so a type with no registered
- * provider simply falls back to manual id entry.
+ * The "Run now" dialog of the form, which asks for the record to run with. Record types without a
+ * RecentEntityProvider only offer the field for the ID.
  *
- * Reads the currently-edited workflow from the registry the Edit controller
- * populates ('mageos_current_workflow', as History does). Renders nothing —
- * canRun() is false — on the new-workflow form or without the manual-run ACL,
- * the same two gates RunNowButton applies, so the button and the modal it opens
- * always appear together. The Run controller re-checks the ACL and the id.
+ * Empty for a new workflow and without the permission, like the button that opens it.
  */
 class RunNowModal extends Template
 {
@@ -68,11 +61,11 @@ class RunNowModal extends Template
         return $workflow !== null && $this->canRun() ? $workflow->getEntityType() : '';
     }
 
-    /**
-     * The Run controller URL WITHOUT the entity id: the URL builder appends the
-     * adminhtml secret key, and extra path params after it are still routed, so
-     * the JS appends 'entity_id/<n>/' to this — the same contract the prompt had.
-     */
+    public function needsRecord(): bool
+    {
+        return $this->getEntityType() !== WorkflowInterface::ENTITY_TYPE_NONE;
+    }
+
     public function getRunUrl(): string
     {
         $workflow = $this->getWorkflow();

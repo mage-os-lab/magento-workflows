@@ -156,7 +156,7 @@ class RunNowModalContractTest extends TestCase
         );
     }
 
-    public function testTheModuleIsMappedAndAppendsTheEntityIdAsAPathSegment(): void
+    public function testTheModuleIsMappedAndPostsTheEntityId(): void
     {
         $this->assertStringContainsString('mageosWorkflowsRunNow', $this->templateSource());
         $this->assertStringContainsString(
@@ -167,9 +167,9 @@ class RunNowModalContractTest extends TestCase
 
         $js = $this->read('view/adminhtml/web/js/run-now-modal.js');
         $this->assertStringContainsString(
-            "runUrl + 'entity_id/' + encodeURIComponent(entityId) + '/'",
+            "'entity_id': entityId",
             $js,
-            'The Run controller reads entity_id as a path param appended after the secret key.'
+            'The Run controller only takes a POST with entity_id.'
         );
     }
 

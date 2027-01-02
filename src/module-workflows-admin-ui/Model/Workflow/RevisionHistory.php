@@ -11,27 +11,10 @@ use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Model\PlainLanguageRenderer;
 
 /**
- * Assembles the change-history list (docs/11-admin-ui.md -- "Change history
- * with diffs: definitions are versioned already ... expose it ... rendered as
- * plain-language before/after") from WorkflowRevision::getRevisions() rows:
- * each archived definition/conditions pair becomes a plain-language sentence
- * via the shared core PlainLanguageRenderer.
+ * The earlier versions of a workflow, each described in a sentence.
  *
- * The revision table only archives `definition` and `conditions_serialized`
- * (see mageos_workflow_revision in etc/db_schema.xml) -- trigger wiring,
- * entity type, fan-out and aggregation aren't versioned per-row, so every
- * revision sentence is rendered using the *current* workflow's values for
- * those fields, paired with that revision's archived definition/conditions.
- *
- * Diffs are explicitly out of scope here (this is the list view only); a
- * malformed archived definition must not break the whole page, so rendering
- * one entry is wrapped and degrades to a fixed fallback string.
- *
- * Deliberately DB-free and Template\Context-free: the block owns fetching the
- * raw revision rows (via the resource model) and the current workflow (via
- * the registry); this class only turns data already in hand into display
- * entries, so it can be unit tested without a resource model or a backend
- * block context.
+ * A version only has the steps and the conditions. The trigger and the record type
+ * in the sentence are the current ones.
  */
 class RevisionHistory
 {
@@ -82,7 +65,7 @@ class RevisionHistory
                 $workflow->getAggregation()
             );
         } catch (\Throwable $e) {
-            return (string) __('(unrenderable revision)');
+            return (string) __('This version could not be read.');
         }
     }
 }

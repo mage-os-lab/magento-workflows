@@ -16,8 +16,7 @@ use MageOS\Workflows\Api\Data\WorkflowInterface;
 use MageOS\Workflows\Api\WorkflowRepositoryInterface;
 
 /**
- * Plan #25 (docs/20-integration-test-plan.md §6): the Save controller
- * round-trip through the real F2 validation pipeline behind
+ * The Save controller round-trip through the real F2 validation pipeline behind
  * WorkflowRepositoryInterface::save. A valid definition persists a row and
  * surfaces the success message; an invalid definition re-renders with an error
  * and persists nothing. Form key + ACL are enforced by the framework

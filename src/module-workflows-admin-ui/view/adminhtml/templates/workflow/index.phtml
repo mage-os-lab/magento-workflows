@@ -1,0 +1,19 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ *
+ * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Index $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+?>
+<?php if ($block->canCreate()): ?>
+    <input type="file" id="mageos-workflow-import-file" accept=".json,application/json" hidden
+           aria-label="<?= $escaper->escapeHtmlAttr(__('Open a file')) ?>"
+           data-mage-init="<?= $escaper->escapeHtmlAttr((string) json_encode([
+               'MageOS_WorkflowsAdminUi/js/open-file' => [
+                   'url' => $block->getUrl('mageos_workflows/workflow/import'),
+                   'maxBytes' => \MageOS\WorkflowsAdminUi\Controller\Adminhtml\Workflow\Import::MAX_BYTES,
+               ],
+           ])) ?>">
+<?php endif; ?>

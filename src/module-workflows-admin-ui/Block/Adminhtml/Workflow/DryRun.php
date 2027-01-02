@@ -14,17 +14,17 @@ use MageOS\Workflows\Model\DryRun\Trace;
 use MageOS\Workflows\Model\DryRun\TraceStep;
 use MageOS\Workflows\Model\DryRun\TraceStepStatus;
 use MageOS\WorkflowsAdminUi\Controller\Adminhtml\Workflow\DryRun as DryRunController;
+use MageOS\WorkflowsAdminUi\Model\Source\EntityType;
 
 /**
- * Renders the dry-run form (entity picker + editable definition) and the trace
- * panel: plain-language labels per step, with a technical-details expander for
- * failures/config/condition. Server-rendered, modest JS.
+ * The test page: which record to test with, and what would happen step by step
  */
 class DryRun extends Template
 {
     public function __construct(
         Context $context,
         private readonly Registry $coreRegistry,
+        private readonly EntityType $entityTypes,
         array $data = []
     ) {
         parent::__construct($context, $data);
@@ -37,6 +37,16 @@ class DryRun extends Template
     {
         $input = $this->coreRegistry->registry(DryRunController::REGISTRY_INPUT);
         return is_array($input) ? $input : [];
+    }
+
+    /**
+     * What the workflow works with, such as "Order"
+     */
+    public function getEntityLabel(): string
+    {
+        $entityType = (string) ($this->getInput()['entity_type'] ?? '');
+
+        return (string) (array_column($this->entityTypes->toOptionArray(), 'label', 'value')[$entityType] ?? $entityType);
     }
 
     public function getTrace(): ?Trace
@@ -65,7 +75,7 @@ class DryRun extends Template
     }
 
     /**
-     * Plain-language label for a step status (docs/11 merchant vocabulary).
+     * Status of a step in the words of the page
      */
     public function statusLabel(TraceStepStatus $status): \Magento\Framework\Phrase
     {
@@ -73,7 +83,7 @@ class DryRun extends Template
             TraceStepStatus::WOULD_RUN => __('Would run'),
             TraceStepStatus::WOULD_FAIL => __('Would fail'),
             TraceStepStatus::SKIPPED => __('Skipped'),
-            TraceStepStatus::PRODUCTION_STOPS_HERE => __('Production would stop before here'),
+            TraceStepStatus::PRODUCTION_STOPS_HERE => __('A real run would stop before this step'),
         };
     }
 

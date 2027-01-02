@@ -15,18 +15,8 @@ use MageOS\Workflows\Model\ResourceModel\WorkflowRevision;
 use MageOS\WorkflowsAdminUi\Model\Workflow\RevisionHistory;
 
 /**
- * Change-history panel for the workflow edit form (docs/11-admin-ui.md,
- * "Change history with diffs" -- diffs are out of scope, this is the list
- * view: the current plain-language sentence plus one row per archived
- * revision). Gives WorkflowRevision::getRevisions() -- previously without a
- * caller -- and the core PlainLanguageRenderer::render() -- previously
- * without a caller either, despite docs/11 promising it "on the form header"
- * -- their first read-side consumers.
- *
- * Reads the currently-edited workflow from the registry the Edit controller
- * already populates ('mageos_current_workflow', same convention as
- * Execution\View's 'mageos_current_execution'). Renders nothing on the
- * new-workflow form: there is no workflow id yet, so nothing is archived.
+ * The versions of a workflow below its form: a sentence for the current one and one for each
+ * earlier one. Empty for a new workflow.
  */
 class History extends Template
 {

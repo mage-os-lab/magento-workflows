@@ -21,16 +21,11 @@ use MageOS\Workflows\Model\DryRun\DryRunPersister;
 use MageOS\Workflows\Model\DryRun\DryRunRequest;
 use MageOS\Workflows\Model\DryRun\DryRunService;
 use MageOS\Workflows\Model\DryRun\RecentEntityProviderPool;
+use MageOS\Workflows\Model\Lookup\RecordAccess;
 
 /**
- * Admin dry-run surface (03): renders a form pre-filled from the saved workflow
- * (the edit form carries in-progress edits over via sessionStorage — modest JS,
- * see the edit-form button) and, on POST, runs the DryRunService against the
- * posted — possibly UNSAVED — definition and renders the trace panel below.
- *
- * Gated by the dedicated ::dry_run resource (NOT ::manual_run). A dry-run of a
- * SAVED workflow whose posted definition still matches the stored one is
- * persisted as an audit row (default on); anything edited is transient.
+ * The test page. By POST it runs what is in the form, saved or not, and shows the steps. Only a
+ * test of the definition as it is saved is kept in the list of runs.
  */
 class DryRun extends Action implements HttpGetActionInterface, HttpPostActionInterface
 {
@@ -46,7 +41,8 @@ class DryRun extends Action implements HttpGetActionInterface, HttpPostActionInt
         private readonly DryRunService $dryRunService,
         private readonly DryRunPersister $dryRunPersister,
         private readonly RecentEntityProviderPool $recentEntityProviderPool,
-        private readonly Registry $coreRegistry
+        private readonly Registry $coreRegistry,
+        private readonly RecordAccess $recordAccess
     ) {
         parent::__construct($context);
     }
@@ -83,7 +79,11 @@ class DryRun extends Action implements HttpGetActionInterface, HttpPostActionInt
             'persisted_execution_id' => null,
         ];
 
-        if ($request->isPost() && $this->getRequest()->getParam('run')) {
+        $mayTest = $this->recordAccess->isAllowed($entityType);
+        if (!$mayTest) {
+            $this->messageManager->addErrorMessage((string) __('You don\'t have permission to see these records.'));
+        }
+        if ($mayTest && $request->isPost() && $this->getRequest()->getParam('run')) {
             $entityId = $this->parseEntityId($request->getParam('entity_id'));
             $input['entity_id'] = $entityId;
 
@@ -97,7 +97,9 @@ class DryRun extends Action implements HttpGetActionInterface, HttpPostActionInt
                 $input['workflow_name'],
                 $workflow?->getFanOut(),
                 (string) $workflow?->getTriggerType(),
-                (string) $workflow?->getTriggerRef()
+                (string) $workflow?->getTriggerRef(),
+                [],
+                $workflow?->getWebsiteIds() ?? []
             ));
 
             if ($workflow !== null && $entityId !== null && $this->matchesSavedDefinition($definitionJson, $workflow)) {
@@ -116,7 +118,7 @@ class DryRun extends Action implements HttpGetActionInterface, HttpPostActionInt
 
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('MageOS_Workflows::workflow_index');
-        $resultPage->getConfig()->getTitle()->prepend(__('Dry-Run Workflow'));
+        $resultPage->getConfig()->getTitle()->prepend(__('Test a workflow'));
         return $resultPage;
     }
 

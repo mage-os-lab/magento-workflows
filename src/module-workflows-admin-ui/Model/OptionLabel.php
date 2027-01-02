@@ -10,16 +10,8 @@ namespace MageOS\WorkflowsAdminUi\Model;
 use Magento\Framework\Data\OptionSourceInterface;
 
 /**
- * Code => label lookup over an existing option source, for the grid columns and
- * detail templates that persist a machine code but must SHOW a human label.
- *
- * Deliberately tiny and static (same posture as Template\LocalizedText::resolve):
- * every caller already injects the option source it needs, so a resolver service
- * would only add DI wiring around a three-line array scan.
- *
- * Contract: never blank. An unknown code — a status written by a newer module, an
- * entity type whose pack was uninstalled — renders as the raw code rather than an
- * empty cell, so the admin can still see (and search for) what is stored.
+ * Label of a stored code. Codes nobody knows, such as those of a removed package, are shown as
+ * they are.
  */
 class OptionLabel
 {

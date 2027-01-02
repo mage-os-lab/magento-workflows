@@ -12,9 +12,10 @@ use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Controller\ResultFactory;
 use Magento\Ui\Component\MassAction\Filter;
-use MageOS\Workflows\Api\Data\WorkflowInterface;
-use MageOS\Workflows\Api\WorkflowRepositoryInterface;
+use MageOS\Workflows\Model\Execution\RunControl;
+use MageOS\Workflows\Model\Lifecycle\WorkflowLifecycle;
 use MageOS\Workflows\Model\ResourceModel\Workflow\CollectionFactory;
+use MageOS\WorkflowsAdminUi\Model\Execution\RunState;
 
 class MassDisable extends Action implements HttpPostActionInterface
 {
@@ -24,7 +25,8 @@ class MassDisable extends Action implements HttpPostActionInterface
         Action\Context $context,
         private readonly Filter $filter,
         private readonly CollectionFactory $collectionFactory,
-        private readonly WorkflowRepositoryInterface $workflowRepository
+        private readonly WorkflowLifecycle $lifecycle,
+        private readonly RunControl $runControl
     ) {
         parent::__construct($context);
     }
@@ -35,15 +37,30 @@ class MassDisable extends Action implements HttpPostActionInterface
         $resultRedirect = $this->resultFactory->create(ResultFactory::TYPE_REDIRECT);
 
         $collection = $this->filter->getCollection($this->collectionFactory->create());
-        $updated = 0;
+        $openRuns = [];
         foreach ($collection->getItems() as $item) {
-            $workflow = $this->workflowRepository->getById((int) $item->getId());
-            $workflow->setStatus(WorkflowInterface::STATUS_DISABLED);
-            $this->workflowRepository->save($workflow);
-            $updated++;
+            $this->lifecycle->disable((int) $item->getId());
+            $openRuns[(int) $item->getId()] = array_sum($this->runControl->countOpen((int) $item->getId()));
         }
 
-        $this->messageManager->addSuccessMessage(__('A total of %1 workflow(s) have been disabled.', $updated));
+        $count = count($openRuns);
+        $this->messageManager->addSuccessMessage((string) ($count === 1
+            ? __('1 workflow turned off.')
+            : __('%1 workflows turned off.', $count)));
+        $openRuns = array_filter($openRuns);
+        if ($openRuns !== []) {
+            $count = array_sum($openRuns);
+            $this->messageManager->addComplexNoticeMessage('mageosWorkflowsLink', [
+                'text' => (string) ($count === 1
+                    ? __('1 run is still waiting or running and will finish.')
+                    : __('%1 runs are still waiting or running and will finish.', $count)),
+                'label' => (string) __('Show or cancel'),
+                'url' => $this->getUrl('mageos_workflows/execution/index', ['_query' => ['filters' => [
+                    'workflow_id' => array_keys($openRuns),
+                    'status' => RunState::OPEN,
+                ]]]),
+            ]);
+        }
         return $resultRedirect->setPath('mageos_workflows/workflow/index');
     }
 }

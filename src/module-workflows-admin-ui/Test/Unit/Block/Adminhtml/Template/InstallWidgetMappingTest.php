@@ -346,7 +346,7 @@ class InstallWidgetMappingTest extends TestCase
             (string) $block->fieldNote(['key' => 'r', 'type' => 'entity:salesrule'])
         );
         $this->assertStringContainsString(
-            'ISO-8601 duration',
+            'PT4H for 4 hours',
             (string) $block->fieldNote(['key' => 'd', 'type' => 'duration'])
         );
         $this->assertStringContainsString(

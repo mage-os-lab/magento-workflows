@@ -1,0 +1,23 @@
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<!-- As ui/grid/listing, but the empty list has a text of its own -->
+<div class="admin__data-grid-wrap" data-role="grid-wrapper">
+    <table class="data-grid" data-role="grid">
+        <thead>
+            <tr each="data: getVisible(), as: '$col'" render="getHeader()"></tr>
+        </thead>
+        <tbody>
+            <tr if="rows" class="data-row" repeat="foreach: rows, item: '$row'" css="'_odd-row': $index % 2">
+                <td if="$row()" outerfasteach="data: getVisible(), as: '$col'"
+                    css="getFieldClass($row())" click="getFieldHandler($row())" template="getBody()"></td>
+            </tr>
+            <tr ifnot="hasData()" class="data-grid-tr-no-data">
+                <td attr="colspan: countVisible()" text="emptyText"></td>
+            </tr>
+        </tbody>
+    </table>
+</div>

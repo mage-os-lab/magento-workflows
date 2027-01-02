@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <css src="MageOS_WorkflowsAdminUi::css/connections.css"/>
+    </head>
+    <body>
+        <referenceContainer name="content">
+            <!-- Child blocks add more cards, as <li> -->
+            <block class="MageOS\WorkflowsAdminUi\Block\Adminhtml\Connection\Index"
+                   name="mageos_workflows_connections"
+                   template="MageOS_WorkflowsAdminUi::connection/index.phtml"/>
+        </referenceContainer>
+    </body>
+</page>

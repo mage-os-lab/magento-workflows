@@ -10,13 +10,7 @@ namespace MageOS\WorkflowsAdminUi\Block\Adminhtml\Workflow\Edit;
 use Magento\Framework\View\Element\UiComponent\Control\ButtonProviderInterface;
 
 /**
- * Primary save. `data_attribute.mage-init.button.event = save` is what makes the
- * click reach Magento_Ui/js/form/form::save() for a uiComponent form. Deliberately
- * no `target`: the previous container-block button pointed at a legacy adminhtml
- * form id that a uiComponent form never renders, so nothing was ever triggered.
- *
- * The actual POST target is the form's <submitUrl> (mageos_workflows_form.xml
- * dataSource settings), not this button.
+ * The "save" event reaches Magento_Ui/js/form/form, which posts to the submitUrl of the form
  */
 class SaveButton extends GenericButton implements ButtonProviderInterface
 {
@@ -26,7 +20,7 @@ class SaveButton extends GenericButton implements ButtonProviderInterface
     public function getButtonData(): array
     {
         return [
-            'label' => __('Save Workflow'),
+            'label' => __('Save workflow'),
             'class' => 'save primary',
             'data_attribute' => [
                 'mage-init' => ['button' => ['event' => 'save']],

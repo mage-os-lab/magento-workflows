@@ -1,0 +1,36 @@
+<?php
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ *
+ * @var \MageOS\WorkflowsAdminUi\Block\Adminhtml\Paused $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$openRuns = $block->countOpenRuns();
+?>
+<div class="message message-warning warning mageos-paused"><div>
+    <p><strong><?= $escaper->escapeHtml($block->getNotice()) ?></strong></p>
+    <?php if ($openRuns > 0): ?>
+        <p>
+            <?= $escaper->escapeHtml($openRuns === 1
+                ? __('1 run that started before still goes on.')
+                : __('%1 runs that started before still go on.', $openRuns)) ?>
+            <a href="<?= $escaper->escapeUrl($block->getOpenRunsUrl()) ?>"><?=
+                $escaper->escapeHtml($openRuns === 1 ? __('Show it') : __('Show them')) ?></a>
+        </p>
+    <?php endif; ?>
+    <?php if ($block->canChange()): ?>
+        <p>
+            <button type="button" class="action-primary" data-mage-init="<?= $escaper->escapeHtmlAttr(
+                '{"MageOS_WorkflowsAdminUi/js/ask-json": ' . $block->getStartConfig() . '}'
+            ) ?>"><span><?= $escaper->escapeHtml(__('Start the workflows again')) ?></span></button>
+            <?php if ($openRuns > 0): ?>
+                <button type="button" class="action-secondary" data-mage-init="<?= $escaper->escapeHtmlAttr(
+                    '{"MageOS_WorkflowsAdminUi/js/ask-json": ' . $block->getCancelConfig() . '}'
+                ) ?>"><span><?= $escaper->escapeHtml(
+                    $openRuns === 1 ? __('Cancel this run') : __('Cancel these runs')
+                ) ?></span></button>
+            <?php endif; ?>
+        </p>
+    <?php endif; ?>
+</div></div>
