@@ -95,7 +95,11 @@ class DeleteRedirects extends AbstractAction implements SimulateableActionInterf
 
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        return $this->run($ctx, $config, false);
+        try {
+            return $this->redirects->transaction(fn () => $this->run($ctx, $config, false));
+        } catch (\Exception $e) {
+            return $this->saveFailed((string)__('The redirects could not be deleted: %1', $e->getMessage()), $e);
+        }
     }
 
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
@@ -134,11 +138,7 @@ class DeleteRedirects extends AbstractAction implements SimulateableActionInterf
                 ? __('Delete 1 redirect')
                 : __('Delete %1 redirects', count($redirects))), $output);
         }
-        try {
-            $this->redirects->delete($redirects);
-        } catch (\Exception $e) {
-            return $this->saveFailed((string)__('The redirects could not be deleted: %1', $e->getMessage()), $e);
-        }
+        $this->redirects->delete($redirects);
         return ActionResult::success($output);
     }
 }

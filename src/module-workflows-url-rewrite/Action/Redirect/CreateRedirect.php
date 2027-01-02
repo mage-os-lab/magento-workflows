@@ -108,7 +108,11 @@ class CreateRedirect extends AbstractAction implements SimulateableActionInterfa
 
     public function execute(ExecutionContextInterface $ctx, array $config): ActionResultInterface
     {
-        return $this->run($ctx, $config, false);
+        try {
+            return $this->redirects->transaction(fn () => $this->run($ctx, $config, false));
+        } catch (\Exception $e) {
+            return $this->saveFailed((string)__('The redirect could not be saved: %1', $e->getMessage()), $e);
+        }
     }
 
     public function simulate(ExecutionContextInterface $ctx, array $config): ActionResultInterface
@@ -147,12 +151,8 @@ class CreateRedirect extends AbstractAction implements SimulateableActionInterfa
             return $this->simulated((string)__('Redirect "%1" to "%2" (%3)', $from, $to, $type), $output);
         }
         $description = (string)__('Workflow: %1', $ctx->getWorkflow()['name'] ?? '');
-        try {
-            foreach ($pending as $storeId => $existing) {
-                $this->redirects->save($from, $to, $type, $storeId, $description, $existing);
-            }
-        } catch (\Exception $e) {
-            return $this->saveFailed((string)__('The redirect could not be saved: %1', $e->getMessage()), $e);
+        foreach ($pending as $storeId => $existing) {
+            $this->redirects->save($from, $to, $type, $storeId, $description, $existing);
         }
         return ActionResult::success($output);
     }

@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) Mage-OS. Licensed under OSL-3.0.
+ * See LICENSE.txt for license details.
+ */
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="mageos_workflow_api_result" resource="default" engine="innodb"
+           comment="Completed API steps retained with their execution">
+        <column xsi:type="varchar" name="dedupe_key" nullable="false" length="40" comment="Step claim"/>
+        <column xsi:type="mediumtext" name="output" nullable="false" comment="Encrypted step output"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="dedupe_key"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="FK_45CDF90572261DF0FDF1344F34E2D57D"
+                    table="mageos_workflow_api_result" column="dedupe_key"
+                    referenceTable="mageos_workflow_once" referenceColumn="dedupe_key" onDelete="CASCADE"/>
+    </table>
+</schema>

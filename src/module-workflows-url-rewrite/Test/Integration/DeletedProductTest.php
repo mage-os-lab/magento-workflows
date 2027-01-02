@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MageOS\WorkflowsUrlRewrite\Test\Integration;
 
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Framework\App\ResourceConnection;
 use Magento\UrlRewrite\Model\UrlFinderInterface;
 use Magento\UrlRewrite\Service\V1\Data\UrlRewrite;
 use MageOS\WorkflowsTriggersCore\Test\Integration\RunsWorkflows;
@@ -44,6 +45,25 @@ class DeletedProductTest extends TestCase
         self::assertSame(['complete', ['complete']], $this->outcome($id), $this->onlyRun($id)['error']);
         $redirect = $this->find($path);
         self::assertSame(['men/bags.html', 301], [$redirect->getTargetPath(), (int) $redirect->getRedirectType()]);
+    }
+
+    public function testActiveCmsIdentifierIsReservedEvenWithoutARewrite(): void
+    {
+        $resource = $this->om()->get(ResourceConnection::class);
+        $resource->getConnection()->delete($resource->getTableName('url_rewrite'), [
+            'request_path = ?' => 'home',
+            'store_id = ?' => 1,
+        ]);
+        self::assertNull($this->find('home'));
+        $id = $this->workflow('catalog.product.updated', 'catalog_product', [
+            ['redirect.create', ['from' => 'home', 'to' => 'new.html']],
+        ]);
+        $products = $this->om()->get(ProductRepositoryInterface::class);
+        $products->save($products->get('simple')->setName('Bag'));
+        $this->work();
+
+        self::assertSame(['failed', ['failed']], $this->outcome($id));
+        self::assertNull($this->find('home'));
     }
 
     public function testAPageThatExistsIsNeverHidden(): void

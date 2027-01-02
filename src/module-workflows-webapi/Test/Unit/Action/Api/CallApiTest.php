@@ -7,20 +7,23 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsWebapi\Test\Unit\Action\Api;
 
-use Magento\Framework\DB\Adapter\DeadlockException;
-use Magento\Framework\Exception\LocalizedException;
-use MageOS\Workflows\Api\ActionResultInterface;
-use MageOS\Workflows\Model\Action\StoreScope;
-use MageOS\Workflows\Model\Execution\ExecutionContext;
-use MageOS\Workflows\Test\Unit\Stub\FakeOnceGuard;
-use MageOS\Workflows\Test\Unit\Stub\StubStores;
-use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsWebapi\Action\Api\CallApi;
 use MageOS\WorkflowsWebapi\Model\ApiCaller;
+use MageOS\WorkflowsWebapi\Model\MutationJournal;
 use MageOS\WorkflowsWebapi\Model\Route;
 use MageOS\WorkflowsWebapi\Model\Routes;
 use MageOS\WorkflowsWebapi\Test\Unit\Stub\IntegrationsStub;
 use MageOS\WorkflowsWebapi\Test\Unit\Stub\WebapiConfigStub;
+use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Model\Action\ActionResult;
+use MageOS\Workflows\Model\Action\StoreScope;
+use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Test\Unit\Stub\FakeOnceGuard;
+use MageOS\Workflows\Test\Unit\Stub\StubStores;
+use MageOS\Workflows\Test\Unit\Stub\StubVariableResolver;
+use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
+use Magento\Framework\DB\Adapter\DeadlockException;
+use Magento\Framework\Exception\LocalizedException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -61,7 +64,48 @@ class CallApiTest extends TestCase
             $this->caller,
             new StoreScope(new StubStores()),
             new FakeOnceGuard(),
+            new class extends MutationJournal {
+                private array $results = [];
+
+                public function __construct()
+                {
+                }
+
+                public function record(string $key, callable $call): ActionResultInterface
+                {
+                    return $this->results[$key] = $call();
+                }
+
+                public function recover(string $key): ActionResultInterface
+                {
+                    return $this->results[$key] ?? ActionResult::failure('Unknown outcome');
+                }
+            },
             new NullLogger()
+        );
+    }
+
+    public function testVariablesOnlyFillThePayloadAndAddressValues(): void
+    {
+        $config = [
+            'integration_id' => '1{{ trigger.id }}',
+            'route' => 'GET /V1/{{ trigger.id }}',
+            'allow_full_access' => '{{ trigger.id }}',
+            'params' => 'id = {{ trigger.id }}',
+        ];
+        $ctx = new ExecutionContext(new WorkflowExecutionStub(), ['id' => 1]);
+        $resolved = (new StubVariableResolver())->resolveActionConfig($this->action, $config, $ctx);
+        $this->assertSame(array_replace($config, ['params' => 'id = 1']), $resolved);
+        $this->assertTrue($this->execute(['integration_id' => $resolved['integration_id']] + self::READ)->isFailure());
+        $this->assertSame([], $this->caller->calls);
+    }
+
+    public function testOnlyPathValuesInRouteOrderOverrideTheBody(): void
+    {
+        $route = new Route('PUT', '/V1/configurable-products/:sku/options/:id', 'Options', 'save', []);
+        $this->assertSame(
+            ['sku' => 'parent', 'id' => '5'],
+            $route->pathParameters(['id' => '5', 'sku' => 'parent', 'filter' => 'extra'])
         );
     }
 
@@ -127,9 +171,10 @@ class CallApiTest extends TestCase
 
     public function testASavingCallRunsOnlyOncePerStep(): void
     {
-        $this->execute(self::COMMENT);
-
-        $this->assertSame('skipped', $this->execute(self::COMMENT)->getStatus());
+        $first = $this->execute(self::COMMENT);
+        $this->caller->answer = false;
+        $this->assertSame(['response' => ['total_count' => 3]], $first->getOutput());
+        $this->assertSame($first->getOutput(), $this->execute(self::COMMENT)->getOutput());
         $this->assertCount(1, $this->caller->calls);
 
         $this->execute(self::READ);
@@ -137,15 +182,17 @@ class CallApiTest extends TestCase
         $this->assertCount(3, $this->caller->calls);
     }
 
-    public function testABusyDatabaseIsTriedAgain(): void
+    public function testOnlyReadsRetryDatabaseErrors(): void
     {
         $this->caller->answer = new LocalizedException(__('Could not save.'), new DeadlockException('SQLSTATE'));
         $result = $this->execute(self::COMMENT);
-        $this->assertTrue($result->isRetryable());
+        $this->assertFalse($result->isRetryable());
+        $this->assertTrue($this->execute(self::READ)->isRetryable());
         $this->assertStringNotContainsString('SQLSTATE', (string)$result->getError());
 
         $this->caller->answer = true;
-        $this->assertTrue($this->execute(self::COMMENT)->getOutput()['response']);
+        $this->assertTrue($this->execute(self::COMMENT)->isFailure());
+        $this->assertCount(2, $this->caller->calls);
     }
 
     public function testInternalErrorsStayInternal(): void

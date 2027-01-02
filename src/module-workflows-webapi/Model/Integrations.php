@@ -11,7 +11,10 @@ use Magento\Authorization\Model\ResourceModel\Role\CollectionFactory as RoleColl
 use Magento\Authorization\Model\UserContextInterface;
 use Magento\Framework\Acl\Builder;
 use Magento\Framework\Acl\RootResource;
+use Magento\Framework\Api\ExtensionAttribute\Config;
+use Magento\Framework\Api\ExtensionAttribute\Config\Converter;
 use Magento\Framework\Authorization\PolicyInterface;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Integration\Model\Integration;
 use Magento\Integration\Model\ResourceModel\Integration\CollectionFactory;
 
@@ -29,8 +32,77 @@ class Integrations
         private readonly RoleCollectionFactory $roleCollectionFactory,
         private readonly PolicyInterface $policy,
         private readonly Builder $aclBuilder,
-        private readonly RootResource $rootResource
+        private readonly RootResource $rootResource,
+        private readonly Config $attributes
     ) {
+    }
+
+    public static function fullAccessConsent(mixed $value): bool
+    {
+        return in_array($value, [true, 1, '1', 'true', 'yes', 'on'], true);
+    }
+
+    public static function literalId(mixed $value): ?int
+    {
+        if (!is_string($value) && !is_int($value)) {
+            return null;
+        }
+        $id = (int)$value;
+        return $id > 0 && (string)$id === (string)$value ? $id : null;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @throws LocalizedException
+     */
+    public function checkAttributeInput(int $integrationId, array $input): void
+    {
+        $fields = [];
+        $this->collectAttributes($input, $fields);
+        if ($fields !== [] && !$this->isAllowed($integrationId, $this->attributePermissions($fields))) {
+            throw new LocalizedException(__('The integration cannot change one of these extension attributes.'));
+        }
+    }
+
+    /**
+     * @param mixed[] $input
+     * @param array<string, true> $fields
+     */
+    private function collectAttributes(array $input, array &$fields): void
+    {
+        foreach ($input as $key => $value) {
+            if (!is_array($value)) {
+                continue;
+            }
+            if (strtolower(str_replace('_', '', (string)$key)) === 'extensionattributes') {
+                foreach (array_keys($value) as $field) {
+                    $fields[strtolower(str_replace('_', '', (string)$field))] = true;
+                }
+            }
+            $this->collectAttributes($value, $fields);
+        }
+    }
+
+    /**
+     * Nested responses can include attributes from other service contracts.
+     *
+     * @param array<string, true>|null $fields
+     * @return string[]
+     */
+    public function attributePermissions(?array $fields = null): array
+    {
+        $permissions = [];
+        foreach ($this->attributes->get() as $attributes) {
+            foreach ($attributes as $code => $attribute) {
+                if ($fields !== null && !isset($fields[strtolower(str_replace('_', '', $code))])) {
+                    continue;
+                }
+                foreach ($attribute[Converter::RESOURCE_PERMISSIONS] ?? [] as $resource) {
+                    $permissions[$resource] = true;
+                }
+            }
+        }
+        return array_keys($permissions);
     }
 
     /**

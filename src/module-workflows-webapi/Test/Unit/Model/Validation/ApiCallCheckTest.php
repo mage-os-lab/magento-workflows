@@ -63,9 +63,18 @@ class ApiCallCheckTest extends TestCase
         $this->assertSame([], $this->check(['route' => 'GET /V1/products/:sku'] + $save, allowed: $withoutDesign));
     }
 
+    public function testConsentDoesNotGrantAttributePermissions(): void
+    {
+        $config = ['route' => 'GET /V1/products/:sku', 'integration_id' => '2', 'allow_full_access' => true];
+        $allowed = ['Magento_Catalog::products'];
+        $this->assertSame([ApiCallCheck::CODE_NOT_ALLOWED], $this->check($config, allowed: $allowed));
+        $allowed[] = 'Magento_CatalogInventory::cataloginventory';
+        $this->assertSame([], $this->check($config, allowed: $allowed));
+    }
+
     public function testTheIntegrationMustBeActiveAndNotAllowedEverything(): void
     {
-        foreach (['9', '2', '{{ trigger.x }}'] as $id) {
+        foreach (['9', '2', '{{ trigger.x }}', '1{{ trigger.x }}', '1.0', '1e0', true, [1]] as $id) {
             $this->assertSame([ApiCallCheck::CODE_INTEGRATION], $this->check(['integration_id' => $id] + self::READ));
         }
     }

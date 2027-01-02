@@ -20,6 +20,11 @@ class IntegrationsStub extends Integrations
     {
     }
 
+    public function attributePermissions(?array $fields = null): array
+    {
+        return ['Magento_CatalogInventory::cataloginventory'];
+    }
+
     public function getActive(): array
     {
         return [1 => 'Orders', 2 => 'Everything', 3 => 'Nothing'];
@@ -32,6 +37,9 @@ class IntegrationsStub extends Integrations
 
     public function isAllowed(int $integrationId, array $resources): bool
     {
+        if ($resources === $this->attributePermissions()) {
+            return $integrationId === 2;
+        }
         return $integrationId !== 3;
     }
 

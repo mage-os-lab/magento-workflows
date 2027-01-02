@@ -7,20 +7,22 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsUrlRewrite\Test\Unit\Action\Redirect;
 
-use Magento\Framework\DataObject;
-use Magento\UrlRewrite\Helper\UrlRewrite as UrlRewriteHelper;
-use Magento\UrlRewrite\Model\UrlRewriteFactory;
-use MageOS\Workflows\Api\ActionResultInterface;
-use MageOS\Workflows\Api\ExecutionContextInterface;
-use MageOS\Workflows\Model\Action\StoreScope;
-use MageOS\Workflows\Model\Execution\ExecutionContext;
-use MageOS\Workflows\Test\Unit\Stub\StubStores;
-use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
 use MageOS\WorkflowsUrlRewrite\Action\Redirect\CreateRedirect;
 use MageOS\WorkflowsUrlRewrite\Action\Redirect\DeleteRedirects;
 use MageOS\WorkflowsUrlRewrite\Model\RedirectAddress;
 use MageOS\WorkflowsUrlRewrite\Model\Redirects;
 use MageOS\WorkflowsUrlRewrite\Test\Unit\Stub\UrlRewriteTable;
+use MageOS\Workflows\Api\ActionResultInterface;
+use MageOS\Workflows\Api\ExecutionContextInterface;
+use MageOS\Workflows\Model\Action\StoreScope;
+use MageOS\Workflows\Model\Execution\ExecutionContext;
+use MageOS\Workflows\Test\Unit\Stub\StubLockManager;
+use MageOS\Workflows\Test\Unit\Stub\StubStores;
+use MageOS\Workflows\Test\Unit\Stub\WorkflowExecutionStub;
+use Magento\Cms\Model\ResourceModel\Page;
+use Magento\Framework\DataObject;
+use Magento\UrlRewrite\Helper\UrlRewrite as UrlRewriteHelper;
+use Magento\UrlRewrite\Model\UrlRewriteFactory;
 use PHPUnit\Framework\TestCase;
 
 class RedirectActionsTest extends TestCase
@@ -53,7 +55,17 @@ class RedirectActionsTest extends TestCase
                 return new DataObject($data);
             }
         };
-        $redirects = new Redirects($this->table, $factory, $this->table, $address);
+        $pages = new class extends Page {
+            public function __construct()
+            {
+            }
+
+            public function checkIdentifier($identifier, $storeId)
+            {
+                return $identifier === 'about' && $storeId === 2 ? 10 : false;
+            }
+        };
+        $redirects = new Redirects($this->table, $factory, $this->table, $address, $pages, new StubLockManager());
         $scope = new StoreScope($stores);
         $this->create = new CreateRedirect($redirects, $address, $scope, $stores);
         $this->delete = new DeleteRedirects($redirects, $address, $scope);
@@ -92,6 +104,22 @@ class RedirectActionsTest extends TestCase
         $this->assertSame('skipped', $this->create($config + ['replace' => '1'])->getStatus());
     }
 
+    public function testLaterFailureRollsBackAllStoresAndReleasesLock(): void
+    {
+        $this->table->failStore = 2;
+        $config = ['from' => 'old', 'to' => 'new'];
+        $this->assertTrue($this->create($config)->isFailure());
+        $this->assertSame([], $this->table->rows);
+        $this->table->failStore = null;
+        $this->assertTrue($this->create($config)->isSuccess());
+    }
+
+    public function testCmsPagesAreCheckedInEveryStore(): void
+    {
+        $this->assertTrue($this->create(['from' => 'about/', 'to' => 'elsewhere'])->isFailure());
+        $this->assertSame([], $this->table->rows);
+    }
+
     public function testAPageIsNeverHidden(): void
     {
         $this->table->add('men.html', 'catalog/category/view/id/11', 0, 2);
@@ -113,6 +141,21 @@ class RedirectActionsTest extends TestCase
             $result = $this->create(['from' => 'a', 'to' => $to, 'store_id' => '1']);
             $this->assertStringContainsString('leads back', (string)$result->getError(), $to);
         }
+    }
+
+    public function testAnotherStoreMayHaveTheSamePath(): void
+    {
+        $config = ['from' => 'old', 'to' => 'HTTPS://shop.test/de/old', 'store_id' => '1'];
+        $this->assertTrue($this->create($config)->isSuccess());
+        $this->assertSame(['1: old -> https://shop.test/de/old (301)'], $this->table->toStrings());
+    }
+
+    public function testAChainCanReturnThroughAnotherStore(): void
+    {
+        $this->table->add('alt', 'weiter', 301, 2);
+        $this->table->add('weiter', 'https://shop.test/old', 301, 2);
+        $config = ['from' => 'old', 'to' => 'https://shop.test/de/alt', 'store_id' => '1'];
+        $this->assertTrue($this->create($config)->isFailure());
     }
 
     public function testBadAddressesAreRefused(): void

@@ -12,6 +12,9 @@ namespace MageOS\WorkflowsWebapi\Model;
  */
 class ActingIntegration
 {
+    /** @var array<string, bool> Permissions are reused only while processing this call. */
+    private array $permissions = [];
+
     /** @var int|null */
     private ?int $integrationId = null;
 
@@ -23,13 +26,22 @@ class ActingIntegration
      */
     public function run(int $integrationId, callable $call): mixed
     {
+        $previousPermissions = $this->permissions;
+        $this->permissions = [];
         $before = $this->integrationId;
         $this->integrationId = $integrationId;
         try {
             return $call();
         } finally {
+            $this->permissions = $previousPermissions;
             $this->integrationId = $before;
         }
+    }
+
+    public function isAllowed(Integrations $integrations, string $resource): bool
+    {
+        return $this->integrationId !== null
+            && ($this->permissions[$resource] ??= $integrations->isAllowed($this->integrationId, [$resource]));
     }
 
     public function getId(): ?int

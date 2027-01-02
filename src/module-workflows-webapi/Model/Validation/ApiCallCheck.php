@@ -72,7 +72,11 @@ class ApiCallCheck implements CheckInterface
         if ($route === null && $name !== '') {
             $errors[self::CODE_ROUTE_UNKNOWN] = (string)__('Workflows can\'t use the API call "%1".', $name);
         }
-        $integrationId = (int)trim((string)($config['integration_id'] ?? ''));
+        $integrationId = Integrations::literalId($config['integration_id'] ?? null);
+        if ($integrationId === null) {
+            $errors[self::CODE_INTEGRATION] = (string)__('Choose an integration from the list.');
+            return $errors;
+        }
         if ($route !== null && $context->getAuthMode() !== ValidationContext::MODE_SYSTEM && !$context->isDryRun()) {
             foreach ($route->resources as $resource) {
                 if ($resource !== 'anonymous' && !$this->authorization->isAllowed($resource)) {
@@ -84,20 +88,26 @@ class ApiCallCheck implements CheckInterface
                 }
             }
             $unnamed = self::UNNAMED_PERMISSIONS[$route->serviceClass] ?? null;
-            if ($unnamed !== null && $route->sendsData() && $this->integrations->isAllowed($integrationId, [$unnamed])
-                && !$this->authorization->isAllowed($unnamed)
-            ) {
-                $errors[self::CODE_NOT_ALLOWED] = (string)__(
-                    'The integration has the permission "%1", but you don\'t. Pick another one.',
-                    $unnamed
-                );
+            $permissions = $this->integrations->attributePermissions();
+            if ($unnamed !== null && $route->sendsData()) {
+                $permissions[] = $unnamed;
+            }
+            foreach ($permissions as $permission) {
+                if (!$this->authorization->isAllowed($permission)
+                    && $this->integrations->isAllowed($integrationId, [$permission])
+                ) {
+                    $errors[self::CODE_NOT_ALLOWED] = (string)__(
+                        'The integration has the permission "%1", but you don\'t. Pick another one.',
+                        $permission
+                    );
+                    break;
+                }
             }
         }
-        if (trim((string)($config['integration_id'] ?? '')) !== '') {
-            $error = $this->checkIntegration($integrationId, !empty($config['allow_full_access']));
-            if ($error !== null) {
-                $errors[self::CODE_INTEGRATION] = $error;
-            }
+        $consent = Integrations::fullAccessConsent($config['allow_full_access'] ?? false);
+        $error = $this->checkIntegration($integrationId, $consent);
+        if ($error !== null) {
+            $errors[self::CODE_INTEGRATION] = $error;
         }
         return $errors;
     }

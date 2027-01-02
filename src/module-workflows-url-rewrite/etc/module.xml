@@ -10,6 +10,7 @@
     <module name="MageOS_WorkflowsUrlRewrite">
         <sequence>
             <module name="MageOS_Workflows"/>
+            <module name="Magento_Cms"/>
             <module name="Magento_UrlRewrite"/>
         </sequence>
     </module>

@@ -22,6 +22,7 @@ use MageOS\Workflows\Model\Action\OnceGuard;
 use MageOS\Workflows\Model\Action\StoreScope;
 use MageOS\WorkflowsWebapi\Model\ApiCaller;
 use MageOS\WorkflowsWebapi\Model\Integrations;
+use MageOS\WorkflowsWebapi\Model\MutationJournal;
 use MageOS\WorkflowsWebapi\Model\Route;
 use MageOS\WorkflowsWebapi\Model\Routes;
 use Psr\Log\LoggerInterface;
@@ -46,6 +47,7 @@ class CallApi extends AbstractAction implements
         private readonly ApiCaller $apiCaller,
         private readonly StoreScope $storeScope,
         private readonly OnceGuard $onceGuard,
+        private readonly MutationJournal $journal,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -126,7 +128,13 @@ class CallApi extends AbstractAction implements
      */
     public function getConfigFieldTypes(): array
     {
-        return ['params' => self::LINES, 'body' => self::JSON];
+        return [
+            'route' => self::LITERAL,
+            'integration_id' => self::LITERAL,
+            'allow_full_access' => self::LITERAL,
+            'params' => self::LINES,
+            'body' => self::JSON,
+        ];
     }
 
     public function getOutputFields(): array
@@ -158,10 +166,15 @@ class CallApi extends AbstractAction implements
         }
         try {
             $route = $this->getRoute((string)$this->stringConfig($config, 'route'));
-            $integrationId = (int)$this->stringConfig($config, 'integration_id');
-            $this->checkPermissions($route, $integrationId, $this->boolConfig($config, 'allow_full_access'));
+            $integrationId = Integrations::literalId($config['integration_id']);
+            if ($integrationId === null) {
+                return ActionResult::failure((string)__('Choose an integration from the list.'));
+            }
+            $consent = Integrations::fullAccessConsent($config['allow_full_access'] ?? false);
+            $this->checkPermissions($route, $integrationId, $consent);
             $values = $this->parseValues($route, $this->stringConfig($config, 'params') ?? '');
             $data = $this->parseData($route, $this->stringConfig($config, 'body') ?? '');
+            $this->integrations->checkAttributeInput($integrationId, array_merge($data, $values));
             $storeId = $this->storeScope->resolve($config, $ctx, '0');
         } catch (LocalizedException $e) {
             return ActionResult::failure($e->getMessage());
@@ -178,21 +191,23 @@ class CallApi extends AbstractAction implements
             );
         }
 
-        // A call that saves something must not run again when the queue delivers the step twice
-        $isGuarded = $route->method !== 'GET';
-        if ($isGuarded && !$this->onceGuard->claim($ctx, $this->stepKey($ctx))) {
-            return ActionResult::skipped((string)__('This call was already made.'));
-        }
+        $read = $route->method === 'GET';
         try {
-            $answer = $this->apiCaller->call($route, $integrationId, $values, $data, $storeId);
-        } catch (\Throwable $e) {
-            $result = $this->toFailure($e);
-            if ($isGuarded && $result->isRetryable()) {
-                $this->onceGuard->release($ctx, $this->stepKey($ctx));
+            $call = fn () => $this->toResult(
+                $route,
+                $this->apiCaller->call($route, $integrationId, $values, $data, $storeId)
+            );
+            if ($read) {
+                return $call();
             }
-            return $result;
+            $step = $this->stepKey($ctx);
+            $key = $ctx->getDedupeKey($step);
+            return $this->onceGuard->claim($ctx, $step)
+                ? $this->journal->record($key, $call)
+                : $this->journal->recover($key);
+        } catch (\Throwable $e) {
+            return $this->toFailure($e, $read);
         }
-        return $this->toResult($route, $answer);
     }
 
     /**
@@ -278,14 +293,16 @@ class CallApi extends AbstractAction implements
         return $data;
     }
 
-    private function toFailure(\Throwable $e): ActionResult
+    private function toFailure(\Throwable $e, bool $read): ActionResult
     {
         for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
             if ($cause instanceof DeadlockException
                 || $cause instanceof LockWaitException
                 || $cause instanceof ConnectionException
             ) {
-                return ActionResult::failure((string)__('The database is busy.'), true);
+                return $read
+                    ? ActionResult::failure((string)__('The database is busy.'), true)
+                    : ActionResult::failure((string)__('Database error. Check the API call before running it again.'));
             }
         }
         if ($e instanceof LocalizedException) {

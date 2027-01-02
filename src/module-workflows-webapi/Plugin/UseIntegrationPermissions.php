@@ -32,7 +32,8 @@ class UseIntegrationPermissions
      */
     public function afterIsAllowed(AuthorizationInterface $subject, $result, $resource)
     {
-        $integrationId = $this->acting->getId();
-        return $integrationId === null ? $result : $this->integrations->isAllowed($integrationId, [(string)$resource]);
+        return $this->acting->getId() === null
+            ? $result
+            : $this->acting->isAllowed($this->integrations, (string)$resource);
     }
 }

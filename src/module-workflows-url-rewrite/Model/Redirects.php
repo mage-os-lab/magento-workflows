@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace MageOS\WorkflowsUrlRewrite\Model;
 
+use Magento\Cms\Model\ResourceModel\Page;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\UrlRewrite\Model\ResourceModel\UrlRewrite as UrlRewriteResource;
 use Magento\UrlRewrite\Model\UrlFinderInterface;
 use Magento\UrlRewrite\Model\UrlRewriteFactory;
@@ -32,8 +34,39 @@ class Redirects
         private readonly UrlFinderInterface $urlFinder,
         private readonly UrlRewriteFactory $urlRewriteFactory,
         private readonly UrlRewriteResource $urlRewriteResource,
-        private readonly RedirectAddress $address
+        private readonly RedirectAddress $address,
+        private readonly Page $pages,
+        private readonly LockManagerInterface $locks
     ) {
+    }
+
+    /**
+     * Chains can cross store boundaries, so all workflow writers share one lock.
+     *
+     * @template T
+     * @param callable(): T $write
+     * @return T
+     * @throws \Throwable
+     */
+    public function transaction(callable $write): mixed
+    {
+        $key = 'mageos_workflows_redirects';
+        if (!$this->locks->lock($key, 10)) {
+            throw new LocalizedException(__('Another workflow is changing redirects. Try again later.'));
+        }
+        try {
+            $this->urlRewriteResource->beginTransaction();
+            try {
+                $result = $write();
+                $this->urlRewriteResource->commit();
+                return $result;
+            } catch (\Throwable $e) {
+                $this->urlRewriteResource->rollBack();
+                throw $e;
+            }
+        } finally {
+            $this->locks->unlock($key);
+        }
     }
 
     /**
@@ -47,11 +80,9 @@ class Redirects
             UrlRewrite::REQUEST_PATH => $from,
             UrlRewrite::STORE_ID => $storeId,
         ]);
-        if ($rewrite === null) {
-            return null;
-        }
-        // No ID: Magento made it up on the fly to lead to a page of the same name
-        if (!$rewrite->getRedirectType() || !$rewrite->getUrlRewriteId()) {
+        $hasPage = $this->pages->checkIdentifier(trim($from, '/'), $storeId);
+        // A rewrite without an ID is a synthetic redirect to an existing page.
+        if ($hasPage || ($rewrite !== null && (!$rewrite->getRedirectType() || !$rewrite->getUrlRewriteId()))) {
             throw new LocalizedException(
                 __('"%1" is the address of an existing page. A redirect would hide that page.', $from)
             );
@@ -64,12 +95,14 @@ class Redirects
      */
     public function isLoop(string $from, string $to, int $storeId): bool
     {
+        $sourceStore = $storeId;
         for ($hop = 0; $hop < self::MAX_HOPS; $hop++) {
-            $path = $this->address->getShopPath($to);
-            if ($path === null || $path === '') {
+            $destination = $this->address->destination($to, $storeId);
+            if ($destination === null || $destination[1] === '') {
                 return false;
             }
-            if (rtrim($path, '/') === rtrim($from, '/')) {
+            [$storeId, $path] = $destination;
+            if ($storeId === $sourceStore && rtrim($path, '/') === rtrim($from, '/')) {
                 return true;
             }
             $next = $this->urlFinder->findOneByData([

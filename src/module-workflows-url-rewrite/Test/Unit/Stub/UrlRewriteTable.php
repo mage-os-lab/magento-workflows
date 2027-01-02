@@ -24,6 +24,27 @@ class UrlRewriteTable extends UrlRewriteResource implements UrlFinderInterface
     {
     }
 
+    private array $snapshot = [];
+    public ?int $failStore = null;
+
+    public function beginTransaction()
+    {
+        $this->snapshot = $this->rows;
+        return $this;
+    }
+
+    public function commit()
+    {
+        $this->snapshot = [];
+        return $this;
+    }
+
+    public function rollBack()
+    {
+        $this->rows = $this->snapshot;
+        return $this;
+    }
+
     public function add(string $from, string $to, int $type = 0, int $storeId = 1): void
     {
         $this->rows[count($this->rows) + 1] = [
@@ -78,6 +99,9 @@ class UrlRewriteTable extends UrlRewriteResource implements UrlFinderInterface
 
     public function save($object)
     {
+        if ($this->failStore === (int)$object->getData('store_id')) {
+            throw new \RuntimeException('Store failed');
+        }
         $this->rows[$object->getId() ?: count($this->rows) + 1] = $object->getData();
         return $this;
     }

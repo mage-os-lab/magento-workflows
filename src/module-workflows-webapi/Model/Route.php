@@ -50,6 +50,21 @@ class Route
     }
 
     /**
+     * Magento uses the last path parameter to override the ID in a PUT body.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    public function pathParameters(array $values): array
+    {
+        $path = [];
+        foreach ($this->getPlaceholders() as $name) {
+            $path[$name] = $values[$name];
+        }
+        return $path;
+    }
+
+    /**
      * @param array<string, mixed> $values
      */
     public function getAddress(array $values): string

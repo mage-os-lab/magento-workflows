@@ -37,7 +37,7 @@ class RedirectAddress
                 __('A redirect can\'t look at the part after "?" or "#". Leave it out: %1', $address)
             );
         }
-        $path = $this->getShopPath($address);
+        $path = $this->destination($address, 0)[1] ?? null;
         if ($path === null) {
             throw new LocalizedException(__('"%1" is not an address of this shop.', $address));
         }
@@ -61,7 +61,8 @@ class RedirectAddress
             );
         }
         if ($this->isUrl($address)) {
-            return $this->checked($address);
+            $scheme = (string)strstr($address, ':', true);
+            return $this->checked(strtolower($scheme) . substr($address, strlen($scheme)));
         }
         $path = ltrim($address, '/');
         if ($path === '') {
@@ -73,25 +74,32 @@ class RedirectAddress
 
     /**
      * The path of an address in this shop, without the part after "?" or "#". Null for other websites.
+     *
+     * @return array{int, string}|null store and path
      */
-    public function getShopPath(string $address): ?string
+    public function destination(string $address, int $storeId): ?array
     {
         $address = substr($address, 0, strcspn($address, '?#'));
         if (!$this->isUrl($address)) {
-            return ltrim($address, '/');
+            return [$storeId, ltrim($address, '/')];
         }
         $address = $this->withoutScheme($address);
-        $path = null;
+        $match = null;
         /** @var Store $store */
         foreach ($this->storeManager->getStores() as $store) {
             $base = $this->withoutScheme((string)$store->getBaseUrl());
             if (stripos($address . '/', $base) === 0) {
                 $candidate = ltrim(substr($address, strlen($base)), '/');
                 // the longest base URL wins, for shops with /de/ and /en/
-                $path = $path === null || strlen($candidate) < strlen($path) ? $candidate : $path;
+                $id = (int)$store->getId();
+                if ($match === null || strlen($candidate) < strlen($match[1])
+                    || (strlen($candidate) === strlen($match[1]) && $id === $storeId)
+                ) {
+                    $match = [$id, $candidate];
+                }
             }
         }
-        return $path;
+        return $match;
     }
 
     private function isUrl(string $address): bool
